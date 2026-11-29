@@ -493,10 +493,10 @@ public sealed class CoverTests
         Assert.Equal([620u], AskedAbout(Assert.Single(steam.StoreRequests).Address));
         Assert.Equal(
             [("0620", null), ("4294967296", null), ("62 0", null), ("620", "library_600x900.jpg"), ("portal", null)],
-            paths.OrderBy(path => path.Key, StringComparer.Ordinal).Select(path => (path.Key, path.Value)));
+            paths.OrderBy(path => path.Key, StringComparer.Ordinal).Select(path => (path.Key, path.Value.Cover)));
 
         // And none at all asks nothing.
-        Assert.Equal([("portal", null)], (await source.ReadCoverPathsAsync(["portal"], default)).Select(path => (path.Key, path.Value)));
+        Assert.Equal([("portal", null)], (await source.ReadCoverPathsAsync(["portal"], default)).Select(path => (path.Key, path.Value.Cover)));
         Assert.Single(steam.StoreRequests);
     }
 
@@ -575,7 +575,10 @@ public sealed class CoverTests
         public Task<Cover?> ReadCoverAsync(string externalId, string? path, CancellationToken ct) =>
             throw new InvalidOperationException("broken");
 
-        public Task<IReadOnlyDictionary<string, string?>> ReadCoverPathsAsync(IReadOnlyCollection<string> externalIds, CancellationToken ct) =>
+        public Task<Cover?> ReadHeroAsync(string externalId, string? path, CancellationToken ct) =>
+            throw new InvalidOperationException("broken");
+
+        public Task<IReadOnlyDictionary<string, ArtPaths>> ReadCoverPathsAsync(IReadOnlyCollection<string> externalIds, CancellationToken ct) =>
             throw new InvalidOperationException("broken");
     }
 }

@@ -13,6 +13,10 @@ public static class ImageKinds
 {
     /// <summary>The portrait image of a game, as a library shows it.</summary>
     public const string Cover = "cover";
+
+    /// <summary>The wide image across the top of a game's page: a store's library hero, or the game
+    /// database's artwork. Only the game's own: nobody chooses it.</summary>
+    public const string Hero = "hero";
 }
 
 /// <summary>Where a game keeps an image of a kind: its own, the one it shows when nobody chose, and one

@@ -2,7 +2,7 @@ import { Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { LucidePlay } from '@lucide/angular';
-import type { LibraryGame } from '@respawn/data';
+import { type LibraryGame, heroAddress } from '@respawn/data';
 import { Button, Hero, Label } from '@respawn/ui';
 import { formatAgo, formatMoment, saidPlaytime } from '@app/format/format';
 import { coverHue, titleInitial } from '@app/games/game-list';
@@ -12,7 +12,8 @@ import { steamLaunchLink } from '@app/games/steam-launch';
 /**
  * The game to resume, the one played last, as a banner: its title, how long ago its last
  * session was, its playtime in all and over the last two weeks, and the way to launch it in
- * Steam when a copy of it is there, on a computer (a phone has no Steam client to ask). What
+ * Steam when a copy of it is there, on a computer (a phone has no Steam client to ask), over
+ * its wide image when a source has one. What
  * the store did not say is left out, never shown as zero. Its title leads to its page.
  */
 @Component({
@@ -25,6 +26,8 @@ export class Resume {
   readonly language = input.required<string>();
   /** The moment "ago" is counted from. */
   readonly now = input.required<number>();
+  /** Whether the game says it has a wide image (`has_hero`); false while that is not known. */
+  readonly hasHero = input(false);
 
   /** Its title leads to its page, which leads back here. */
   protected readonly gamePage = gamePage;
@@ -35,6 +38,10 @@ export class Resume {
 
   protected readonly hue = computed(() => coverHue(this.game().game_id));
   protected readonly initial = computed(() => titleInitial(this.game().name, this.language()));
+  /** Its wide image, asked for only when the game says it has one: else the ground and the letter. */
+  protected readonly art = computed(() =>
+    this.hasHero() ? heroAddress(this.game().game_id) : undefined,
+  );
 
   /** The last session, as it reads inside a sentence: "yesterday", "3 days ago". */
   protected readonly last = computed(() => {

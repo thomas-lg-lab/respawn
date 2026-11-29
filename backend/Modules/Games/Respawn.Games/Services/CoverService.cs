@@ -5,7 +5,9 @@ namespace Respawn.Games.Services;
 
 /// <summary>The covers: a game's, asked of the sources of its store entries first, then of the game
 /// database when none has one, and, on an instance that keeps images, kept and served from there; and
-/// where the stores say they are, asked on a schedule of its own and kept beside each store entry.</summary>
+/// where the stores say they are, asked on a schedule of its own and kept beside each store entry. A
+/// game's wide image (<see cref="ImageKinds.Hero"/>) is found and kept the same way, its own slot alone:
+/// a store's library hero first, then the game database's artwork.</summary>
 public sealed class CoverService(
     ICatalogue catalogue,
     ILinkedAccountStore linkedAccounts,
@@ -28,10 +30,17 @@ public sealed class CoverService(
         {
             return await ChosenCoverAsync(gameId, ImageSlots.Of(source), entries, ct) is { Cover: not null } chosen
                 ? chosen
-                : (await GetCoverAsync(gameId, ImageSlots.Own, entries, ct)) with { Settled = false };
+                : (await GetImageAsync(gameId, ImageKinds.Cover, ImageSlots.Own, entries, ct)) with { Settled = false };
         }
 
-        return await GetCoverAsync(gameId, ImageSlots.Own, entries, ct);
+        return await GetImageAsync(gameId, ImageKinds.Cover, ImageSlots.Own, entries, ct);
+    }
+
+    public async Task<CoverAnswer> GetHeroAsync(Guid gameId, CancellationToken ct)
+    {
+        var entries = await catalogue.FindCoverEntriesAsync(gameId, ct)
+            ?? throw new GamesException(GamesError.UnknownGame);
+        return await GetImageAsync(gameId, ImageKinds.Hero, ImageSlots.Own, entries, ct);
     }
 
     /// <summary>The cover of one source's slot; null when that source could not be read and nothing of
@@ -40,7 +49,7 @@ public sealed class CoverService(
     {
         try
         {
-            return await GetCoverAsync(gameId, slot, entries, ct);
+            return await GetImageAsync(gameId, ImageKinds.Cover, slot, entries, ct);
         }
         catch (SourceException)
         {
@@ -48,34 +57,34 @@ public sealed class CoverService(
         }
     }
 
-    /// <summary>The cover of a slot: the game's own, or one source's.</summary>
-    private async Task<CoverAnswer> GetCoverAsync(Guid gameId, string slot, IReadOnlyList<CoverEntry> entries, CancellationToken ct)
+    /// <summary>The image of a kind in a slot: the game's own, or one source's.</summary>
+    private async Task<CoverAnswer> GetImageAsync(Guid gameId, string kind, string slot, IReadOnlyList<CoverEntry> entries, CancellationToken ct)
     {
         if (!images.Keeps)
         {
-            var (fetchedFrom, said) = Asked(slot, entries, await catalogue.FindGameDataCoverAsync(gameId, ct), keptFromStore: false);
-            var passed = await FetchAsync(fetchedFrom, said, ct);
+            var (fetchedFrom, said) = Asked(slot, entries, await catalogue.FindGameDataCoverAsync(gameId, kind, ct), keptFromStore: false);
+            var passed = await FetchAsync(kind, fetchedFrom, said, ct);
             return new CoverAnswer(passed.Cover is { } cover ? Passed(cover, null) : null, passed.Settled);
         }
 
         // One fetch per game at a time: who waited finds the image the first one kept.
         await using var turn = await imageGate.EnterAsync(gameId, ct);
         var now = clock.GetUtcNow();
-        var kept = await catalogue.FindImageAsync(gameId, ImageKinds.Cover, slot, ct);
+        var kept = await catalogue.FindImageAsync(gameId, kind, slot, ct);
         var keptFromStore = kept is not null && kept.Name.Source != gameData.Source;
 
         // A store's kept image stands on the stores' word alone: what the game database says is asked
         // only for its own image, or for a fetch.
-        if (kept is not null && keptFromStore && IsStoreImageCurrent(kept, entries, now) && await OpenAsync(kept, ct) is { } fromStore)
+        if (kept is not null && keptFromStore && IsStoreImageCurrent(kind, kept, entries, now) && await OpenAsync(kept, ct) is { } fromStore)
         {
             return new CoverAnswer(fromStore, true);
         }
 
         // The game database's own slot does not wait for the stores: their covers are not its.
-        var data = await catalogue.FindGameDataCoverAsync(gameId, ct);
+        var data = await catalogue.FindGameDataCoverAsync(gameId, kind, ct);
         if (kept is not null
             && !keptFromStore
-            && IsGameDataImageCurrent(kept, slot == ImageSlots.Own ? entries : [], data, now)
+            && IsGameDataImageCurrent(kind, kept, slot == ImageSlots.Own ? entries : [], data, now)
             && await OpenAsync(kept, ct) is { } current)
         {
             return new CoverAnswer(current, true);
@@ -85,7 +94,7 @@ public sealed class CoverService(
         try
         {
             var (from, said) = Asked(slot, entries, data, keptFromStore);
-            fetched = await FetchAsync(from, said, ct);
+            fetched = await FetchAsync(kind, from, said, ct);
         }
         catch (SourceException) when (kept is not null)
         {
@@ -105,7 +114,7 @@ public sealed class CoverService(
             // database's cover once the stores said they have none. What was found before may not be
             // the image the game will show.
             if (fetched.Keep
-                && ImageName.Of(ImageKinds.Cover, fetched.Source!, fetched.Key!, found) is { } name
+                && ImageName.Of(kind, fetched.Source!, fetched.Key!, found) is { } name
                 && await KeepAsync(gameId, slot, new KeptImage(name, now), found, ct))
             {
                 return new CoverAnswer(Passed(found, name.Tag), true);
@@ -120,7 +129,7 @@ public sealed class CoverService(
         {
             if (fetched.Settled)
             {
-                await catalogue.CheckedImageAsync(gameId, ImageKinds.Cover, slot, now, ct);
+                await catalogue.CheckedImageAsync(gameId, kind, slot, now, ct);
             }
 
             return new CoverAnswer(only, fetched.Settled);
@@ -140,11 +149,11 @@ public sealed class CoverService(
         : ([.. entries.Where(entry => ImageSlots.Of(entry.Source) == slot)], new GameDataCover(null, Asked: true));
 
     /// <summary>Whether a store's kept image still stands: it was asked for less than
-    /// <see cref="CoverSchedule.AskAgainAfter"/> ago, after its store last said where the cover is, a
-    /// store entry of its source still being the game's.</summary>
-    private static bool IsStoreImageCurrent(KeptImage kept, IReadOnlyList<CoverEntry> entries, DateTimeOffset now) =>
+    /// <see cref="CoverSchedule.AskAgainAfter"/> ago, after its store last said where the image of its
+    /// kind is, a store entry of its source still being the game's.</summary>
+    private static bool IsStoreImageCurrent(string kind, KeptImage kept, IReadOnlyList<CoverEntry> entries, DateTimeOffset now) =>
         kept.CheckedAt > now - CoverSchedule.AskAgainAfter
-        && entries.Any(entry => entry.Source == kept.Name.Source && entry.AskedAt is { } asked && kept.CheckedAt >= asked);
+        && entries.Any(entry => entry.Source == kept.Name.Source && entry.AskedAtFor(kind) is { } asked && kept.CheckedAt >= asked);
 
     /// <summary>Whether the game database's kept image still stands: it was asked for less than
     /// <see cref="CoverSchedule.AskAgainAfter"/> ago; no store with covers said anything since, which
@@ -152,9 +161,9 @@ public sealed class CoverService(
     /// gives the game, or the database said nothing since it was last looked for. A database that now
     /// gives none, or one its host does not have, leaves it standing once looked for, as a store's page
     /// that is gone does.</summary>
-    private bool IsGameDataImageCurrent(KeptImage kept, IReadOnlyList<CoverEntry> entries, GameDataCover data, DateTimeOffset now) =>
+    private bool IsGameDataImageCurrent(string kind, KeptImage kept, IReadOnlyList<CoverEntry> entries, GameDataCover data, DateTimeOffset now) =>
         kept.CheckedAt > now - CoverSchedule.AskAgainAfter
-        && WithCovers(entries).All(entry => entry.AskedAt is { } asked && kept.CheckedAt >= asked)
+        && WithCovers(entries).All(entry => entry.AskedAtFor(kind) is { } asked && kept.CheckedAt >= asked)
         && ((data.ImageId is { } image && kept.Name.Key.StartsWith(image + "-", StringComparison.Ordinal))
             || !(data.SaidAt > kept.CheckedAt));
 
@@ -248,10 +257,10 @@ public sealed class CoverService(
     /// <param name="Settled">Whether the answer stands on the sources' word (<see cref="CoverAnswer.Settled"/>).</param>
     private sealed record Fetched(Cover? Cover, string? Source, string? Key, bool Keep, bool Settled);
 
-    /// <summary>The cover of the first store entry whose source has one; when none has, the one the game
-    /// database gives the game. The stores' come first: their art is made for a library.</summary>
+    /// <summary>The image of a kind of the first store entry whose source has one; when none has, the one
+    /// the game database gives the game. The stores' come first: their art is made for a library.</summary>
     /// <exception cref="SourceException">None did, and a source could not be read.</exception>
-    private async Task<Fetched> FetchAsync(IReadOnlyList<CoverEntry> entries, GameDataCover data, CancellationToken ct)
+    private async Task<Fetched> FetchAsync(string kind, IReadOnlyList<CoverEntry> entries, GameDataCover data, CancellationToken ct)
     {
         SourceException? trouble = null;
         var settled = true;
@@ -261,12 +270,23 @@ public sealed class CoverService(
 
             try
             {
-                if (await source.ReadCoverAsync(entry.ExternalId, entry.CoverPath, ct) is { } cover)
+                var asked = entry.AskedFor(kind);
+                var read = kind == ImageKinds.Hero
+                    ? source.ReadHeroAsync(entry.ExternalId, entry.HeroPath, ct)
+                    : source.ReadCoverAsync(entry.ExternalId, entry.CoverPath, ct);
+                if (await read is { } cover)
                 {
-                    return new Fetched(cover, entry.Source, entry.ExternalId, entry.Asked, entry.Asked);
+                    return new Fetched(cover, entry.Source, entry.ExternalId, asked, asked);
                 }
 
-                settled &= entry.Asked;
+                // A wide image has no address every game's had: where the store said one is and its
+                // image host has none, there is none, and the game no longer says it has one.
+                if (kind == ImageKinds.Hero && entry.HeroPath is { } said)
+                {
+                    await catalogue.ForgetHeroPathAsync(entry.StoreEntryId, said, ct);
+                }
+
+                settled &= asked;
             }
             catch (SourceException ex)
             {
@@ -282,10 +302,17 @@ public sealed class CoverService(
         {
             try
             {
-                if (await gameData.ReadCoverAsync(image, ct) is { } cover)
+                var read = kind == ImageKinds.Hero ? gameData.ReadArtworkAsync(image, ct) : gameData.ReadCoverAsync(image, ct);
+                if (await read is { } cover)
                 {
                     var stands = trouble is null && settled;
                     return new Fetched(cover, gameData.Source, image, stands, stands);
+                }
+
+                // Likewise for an artwork, the game database's only wide image of the game.
+                if (kind == ImageKinds.Hero)
+                {
+                    await catalogue.ForgetArtworkAsync(image, ct);
                 }
             }
             catch (SourceException ex)
@@ -301,6 +328,9 @@ public sealed class CoverService(
         // A source that did not answer is not a game without a cover.
         return trouble is null ? new Fetched(null, null, null, false, settled) : throw trouble;
     }
+
+    /// <summary>A place a store said, as it is kept: none when it does not fit.</summary>
+    private static string? Kept(string? path) => path is { Length: > 0 and <= Limits.CoverPath } ? path : null;
 
     public async Task<IReadOnlyList<Guid>> GetDueAsync(CancellationToken ct)
     {
@@ -361,9 +391,14 @@ public sealed class CoverService(
                 // naming others leaves out, which the store then does not know.
                 await catalogue.SetCoverPathsAsync(
                     [
-                        .. some.Select(entry => new CoverPath(
-                            entry.StoreEntryId,
-                            said.GetValueOrDefault(entry.ExternalId) is { Length: > 0 and <= Limits.CoverPath } path ? path : null)),
+                        .. some.Select(entry =>
+                        {
+                            // An entry due for its wide image alone keeps its cover's place and moment.
+                            var withCover = !(entry.AskedAt >= now - CoverSchedule.AskAgainAfter);
+                            return said.GetValueOrDefault(entry.ExternalId) is { } art
+                                ? new CoverPath(entry.StoreEntryId, Kept(art.Cover), Kept(art.Hero), withCover)
+                                : new CoverPath(entry.StoreEntryId, null, null, withCover);
+                        }),
                     ],
                     now,
                     ct);

@@ -68,7 +68,9 @@ and where your time went.
   map in full.
 - **Covers** wherever a game is shown: Steam's, IGDB's where Steam has none, and for each account the one
   it chose on the game's page when a game has both; asked of their source once and kept by the instance when
-  it has a data directory, and asked for only as they come near the screen.
+  it has a data directory, and asked for only as they come near the screen. Across the top of a game's
+  page and behind the game to resume on the home, its wide image: Steam's library hero, IGDB's artwork
+  where Steam has none, kept the same way.
 - **The page of a game**, reached from wherever a game is shown and from the search: its time, its rank, this
   year and the last two weeks, its months since 2022 as a calendar, and for a month the other games played
   then; what IGDB says of it (its genres and themes, what it is about, in English, the month it came out) and
@@ -164,8 +166,8 @@ up after five seconds.
 
 ### The data directory
 
-`RESPAWN_DATA_DIR` is the only place, besides `/tmp`, where the app writes. Today it holds the covers: each
-one is fetched from its source (Steam, or IGDB) the first time it is shown, written there, and served from
+`RESPAWN_DATA_DIR` is the only place, besides `/tmp`, where the app writes. Today it holds the covers and the
+wide images across the top of the games' pages: each one is fetched from its source (Steam, or IGDB) the first time it is shown, written there, and served from
 that file afterwards. The library then loads its covers from the instance itself, and a cover is still shown
 when its source does not answer or no longer has it.
 
@@ -183,7 +185,10 @@ What the app does with it:
 - **At start**, it creates `images/` there and writes and removes a file to be sure it can. A path that is
   not absolute, or a directory it cannot write to, stops the start, and the log says why. The log then says
   once whether covers are kept, and where.
-- **The files** are `images/cover/<source>/<key>.<jpg|png|webp>` (`steam`, `igdb`), one per cover; a cover
+- **The files** are `images/cover/<source>/<key>.<jpg|png|webp>` (`steam`, `igdb`), one per cover, and
+  `images/hero/<source>/<key>.<jpg|png|webp>` for the wide images, one per game whose page was opened (Steam's
+  are 1920 x 620, some 270 KB each and under 1 MB, so about 300 MB if the pages of a thousand games are
+  opened; IGDB's 1920 x 1080); a cover
   chosen from another source and the game's own share one file when they are one image. Each is written in
   `images/tmp` and then moved into place, so a stop never leaves half a file; what is left in `images/tmp` is
   removed at the next start. A cover is checked against Steam again once Steam's store has said again where
@@ -288,7 +293,8 @@ part of the API.
 | `PUT /api/v1/library/games/{id}` | Puts back everything the account took out of that game, whether its store lists it again or not: an entry the store does not list comes back flagged as missing. `404` with `not_removed` |
 | `GET /api/v1/library/removed` | The games the account took out of its library, by name, with the entries taken out (`removed_at`, `listed_again_since`, `notice_dismissed_at`). `back_since` is the notice to show: a store lists the game again since that date, and the notice was not dismissed |
 | `DELETE /api/v1/library/removed/{id}/notice` | Dismisses that notice, for good: the game stays out, and nothing its store says later raises it again; the game can still be put back. `404` with `not_removed`, `409` with `not_back` when no store lists it again |
-| `GET /api/v1/games/{id}` | One game as the signed-in account sees it: its name and its `stores`, the `entries` it is owned through as in the library (playtime per linked account, `missing_since`) and their total, its `rank` among the games launched, in `removed` what the account took out of its library of it, in `game_data` what IGDB says of it when IGDB knows it (its page, `url`, null when IGDB gave none, `genres`, `themes`, `summary` in English, and in `time_to_beat` how long players took, in seconds, rushing, normally and completely, with how many said it, `released_on` the day it first came out, and in `similar` the games of the account's library IGDB lists as close to it, four at most in IGDB's order, each with its time, its last session, its cover's source and how long it takes at a normal pace), and in `covers` the `sources` it has a cover from (the game's own first) and the one the account `chosen`. For any game of the catalogue: one that is not in the library has no entry and no rank. `404` with `unknown_game` |
+| `GET /api/v1/games/{id}` | One game as the signed-in account sees it: its name and its `stores`, the `entries` it is owned through as in the library (playtime per linked account, `missing_since`) and their total, its `rank` among the games launched, in `removed` what the account took out of its library of it, in `game_data` what IGDB says of it when IGDB knows it (its page, `url`, null when IGDB gave none, `genres`, `themes`, `summary` in English, and in `time_to_beat` how long players took, in seconds, rushing, normally and completely, with how many said it, `released_on` the day it first came out, and in `similar` the games of the account's library IGDB lists as close to it, four at most in IGDB's order, each with its time, its last session, its cover's source and how long it takes at a normal pace), in `covers` the `sources` it has a cover from (the game's own first) and the one the account `chosen`, and in `has_hero` whether a source has a wide image for the top of its page. For any game of the catalogue: one that is not in the library has no entry and no rank. `404` with `unknown_game` |
+| `GET /api/v1/games/{id}/hero` | A game's wide image, across the top of its page, as an image: Steam's library hero (1920 x 620) where Steam's store says one is, else IGDB's first artwork (1920 x 1080). Kept, tagged and cached as the game's own cover is; nobody chooses it. The game says `has_hero` when a source has one. `404` with `no_hero` when none has, `503` with `hero_unavailable` when its source does not answer |
 | `PUT /api/v1/games/{id}/cover-choice` | Chooses the cover the account sees for that game, by its `source`, one of `covers.sources`; choosing the first, the game's own, is choosing none. For this account alone: the game's page and the library (`cover_source` of each game) show it. Answers the game's `covers`. `409` with `no_such_cover` when the game has no cover from that source |
 | `DELETE /api/v1/games/{id}/cover-choice` | Goes back to the game's own cover. Answers the game's `covers` |
 | `GET /api/v1/games/{id}/months` | The months that game was played in, the earliest first, each with its `seconds` and its `source`, counted as in `/library/years`: the months of a year add up to the game's part of that year there. A month with nothing played is left out |

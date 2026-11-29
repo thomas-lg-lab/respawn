@@ -1,0 +1,35 @@
+@reference '../../styles/theme.css';
+
+@layer components {
+  /* The top of a card with a border: its corners follow the card's, inside its line. The
+     placeholder is a cover's, in the hue set on the host (`--rs-band-hue`). */
+  :host {
+    position: relative;
+    display: block;
+    height: 6.5rem;
+    overflow: hidden;
+    border-radius: calc(var(--rs-radius-hero) - 1px) calc(var(--rs-radius-hero) - 1px) 0 0;
+    background-color: hsl(
+      var(--rs-band-hue, 220) var(--rs-cover-saturation) var(--rs-cover-lightness)
+    );
+
+    @variant wide {
+      height: 10.625rem;
+    }
+  }
+
+  img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  /* The fade: clear over the upper third, the card's surface at the foot. */
+  :host::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, transparent 35%, var(--rs-surface) 100%);
+  }
+}

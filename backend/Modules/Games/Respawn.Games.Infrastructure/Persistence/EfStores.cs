@@ -332,17 +332,19 @@ internal sealed class EfCatalogue(GamesDbContext db) : ICatalogue
                 ? null
                 : new TimeToBeat(hastily, normally, completely, game.TimeToBeatCount),
             game.ReleasedOn,
-            [.. game.Similar.Select(id => id.ToString(CultureInfo.InvariantCulture))]);
+            [.. game.Similar.Select(id => id.ToString(CultureInfo.InvariantCulture))],
+            game.ArtworkImageId);
 
         static int? Said(int? seconds) => seconds > 0 ? seconds : null;
     }
 
-    public async Task<GameDataCover> FindGameDataCoverAsync(Guid gameId, CancellationToken ct)
+    public async Task<GameDataCover> FindGameDataCoverAsync(Guid gameId, string kind, CancellationToken ct)
     {
         var entries = await GameDataEntries(gameId).ToListAsync(ct);
+        var hero = kind == ImageKinds.Hero;
         return new GameDataCover(
-            First(entries, e => e.CoverImageId),
-            entries.All(e => e.IgdbAskedAt != null),
+            First(entries, hero ? e => e.ArtworkImageId : e => e.CoverImageId),
+            entries.All(e => e.IgdbAskedAt != null && (!hero || e.ArtworksRead)),
             entries.SelectMany(e => new[] { e.IgdbAskedAt, e.ReadAt }).Max());
     }
 
@@ -366,6 +368,15 @@ internal sealed class EfCatalogue(GamesDbContext db) : ICatalogue
                 game.Any(row => row.HasData),
                 shown.GetValueOrDefault(game.Key)));
     }
+
+    public async Task<bool> HasHeroAsync(Guid gameId, CancellationToken ct) =>
+        await db.Images.AnyAsync(i => i.GameId == gameId && i.Kind == ImageKinds.Hero && i.Slot == ImageSlots.Own, ct)
+        || await (
+            from e in db.StoreEntries.AsNoTracking().Where(e => e.GameId == gameId)
+            join g in db.IgdbGames.AsNoTracking() on e.IgdbId equals (long?)g.IgdbId into said
+            from g in said.DefaultIfEmpty()
+            where e.HeroPath != null || (g != null && g.ArtworkImageId != null)
+            select e.Id).AnyAsync(ct);
 
     public async Task<IReadOnlyDictionary<string, IReadOnlyList<Guid>>> FindGamesOfGameDataAsync(IReadOnlyCollection<string> gameDataIds, CancellationToken ct)
     {
@@ -400,6 +411,8 @@ internal sealed class EfCatalogue(GamesDbContext db) : ICatalogue
             e.ExternalId,
             e.IgdbAskedAt,
             g == null ? null : g.CoverImageId,
+            g == null ? null : g.ArtworkImageId,
+            g == null || g.ArtworksRead,
             g == null ? null : (DateTimeOffset?)g.ReadAt);
 
     /// <summary>The first value of the entries, in the order the covers are looked for: by store, then
@@ -413,6 +426,8 @@ internal sealed class EfCatalogue(GamesDbContext db) : ICatalogue
         string ExternalId,
         DateTimeOffset? IgdbAskedAt,
         string? CoverImageId,
+        string? ArtworkImageId,
+        bool ArtworksRead,
         DateTimeOffset? ReadAt);
 
     public async Task<IReadOnlyDictionary<Guid, string?>> FindNamesAsync(IReadOnlyCollection<Guid> gameIds, CancellationToken ct)
@@ -425,7 +440,7 @@ internal sealed class EfCatalogue(GamesDbContext db) : ICatalogue
     {
         var entries = await db.StoreEntries.AsNoTracking()
             .Where(e => e.GameId == gameId)
-            .Select(e => new CoverEntry(e.Id, e.Source, e.ExternalId, e.CoverPath, e.CoverAskedAt))
+            .Select(e => new CoverEntry(e.Id, e.Source, e.ExternalId, e.CoverPath, e.CoverAskedAt, e.HeroPath, e.HeroAskedAt))
             .ToListAsync(ct);
 
         // A game most often has an entry: the second question is for the id that is no game's.
@@ -434,8 +449,8 @@ internal sealed class EfCatalogue(GamesDbContext db) : ICatalogue
 
     public async Task<IReadOnlyList<Guid>> ListAccountsWithCoverPathsDueAsync(DateTimeOffset askedBefore, CancellationToken ct) =>
         await db.Ownerships.AsNoTracking()
-            .Join(db.StoreEntries.AsNoTracking(), o => o.StoreEntryId, e => e.Id, (o, e) => new { o.LinkedAccountId, e.CoverAskedAt })
-            .Where(row => row.CoverAskedAt == null || row.CoverAskedAt < askedBefore)
+            .Join(db.StoreEntries.AsNoTracking(), o => o.StoreEntryId, e => e.Id, (o, e) => new { o.LinkedAccountId, e.CoverAskedAt, e.HeroAskedAt })
+            .Where(row => row.CoverAskedAt == null || row.CoverAskedAt < askedBefore || row.HeroAskedAt == null)
             .Select(row => row.LinkedAccountId)
             .Distinct()
             .ToListAsync(ct);
@@ -444,9 +459,9 @@ internal sealed class EfCatalogue(GamesDbContext db) : ICatalogue
         await db.Ownerships.AsNoTracking()
             .Where(o => o.LinkedAccountId == linkedAccountId)
             .Join(db.StoreEntries.AsNoTracking(), o => o.StoreEntryId, e => e.Id, (o, e) => e)
-            .Where(e => e.CoverAskedAt == null || e.CoverAskedAt < askedBefore)
+            .Where(e => e.CoverAskedAt == null || e.CoverAskedAt < askedBefore || e.HeroAskedAt == null)
             .OrderBy(e => e.Id)
-            .Select(e => new CoverEntry(e.Id, e.Source, e.ExternalId, e.CoverPath, e.CoverAskedAt))
+            .Select(e => new CoverEntry(e.Id, e.Source, e.ExternalId, e.CoverPath, e.CoverAskedAt, e.HeroPath, e.HeroAskedAt))
             .ToListAsync(ct);
 
     public async Task SetCoverPathsAsync(IReadOnlyCollection<CoverPath> paths, DateTimeOffset at, CancellationToken ct)
@@ -457,13 +472,27 @@ internal sealed class EfCatalogue(GamesDbContext db) : ICatalogue
         {
             if (entries.TryGetValue(path.StoreEntryId, out var entry))
             {
-                entry.CoverPath = path.Path;
-                entry.CoverAskedAt = at;
+                if (path.WithCover)
+                {
+                    entry.CoverPath = path.Path;
+                    entry.CoverAskedAt = at;
+                }
+
+                entry.HeroPath = path.HeroPath;
+                entry.HeroAskedAt = at;
             }
         }
 
         await SaveAsync(ct);
     }
+
+    public Task ForgetHeroPathAsync(Guid storeEntryId, string path, CancellationToken ct) =>
+        db.StoreEntries.Where(e => e.Id == storeEntryId && e.HeroPath == path)
+            .ExecuteUpdateAsync(set => set.SetProperty(e => e.HeroPath, (string?)null), ct);
+
+    public Task ForgetArtworkAsync(string imageId, CancellationToken ct) =>
+        db.IgdbGames.Where(g => g.ArtworkImageId == imageId)
+            .ExecuteUpdateAsync(set => set.SetProperty(g => g.ArtworkImageId, (string?)null), ct);
 
     public async Task<KeptImage?> FindImageAsync(Guid gameId, string kind, string slot, CancellationToken ct) =>
         await db.Images.AsNoTracking()
@@ -540,6 +569,8 @@ internal sealed class EfCatalogue(GamesDbContext db) : ICatalogue
             row.Slug = game.Slug;
             row.Url = game.Url;
             row.CoverImageId = game.CoverImageId;
+            row.ArtworkImageId = game.ArtworkImageId;
+            row.ArtworksRead = true;
             row.Genres = [.. game.Genres];
             row.Themes = [.. game.Themes];
             row.Summary = game.Summary;

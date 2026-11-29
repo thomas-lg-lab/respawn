@@ -42,7 +42,9 @@
   is asked for and kept as a file, `IImageStore` and its `FileImageStore`, named by kind, source and key, never
   by the game; without one, asked at each request and passed on; where a store says a cover is, a short
   text, is asked on a schedule of its own, `CoverScheduler` in `.Api`, never by the sync; the cover an
-  owner chooses among a game's sources is kept in a slot of its own, `ImageSlots`), and what IGDB says
+  owner chooses among a game's sources is kept in a slot of its own, `ImageSlots`; a game's wide image,
+  `ImageKinds.Hero`, is found and kept by the same service, a store's library hero first, then IGDB's
+  artwork, its own slot only, its place asked of the store with the cover's), and what IGDB says
   of each game, whose cover a game shows when its store has none (`GameDataService`, and `GameDataScheduler` in `.Api`: a few games a turn, kept once for the
   instance, a store game pointing to its IGDB game and never merged for it), and the tags the stores' players
   gave each game, named in English whatever the language of the front (`StoreTagService`, and `StoreTagScheduler` in

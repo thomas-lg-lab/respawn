@@ -5,6 +5,12 @@
       "id": 100071,
       "image_id": "co0fake71"
     },
+    "artworks": [
+      {
+        "id": 300710,
+        "image_id": "ar0fake71"
+      }
+    ],
     "first_release_date": 1191974400,
     "game_type": 0,
     "genres": [
@@ -39,6 +45,16 @@
       "id": 100072,
       "image_id": "co0fake72"
     },
+    "artworks": [
+      {
+        "id": 300720,
+        "image_id": "ar0fake72a"
+      },
+      {
+        "id": 300721,
+        "image_id": "ar0fake72b"
+      }
+    ],
     "first_release_date": 1303084800,
     "game_type": 0,
     "genres": [

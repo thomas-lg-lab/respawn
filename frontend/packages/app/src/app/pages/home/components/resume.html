@@ -1,5 +1,5 @@
 <section [attr.aria-label]="t('home.resume.name')" data-resume *transloco="let t">
-  <rs-hero [hue]="hue()" [letter]="initial()">
+  <rs-hero [hue]="hue()" [letter]="initial()" [art]="art()">
     <p rsLabel class="relative" data-resume-label [attr.title]="last()?.moment">
       {{ last() ? t('home.resume.label', { ago: last()?.ago }) : t('home.resume.name') }}
     </p>

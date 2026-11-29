@@ -3,6 +3,7 @@
  */
 
 export * from './lib/avatar/avatar';
+export * from './lib/band/band';
 export * from './lib/banner/banner';
 export * from './lib/button/button';
 export * from './lib/card/card';

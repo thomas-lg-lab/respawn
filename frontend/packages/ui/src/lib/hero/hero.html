@@ -1,4 +1,16 @@
-@if (letter(); as shown) {
+<!-- Decoration: the words over it say what it shows. An image that does not load leaves the
+     ground of the hue, and the letter. -->
+@if (art() && !broken()) {
+  <img
+    class="art"
+    alt=""
+    decoding="async"
+    loading="eager"
+    [src]="art()"
+    (error)="broken.set(true)"
+  />
+  <span class="shade" aria-hidden="true"></span>
+} @else if (letter(); as shown) {
   <span class="letter" aria-hidden="true">{{ shown }}</span>
 }
 <ng-content />

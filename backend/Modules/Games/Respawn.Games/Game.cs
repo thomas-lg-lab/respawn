@@ -27,8 +27,15 @@ public sealed record GameRank(int Position, int Launched);
 /// <param name="Covers">The covers the game has, and the one its owner chose.</param>
 /// <param name="GameData">What the game database says of it, under the database's name; null when the
 /// catalogue has nothing from it.</param>
+/// <param name="HasHero">Whether a source has a wide image for the top of its page (<see cref="ImageKinds.Hero"/>).</param>
 public sealed record GameView(
-    CatalogueGame Game, OwnedGame? Owned, GameRank? Rank, RemovedGame? Removed, GameCovers Covers, GameDataSaid? GameData);
+    CatalogueGame Game,
+    OwnedGame? Owned,
+    GameRank? Rank,
+    RemovedGame? Removed,
+    GameCovers Covers,
+    GameDataSaid? GameData,
+    bool HasHero = false);
 
 /// <summary>The sources a game has a cover from, and the one an owner chose among them.</summary>
 /// <param name="Sources">The stores that said where their cover is, by name, then the game database

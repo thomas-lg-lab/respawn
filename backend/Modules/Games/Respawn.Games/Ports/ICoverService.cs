@@ -22,6 +22,15 @@ public interface ICoverService
     /// game may have one.</exception>
     Task<CoverAnswer> GetCoverAsync(Guid gameId, string? source, CancellationToken ct);
 
+    /// <summary>The wide image across the top of a game's page (<see cref="ImageKinds.Hero"/>): the
+    /// library hero of the first of its store entries whose store said where one is, else the game
+    /// database's first artwork; or none. Kept, looked for again and answered as the game's own cover is
+    /// (<see cref="GetCoverAsync"/>); nobody chooses it.</summary>
+    /// <exception cref="GamesException"><see cref="GamesError.UnknownGame"/>: the catalogue has no such
+    /// game.</exception>
+    /// <exception cref="SourceException">No source gave one, and one of them could not be read.</exception>
+    Task<CoverAnswer> GetHeroAsync(Guid gameId, CancellationToken ct);
+
     /// <summary>The linked accounts whose store is to ask where covers are, the earliest link first:
     /// those a connector reads the covers of, owning a game never asked about or asked about more
     /// than <see cref="CoverSchedule.AskAgainAfter"/> ago, and not tried less than
@@ -29,7 +38,7 @@ public interface ICoverService
     /// its first sync listed its games.</summary>
     Task<IReadOnlyList<Guid>> GetDueAsync(CancellationToken ct);
 
-    /// <summary>Asks the store of a linked account where the covers of its games are, for the games
+    /// <summary>Asks the store of a linked account where the covers and wide images of its games are, for the games
     /// that are due, and keeps the answers batch by batch. A game an answer leaves out while naming
     /// others is kept as one the store does not know; an answer that names none is a store that could
     /// not be read, and nothing is kept of it. A store that cannot be read stops the run there.

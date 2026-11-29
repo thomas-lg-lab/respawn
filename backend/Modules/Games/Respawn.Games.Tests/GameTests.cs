@@ -215,7 +215,7 @@ public sealed class GameTests
         string[] Fields(string schema) =>
             [.. schemas.GetProperty(schema).GetProperty("properties").EnumerateObject().Select(field => field.Name)];
         Assert.Equal(
-            ["game_id", "name", "stores", "playtime_seconds", "recent_playtime_seconds", "last_played_at", "entries", "rank", "removed", "game_data", "covers"],
+            ["game_id", "name", "stores", "playtime_seconds", "recent_playtime_seconds", "last_played_at", "entries", "rank", "removed", "game_data", "covers", "has_hero"],
             Fields("GameResponse"));
         Assert.Equal(["source", "url", "genres", "themes", "summary", "time_to_beat", "released_on", "similar"], Fields("GameDataResponse"));
         Assert.Equal("date", schemas.GetProperty("GameDataResponse").GetProperty("properties").GetProperty("released_on").GetProperty("format").GetString());
@@ -227,6 +227,7 @@ public sealed class GameTests
         Assert.Equal(["source"], Fields("CoverChoiceRequest"));
         Assert.Equal(["200", "401", "403", "404", "409", "422"], StatusesOf("/api/v1/games/{id}/cover-choice", "put"));
         Assert.Equal(["200", "401", "403", "404"], StatusesOf("/api/v1/games/{id}/cover-choice", "delete"));
+        Assert.Equal(["200", "304", "401", "404", "429", "503"], Statuses("/api/v1/games/{id}/hero"));
         Assert.Equal(["200", "401"], Statuses("/api/v1/credits"));
         Assert.Equal(["credits"], Fields("CreditsResponse"));
         Assert.Equal(["source", "label", "url"], Fields("CreditResponse"));

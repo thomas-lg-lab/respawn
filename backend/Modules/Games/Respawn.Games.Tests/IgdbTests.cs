@@ -390,7 +390,7 @@ public sealed class IgdbTests : IDisposable
         // Two questions, each about every game at once.
         Assert.Equal(
             [
-                ("https://api.igdb.com/v4/games", "fields name,slug,url,cover.image_id,genres.name,themes.name,summary,first_release_date,similar_games,game_type,version_parent,parent_game; where id = (71,72,233); sort id asc; limit 500;"),
+                ("https://api.igdb.com/v4/games", "fields name,slug,url,cover.image_id,artworks.image_id,genres.name,themes.name,summary,first_release_date,similar_games,game_type,version_parent,parent_game; where id = (71,72,233); sort id asc; limit 500;"),
                 ("https://api.igdb.com/v4/game_time_to_beats", "fields game_id,hastily,normally,completely,count; where game_id = (71,72,233); sort id asc; limit 500;"),
             ],
             igdb.Requests.Select(request => (request.Address.ToString(), request.Query)));
@@ -406,6 +406,8 @@ public sealed class IgdbTests : IDisposable
         Assert.Equal(
             ("Portal 2", "portal-2", "https://www.igdb.com/games/portal-2", "co0fake72"),
             (portal2.Name, portal2.Slug, portal2.Url, portal2.CoverImageId));
+        // The first of its artworks; none for a game that lists none.
+        Assert.Equal(("ar0fake72a", null), (portal2.ArtworkImageId, games["233"].ArtworkImageId));
         Assert.Equal(["Shooter", "Puzzle", "Adventure"], portal2.Genres);
         Assert.Equal(["Science fiction", "Comedy"], portal2.Themes);
         Assert.StartsWith("More test chambers", portal2.Summary, StringComparison.Ordinal);
@@ -431,7 +433,8 @@ public sealed class IgdbTests : IDisposable
                  {"id":71,"name":42,"slug":"  ","url":"https://elsewhere.example.org/games/portal","cover":"co0fake71",
                   "genres":[{"name":"Puzzle"},"Shooter",{"name":"Puzzle"},{"name":null}],"themes":{"name":"Action"},"summary":null,
                   "first_release_date":"1191974400","similar_games":[72,"233",-5,0,72,{"id":233},1.5]},
-                 {"id":72,"url":"https://www.igdb.com/games/portal-2","first_release_date":-86400,"similar_games":{"id":71}},
+                 {"id":72,"url":"https://www.igdb.com/games/portal-2","first_release_date":-86400,"similar_games":{"id":71},
+                  "artworks":["ar0text",{"image_id":7},{"image_id":"ar0fake72b"}]},
                  {"id":72,"name":"Portal 2 again"},
                  {"id":"233","name":"Half-Life 2"},
                  {"id":999,"name":"Not asked"}]
@@ -451,6 +454,8 @@ public sealed class IgdbTests : IDisposable
         // A link that leads elsewhere, words of another kind, and blanks: nothing.
         var portal = games["71"];
         Assert.All(new[] { portal.Name, portal.Slug, portal.Url, portal.CoverImageId, portal.Summary }, value => Assert.Null(value));
+        // An artwork that is no object, or names none as text, is skipped for the next.
+        Assert.Equal("ar0fake72b", games["72"].ArtworkImageId);
         Assert.Equal(["Puzzle"], portal.Genres);
         Assert.Empty(portal.Themes);
         Assert.Null(portal.TimeToBeat);

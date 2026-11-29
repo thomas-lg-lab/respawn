@@ -56,6 +56,8 @@ internal sealed class IgdbGameDataSource(IgdbClient igdb, IgdbImages images, Tim
 
     public Task<Cover?> ReadCoverAsync(string imageId, CancellationToken ct) => images.ReadCoverAsync(imageId, ct);
 
+    public Task<Cover?> ReadArtworkAsync(string imageId, CancellationToken ct) => images.ReadArtworkAsync(imageId, ct);
+
     public int MatchesPerRequest => 500;
 
     public int GamesPerRequest => RowsPerAnswer;
@@ -121,7 +123,7 @@ internal sealed class IgdbGameDataSource(IgdbClient igdb, IgdbImages images, Tim
             "games",
             string.Create(
                 CultureInfo.InvariantCulture,
-                $"fields name,slug,url,cover.image_id,genres.name,themes.name,summary,first_release_date,similar_games,game_type,version_parent,parent_game; where id = ({ids}); sort id asc; limit {RowsPerAnswer};"),
+                $"fields name,slug,url,cover.image_id,artworks.image_id,genres.name,themes.name,summary,first_release_date,similar_games,game_type,version_parent,parent_game; where id = ({ids}); sort id asc; limit {RowsPerAnswer};"),
             ct);
         var (times, timesAt) = await igdb.PostAsync(
             "game_time_to_beats",
@@ -184,11 +186,22 @@ internal sealed class IgdbGameDataSource(IgdbClient igdb, IgdbImages images, Tim
                 Text(row, "summary", Limits.GameDataSummary),
                 null,
                 Day(row, "first_release_date"),
-                Ids(row, "similar_games"));
+                Ids(row, "similar_games"),
+                FirstArtwork(row));
         }
 
         return games.Values;
     }
+
+    /// <summary>What names the first of a game's artworks that names one, in IGDB's order;
+    /// null when it lists none.</summary>
+    private static string? FirstArtwork(JsonElement row) =>
+        row.TryGetProperty("artworks", out var artworks) && artworks.ValueKind == JsonValueKind.Array
+            ? artworks.EnumerateArray()
+                .Where(artwork => artwork.ValueKind == JsonValueKind.Object)
+                .Select(artwork => Word(artwork, "image_id"))
+                .FirstOrDefault(id => id is not null)
+            : null;
 
     /// <summary>How long each game asked about takes, by its id: the first row of a game that says
     /// anything, when there are several.</summary>

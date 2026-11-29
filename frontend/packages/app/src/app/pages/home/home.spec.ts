@@ -30,6 +30,7 @@ import { linkedAccount, succeeded } from '@app/testing/linked-accounts';
 import '../../layout/shell';
 import './home';
 import { ago, game } from '@app/testing/games';
+import { lastPlayed } from './library-blocks';
 
 type Server = ReturnType<typeof api>;
 
@@ -85,7 +86,8 @@ function played(): LibraryGame[] {
 
 /**
  * The library as the home asks for it once an account was read: its figures, its games, its
- * history and its years.
+ * history and its years; then the record of the game to resume, when there is one, with a wide
+ * image when `hero` says.
  */
 async function library(
   server: Server,
@@ -93,18 +95,43 @@ async function library(
   games: LibraryGame[] = [],
   history: LibraryHistory = NO_HISTORY,
   years: LibraryYears = NO_YEARS,
+  hero = false,
 ): Promise<void> {
   await server.answer('/library/stats', stats);
   await server.answer(HISTORY, history);
   await server.answer(YEARS, years);
   await server.answer(LIBRARY_FIRST_PAGE, { total: games.length, offset: 0, limit: 500, games });
+  await resumedRecord(server, games, hero);
+}
+
+/**
+ * Answers what the home asks of the game to resume, when it shows one: that game's record, with a
+ * wide image or without.
+ */
+async function resumedRecord(
+  server: Server,
+  games: LibraryGame[],
+  hasHero: boolean,
+): Promise<void> {
+  const resumed = lastPlayed(games, 'fr');
+  if (!resumed) return;
+  await server.answer(`/games/${resumed.game_id}`, {
+    ...resumed,
+    stores: [],
+    rank: null,
+    removed: null,
+    game_data: null,
+    covers: { sources: [], chosen: null },
+    has_hero: hasHero,
+  });
 }
 
 describe('Home', () => {
   /**
    * Opens the home, signed in, with these accounts linked. Once one was read, the API answers
    * the library as `with` says: the figures (`null`: not asked), the games, the history and the
-   * years, each empty unless given.
+   * years, each empty unless given; and the record of the game to resume, with a wide image when
+   * `hero` says.
    */
   async function open(
     accounts: LinkedAccount[],
@@ -114,19 +141,21 @@ describe('Home', () => {
       games = [],
       history = NO_HISTORY,
       years = NO_YEARS,
+      hero = false,
     }: {
       path?: string;
       stats?: LibraryStats | null;
       games?: LibraryGame[];
       history?: LibraryHistory;
       years?: LibraryYears;
+      hero?: boolean;
     } = {},
   ) {
     const { harness, server, arrived } = await start(path);
     await server.answer('/me', ACCOUNT);
     await server.answer('/linked-accounts', { accounts });
     const read = accounts.some((each) => each.sync.last_succeeded_at);
-    if (read && stats) await library(server, stats, games, history, years);
+    if (read && stats) await library(server, stats, games, history, years, hero);
     await arrived;
     await harness.fixture.whenStable();
     return { harness, server, screen: harness.fixture.nativeElement as HTMLElement };
@@ -768,6 +797,22 @@ describe('Home', () => {
       const { screen } = await open([linkedAccount()], { games });
 
       expect(text(screen, '[data-resume] .letter')).toBe('🎮');
+      // A game that says it has no wide image is not asked for one.
+      expect(screen.querySelector('[data-resume] img')).toBeNull();
+    });
+
+    it('stands the game to resume on its wide image, when it says it has one', async () => {
+      const { harness, screen } = await open([linkedAccount()], { games: played(), hero: true });
+
+      const art = screen.querySelector('[data-resume] img')!;
+      expect(art.getAttribute('src')).toMatch(/^\/api\/v1\/games\/[^/]+\/hero$/);
+      expect(screen.querySelector('[data-resume] .letter')).toBeNull();
+
+      // One that does not load leaves the ground and the letter.
+      art.dispatchEvent(new Event('error'));
+      await harness.fixture.whenStable();
+      expect(screen.querySelector('[data-resume] img')).toBeNull();
+      expect(screen.querySelector('[data-resume] .letter')).not.toBeNull();
     });
 
     it('offers no other draw when every game never launched is shown', async () => {
@@ -797,14 +842,8 @@ describe('Home', () => {
       type(search, 'elden');
       await harness.fixture.whenStable();
       screen.querySelector<HTMLButtonElement>('[data-suggestion]')!.click();
-      await server.answer(`/games/${elden.game_id}`, {
-        ...elden,
-        stores: [],
-        rank: { position: 1, launched: 1 },
-        removed: null,
-        game_data: null,
-        covers: { sources: [], chosen: null },
-      });
+      // Its record is the one the home asked for, as the game to resume: not asked again.
+      expect(lastPlayed(games, 'fr')).toBe(elden);
       await server.answer(`/games/${elden.game_id}/months`, { months: [] });
       await harness.fixture.whenStable();
 
@@ -854,7 +893,9 @@ describe('Home', () => {
       expect(text(screen, '[data-figure="total"] .figure')).toBe('612 h');
 
       screen.querySelector<HTMLButtonElement>('[data-games-retry]')!.click();
-      await server.answer(LIBRARY_FIRST_PAGE, { total: 7, offset: 0, limit: 500, games: played() });
+      const games = played();
+      await server.answer(LIBRARY_FIRST_PAGE, { total: 7, offset: 0, limit: 500, games });
+      await resumedRecord(server, games, false);
       await harness.fixture.whenStable();
 
       expect(text(screen, '[data-resume-name]')).toBe('Elden Ring');
@@ -1022,6 +1063,7 @@ describe('Home', () => {
         limit: 500,
         games,
       });
+      await resumedRecord(server, games, false);
       await server.answer(HISTORY, readings(games));
       await server.refuse(YEARS, 503, 'database_unavailable');
       await arrived;
@@ -1144,6 +1186,7 @@ describe('Home', () => {
         limit: 500,
         games,
       });
+      await resumedRecord(server, games, false);
       await server.refuse(HISTORY, 503, 'database_unavailable');
       await server.answer(YEARS, past());
       await arrived;
@@ -1178,6 +1221,7 @@ describe('Home', () => {
         limit: 500,
         games,
       });
+      await resumedRecord(server, games, false);
       await server.refuse(HISTORY, 503, 'database_unavailable');
       await server.refuse(YEARS, 503, 'database_unavailable');
       await arrived;
@@ -1225,6 +1269,7 @@ describe('Home', () => {
         limit: 500,
         games,
       });
+      await resumedRecord(server, games, false);
       const history = await server.request(HISTORY);
       const years = await server.request(YEARS);
       await arrived;
@@ -1273,6 +1318,7 @@ describe('Home', () => {
 
       const now = [...games, bought];
       asked.flush({ total: now.length, offset: 0, limit: 500, games: now });
+      await resumedRecord(server, now, false);
       await harness.fixture.whenStable();
 
       expect(all(screen, '[data-day="2026-11-21"] [data-name]')).toEqual(['Outer Wilds']);

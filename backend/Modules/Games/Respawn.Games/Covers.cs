@@ -53,14 +53,46 @@ public sealed record CoverAnswer(CoverImage? Cover, bool Settled);
 /// <param name="ExternalId">The game's id in the store.</param>
 /// <param name="CoverPath">Where the store said the cover is; null when it was not asked, or said none.</param>
 /// <param name="AskedAt">When the store was last asked where the cover is; null while it never was.</param>
-public sealed record CoverEntry(Guid StoreEntryId, string Source, string ExternalId, string? CoverPath, DateTimeOffset? AskedAt = null)
+/// <param name="HeroPath">Where the store said its wide image is (<see cref="ImageKinds.Hero"/>), asked with
+/// the cover's; null when it was not asked, or said none.</param>
+/// <param name="HeroAskedAt">When the store was last asked where the wide image is: with the cover's,
+/// except for an entry whose cover's place was asked before the wide images were; null while it never
+/// was.</param>
+public sealed record CoverEntry(
+    Guid StoreEntryId,
+    string Source,
+    string ExternalId,
+    string? CoverPath,
+    DateTimeOffset? AskedAt = null,
+    string? HeroPath = null,
+    DateTimeOffset? HeroAskedAt = null)
 {
     /// <summary>Whether the store was ever asked where the cover is.</summary>
     public bool Asked => AskedAt is not null;
+
+    /// <summary>When the store was last asked where the image of this kind is; null while it never was.</summary>
+    public DateTimeOffset? AskedAtFor(string kind) => kind == ImageKinds.Hero ? HeroAskedAt : AskedAt;
+
+    /// <summary>Whether the store was ever asked where the image of this kind is.</summary>
+    public bool AskedFor(string kind) => AskedAtFor(kind) is not null;
 }
 
-/// <summary>Where a store says a store entry's cover is; null when it knows none.</summary>
-public sealed record CoverPath(Guid StoreEntryId, string? Path);
+/// <summary>Where a store says a store entry's cover is, and its wide image; each null when it knows none.</summary>
+/// <param name="StoreEntryId">The store entry.</param>
+/// <param name="Path">Where the cover is.</param>
+/// <param name="HeroPath">Where the wide image is.</param>
+/// <param name="WithCover">Whether the cover's place is kept too, with the moment it was asked: false
+/// for an entry whose cover's place is still current and was asked again for its wide image alone, so
+/// that a cover kept on the store's word still stands.</param>
+public sealed record CoverPath(Guid StoreEntryId, string? Path, string? HeroPath = null, bool WithCover = true);
+
+/// <summary>Where a store says a game's images are, as its connector understands it: the cover, and the
+/// wide image of its page (<see cref="ImageKinds.Hero"/>); each null when the store knows none.</summary>
+public sealed record ArtPaths(string? Cover, string? Hero)
+{
+    /// <summary>A game the store knows no image of, or does not know.</summary>
+    public static readonly ArtPaths None = new(null, null);
+}
 
 /// <summary>How asking a store about the covers of a linked account's games ended.</summary>
 /// <param name="Learnt">The games whose cover's place, or lack of one, was kept by this run.</param>
@@ -87,11 +119,13 @@ public static class CoverSchedule
 /// restart forgets it, and asks once more.</summary>
 public sealed class CoverGate : Gate<Guid>;
 
-/// <summary>The cover the game database gives a game, as far as the catalogue knows it.</summary>
-/// <param name="ImageId">What names its cover in the database's image host: that of the first of the
+/// <summary>The image of a kind the game database gives a game, as far as the catalogue knows it: its
+/// cover, or its artwork for the wide image (<see cref="ImageKinds"/>).</summary>
+/// <param name="ImageId">What names that image in the database's image host: that of the first of the
 /// game's store entries, in the order covers are looked for, whose database game has one; null when none
 /// has.</param>
-/// <param name="Asked">Whether the database was asked about every store entry of the game.</param>
+/// <param name="Asked">Whether the database was asked about every store entry of the game; for an
+/// artwork, also whether each of its games it knows was read since artworks were asked for.</param>
 /// <param name="SaidAt">When the database last said anything of the game: a store entry asked about, or
 /// its database game read; null when it never did.</param>
 public sealed record GameDataCover(string? ImageId, bool Asked, DateTimeOffset? SaidAt = null);

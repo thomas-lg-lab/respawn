@@ -145,10 +145,49 @@ public sealed class GamesController(ICoverService covers, IGameService games, IP
             return GamesApi.Error(StatusCodes.Status503ServiceUnavailable, "cover_unavailable", "The cover cannot be fetched for now.");
         }
 
+        return Image(answer, GamesError.NoCover);
+    }
+
+    [HttpGet("games/{id:guid}/hero")]
+    [Authorize]
+    [EnableRateLimiting(GamesApi.CoverRateLimit)]
+    [EndpointSummary("A game's wide image")]
+    [EndpointDescription(
+        "The wide image across the top of the game's page, as an image: the library hero its store gives it "
+        + "(Steam: 1920 x 620), or else the first artwork of the game database (IGDB: 1920 x 1080). Kept, "
+        + "tagged and cached as the game's own cover is (see the cover route); nobody chooses it. The game "
+        + "says has_hero when a source has one. A game without one answers 404 no_hero; a source that does "
+        + "not answer, 503 hero_unavailable, which is not kept.")]
+    [ProducesResponseType<Stream>(StatusCodes.Status200OK, "image/jpeg", "image/png", "image/webp")]
+    [ProducesResponseType(StatusCodes.Status304NotModified)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized, "application/json")]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status404NotFound, "application/json")]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status429TooManyRequests, "application/json")]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status503ServiceUnavailable, "application/json")]
+    public async Task<IActionResult> Hero([Description("The game, by its id in the catalogue.")] Guid id, CancellationToken ct)
+    {
+        CoverAnswer answer;
+        try
+        {
+            answer = await covers.GetHeroAsync(id, ct);
+        }
+        catch (SourceException)
+        {
+            Response.Headers.CacheControl = NotKept;
+            return GamesApi.Error(StatusCodes.Status503ServiceUnavailable, "hero_unavailable", "The wide image cannot be fetched for now.");
+        }
+
+        return Image(answer, GamesError.NoHero);
+    }
+
+    /// <summary>An image as a route sends it, or the refusal said when there is none, each with how
+    /// long a browser keeps it.</summary>
+    private IActionResult Image(CoverAnswer answer, GamesError none)
+    {
         if (answer.Cover is not { } cover)
         {
             Response.Headers.CacheControl = answer.Settled ? KeptAnHour : NotKept;
-            return GamesApi.Refusal(GamesError.NoCover);
+            return GamesApi.Refusal(none);
         }
 
         Response.Headers.CacheControl = answer.Settled ? KeptAWeek : KeptAnHour;

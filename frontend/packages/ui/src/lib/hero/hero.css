@@ -23,6 +23,27 @@
     }
   }
 
+  /* The artwork, the whole ground, cut to it; and over it a shade, deepest on the words' side
+     and at the foot, so that they read on any image. */
+  .art,
+  .shade {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+
+  .art {
+    object-fit: cover;
+  }
+
+  .shade {
+    background:
+      linear-gradient(90deg, var(--rs-scrim) 0%, var(--rs-scrim) 30%, transparent 75%),
+      linear-gradient(0deg, var(--rs-scrim) 0%, transparent 60%);
+  }
+
   .letter {
     display: none;
     position: absolute;
