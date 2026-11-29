@@ -85,11 +85,11 @@ and where your time went.
 
 **Roadmap**, in order:
 
-1. **Next**: a first try at searching your own backlog by what you feel like playing.
-2. **Statuses and ratings** for each game, each account its own: playing and paused followed from your
-   sessions, and the games your time says you may have finished, confirmed or not with a swipe.
-3. **Tokens for the public API.**
-4. **More stores, next-game suggestions, sharing with a group.**
+1. **Next**: **statuses and ratings** for each game, each account its own: playing and paused followed from
+   your sessions, and the games your time says you may have finished, confirmed or not with a swipe.
+   With them, **sharing with a group** and a first **next-game suggestion**, explained.
+2. **Searching your own backlog** by what you feel like playing, and **tokens for the public API.**
+3. **More stores.**
 
 What changed lately: the [commits on `main`](https://github.com/thomas-lg-lab/respawn/commits/main), one per
 pull request. No release is published yet; each one will list its pull requests in its notes.
