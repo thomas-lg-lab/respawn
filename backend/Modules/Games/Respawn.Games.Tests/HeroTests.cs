@@ -92,10 +92,111 @@ public sealed class HeroTests : IDisposable
         Assert.Single(steam.ImageRequests, request => request.Path == "620/library_hero.jpg");
         Assert.DoesNotContain(Files(), file => file.StartsWith("cover/", StringComparison.Ordinal));
 
+        // A store that stops saying where its hero is leaves the kept one the game's, and the game
+        // still says it has one.
+        await UpdateAsync(app, db => db.StoreEntries.Where(e => e.ExternalId == "620")
+            .ExecuteUpdateAsync(set => set.SetProperty(e => e.HeroPath, (string?)null)));
+        Assert.True(await HasHeroAsync(browser, games["Portal 2"]));
+
         // Nothing where Steam said Half-Life 2's is, and no artwork: none, which the browser keeps an hour.
         using var none = await browser.GetAsync($"/api/v1/games/{games["Half-Life 2"]}/hero");
         Assert.Equal("max-age=3600, private", none.Headers.CacheControl?.ToString());
         Assert.Equal((HttpStatusCode.NotFound, "no_hero"), await Task.FromResult(none).RefusalAsync());
+
+        // And from then on the game says it has none: the place Steam said is forgotten until it is
+        // asked again.
+        Assert.False(await HasHeroAsync(browser, games["Half-Life 2"]));
+    }
+
+    [Fact]
+    public async Task An_artwork_its_image_host_does_not_have_is_forgotten()
+    {
+        var (steam, igdb, clock) = (new FakeSteam(), new FakeIgdb(), new TestClock());
+        await using var app = await StartAsync(steam, igdb, clock);
+        using var browser = app.Browser();
+        var games = await ReadAllAsync(app, browser);
+        Assert.True(await HasHeroAsync(browser, games["Portal"]));
+
+        // Steam names none for Portal, and IGDB's host has nothing for its artwork.
+        Assert.Equal(
+            (HttpStatusCode.NotFound, "no_hero"),
+            await browser.GetAsync($"/api/v1/games/{games["Portal"]}/hero").RefusalAsync());
+
+        Assert.False(await HasHeroAsync(browser, games["Portal"]));
+        await using var scope = app.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
+        Assert.Null((await db.IgdbGames.AsNoTracking().SingleAsync(g => g.IgdbId == 71)).ArtworkImageId);
+    }
+
+    [Fact]
+    public async Task The_entries_asked_before_the_heroes_were_are_asked_for_them_alone()
+    {
+        var (steam, igdb, clock) = (new FakeSteam(), new FakeIgdb(), new TestClock());
+        steam.Images["620/library_hero.jpg"] = new(Jpeg);
+        igdb.Images["t_1080p/ar0fake71.jpg"] = new(IgdbJpeg);
+        await using var app = await StartAsync(steam, igdb, clock);
+        using var browser = app.Browser();
+        var games = await ReadAllAsync(app, browser);
+
+        // As the instance was before it asked for the heroes: the covers' places asked, not the heroes'.
+        var coversAskedAt = clock.Now;
+        await UpdateAsync(app, db => db.StoreEntries.ExecuteUpdateAsync(set => set
+            .SetProperty(e => e.HeroPath, (string?)null)
+            .SetProperty(e => e.HeroAskedAt, (DateTimeOffset?)null)));
+
+        // While Steam was not asked, IGDB's artwork is passed on, and neither kept nor settled: Steam
+        // may have its own.
+        using (var hero = await browser.GetAsync($"/api/v1/games/{games["Portal"]}/hero"))
+        {
+            Assert.Equal(IgdbJpeg, await hero.Content.ReadAsByteArrayAsync());
+            Assert.Equal("max-age=3600, private", hero.Headers.CacheControl?.ToString());
+        }
+
+        Assert.DoesNotContain(Files(), file => file.StartsWith("hero/", StringComparison.Ordinal));
+
+        // The store is asked again for the heroes alone: the covers' places and their moment stay as
+        // they were, and the covers kept on its word with them.
+        clock.Advance(CoverSchedule.RetryAfter + TimeSpan.FromMinutes(1));
+        await TurnAsync<CoverScheduler>(app);
+        await using var scope = app.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
+        var entries = await db.StoreEntries.AsNoTracking().OrderBy(e => e.ExternalId).ToListAsync();
+        Assert.Equal(
+            [("220", true), ("3999990", false), ("400", false), ("620", true)],
+            entries.Select(e => (e.ExternalId, e.HeroPath is not null)));
+        Assert.All(entries, entry => Assert.Equal((coversAskedAt, clock.Now), (entry.CoverAskedAt!.Value, entry.HeroAskedAt!.Value)));
+
+        // Portal 2's hero is now Steam's, settled and kept.
+        using var steams = await browser.GetAsync($"/api/v1/games/{games["Portal 2"]}/hero");
+        Assert.Equal(Jpeg, await steams.Content.ReadAsByteArrayAsync());
+        Assert.Equal(KeptAWeek, steams.Headers.CacheControl?.ToString());
+    }
+
+    [Fact]
+    public async Task The_games_igdb_read_before_it_was_asked_for_artworks_have_no_settled_hero()
+    {
+        var (steam, igdb, clock) = (new FakeSteam(), new FakeIgdb(), new TestClock());
+        await using var app = await StartAsync(steam, igdb, clock);
+        using var browser = app.Browser();
+        var games = await ReadAllAsync(app, browser);
+
+        // Portal as IGDB read it before: no artwork said, which says nothing yet.
+        await UpdateAsync(app, db => db.IgdbGames.Where(g => g.IgdbId == 71).ExecuteUpdateAsync(set => set
+            .SetProperty(g => g.ArtworkImageId, (string?)null)
+            .SetProperty(g => g.ArtworksRead, false)));
+
+        using var none = await browser.GetAsync($"/api/v1/games/{games["Portal"]}/hero");
+        Assert.Equal("no-store", none.Headers.CacheControl?.ToString());
+        Assert.Equal((HttpStatusCode.NotFound, "no_hero"), await Task.FromResult(none).RefusalAsync());
+    }
+
+    private static async Task<bool> HasHeroAsync(HttpClient browser, Guid gameId) =>
+        (await browser.GetAsync($"/api/v1/games/{gameId}").JsonAsync()).GetProperty("has_hero").GetBoolean();
+
+    private static async Task UpdateAsync(TestApp app, Func<GamesDbContext, Task> update)
+    {
+        await using var scope = app.Services.CreateAsyncScope();
+        await update(scope.ServiceProvider.GetRequiredService<GamesDbContext>());
     }
 
     [Fact]

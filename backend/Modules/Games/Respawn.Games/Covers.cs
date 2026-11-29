@@ -55,20 +55,36 @@ public sealed record CoverAnswer(CoverImage? Cover, bool Settled);
 /// <param name="AskedAt">When the store was last asked where the cover is; null while it never was.</param>
 /// <param name="HeroPath">Where the store said its wide image is (<see cref="ImageKinds.Hero"/>), asked with
 /// the cover's; null when it was not asked, or said none.</param>
+/// <param name="HeroAskedAt">When the store was last asked where the wide image is: with the cover's,
+/// except for an entry whose cover's place was asked before the wide images were; null while it never
+/// was.</param>
 public sealed record CoverEntry(
     Guid StoreEntryId,
     string Source,
     string ExternalId,
     string? CoverPath,
     DateTimeOffset? AskedAt = null,
-    string? HeroPath = null)
+    string? HeroPath = null,
+    DateTimeOffset? HeroAskedAt = null)
 {
     /// <summary>Whether the store was ever asked where the cover is.</summary>
     public bool Asked => AskedAt is not null;
+
+    /// <summary>When the store was last asked where the image of this kind is; null while it never was.</summary>
+    public DateTimeOffset? AskedAtFor(string kind) => kind == ImageKinds.Hero ? HeroAskedAt : AskedAt;
+
+    /// <summary>Whether the store was ever asked where the image of this kind is.</summary>
+    public bool AskedFor(string kind) => AskedAtFor(kind) is not null;
 }
 
 /// <summary>Where a store says a store entry's cover is, and its wide image; each null when it knows none.</summary>
-public sealed record CoverPath(Guid StoreEntryId, string? Path, string? HeroPath = null);
+/// <param name="StoreEntryId">The store entry.</param>
+/// <param name="Path">Where the cover is.</param>
+/// <param name="HeroPath">Where the wide image is.</param>
+/// <param name="WithCover">Whether the cover's place is kept too, with the moment it was asked: false
+/// for an entry whose cover's place is still current and was asked again for its wide image alone, so
+/// that a cover kept on the store's word still stands.</param>
+public sealed record CoverPath(Guid StoreEntryId, string? Path, string? HeroPath = null, bool WithCover = true);
 
 /// <summary>Where a store says a game's images are, as its connector understands it: the cover, and the
 /// wide image of its page (<see cref="ImageKinds.Hero"/>); each null when the store knows none.</summary>
@@ -108,7 +124,8 @@ public sealed class CoverGate : Gate<Guid>;
 /// <param name="ImageId">What names that image in the database's image host: that of the first of the
 /// game's store entries, in the order covers are looked for, whose database game has one; null when none
 /// has.</param>
-/// <param name="Asked">Whether the database was asked about every store entry of the game.</param>
+/// <param name="Asked">Whether the database was asked about every store entry of the game; for an
+/// artwork, also whether each of its games it knows was read since artworks were asked for.</param>
 /// <param name="SaidAt">When the database last said anything of the game: a store entry asked about, or
 /// its database game read; null when it never did.</param>
 public sealed record GameDataCover(string? ImageId, bool Asked, DateTimeOffset? SaidAt = null);

@@ -5,6 +5,7 @@ import { TranslocoDirective } from '@jsverse/transloco';
 import { LucideRefreshCw } from '@lucide/angular';
 import {
   ApiFailure,
+  GameQueries,
   type LibraryGame,
   LibraryQueries,
   LinkedAccountQueries,
@@ -102,6 +103,7 @@ type View = 'loading' | 'unavailable' | SyncView;
 })
 export class Home {
   private readonly library = inject(LibraryQueries);
+  private readonly gameQueries = inject(GameQueries);
   private readonly linked = inject(LinkedAccountQueries);
   private readonly language = inject(LanguageSetting);
   private readonly router = inject(Router);
@@ -188,6 +190,15 @@ export class Home {
   protected readonly resumed = computed(() =>
     lastPlayed(this.games.data() ?? [], this.language.current()),
   );
+
+  /**
+   * That game's own record, which says whether it has a wide image to stand on: the library does
+   * not. The same answer its page shows, so that page opens at once.
+   */
+  protected readonly resumedGame = injectQuery(() => ({
+    ...this.gameQueries.game(this.resumed()?.game_id ?? ''),
+    enabled: this.resumed() !== null,
+  }));
 
   protected readonly recently = computed(() =>
     playedRecently(this.games.data() ?? [], this.resumed(), this.language.current()),

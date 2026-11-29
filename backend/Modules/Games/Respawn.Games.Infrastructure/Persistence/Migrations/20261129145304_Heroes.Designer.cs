@@ -13,8 +13,8 @@ using Respawn.Games.Infrastructure.Persistence;
 namespace Respawn.Games.Infrastructure.Persistence.Migrations;
 
 [DbContext(typeof(GamesDbContext))]
-[Migration("20261129125533_Heroes")]
-partial class _20261129125533_Heroes
+[Migration("20261129145304_Heroes")]
+partial class _20261129145304_Heroes
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -100,6 +100,10 @@ partial class _20261129125533_Heroes
                     .HasMaxLength(200)
                     .HasColumnType("character varying(200)")
                     .HasColumnName("artwork_image_id");
+
+                b.Property<bool>("ArtworksRead")
+                    .HasColumnType("boolean")
+                    .HasColumnName("artworks_read");
 
                 b.Property<int?>("CompletelySeconds")
                     .HasColumnType("integer")
@@ -539,6 +543,10 @@ partial class _20261129125533_Heroes
                 b.Property<Guid>("GameId")
                     .HasColumnType("uuid")
                     .HasColumnName("game_id");
+
+                b.Property<DateTimeOffset?>("HeroAskedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("hero_asked_at");
 
                 b.Property<string>("HeroPath")
                     .HasMaxLength(200)

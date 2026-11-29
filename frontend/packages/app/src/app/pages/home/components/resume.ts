@@ -26,6 +26,8 @@ export class Resume {
   readonly language = input.required<string>();
   /** The moment "ago" is counted from. */
   readonly now = input.required<number>();
+  /** Whether the game says it has a wide image (`has_hero`); false while that is not known. */
+  readonly hasHero = input(false);
 
   /** Its title leads to its page, which leads back here. */
   protected readonly gamePage = gamePage;
@@ -36,11 +38,10 @@ export class Resume {
 
   protected readonly hue = computed(() => coverHue(this.game().game_id));
   protected readonly initial = computed(() => titleInitial(this.game().name, this.language()));
-  /**
-   * Its wide image: asked for whatever the library says, which does not know whether there is
-   * one; a game with none answers 404, which the browser keeps, and the banner keeps its ground.
-   */
-  protected readonly art = computed(() => heroAddress(this.game().game_id));
+  /** Its wide image, asked for only when the game says it has one: else the ground and the letter. */
+  protected readonly art = computed(() =>
+    this.hasHero() ? heroAddress(this.game().game_id) : undefined,
+  );
 
   /** The last session, as it reads inside a sentence: "yesterday", "3 days ago". */
   protected readonly last = computed(() => {

@@ -75,7 +75,7 @@ public sealed class CoverService(
 
         // A store's kept image stands on the stores' word alone: what the game database says is asked
         // only for its own image, or for a fetch.
-        if (kept is not null && keptFromStore && IsStoreImageCurrent(kept, entries, now) && await OpenAsync(kept, ct) is { } fromStore)
+        if (kept is not null && keptFromStore && IsStoreImageCurrent(kind, kept, entries, now) && await OpenAsync(kept, ct) is { } fromStore)
         {
             return new CoverAnswer(fromStore, true);
         }
@@ -84,7 +84,7 @@ public sealed class CoverService(
         var data = await catalogue.FindGameDataCoverAsync(gameId, kind, ct);
         if (kept is not null
             && !keptFromStore
-            && IsGameDataImageCurrent(kept, slot == ImageSlots.Own ? entries : [], data, now)
+            && IsGameDataImageCurrent(kind, kept, slot == ImageSlots.Own ? entries : [], data, now)
             && await OpenAsync(kept, ct) is { } current)
         {
             return new CoverAnswer(current, true);
@@ -149,11 +149,11 @@ public sealed class CoverService(
         : ([.. entries.Where(entry => ImageSlots.Of(entry.Source) == slot)], new GameDataCover(null, Asked: true));
 
     /// <summary>Whether a store's kept image still stands: it was asked for less than
-    /// <see cref="CoverSchedule.AskAgainAfter"/> ago, after its store last said where the cover is, a
-    /// store entry of its source still being the game's.</summary>
-    private static bool IsStoreImageCurrent(KeptImage kept, IReadOnlyList<CoverEntry> entries, DateTimeOffset now) =>
+    /// <see cref="CoverSchedule.AskAgainAfter"/> ago, after its store last said where the image of its
+    /// kind is, a store entry of its source still being the game's.</summary>
+    private static bool IsStoreImageCurrent(string kind, KeptImage kept, IReadOnlyList<CoverEntry> entries, DateTimeOffset now) =>
         kept.CheckedAt > now - CoverSchedule.AskAgainAfter
-        && entries.Any(entry => entry.Source == kept.Name.Source && entry.AskedAt is { } asked && kept.CheckedAt >= asked);
+        && entries.Any(entry => entry.Source == kept.Name.Source && entry.AskedAtFor(kind) is { } asked && kept.CheckedAt >= asked);
 
     /// <summary>Whether the game database's kept image still stands: it was asked for less than
     /// <see cref="CoverSchedule.AskAgainAfter"/> ago; no store with covers said anything since, which
@@ -161,9 +161,9 @@ public sealed class CoverService(
     /// gives the game, or the database said nothing since it was last looked for. A database that now
     /// gives none, or one its host does not have, leaves it standing once looked for, as a store's page
     /// that is gone does.</summary>
-    private bool IsGameDataImageCurrent(KeptImage kept, IReadOnlyList<CoverEntry> entries, GameDataCover data, DateTimeOffset now) =>
+    private bool IsGameDataImageCurrent(string kind, KeptImage kept, IReadOnlyList<CoverEntry> entries, GameDataCover data, DateTimeOffset now) =>
         kept.CheckedAt > now - CoverSchedule.AskAgainAfter
-        && WithCovers(entries).All(entry => entry.AskedAt is { } asked && kept.CheckedAt >= asked)
+        && WithCovers(entries).All(entry => entry.AskedAtFor(kind) is { } asked && kept.CheckedAt >= asked)
         && ((data.ImageId is { } image && kept.Name.Key.StartsWith(image + "-", StringComparison.Ordinal))
             || !(data.SaidAt > kept.CheckedAt));
 
@@ -270,15 +270,23 @@ public sealed class CoverService(
 
             try
             {
+                var asked = entry.AskedFor(kind);
                 var read = kind == ImageKinds.Hero
                     ? source.ReadHeroAsync(entry.ExternalId, entry.HeroPath, ct)
                     : source.ReadCoverAsync(entry.ExternalId, entry.CoverPath, ct);
                 if (await read is { } cover)
                 {
-                    return new Fetched(cover, entry.Source, entry.ExternalId, entry.Asked, entry.Asked);
+                    return new Fetched(cover, entry.Source, entry.ExternalId, asked, asked);
                 }
 
-                settled &= entry.Asked;
+                // A wide image has no address every game's had: where the store said one is and its
+                // image host has none, there is none, and the game no longer says it has one.
+                if (kind == ImageKinds.Hero && entry.HeroPath is { } said)
+                {
+                    await catalogue.ForgetHeroPathAsync(entry.StoreEntryId, said, ct);
+                }
+
+                settled &= asked;
             }
             catch (SourceException ex)
             {
@@ -299,6 +307,12 @@ public sealed class CoverService(
                 {
                     var stands = trouble is null && settled;
                     return new Fetched(cover, gameData.Source, image, stands, stands);
+                }
+
+                // Likewise for an artwork, the game database's only wide image of the game.
+                if (kind == ImageKinds.Hero)
+                {
+                    await catalogue.ForgetArtworkAsync(image, ct);
                 }
             }
             catch (SourceException ex)
@@ -377,9 +391,14 @@ public sealed class CoverService(
                 // naming others leaves out, which the store then does not know.
                 await catalogue.SetCoverPathsAsync(
                     [
-                        .. some.Select(entry => said.GetValueOrDefault(entry.ExternalId) is { } art
-                            ? new CoverPath(entry.StoreEntryId, Kept(art.Cover), Kept(art.Hero))
-                            : new CoverPath(entry.StoreEntryId, null)),
+                        .. some.Select(entry =>
+                        {
+                            // An entry due for its wide image alone keeps its cover's place and moment.
+                            var withCover = !(entry.AskedAt >= now - CoverSchedule.AskAgainAfter);
+                            return said.GetValueOrDefault(entry.ExternalId) is { } art
+                                ? new CoverPath(entry.StoreEntryId, Kept(art.Cover), Kept(art.Hero), withCover)
+                                : new CoverPath(entry.StoreEntryId, null, null, withCover);
+                        }),
                     ],
                     now,
                     ct);

@@ -81,7 +81,12 @@
       }
 
       @if (resumed(); as game) {
-        <rs-resume [game]="game" [language]="currentLanguage()" [now]="now()" />
+        <rs-resume
+          [game]="game"
+          [language]="currentLanguage()"
+          [now]="now()"
+          [hasHero]="resumedGame.data()?.has_hero ?? false"
+        />
       }
       @if (recently().games.length) {
         <rs-played-recently [played]="recently()" [language]="currentLanguage()" [now]="now()" />

@@ -78,16 +78,27 @@ public interface ICatalogue
     Task<IReadOnlyList<CoverEntry>?> FindCoverEntriesAsync(Guid gameId, CancellationToken ct);
 
     /// <summary>The linked accounts that own at least one store entry whose store was never asked
-    /// where its cover is, or was asked before <paramref name="askedBefore"/>, in no order.</summary>
+    /// where its cover is, or was asked before <paramref name="askedBefore"/>, or was never asked where
+    /// its wide image is, in no order.</summary>
     Task<IReadOnlyList<Guid>> ListAccountsWithCoverPathsDueAsync(DateTimeOffset askedBefore, CancellationToken ct);
 
     /// <summary>The store entries a linked account owns whose store was never asked where their cover
-    /// is, or was asked before <paramref name="askedBefore"/>, in no order.</summary>
+    /// is, or was asked before <paramref name="askedBefore"/>, or was never asked where their wide image
+    /// is, in no order.</summary>
     Task<IReadOnlyList<CoverEntry>> ListCoverPathsDueAsync(Guid linkedAccountId, DateTimeOffset askedBefore, CancellationToken ct);
 
-    /// <summary>Keeps where a store says these entries' covers are, none included, and that it was
-    /// asked at that moment.</summary>
+    /// <summary>Keeps where a store says these entries' wide images are, and their covers' when
+    /// <see cref="CoverPath.WithCover"/>, none included, and that it was asked at that moment.</summary>
     Task SetCoverPathsAsync(IReadOnlyCollection<CoverPath> paths, DateTimeOffset at, CancellationToken ct);
+
+    /// <summary>Forgets where a store said an entry's wide image is, while it is still that place: the
+    /// store's image host has nothing there. The store is asked again with the cover's place, at its
+    /// time.</summary>
+    Task ForgetHeroPathAsync(Guid storeEntryId, string path, CancellationToken ct);
+
+    /// <summary>Forgets the game database's artwork of this id, whichever of its games gives it: its
+    /// image host has nothing by that id. Read again with the rest of the game.</summary>
+    Task ForgetArtworkAsync(string imageId, CancellationToken ct);
 
     /// <summary>The image a game shows for a kind in a slot (<see cref="ImageSlots"/>), when one is kept.</summary>
     Task<KeptImage?> FindImageAsync(Guid gameId, string kind, string slot, CancellationToken ct);
@@ -108,9 +119,9 @@ public interface ICatalogue
     /// cover, or its artwork for <see cref="ImageKinds.Hero"/>.</summary>
     Task<GameDataCover> FindGameDataCoverAsync(Guid gameId, string kind, CancellationToken ct);
 
-    /// <summary>Whether a source has a wide image for the game (<see cref="ImageKinds.Hero"/>): a store
-    /// said where its own is, or the game database gives an artwork. False for a game the catalogue does
-    /// not have.</summary>
+    /// <summary>Whether the game has a wide image (<see cref="ImageKinds.Hero"/>): one is kept for it, a
+    /// store said where its own is, or the game database gives an artwork. False for a game the
+    /// catalogue does not have.</summary>
     Task<bool> HasHeroAsync(Guid gameId, CancellationToken ct);
 
     /// <summary>What each of these games has a cover from (<see cref="CoverOrigins"/>); a game with no

@@ -17,7 +17,7 @@ partial class GamesDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261129125533_Heroes";
+    public override string LastMigrationId => "20261129145304_Heroes";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -102,6 +102,10 @@ partial class GamesDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(200)
                     .HasColumnType("character varying(200)")
                     .HasColumnName("artwork_image_id");
+
+                b.Property<bool>("ArtworksRead")
+                    .HasColumnType("boolean")
+                    .HasColumnName("artworks_read");
 
                 b.Property<int?>("CompletelySeconds")
                     .HasColumnType("integer")
@@ -541,6 +545,10 @@ partial class GamesDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("GameId")
                     .HasColumnType("uuid")
                     .HasColumnName("game_id");
+
+                b.Property<DateTimeOffset?>("HeroAskedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("hero_asked_at");
 
                 b.Property<string>("HeroPath")
                     .HasMaxLength(200)
