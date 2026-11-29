@@ -30,6 +30,8 @@ public sealed record GameMatch(string ExternalId, string GameId);
 /// null when it does not say.</param>
 /// <param name="Similar">The database's games it lists as close to this one, by their ids, in its
 /// order; none when it lists none.</param>
+/// <param name="ArtworkImageId">What names its first artwork in the database's image host: a wide
+/// picture of the game, for the top of its page; null when it has none.</param>
 public sealed record GameFacts(
     string GameId,
     string? Name,
@@ -41,7 +43,8 @@ public sealed record GameFacts(
     string? Summary,
     TimeToBeat? TimeToBeat,
     DateOnly? ReleasedOn = null,
-    IReadOnlyList<string>? Similar = null);
+    IReadOnlyList<string>? Similar = null,
+    string? ArtworkImageId = null);
 
 /// <summary>How long the players who said so took to finish a game, in seconds: rushing it, at a normal
 /// pace, and doing everything. Each is null when nobody said.</summary>

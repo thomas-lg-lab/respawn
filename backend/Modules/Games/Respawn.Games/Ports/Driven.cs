@@ -104,8 +104,14 @@ public interface ICatalogue
     /// moment, and gave nothing newer.</summary>
     Task CheckedImageAsync(Guid gameId, string kind, string slot, DateTimeOffset at, CancellationToken ct);
 
-    /// <summary>The cover the game database gives a game (<see cref="GameDataCover"/>).</summary>
-    Task<GameDataCover> FindGameDataCoverAsync(Guid gameId, CancellationToken ct);
+    /// <summary>The image of a kind the game database gives a game (<see cref="GameDataCover"/>): its
+    /// cover, or its artwork for <see cref="ImageKinds.Hero"/>.</summary>
+    Task<GameDataCover> FindGameDataCoverAsync(Guid gameId, string kind, CancellationToken ct);
+
+    /// <summary>Whether a source has a wide image for the game (<see cref="ImageKinds.Hero"/>): a store
+    /// said where its own is, or the game database gives an artwork. False for a game the catalogue does
+    /// not have.</summary>
+    Task<bool> HasHeroAsync(Guid gameId, CancellationToken ct);
 
     /// <summary>What each of these games has a cover from (<see cref="CoverOrigins"/>); a game with no
     /// store entry is left out.</summary>
@@ -348,6 +354,12 @@ public interface IGameDataSource
     /// <exception cref="SourceException">The image host could not be read.</exception>
     Task<Cover?> ReadCoverAsync(string imageId, CancellationToken ct);
 
+    /// <summary>An artwork from its image host, by the id its games give it (<see cref="GameFacts.ArtworkImageId"/>),
+    /// in the size of a wide image across a page, or null when the host has no such image. Public, as a
+    /// cover is.</summary>
+    /// <exception cref="SourceException">The image host could not be read.</exception>
+    Task<Cover?> ReadArtworkAsync(string imageId, CancellationToken ct);
+
     /// <summary>The most of its own games asked about at once (<see cref="ReadGamesAsync"/>).</summary>
     int GamesPerRequest { get; }
 
@@ -414,12 +426,21 @@ public interface ICoverSource
     /// <exception cref="SourceException">The store could not be read.</exception>
     Task<Cover?> ReadCoverAsync(string externalId, string? path, CancellationToken ct);
 
-    /// <summary>Where the store says the covers of these games are, by the game's id in the store: a
-    /// short text the connector understands, never an image nor a whole address; null for a game the
-    /// store answers about and knows no cover of, or does not know, and for an id that cannot be a
-    /// game of the store, which is not sent. A game the answer says nothing about is left out.</summary>
+    /// <summary>The wide image of one game of the store (<see cref="ImageKinds.Hero"/>), or null when
+    /// the store has none or did not say where it is: there is no address every game's had.</summary>
+    /// <param name="externalId">The game's id in the store.</param>
+    /// <param name="path">Where the store said the image is (<see cref="ReadCoverPathsAsync"/>).</param>
+    /// <param name="ct">Gives up.</param>
+    /// <exception cref="SourceException">The store could not be read.</exception>
+    Task<Cover?> ReadHeroAsync(string externalId, string? path, CancellationToken ct);
+
+    /// <summary>Where the store says the images of these games are, by the game's id in the store: the
+    /// cover and the wide image, each a short text the connector understands, never an image nor a whole
+    /// address; <see cref="ArtPaths.None"/> for a game the store answers about and knows no image of, or
+    /// does not know, and for an id that cannot be a game of the store, which is not sent. A game the
+    /// answer says nothing about is left out.</summary>
     /// <param name="externalIds">At most <see cref="PathsPerRequest"/> ids.</param>
     /// <param name="ct">Gives up.</param>
     /// <exception cref="SourceException">The store could not be read.</exception>
-    Task<IReadOnlyDictionary<string, string?>> ReadCoverPathsAsync(IReadOnlyCollection<string> externalIds, CancellationToken ct);
+    Task<IReadOnlyDictionary<string, ArtPaths>> ReadCoverPathsAsync(IReadOnlyCollection<string> externalIds, CancellationToken ct);
 }

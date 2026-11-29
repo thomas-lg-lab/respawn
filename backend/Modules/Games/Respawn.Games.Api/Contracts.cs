@@ -255,6 +255,8 @@ public sealed record YearResponse(int Year, long Seconds, string Source, DateOnl
 /// <param name="GameData">What the game database (IGDB) says of the game, when it knows it; null
 /// otherwise, or while it was not asked.</param>
 /// <param name="Covers">The sources the game has a cover from, and the one the account chose.</param>
+/// <param name="HasHero">Whether a source has a wide image for the top of the game's page, to ask of
+/// /api/v1/games/{id}/hero: a store's library hero, or the game database's artwork.</param>
 public sealed record GameResponse(
     Guid GameId,
     string? Name,
@@ -266,7 +268,8 @@ public sealed record GameResponse(
     GameRankResponse? Rank,
     RemovedGameResponse? Removed,
     GameDataResponse? GameData,
-    GameCoversResponse Covers)
+    GameCoversResponse Covers,
+    bool HasHero)
 {
     public static GameResponse From(GameView view) =>
         new(
@@ -280,7 +283,8 @@ public sealed record GameResponse(
             view.Rank is { } rank ? new GameRankResponse(rank.Position, rank.Launched) : null,
             view.Removed is { } removed ? RemovedGameResponse.From(removed) : null,
             view.GameData is { } said ? GameDataResponse.From(said) : null,
-            GameCoversResponse.From(view.Covers));
+            GameCoversResponse.From(view.Covers),
+            view.HasHero);
 }
 
 /// <summary>What the game database says of a game, in its own words (IGDB: English).</summary>

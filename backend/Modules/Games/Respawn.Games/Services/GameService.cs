@@ -43,7 +43,8 @@ public sealed class GameService(
                 ? new GameDataSaid(
                     gameData.Source, said.Url, said.Genres, said.Themes, said.Summary, said.TimeToBeat, said.ReleasedOn,
                     await SimilarAsync(gameId, said.Similar ?? [], games, ct))
-                : null);
+                : null,
+            await catalogue.HasHeroAsync(gameId, ct));
     }
 
     /// <summary>How many games close to one its page lists.</summary>

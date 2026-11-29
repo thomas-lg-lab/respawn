@@ -794,6 +794,92 @@
         }
       }
     },
+    "/api/v1/games/{id}/hero": {
+      "get": {
+        "tags": [
+          "Games"
+        ],
+        "summary": "A game's wide image",
+        "description": "The wide image across the top of the game's page, as an image: the library hero its store gives it (Steam: 1920 x 620), or else the first artwork of the game database (IGDB: 1920 x 1080). Kept, tagged and cached as the game's own cover is (see the cover route); nobody chooses it. The game says has_hero when a source has one. A game without one answers 404 no_hero; a source that does not answer, 503 hero_unavailable, which is not kept.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The game, by its id in the catalogue.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "$ref": "#/components/schemas/Stream"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "$ref": "#/components/schemas/Stream"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "$ref": "#/components/schemas/Stream"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not Modified"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/library": {
       "get": {
         "tags": [
@@ -1957,7 +2043,8 @@
           "rank",
           "removed",
           "game_data",
-          "covers"
+          "covers",
+          "has_hero"
         ],
         "type": "object",
         "properties": {
@@ -2036,6 +2123,9 @@
           },
           "covers": {
             "$ref": "#/components/schemas/GameCoversResponse"
+          },
+          "has_hero": {
+            "type": "boolean"
           }
         }
       },

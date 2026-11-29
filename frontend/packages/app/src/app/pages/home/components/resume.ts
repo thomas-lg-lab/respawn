@@ -2,7 +2,7 @@ import { Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { LucidePlay } from '@lucide/angular';
-import type { LibraryGame } from '@respawn/data';
+import { type LibraryGame, heroAddress } from '@respawn/data';
 import { Button, Hero, Label } from '@respawn/ui';
 import { formatAgo, formatMoment, saidPlaytime } from '@app/format/format';
 import { coverHue, titleInitial } from '@app/games/game-list';
@@ -12,7 +12,8 @@ import { steamLaunchLink } from '@app/games/steam-launch';
 /**
  * The game to resume, the one played last, as a banner: its title, how long ago its last
  * session was, its playtime in all and over the last two weeks, and the way to launch it in
- * Steam when a copy of it is there, on a computer (a phone has no Steam client to ask). What
+ * Steam when a copy of it is there, on a computer (a phone has no Steam client to ask), over
+ * its wide image when a source has one. What
  * the store did not say is left out, never shown as zero. Its title leads to its page.
  */
 @Component({
@@ -35,6 +36,11 @@ export class Resume {
 
   protected readonly hue = computed(() => coverHue(this.game().game_id));
   protected readonly initial = computed(() => titleInitial(this.game().name, this.language()));
+  /**
+   * Its wide image: asked for whatever the library says, which does not know whether there is
+   * one; a game with none answers 404, which the browser keeps, and the banner keeps its ground.
+   */
+  protected readonly art = computed(() => heroAddress(this.game().game_id));
 
   /** The last session, as it reads inside a sentence: "yesterday", "3 days ago". */
   protected readonly last = computed(() => {

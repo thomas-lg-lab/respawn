@@ -48,6 +48,10 @@ public sealed class StoreEntryRow
     /// <summary>When the store was last asked where the cover is; null while it never was.</summary>
     public DateTimeOffset? CoverAskedAt { get; set; }
 
+    /// <summary>Where the store says the game's wide image is (its library hero), asked with the cover's
+    /// and in the same words. Null while the store was not asked, or knows none.</summary>
+    public string? HeroPath { get; set; }
+
     /// <summary>Which IGDB game this is (<see cref="IgdbGameRow"/>); null while IGDB was not asked, or
     /// does not know it. Several entries may be the same IGDB game: they are not merged for it.</summary>
     public long? IgdbId { get; set; }
@@ -79,6 +83,10 @@ public sealed class IgdbGameRow
 
     /// <summary>What names its cover in IGDB's image host.</summary>
     public string? CoverImageId { get; set; }
+
+    /// <summary>What names its first artwork in IGDB's image host: the wide image of its page when no
+    /// store has one.</summary>
+    public string? ArtworkImageId { get; set; }
 
     public List<string> Genres { get; set; } = [];
 

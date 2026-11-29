@@ -8,9 +8,10 @@ using Respawn.Games.Ports;
 namespace Respawn.Games.Steam;
 
 /// <summary>
-/// A Steam game's cover, the portrait image of the Steam library, from Steam's image host; and where
-/// Steam's store says that image is (<c>IStoreBrowseService/GetItems</c> with its assets). Neither
-/// needs a key, and none is sent: a cover is public.
+/// A Steam game's cover, the portrait image of the Steam library, and its library hero, the wide image
+/// across the top of its page in the library (1920 x 620), from Steam's image host; and where Steam's
+/// store says those images are (<c>IStoreBrowseService/GetItems</c> with its assets). Neither needs a
+/// key, and none is sent: an image is public. A hero is looked for only where the store said.
 ///
 /// An image is looked for where the store said, when it was asked, then at the two addresses every
 /// game had before the store gave each image a folder of its own: <c>library_600x900.jpg</c>, and
@@ -56,14 +57,20 @@ internal sealed partial class SteamCoverSource(SteamClient steam) : ICoverSource
     /// <summary>What <c>GetItems</c> takes in one request.</summary>
     public int PathsPerRequest => 50;
 
-    public async Task<Cover?> ReadCoverAsync(string externalId, string? path, CancellationToken ct)
+    public Task<Cover?> ReadCoverAsync(string externalId, string? path, CancellationToken ct) =>
+        ReadAsync(externalId, path is not null && IsPath(path) ? [path, .. FixedPaths.Where(place => place != path)] : FixedPaths, ct);
+
+    public Task<Cover?> ReadHeroAsync(string externalId, string? path, CancellationToken ct) =>
+        ReadAsync(externalId, path is not null && IsPath(path) ? [path] : [], ct);
+
+    /// <summary>The first image found at these places under the app's folder, in their order.</summary>
+    private async Task<Cover?> ReadAsync(string externalId, string[] places, CancellationToken ct)
     {
         if (!IsAppId(externalId))
         {
             return null;
         }
 
-        string[] places = path is not null && IsPath(path) ? [path, .. FixedPaths.Where(place => place != path)] : FixedPaths;
         foreach (var place in places)
         {
             HttpStatusCode status;
@@ -102,7 +109,7 @@ internal sealed partial class SteamCoverSource(SteamClient steam) : ICoverSource
         return null;
     }
 
-    public async Task<IReadOnlyDictionary<string, string?>> ReadCoverPathsAsync(IReadOnlyCollection<string> externalIds, CancellationToken ct)
+    public async Task<IReadOnlyDictionary<string, ArtPaths>> ReadCoverPathsAsync(IReadOnlyCollection<string> externalIds, CancellationToken ct)
     {
         ArgumentOutOfRangeException.ThrowIfGreaterThan(externalIds.Count, PathsPerRequest);
         string[] ids = [.. externalIds.Where(IsAppId).Distinct(StringComparer.Ordinal)];
@@ -110,7 +117,7 @@ internal sealed partial class SteamCoverSource(SteamClient steam) : ICoverSource
         // What is no app id is no game of the store: said as such, without asking, so that it is not
         // asked about again at every sync.
         var none = externalIds.Where(id => !IsAppId(id)).Distinct(StringComparer.Ordinal)
-            .ToDictionary(id => id, _ => (string?)null, StringComparer.Ordinal);
+            .ToDictionary(id => id, _ => ArtPaths.None, StringComparer.Ordinal);
         if (ids.Length == 0)
         {
             return none;
@@ -126,17 +133,17 @@ internal sealed partial class SteamCoverSource(SteamClient steam) : ICoverSource
         var paths = Paths(body, ids);
         foreach (var id in none.Keys)
         {
-            paths[id] = null;
+            paths[id] = ArtPaths.None;
         }
 
         return paths;
     }
 
-    /// <summary>What an answer says of the covers' places, for the games asked about and no other: a
-    /// place, or none for a game it names without one. A game the store does not know is named too,
-    /// without success and without assets; a game the answer does not name is not in what is
-    /// returned.</summary>
-    private static Dictionary<string, string?> Paths(string body, string[] asked)
+    /// <summary>What an answer says of the images' places, for the games asked about and no other: the
+    /// cover's and the library hero's, each none when the game is named without it. A game the store does
+    /// not know is named too, without success and without assets; a game the answer does not name is not
+    /// in what is returned.</summary>
+    private static Dictionary<string, ArtPaths> Paths(string body, string[] asked)
     {
         try
         {
@@ -148,7 +155,7 @@ internal sealed partial class SteamCoverSource(SteamClient steam) : ICoverSource
                 throw new SourceException(SourceError.Unreadable, "Steam's answer has no response");
             }
 
-            var paths = new Dictionary<string, string?>(StringComparer.Ordinal);
+            var paths = new Dictionary<string, ArtPaths>(StringComparer.Ordinal);
             if (!response.TryGetProperty("store_items", out var items))
             {
                 return paths;
@@ -171,15 +178,19 @@ internal sealed partial class SteamCoverSource(SteamClient steam) : ICoverSource
                     && success.TryGetInt32(out var code) && code == 1
                     && item.TryGetProperty("assets", out var assets)
                     && assets.ValueKind == JsonValueKind.Object
-                    && assets.TryGetProperty("library_capsule", out var capsule)
-                    && capsule.ValueKind == JsonValueKind.String
-                    && capsule.GetString() is { } path
-                    && IsPath(path)
-                        ? path
-                        : null;
+                        ? new ArtPaths(Asset(assets, "library_capsule"), Asset(assets, "library_hero"))
+                        : ArtPaths.None;
             }
 
             return paths;
+
+            static string? Asset(JsonElement assets, string name) =>
+                assets.TryGetProperty(name, out var asset)
+                && asset.ValueKind == JsonValueKind.String
+                && asset.GetString() is { } path
+                && IsPath(path)
+                    ? path
+                    : null;
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException or OverflowException)
         {

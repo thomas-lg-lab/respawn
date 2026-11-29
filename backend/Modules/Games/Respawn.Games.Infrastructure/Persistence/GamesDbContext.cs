@@ -78,6 +78,7 @@ public sealed class GamesDbContext(DbContextOptions<GamesDbContext> options) : D
             entry.Property(e => e.ExternalId).HasMaxLength(Limits.ExternalId);
             entry.Property(e => e.Name).HasMaxLength(Limits.Name);
             entry.Property(e => e.CoverPath).HasMaxLength(Limits.CoverPath);
+            entry.Property(e => e.HeroPath).HasMaxLength(Limits.CoverPath);
             entry.HasIndex(e => new { e.Source, e.ExternalId }).IsUnique();
             // A store's entries IGDB is to be asked about: never asked first, then the oldest asked.
             entry.HasIndex(e => new { e.Source, e.IgdbAskedAt });
@@ -225,6 +226,7 @@ public sealed class GamesDbContext(DbContextOptions<GamesDbContext> options) : D
             game.Property(g => g.Slug).HasMaxLength(Limits.GameDataWord);
             game.Property(g => g.Url).HasMaxLength(Limits.GameDataUrl);
             game.Property(g => g.CoverImageId).HasMaxLength(Limits.GameDataWord);
+            game.Property(g => g.ArtworkImageId).HasMaxLength(Limits.GameDataWord);
             game.Property(g => g.Summary).HasMaxLength(Limits.GameDataSummary);
             // Empty for the games read before IGDB was asked for them, until it is asked again.
             game.Property(g => g.Similar).HasDefaultValueSql("'{}'");

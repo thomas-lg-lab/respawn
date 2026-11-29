@@ -82,6 +82,7 @@ function eldenRing(values: Partial<Game> = {}): Game {
     removed: null,
     game_data: igdb(),
     covers: { sources: ['steam'], chosen: null },
+    has_hero: true,
     ...values,
   };
 }
@@ -207,6 +208,28 @@ describe('Game', () => {
     // Opened from its address: it leads back to the library.
     expect(text(screen, '[data-back]')).toBe('Bibliothèque');
     expect(screen.querySelector('[data-back]')?.getAttribute('href')).toBe('/library');
+  });
+
+  it('shows the wide image across the top of the hero when a source has one', async () => {
+    const { harness, screen } = await open(eldenRing());
+
+    const band = screen.querySelector('[data-hero] [data-band]')!;
+    expect(band.querySelector('img')?.getAttribute('src')).toBe(`/api/v1/games/${ID}/hero`);
+    expect(screen.querySelector('[data-hero]')?.hasAttribute('data-banded')).toBe(true);
+
+    // An image that does not load leaves the hero as it is without one.
+    band.querySelector('img')!.dispatchEvent(new Event('error'));
+    await harness.fixture.whenStable();
+    expect(screen.querySelector('[data-band]')).toBeNull();
+    expect(screen.querySelector('[data-hero]')?.hasAttribute('data-banded')).toBe(false);
+  });
+
+  it('asks for no wide image when no source has one', async () => {
+    const { screen } = await open(eldenRing({ has_hero: false }));
+
+    expect(screen.querySelector('[data-band]')).toBeNull();
+    expect(screen.querySelector('[data-hero]')?.hasAttribute('data-banded')).toBe(false);
+    expect(screen.querySelector('[data-cover] img')).not.toBeNull();
   });
 
   it('leads to IGDB only where IGDB knows the game, on its own site', async () => {

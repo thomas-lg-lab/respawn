@@ -6,7 +6,8 @@ namespace Respawn.Games.Igdb;
 
 /// <summary>
 /// IGDB's image host: a cover by the <c>image_id</c> IGDB gives it, in the size the library shows
-/// (<c>cover_big_2x</c>, 528 x 748). The images are public: no token, no client id is sent.
+/// (<c>cover_big_2x</c>, 528 x 748), and an artwork in the size of a page's width (<c>1080p</c>,
+/// 1920 x 1080). The images are public: no token, no client id is sent.
 ///
 /// Nothing IGDB says is passed on as it is. An address is built from an image id of a known shape, on
 /// one host; an image is one by its first bytes, whatever its headers say. A place the host says has
@@ -23,7 +24,10 @@ internal sealed partial class IgdbImages(IHttpClientFactory http)
     /// <summary>The size a cover is asked in: twice the 264 x 374 of <c>cover_big</c>.</summary>
     public const string CoverSize = "t_cover_big_2x";
 
-    /// <summary>The most an image may weigh: a cover is some tens of kilobytes.</summary>
+    /// <summary>The size an artwork is asked in: the width of Steam's library hero.</summary>
+    public const string ArtworkSize = "t_1080p";
+
+    /// <summary>The most an image may weigh: a cover is some tens of kilobytes, an artwork some hundreds.</summary>
     public const int MaxImageBytes = 5 * 1024 * 1024;
 
     /// <summary>The most images asked at once, and so the most connections kept to the host.</summary>
@@ -37,7 +41,13 @@ internal sealed partial class IgdbImages(IHttpClientFactory http)
 
     /// <summary>The cover of this id, or null when the host has none.</summary>
     /// <exception cref="SourceException">The host could not be read.</exception>
-    public async Task<Cover?> ReadCoverAsync(string imageId, CancellationToken ct)
+    public Task<Cover?> ReadCoverAsync(string imageId, CancellationToken ct) => ReadAsync(CoverSize, imageId, ct);
+
+    /// <summary>The artwork of this id, or null when the host has none.</summary>
+    /// <exception cref="SourceException">The host could not be read.</exception>
+    public Task<Cover?> ReadArtworkAsync(string imageId, CancellationToken ct) => ReadAsync(ArtworkSize, imageId, ct);
+
+    private async Task<Cover?> ReadAsync(string size, string imageId, CancellationToken ct)
     {
         if (!IdShape.IsMatch(imageId))
         {
@@ -52,7 +62,7 @@ internal sealed partial class IgdbImages(IHttpClientFactory http)
             try
             {
                 using var client = http.CreateClient(ClientName);
-                using var answer = await client.GetAsync($"{CoverSize}/{imageId}.jpg", HttpCompletionOption.ResponseHeadersRead, waiting.Token);
+                using var answer = await client.GetAsync($"{size}/{imageId}.jpg", HttpCompletionOption.ResponseHeadersRead, waiting.Token);
                 if (answer.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone)
                 {
                     return null;

@@ -765,9 +765,20 @@ describe('Home', () => {
       const games = played().map((each) =>
         each.name === 'Elden Ring' ? { ...each, name: '🎮 Arcade' } : each,
       );
-      const { screen } = await open([linkedAccount()], { games });
+      const { harness, screen } = await open([linkedAccount()], { games });
 
+      // The letter stands where the game has no wide image.
+      screen.querySelector('[data-resume] img')!.dispatchEvent(new Event('error'));
+      await harness.fixture.whenStable();
       expect(text(screen, '[data-resume] .letter')).toBe('🎮');
+    });
+
+    it('stands the game to resume on its wide image', async () => {
+      const { screen } = await open([linkedAccount()], { games: played() });
+
+      const art = screen.querySelector('[data-resume] img')!;
+      expect(art.getAttribute('src')).toMatch(/^\/api\/v1\/games\/[^/]+\/hero$/);
+      expect(screen.querySelector('[data-resume] .letter')).toBeNull();
     });
 
     it('offers no other draw when every game never launched is shown', async () => {
@@ -804,6 +815,7 @@ describe('Home', () => {
         removed: null,
         game_data: null,
         covers: { sources: [], chosen: null },
+        has_hero: false,
       });
       await server.answer(`/games/${elden.game_id}/months`, { months: [] });
       await harness.fixture.whenStable();

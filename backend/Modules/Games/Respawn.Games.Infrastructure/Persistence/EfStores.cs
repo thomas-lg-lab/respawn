@@ -332,16 +332,17 @@ internal sealed class EfCatalogue(GamesDbContext db) : ICatalogue
                 ? null
                 : new TimeToBeat(hastily, normally, completely, game.TimeToBeatCount),
             game.ReleasedOn,
-            [.. game.Similar.Select(id => id.ToString(CultureInfo.InvariantCulture))]);
+            [.. game.Similar.Select(id => id.ToString(CultureInfo.InvariantCulture))],
+            game.ArtworkImageId);
 
         static int? Said(int? seconds) => seconds > 0 ? seconds : null;
     }
 
-    public async Task<GameDataCover> FindGameDataCoverAsync(Guid gameId, CancellationToken ct)
+    public async Task<GameDataCover> FindGameDataCoverAsync(Guid gameId, string kind, CancellationToken ct)
     {
         var entries = await GameDataEntries(gameId).ToListAsync(ct);
         return new GameDataCover(
-            First(entries, e => e.CoverImageId),
+            First(entries, kind == ImageKinds.Hero ? e => e.ArtworkImageId : e => e.CoverImageId),
             entries.All(e => e.IgdbAskedAt != null),
             entries.SelectMany(e => new[] { e.IgdbAskedAt, e.ReadAt }).Max());
     }
@@ -366,6 +367,13 @@ internal sealed class EfCatalogue(GamesDbContext db) : ICatalogue
                 game.Any(row => row.HasData),
                 shown.GetValueOrDefault(game.Key)));
     }
+
+    public Task<bool> HasHeroAsync(Guid gameId, CancellationToken ct) =>
+        (from e in db.StoreEntries.AsNoTracking().Where(e => e.GameId == gameId)
+         join g in db.IgdbGames.AsNoTracking() on e.IgdbId equals (long?)g.IgdbId into said
+         from g in said.DefaultIfEmpty()
+         where e.HeroPath != null || (g != null && g.ArtworkImageId != null)
+         select e.Id).AnyAsync(ct);
 
     public async Task<IReadOnlyDictionary<string, IReadOnlyList<Guid>>> FindGamesOfGameDataAsync(IReadOnlyCollection<string> gameDataIds, CancellationToken ct)
     {
@@ -400,6 +408,7 @@ internal sealed class EfCatalogue(GamesDbContext db) : ICatalogue
             e.ExternalId,
             e.IgdbAskedAt,
             g == null ? null : g.CoverImageId,
+            g == null ? null : g.ArtworkImageId,
             g == null ? null : (DateTimeOffset?)g.ReadAt);
 
     /// <summary>The first value of the entries, in the order the covers are looked for: by store, then
@@ -413,6 +422,7 @@ internal sealed class EfCatalogue(GamesDbContext db) : ICatalogue
         string ExternalId,
         DateTimeOffset? IgdbAskedAt,
         string? CoverImageId,
+        string? ArtworkImageId,
         DateTimeOffset? ReadAt);
 
     public async Task<IReadOnlyDictionary<Guid, string?>> FindNamesAsync(IReadOnlyCollection<Guid> gameIds, CancellationToken ct)
@@ -425,7 +435,7 @@ internal sealed class EfCatalogue(GamesDbContext db) : ICatalogue
     {
         var entries = await db.StoreEntries.AsNoTracking()
             .Where(e => e.GameId == gameId)
-            .Select(e => new CoverEntry(e.Id, e.Source, e.ExternalId, e.CoverPath, e.CoverAskedAt))
+            .Select(e => new CoverEntry(e.Id, e.Source, e.ExternalId, e.CoverPath, e.CoverAskedAt, e.HeroPath))
             .ToListAsync(ct);
 
         // A game most often has an entry: the second question is for the id that is no game's.
@@ -446,7 +456,7 @@ internal sealed class EfCatalogue(GamesDbContext db) : ICatalogue
             .Join(db.StoreEntries.AsNoTracking(), o => o.StoreEntryId, e => e.Id, (o, e) => e)
             .Where(e => e.CoverAskedAt == null || e.CoverAskedAt < askedBefore)
             .OrderBy(e => e.Id)
-            .Select(e => new CoverEntry(e.Id, e.Source, e.ExternalId, e.CoverPath, e.CoverAskedAt))
+            .Select(e => new CoverEntry(e.Id, e.Source, e.ExternalId, e.CoverPath, e.CoverAskedAt, e.HeroPath))
             .ToListAsync(ct);
 
     public async Task SetCoverPathsAsync(IReadOnlyCollection<CoverPath> paths, DateTimeOffset at, CancellationToken ct)
@@ -458,6 +468,7 @@ internal sealed class EfCatalogue(GamesDbContext db) : ICatalogue
             if (entries.TryGetValue(path.StoreEntryId, out var entry))
             {
                 entry.CoverPath = path.Path;
+                entry.HeroPath = path.HeroPath;
                 entry.CoverAskedAt = at;
             }
         }
@@ -540,6 +551,7 @@ internal sealed class EfCatalogue(GamesDbContext db) : ICatalogue
             row.Slug = game.Slug;
             row.Url = game.Url;
             row.CoverImageId = game.CoverImageId;
+            row.ArtworkImageId = game.ArtworkImageId;
             row.Genres = [.. game.Genres];
             row.Themes = [.. game.Themes];
             row.Summary = game.Summary;

@@ -1,8 +1,8 @@
 import { Component, computed, input, linkedSignal, output } from '@angular/core';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { LucideArrowUpRight, LucidePlay } from '@lucide/angular';
-import { type Game, coverAddress } from '@respawn/data';
-import { Button, Cover } from '@respawn/ui';
+import { type Game, coverAddress, heroAddress } from '@respawn/data';
+import { Band, Button, Cover } from '@respawn/ui';
 import { formatAgo, formatMoment } from '@app/format/format';
 import {
   coverHue,
@@ -28,7 +28,8 @@ type Status =
   | { readonly kind: 'never' | 'missing' | 'removed' | 'notOwned' | 'unknown' };
 
 /**
- * The head of a game's page: its cover, which chooses among the game's covers when it has more
+ * The head of a game's page: its wide image across the top when a source has one, its cover,
+ * which chooses among the game's covers when it has more
  * than one, its title and where it stands, the way to its page on the store and, on a
  * computer, to launch it in Steam. A press of "launch" asks the Steam
  * client of the machine it is pressed on, so a device whose only pointer is a finger does
@@ -40,6 +41,7 @@ type Status =
     TranslocoDirective,
     LucideArrowUpRight,
     LucidePlay,
+    Band,
     Button,
     Cover,
     CoverChoice,
@@ -82,6 +84,16 @@ export class GameHero {
   protected readonly choosable = computed(() => this.game().covers.sources.length > 1);
   /** The cover could not be shown: the game has none, or its source did not answer. */
   protected readonly noCover = linkedSignal({ source: this.cover, computation: () => false });
+
+  /** The wide image could not be shown: the hero goes on without it, for this game. */
+  protected readonly noBand = linkedSignal({
+    source: () => this.game().game_id,
+    computation: () => false,
+  });
+  /** The game's wide image, when a source has one and it could be shown. */
+  protected readonly band = computed(() =>
+    this.game().has_hero && !this.noBand() ? heroAddress(this.game().game_id) : null,
+  );
 
   /** A game no source has named shows a question mark. */
   protected readonly initial = computed(
