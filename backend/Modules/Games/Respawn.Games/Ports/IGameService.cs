@@ -1,8 +1,20 @@
 namespace Respawn.Games.Ports;
 
-/// <summary>One game as an owner sees it, and the cover they choose for it. No store is asked.</summary>
+/// <summary>One game as an owner sees it, the cover they choose for it and what they say of it. No store
+/// is asked.</summary>
 public interface IGameService
 {
+    /// <summary>Sets a game's status by hand, for the owner alone, whether the game is in their library or
+    /// not. It stays until they take it away, whatever they play; null takes it away, the game keeping what
+    /// its sessions say, if anything. The same status again keeps its date.</summary>
+    /// <exception cref="GamesException"><see cref="GamesError.UnknownGame"/>.</exception>
+    Task<GameStanding> SetStatusAsync(Guid ownerId, Guid gameId, GameStatus? status, CancellationToken ct);
+
+    /// <summary>Says a game has no end to reach, for the owner alone, or takes that back. Said again, it
+    /// keeps its date.</summary>
+    /// <exception cref="GamesException"><see cref="GamesError.UnknownGame"/>.</exception>
+    Task<GameStanding> SetEndlessAsync(Guid ownerId, Guid gameId, bool endless, CancellationToken ct);
+
     /// <summary>Chooses the cover the owner sees for a game, by its source, among the game's
     /// (<see cref="GameCovers.Sources"/>); null, or the game's own cover's source, goes back to the
     /// game's own. Theirs alone: every other account keeps seeing what it chose.</summary>

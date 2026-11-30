@@ -25,7 +25,8 @@ public sealed class GamesController(ICoverService covers, IGameService games, IP
         "The catalogue's record with what the account owns of it: the entries it is owned through, as in "
         + "the library, each with its playtime and missing_since, their total, and its rank among the games "
         + "launched. Any game of the catalogue is answered: one that is not in the library has no entry "
-        + "and no rank, and one the account took out of it says so in removed. What was played of it over time is its months.")]
+        + "and no rank, and one the account took out of it says so in removed. Its status and endless_since "
+        + "are what the account says of it, in its library or not. What was played of it over time is its months.")]
     [ProducesResponseType<GameResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status404NotFound)]
@@ -64,6 +65,64 @@ public sealed class GamesController(ICoverService covers, IGameService games, IP
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status404NotFound)]
     public async Task<GameCoversResponse> ForgetCover([Description("The game, by its id in the catalogue.")] Guid id, CancellationToken ct) =>
         GameCoversResponse.From(await games.ChooseCoverAsync(Caller.Id(User), id, null, ct));
+
+    [HttpPut("games/{id:guid}/status")]
+    [Authorize]
+    [Produces("application/json")]
+    [EndpointSummary("Set a game's status by hand")]
+    [EndpointDescription(
+        "For the signed-in account alone, whether the game is in its library or not: to_play, playing, "
+        + "paused, finished or dropped, set_by hand. It stays until the account takes it away, whatever it "
+        + "plays. Setting the status it already has keeps its date. Answers what the account says of the "
+        + "game, as the game's route does.")]
+    [ProducesResponseType<GameStandingResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<GameStandingResponse> SetStatus(
+        [Description("The game, by its id in the catalogue.")] Guid id, StatusRequest request, CancellationToken ct) =>
+        GameStandingResponse.From(await games.SetStatusAsync(Caller.Id(User), id, StatusWords.ToStatus(request.Status), ct));
+
+    [HttpDelete("games/{id:guid}/status")]
+    [Authorize]
+    [Produces("application/json")]
+    [EndpointSummary("Take away a game's status set by hand")]
+    [EndpointDescription(
+        "The game's status is then what its sessions say, if anything. Taking away a status that was not "
+        + "set changes nothing.")]
+    [ProducesResponseType<GameStandingResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status404NotFound)]
+    public async Task<GameStandingResponse> ForgetStatus([Description("The game, by its id in the catalogue.")] Guid id, CancellationToken ct) =>
+        GameStandingResponse.From(await games.SetStatusAsync(Caller.Id(User), id, null, ct));
+
+    [HttpPut("games/{id:guid}/endless")]
+    [Authorize]
+    [Produces("application/json")]
+    [EndpointSummary("Say a game has no end to reach")]
+    [EndpointDescription(
+        "For the signed-in account alone: a sandbox, a game played on and on. Apart from its status, which "
+        + "its sessions keep following. Saying it again keeps its date.")]
+    [ProducesResponseType<GameStandingResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status404NotFound)]
+    public async Task<GameStandingResponse> MarkEndless([Description("The game, by its id in the catalogue.")] Guid id, CancellationToken ct) =>
+        GameStandingResponse.From(await games.SetEndlessAsync(Caller.Id(User), id, endless: true, ct));
+
+    [HttpDelete("games/{id:guid}/endless")]
+    [Authorize]
+    [Produces("application/json")]
+    [EndpointSummary("Take back that a game has no end")]
+    [EndpointDescription("Taking back what was not said changes nothing.")]
+    [ProducesResponseType<GameStandingResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status404NotFound)]
+    public async Task<GameStandingResponse> ForgetEndless([Description("The game, by its id in the catalogue.")] Guid id, CancellationToken ct) =>
+        GameStandingResponse.From(await games.SetEndlessAsync(Caller.Id(User), id, endless: false, ct));
 
     [HttpGet("credits")]
     [Authorize]

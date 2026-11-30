@@ -16,6 +16,8 @@ export function game(name: string | null, values: Partial<LibraryGame> = {}): Li
     themes: [],
     normally_seconds: null,
     store_tags: [],
+    status: null,
+    endless_since: null,
     ...values,
   };
 }

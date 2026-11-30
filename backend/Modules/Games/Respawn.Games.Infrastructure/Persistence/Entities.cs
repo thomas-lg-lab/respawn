@@ -395,3 +395,26 @@ public sealed class CoverChoiceRow
 
     public DateTimeOffset ChosenAt { get; set; }
 }
+
+/// <summary>The status an owner set by hand on a game (<see cref="StatusWords"/>): theirs alone, kept
+/// until they take it away.</summary>
+public sealed class StatusRow
+{
+    public Guid OwnerId { get; set; }
+
+    public Guid GameId { get; set; }
+
+    public string Status { get; set; } = "";
+
+    public DateTimeOffset SetAt { get; set; }
+}
+
+/// <summary>A game its owner says has no end to reach.</summary>
+public sealed class EndlessMarkRow
+{
+    public Guid OwnerId { get; set; }
+
+    public Guid GameId { get; set; }
+
+    public DateTimeOffset MarkedAt { get; set; }
+}

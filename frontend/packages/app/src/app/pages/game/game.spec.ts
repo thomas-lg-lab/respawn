@@ -83,6 +83,8 @@ function eldenRing(values: Partial<Game> = {}): Game {
     game_data: igdb(),
     covers: { sources: ['steam'], chosen: null },
     has_hero: true,
+    status: null,
+    endless_since: null,
     ...values,
   };
 }

@@ -75,6 +75,8 @@ describe('the time map', () => {
       themes: [],
       normally_seconds: null,
       store_tags: [],
+      status: null,
+      endless_since: null,
       ...values,
     });
     const now = Date.parse('2026-11-24T12:00:00Z');
