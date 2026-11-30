@@ -45,21 +45,38 @@ public sealed class GameService(
                     await SimilarAsync(gameId, said.Similar ?? [], games, ct))
                 : null,
             await catalogue.HasHeroAsync(gameId, ct),
-            await library.FindStandingAsync(ownerId, gameId, ct));
+            // In the library, with the status its sessions give it while none was set; outside, what was said.
+            owned?.Standing ?? await library.FindStandingAsync(ownerId, gameId, ct));
     }
 
     public async Task<GameStanding> SetStatusAsync(Guid ownerId, Guid gameId, GameStatus? status, CancellationToken ct)
     {
         _ = await catalogue.FindGameAsync(gameId, ct) ?? throw new GamesException(GamesError.UnknownGame);
         await library.SetStatusAsync(ownerId, gameId, status, clock.GetUtcNow(), ct);
-        return await library.FindStandingAsync(ownerId, gameId, ct);
+        return await StandingAsync(ownerId, gameId, ct);
     }
 
     public async Task<GameStanding> SetEndlessAsync(Guid ownerId, Guid gameId, bool endless, CancellationToken ct)
     {
         _ = await catalogue.FindGameAsync(gameId, ct) ?? throw new GamesException(GamesError.UnknownGame);
         await library.SetEndlessAsync(ownerId, gameId, endless, clock.GetUtcNow(), ct);
-        return await library.FindStandingAsync(ownerId, gameId, ct);
+        return await StandingAsync(ownerId, gameId, ct);
+    }
+
+    /// <summary>What the owner says of a game, with the status its sessions give it while none was set,
+    /// as its page and the library read it: a status taken away is answered by the one the sessions give
+    /// back.</summary>
+    private async Task<GameStanding> StandingAsync(Guid ownerId, Guid gameId, CancellationToken ct)
+    {
+        var said = await library.FindStandingAsync(ownerId, gameId, ct);
+        if (said.Status is not null)
+        {
+            return said;
+        }
+
+        var owned = OwnedGames.Of(await library.ListAsync(ownerId, ct), sources, clock.GetUtcNow())
+            .FirstOrDefault(game => game.GameId == gameId);
+        return owned?.Standing ?? said;
     }
 
     /// <summary>How many games close to one its page lists.</summary>
