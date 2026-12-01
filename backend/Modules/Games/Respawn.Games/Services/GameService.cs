@@ -49,10 +49,11 @@ public sealed class GameService(
             owned?.Standing ?? await library.FindStandingAsync(ownerId, gameId, ct));
     }
 
-    public async Task<GameStanding> SetStatusAsync(Guid ownerId, Guid gameId, GameStatus? status, CancellationToken ct)
+    public async Task<GameStanding> SetStatusAsync(
+        Guid ownerId, Guid gameId, GameStatus? status, DateTimeOffset? since, CancellationToken ct)
     {
         _ = await catalogue.FindGameAsync(gameId, ct) ?? throw new GamesException(GamesError.UnknownGame);
-        await library.SetStatusAsync(ownerId, gameId, status, clock.GetUtcNow(), ct);
+        await library.SetStatusAsync(ownerId, gameId, status, NotAfterNow(since), ct);
         return await StandingAsync(ownerId, gameId, ct);
     }
 
@@ -66,19 +67,40 @@ public sealed class GameService(
     public async Task<GameStanding> SetNotFinishedAsync(Guid ownerId, Guid gameId, bool notFinished, CancellationToken ct)
     {
         _ = await catalogue.FindGameAsync(gameId, ct) ?? throw new GamesException(GamesError.UnknownGame);
-        TimeSpan? playtime = null;
-        if (notFinished)
-        {
-            var owned = OwnedGames.Of(await library.ListGameAsync(ownerId, gameId, ct), sources, clock.GetUtcNow())
-                .SingleOrDefault() ?? throw new GamesException(GamesError.NotInLibrary);
-            // A game never played would keep no time, and its answer would hold nothing back.
-            playtime = owned.Playtime is { } played && played > TimeSpan.Zero
-                ? played
-                : throw new GamesException(GamesError.NotPlayed);
-        }
-
+        var playtime = notFinished ? await PlayedAsync(ownerId, gameId, ct) : (TimeSpan?)null;
         await library.SetNotFinishedAsync(ownerId, gameId, playtime, clock.GetUtcNow(), ct);
         return await StandingAsync(ownerId, gameId, ct);
+    }
+
+    public async Task<GameStanding> PutBackNotFinishedAsync(
+        Guid ownerId, Guid gameId, NotFinishedAnswer answer, CancellationToken ct)
+    {
+        _ = await catalogue.FindGameAsync(gameId, ct) ?? throw new GamesException(GamesError.UnknownGame);
+        // Kept as an answer of now would be: of a game of the library, played, and never more than it was.
+        var played = await PlayedAsync(ownerId, gameId, ct);
+        var playtime = answer.Playtime < played ? answer.Playtime : played;
+        await library.SetNotFinishedAsync(ownerId, gameId, playtime, NotAfterNow(answer.At), ct);
+        return await StandingAsync(ownerId, gameId, ct);
+    }
+
+    /// <summary>The time the owner played a game of their library, which an answer not finished keeps.</summary>
+    /// <exception cref="GamesException"><see cref="GamesError.NotInLibrary"/>, <see cref="GamesError.NotPlayed"/>.</exception>
+    private async Task<TimeSpan> PlayedAsync(Guid ownerId, Guid gameId, CancellationToken ct)
+    {
+        var owned = OwnedGames.Of(await library.ListGameAsync(ownerId, gameId, ct), sources, clock.GetUtcNow())
+            .SingleOrDefault() ?? throw new GamesException(GamesError.NotInLibrary);
+        // A game never played would keep no time, and its answer would hold nothing back.
+        return owned.Playtime is { } played && played > TimeSpan.Zero
+            ? played
+            : throw new GamesException(GamesError.NotPlayed);
+    }
+
+    /// <summary>A date given to put something back, in UTC as the database keeps it, or now: never one to
+    /// come.</summary>
+    private DateTimeOffset NotAfterNow(DateTimeOffset? at)
+    {
+        var now = clock.GetUtcNow();
+        return at is { } given && given < now ? given.ToUniversalTime() : now;
     }
 
     /// <summary>What the owner says of a game, with the status its sessions give it while none was set,

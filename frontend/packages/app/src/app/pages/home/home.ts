@@ -24,6 +24,7 @@ import { Activity } from './components/activity';
 import { Backlog, hasBacklog } from './components/backlog';
 import { Figures } from './components/figures';
 import { FirstSync } from './components/first-sync';
+import { MaybeFinishedBlock } from './components/maybe-finished';
 import { NoAccount } from './components/no-account';
 import { PlayedRecently } from './components/played-recently';
 import { RandomPicks } from './components/random-picks';
@@ -89,6 +90,7 @@ type View = 'loading' | 'unavailable' | SyncView;
     Activity,
     Figures,
     FirstSync,
+    MaybeFinishedBlock,
     NoAccount,
     PlayedRecently,
     RandomPicks,
@@ -157,6 +159,15 @@ export class Home {
    */
   protected readonly pastYears = injectQuery(() => ({
     ...this.library.years(),
+    enabled: this.view() === 'ready',
+  }));
+
+  /**
+   * The games that may be finished, asked with the rest: a block leads to them while one is left.
+   * Not being able to tell is not worth a word here: the block is just not drawn.
+   */
+  protected readonly maybeFinished = injectQuery(() => ({
+    ...this.library.maybeFinished(),
     enabled: this.view() === 'ready',
   }));
 

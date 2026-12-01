@@ -7,6 +7,7 @@ import type {
   LibraryHistory,
   LibraryStats,
   LibraryYears,
+  MaybeFinished,
   StoreTags,
 } from '../models/models';
 
@@ -18,7 +19,14 @@ export const libraryKeys = {
   history: ['library', 'history'] as const,
   years: ['library', 'years'] as const,
   storeTags: ['library', 'store-tags'] as const,
+  maybeFinished: ['library', 'maybe-finished'] as const,
 };
+
+/**
+ * The key of the deck of maybe finished: the same list, read for one visit of the deck. Outside
+ * `['library']`, so that nothing marks it stale or asks it again while the deck is answered.
+ */
+export const deckKey = ['maybe-finished-deck'] as const;
 
 /** The most games the API gives in one answer. */
 const PAGE = 500;
@@ -85,6 +93,38 @@ export class LibraryQueries {
       queryFn: () => this.api.get<StoreTags>('/store-tags'),
       staleTime: Infinity,
     });
+  }
+
+  /**
+   * The games that may be finished, the last played first: a sync that adds time may add some,
+   * and an answer about one takes it off (the game's answers mark this stale).
+   */
+  maybeFinished() {
+    return queryOptions({
+      queryKey: libraryKeys.maybeFinished,
+      queryFn: () => this.readMaybeFinished(),
+      staleTime: Infinity,
+    });
+  }
+
+  /**
+   * The same list, as the deck answers it: read anew each time the deck opens, never from what
+   * an earlier visit or the home kept, then left as it was while the deck is open, the cards not
+   * moving under the hand that answers them. Forgotten once the deck is left.
+   */
+  maybeFinishedDeck() {
+    return queryOptions({
+      queryKey: deckKey,
+      queryFn: () => this.readMaybeFinished(),
+      staleTime: Infinity,
+      gcTime: 0,
+      refetchOnWindowFocus: false,
+      refetchOnReconnect: false,
+    });
+  }
+
+  private async readMaybeFinished() {
+    return (await this.api.get<MaybeFinished>('/library/maybe-finished')).games;
   }
 
   /**
