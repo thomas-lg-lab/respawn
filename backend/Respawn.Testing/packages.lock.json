@@ -524,7 +524,7 @@
       "respawn.persistence": {
         "type": "Project",
         "dependencies": {
-          "Npgsql": "[10.0.4, )",
+          "Npgsql": "[11.0.0, )",
           "Respawn.SharedKernel": "[1.0.0, )"
         }
       },
