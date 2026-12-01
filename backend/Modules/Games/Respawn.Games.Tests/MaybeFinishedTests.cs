@@ -50,6 +50,12 @@ public sealed class MaybeFinishedTests
         Assert.Equal(Portal2Seconds * 3 / 2, NotFinished(await browser.PutAsync($"/api/v1/games/{portal2}/not-finished", null).JsonAsync()));
         Assert.Empty(await OfferedAsync(browser));
 
+        // Time lost since the answer (an account unlinked): the answer no longer holds back the game.
+        await SetPlaytimeAsync(app, portal2, Portal2Seconds * 3 / 2 - 1);
+        Assert.Single(await OfferedAsync(browser));
+        Assert.Equal(Portal2Seconds * 3 / 2 - 1, NotFinished(await browser.PutAsync($"/api/v1/games/{portal2}/not-finished", null).JsonAsync()));
+        Assert.Empty(await OfferedAsync(browser));
+
         // Taken back, twice: the game is offered again.
         foreach (var _ in new[] { 1, 2 })
         {
@@ -96,8 +102,13 @@ public sealed class MaybeFinishedTests
     {
         await using var app = await StartAsync();
         using var browser = app.Browser();
-        var portal2 = (await ReadAsync(app, browser))["Portal 2"];
+        var games = await ReadAsync(app, browser);
+        var portal2 = games["Portal 2"];
         var unknown = Guid.CreateVersion7();
+
+        // A game never played has no time to keep: nothing is kept.
+        Assert.Equal((HttpStatusCode.Conflict, "not_played"), await browser.PutAsync($"/api/v1/games/{games["Portal"]}/not-finished", null).RefusalAsync());
+        Assert.Null(NotFinished(await browser.GetAsync($"/api/v1/games/{games["Portal"]}").JsonAsync()));
 
         Assert.Equal((HttpStatusCode.NotFound, "unknown_game"), await browser.PutAsync($"/api/v1/games/{unknown}/not-finished", null).RefusalAsync());
         Assert.Equal((HttpStatusCode.NotFound, "unknown_game"), await browser.DeleteAsync($"/api/v1/games/{unknown}/not-finished").RefusalAsync());
@@ -125,7 +136,7 @@ public sealed class MaybeFinishedTests
         string[] StatusesOf(string path, string method) =>
             [.. paths.GetProperty(path).GetProperty(method).GetProperty("responses").EnumerateObject().Select(response => response.Name).Order()];
         Assert.Equal(["200", "401"], StatusesOf("/api/v1/library/maybe-finished", "get"));
-        Assert.Equal(["200", "401", "403", "404"], StatusesOf("/api/v1/games/{id}/not-finished", "put"));
+        Assert.Equal(["200", "401", "403", "404", "409"], StatusesOf("/api/v1/games/{id}/not-finished", "put"));
         Assert.Equal(["200", "401", "403", "404"], StatusesOf("/api/v1/games/{id}/not-finished", "delete"));
 
         var schemas = document.GetProperty("components").GetProperty("schemas");

@@ -57,6 +57,7 @@ public static class GamesApi
         GamesError.NoHero => Error(404, "no_hero", "This game has no wide image."),
         GamesError.NoSuchCover => Error(409, "no_such_cover", "This game has no cover from that source."),
         GamesError.NotInLibrary => Error(404, "not_in_library", "This game is not in the library."),
+        GamesError.NotPlayed => Error(409, "not_played", "This game was never played."),
         GamesError.StillListed => Error(409, "still_listed", "This game is still listed by its store."),
         GamesError.NotRemoved => Error(404, "not_removed", "This game was not taken out of the library."),
         GamesError.NotBack => Error(409, "not_back", "No store lists this game again."),

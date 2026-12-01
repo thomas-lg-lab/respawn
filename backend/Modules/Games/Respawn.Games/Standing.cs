@@ -67,7 +67,9 @@ public static class MaybeFinished
 
     /// <summary>Whether a game of the library is offered: its playtime reaches the game database's normal
     /// duration; it is not finished or dropped by hand, nor said to have no end; and, answered "not
-    /// finished", it was played half as long again since.</summary>
+    /// finished", it was played half as long again since. An answer given over more time than the game has
+    /// now (an account unlinked since, a store entry taken out) no longer holds: the game is offered again
+    /// rather than kept back by time it lost.</summary>
     public static bool Offers(OwnedGame game)
     {
         if (game.NormallySeconds is not > 0 || game.Playtime is not { } played
@@ -79,7 +81,7 @@ public static class MaybeFinished
         var said = game.Standing ?? GameStanding.None;
         return said.EndlessSince is null
             && said.Status is not { Origin: StatusOrigin.Hand, Status: GameStatus.Finished or GameStatus.Dropped }
-            && (said.NotFinished is not { } answer || played >= answer.Playtime * Again);
+            && (said.NotFinished is not { } answer || played < answer.Playtime || played >= answer.Playtime * Again);
     }
 }
 

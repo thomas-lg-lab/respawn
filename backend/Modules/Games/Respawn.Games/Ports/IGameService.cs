@@ -20,7 +20,8 @@ public interface IGameService
     /// again. Said again, the answer takes the time of now. False takes the answer back, and the game is
     /// offered again as long as it may be finished.</summary>
     /// <exception cref="GamesException"><see cref="GamesError.UnknownGame"/>; or
-    /// <see cref="GamesError.NotInLibrary"/>, for an answer: a game not in the library has no time played.</exception>
+    /// <see cref="GamesError.NotInLibrary"/>, for an answer: a game not in the library has no time played;
+    /// <see cref="GamesError.NotPlayed"/>, for an answer on a game of the library never played.</exception>
     Task<GameStanding> SetNotFinishedAsync(Guid ownerId, Guid gameId, bool notFinished, CancellationToken ct);
 
     /// <summary>Chooses the cover the owner sees for a game, by its source, among the game's

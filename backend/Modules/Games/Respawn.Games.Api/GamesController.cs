@@ -131,11 +131,13 @@ public sealed class GamesController(ICoverService covers, IGameService games, IP
     [EndpointDescription(
         "For the signed-in account alone, with the time it played the game so far: the game is not offered "
         + "again as maybe finished until it is played half as long again. Answering again takes the time of "
-        + "now. To say it is finished, set its status; to say it has no end, mark it endless.")]
+        + "now. To say it is finished, set its status; to say it has no end, mark it endless. A game never "
+        + "played has no time to keep: 409 not_played.")]
     [ProducesResponseType<GameStandingResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status409Conflict)]
     public async Task<GameStandingResponse> AnswerNotFinished([Description("The game, by its id in the catalogue.")] Guid id, CancellationToken ct) =>
         GameStandingResponse.From(await games.SetNotFinishedAsync(Caller.Id(User), id, notFinished: true, ct));
 

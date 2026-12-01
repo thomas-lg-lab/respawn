@@ -965,7 +965,7 @@ export interface paths {
         get?: never;
         /**
          * Answer that a game offered as maybe finished is not
-         * @description For the signed-in account alone, with the time it played the game so far: the game is not offered again as maybe finished until it is played half as long again. Answering again takes the time of now. To say it is finished, set its status; to say it has no end, mark it endless.
+         * @description For the signed-in account alone, with the time it played the game so far: the game is not offered again as maybe finished until it is played half as long again. Answering again takes the time of now. To say it is finished, set its status; to say it has no end, mark it endless. A game never played has no time to keep: 409 not_played.
          */
         put: {
             parameters: {
@@ -1008,6 +1008,15 @@ export interface paths {
                 };
                 /** @description Not Found */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };

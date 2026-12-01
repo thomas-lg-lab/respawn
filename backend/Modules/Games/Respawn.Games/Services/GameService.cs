@@ -71,7 +71,10 @@ public sealed class GameService(
         {
             var owned = OwnedGames.Of(await library.ListGameAsync(ownerId, gameId, ct), sources, clock.GetUtcNow())
                 .SingleOrDefault() ?? throw new GamesException(GamesError.NotInLibrary);
-            playtime = owned.Playtime ?? TimeSpan.Zero;
+            // A game never played would keep no time, and its answer would hold nothing back.
+            playtime = owned.Playtime is { } played && played > TimeSpan.Zero
+                ? played
+                : throw new GamesException(GamesError.NotPlayed);
         }
 
         await library.SetNotFinishedAsync(ownerId, gameId, playtime, clock.GetUtcNow(), ct);
