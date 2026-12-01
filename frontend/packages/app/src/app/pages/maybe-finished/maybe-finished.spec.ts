@@ -166,6 +166,25 @@ describe('Maybe finished', () => {
     expect(text(screen, '[data-deck-done] h2')).toBe('Plus rien à confirmer');
   });
 
+  it('shows the next card under the one to answer, out of reach, and none under the last', async () => {
+    const [hades, celeste] = offered();
+    const { harness, server, screen } = await open([hades!, celeste!]);
+
+    const next = () => screen.querySelector<HTMLElement>('[data-next-card]');
+    expect(next()!.hasAttribute('inert')).toBe(true);
+    expect(next()!.getAttribute('aria-hidden')).toBe('true');
+    expect(text(next()!, '[data-name]')).toBe('Celeste');
+    expect(text(next()!, '[data-position]')).toBe('2 sur 2');
+
+    answer(screen, 'finished').click();
+    (await server.request(`/games/${hades!.game_id}/status`)).flush(
+      standing({ status: { value: 'finished', set_by: 'hand', since: SINCE } }),
+    );
+    await harness.fixture.whenStable();
+    expect(text(screen, '[data-deck-card] [data-name]')).toBe('Celeste');
+    expect(next()).toBeNull();
+  });
+
   it('answers no end with a swipe up, and nothing with one down', async () => {
     const [hades] = offered();
     const { harness, server, screen } = await open([hades!]);

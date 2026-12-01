@@ -25,6 +25,19 @@ function away(answer: DeckAnswer): Keyframe {
 const REST: Keyframe = { transform: 'none', opacity: 1 };
 
 /**
+ * How the next card shows under the one answered: a little smaller and lower at rest, its edge only
+ * in view, what it says faint over the deck; as the card above leans (`lean`, 0 to 1), it comes
+ * forward, as it is once letting go would answer.
+ */
+export function under(lean: number): { transform: string; opacity: number } {
+  const rest = 1 - lean;
+  return {
+    transform: `translateY(${24 * rest}px) scale(${1 - 0.06 * rest})`,
+    opacity: 1 - 0.65 * rest,
+  };
+}
+
+/**
  * A card sent by a button or a key: it moves off a little with its stamp on, holds it a moment in
  * view, then goes on further than a swiped one as it fades.
  */
@@ -102,9 +115,21 @@ export function cardLeaves(target: Element, answer: DeckAnswer | null, done: () 
 }
 
 /**
- * A card coming: from the side it left by when it comes back (an answer taken back or refused),
- * from nowhere otherwise, fading in over the deck.
+ * A card coming: from the side it left by when it comes back (an answer taken back or refused);
+ * otherwise from under the deck, where it was as the next card (`lean`, how far it had come
+ * forward), to its place.
  */
-export function cardArrives(target: Element, back: DeckAnswer | null, done: () => void): void {
-  play(target, [back ? away(back) : { opacity: 0 }, REST], 'cubic-bezier(.2,.8,.3,1)', done);
+export function cardArrives(
+  target: Element,
+  back: DeckAnswer | null,
+  lean: number,
+  done: () => void,
+): void {
+  const from = back ? away(back) : { ...under(lean), opacity: 1 };
+  play(target, [from, REST], 'cubic-bezier(.2,.8,.3,1)', done, back ? MOTION_MS : SENT_MS / 2);
+}
+
+/** The next card coming under the deck once the one above it moved up: it fades in there. */
+export function cardComesUnder(target: Element, done: () => void): void {
+  play(target, [{ opacity: 0 }, { opacity: 1 }], 'ease-out', done);
 }

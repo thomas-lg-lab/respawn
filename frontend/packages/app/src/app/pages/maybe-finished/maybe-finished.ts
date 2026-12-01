@@ -9,7 +9,7 @@ import { failureKey } from '@app/errors/failure-message';
 import { LanguageSetting } from '@app/i18n/language';
 import { DeckCard } from './components/deck-card';
 import { type DeckAnswer, type Given, statusBefore, tally } from './deck';
-import { cardArrives, cardLeaves } from './motion';
+import { cardArrives, cardComesUnder, cardLeaves, under } from './motion';
 
 /** Where the system's shortcuts take Command rather than Control. */
 const APPLE = /Mac|iPhone|iPad/.test(navigator.platform);
@@ -79,7 +79,20 @@ export class MaybeFinished {
   protected readonly current = computed(
     () => this.cards()?.find((game) => !this.answered().has(game.game_id)) ?? null,
   );
+  /** The card after it, shown under it: the next of the deck not answered. */
+  protected readonly next = computed(() => {
+    const current = this.current();
+    return (
+      this.cards()?.find((game) => game !== current && !this.answered().has(game.game_id)) ?? null
+    );
+  });
   protected readonly last = computed(() => this.given().at(-1) ?? null);
+
+  /** How far the card shown leans towards an answer: the next one comes forward with it. */
+  protected readonly lean = signal(0);
+  protected readonly under = computed(() => under(this.lean()));
+  /** How far the next card had come forward when the card above it was answered. */
+  private promoted = 0;
   protected readonly counted = computed(() => tally(this.given()));
 
   private readonly status = injectMutation(() => this.gameQueries.setStatus());
@@ -101,6 +114,8 @@ export class MaybeFinished {
     if (!game) return;
     const said: Given = { game, answer };
     this.refused.set(null);
+    this.promoted = this.lean();
+    this.lean.set(0);
     this.given.update((given) => [...given, said]);
     void this.sent(this.send(game, answer, true)).catch(() => {
       this.back = said;
@@ -157,7 +172,14 @@ export class MaybeFinished {
   protected arrive(event: AnimationCallbackEvent): void {
     const back = this.back?.game.game_id === this.current()?.game_id ? this.back : null;
     this.back = null;
-    cardArrives(event.target, back?.answer ?? null, event.animationComplete);
+    const promoted = this.promoted;
+    this.promoted = 0;
+    cardArrives(event.target, back?.answer ?? null, promoted, event.animationComplete);
+  }
+
+  /** The next card coming under the deck. */
+  protected comeUnder(event: AnimationCallbackEvent): void {
+    cardComesUnder(event.target, event.animationComplete);
   }
 
   /** Counts a request while the API has not answered it. */

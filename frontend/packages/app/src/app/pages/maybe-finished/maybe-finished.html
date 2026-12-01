@@ -20,13 +20,9 @@
 
   @if (cards(); as deck) {
     @if (current(); as game) {
-      <!-- A card per game, made anew for each: the one answered leaves as the next one comes,
-           both in the same place, over the next cards of the deck. -->
-      <div class="relative grid">
-        <div
-          class="absolute inset-x-3.5 top-3.5 -bottom-2.5 rounded-card border border-line bg-surface-2"
-          aria-hidden="true"
-        ></div>
+      <!-- A card per game, made anew for each: the one answered leaves as the next one comes up,
+           both in the same place, over the next card of the deck. -->
+      <div class="relative isolate grid">
         @for (each of [game]; track each.game_id) {
           <rs-deck-card
             class="col-start-1 row-start-1"
@@ -36,13 +32,39 @@
             [language]="currentLanguage()"
             [now]="now()"
             (answered)="answer($event)"
+            (leaned)="lean.set($event)"
             (animate.enter)="arrive($event)"
             (animate.leave)="leave($event)"
           />
         }
+        <!-- The next card, under it and cut to its size: out of reach, said by no screen reader. -->
+        @if (next(); as upcoming) {
+          @for (each of [upcoming]; track each.game_id) {
+            <div
+              class="absolute inset-0 -z-1 flex flex-col overflow-hidden rounded-card border border-line bg-surface-2 motion-safe:transition-transform motion-safe:duration-hover"
+              inert
+              aria-hidden="true"
+              data-next-card
+              [style.transform]="under().transform"
+              (animate.enter)="comeUnder($event)"
+            >
+              <!-- Stretched to the card above's size, whatever its own: its edge shows under it. -->
+              <rs-deck-card
+                class="flex flex-1 flex-col motion-safe:transition-opacity motion-safe:duration-hover [&>article]:flex-1 [&>article]:border-0"
+                [style.opacity]="under().opacity"
+                [game]="each"
+                [position]="given().length + 2"
+                [total]="deck.length"
+                [language]="currentLanguage()"
+                [now]="now()"
+              />
+            </div>
+          }
+        }
       </div>
       <!-- The two answers a swipe gives side by side, "no end" between them; on a phone, under them. -->
-      <div class="mt-2 grid grid-cols-2 gap-2 wide:grid-cols-3 wide:gap-3" data-answers>
+      <!-- Room above them for the next card's edge. -->
+      <div class="mt-5 grid grid-cols-2 gap-2 wide:grid-cols-3 wide:gap-3" data-answers>
         <button rsButton type="button" data-answer="not_finished" (click)="answer('not_finished')">
           <svg lucideChevronLeft class="size-icon" [strokeWidth]="2" aria-hidden="true"></svg>
           {{ t('deck.answer.not_finished') }}

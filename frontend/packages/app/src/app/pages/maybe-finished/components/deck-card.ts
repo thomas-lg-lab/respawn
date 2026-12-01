@@ -29,6 +29,11 @@ export class DeckCard {
   /** The moment "ago" is counted from. */
   readonly now = input.required<number>();
   readonly answered = output<DeckAnswer>();
+  /**
+   * How far the card leans towards an answer, from 0 at rest to 1 once letting go would answer:
+   * the next card comes forward with it. Back to 0 when the card comes back unanswered.
+   */
+  readonly leaned = output<number>();
 
   /** The pointer that drags the card, and where it started, while a drag is going on. */
   private readonly start = signal<{ pointer: number; x: number; y: number } | null>(null);
@@ -99,7 +104,9 @@ export class DeckCard {
     if (start?.pointer !== event.pointerId) return;
     // Down answers nothing: the card follows it only a little.
     const y = event.clientY - start.y;
-    this.offset.set({ x: event.clientX - start.x, y: y > 0 ? y / 4 : y });
+    const x = event.clientX - start.x;
+    this.offset.set({ x, y: y > 0 ? y / 4 : y });
+    this.leaned.emit(clamp(Math.max(Math.abs(x), -y) / SWIPE));
   }
 
   /** A drag the browser took over (a gesture of the system): nothing is answered, the card comes back. */
@@ -107,14 +114,19 @@ export class DeckCard {
     if (this.start()?.pointer !== event.pointerId) return;
     this.start.set(null);
     this.offset.set({ x: 0, y: 0 });
+    this.leaned.emit(0);
   }
 
   protected release(event: PointerEvent): void {
     if (this.start()?.pointer !== event.pointerId) return;
     this.start.set(null);
     const answer = swiped(this.offset().x, this.offset().y);
-    if (answer) this.answered.emit(answer);
-    else this.offset.set({ x: 0, y: 0 });
+    if (answer) {
+      this.answered.emit(answer);
+      return;
+    }
+    this.offset.set({ x: 0, y: 0 });
+    this.leaned.emit(0);
   }
 }
 
