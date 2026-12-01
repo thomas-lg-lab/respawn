@@ -717,6 +717,9 @@ describe('Game', () => {
       await harness.fixture.whenStable();
       const endless = screen.querySelector<HTMLButtonElement>('[data-pick-endless]')!;
       expect(endless.getAttribute('aria-pressed')).toBe('false');
+      expect(endless.querySelector('[data-endless-icon]')!.classList).not.toContain(
+        'text-accent-text',
+      );
       endless.click();
       const marked = await server.request(`/games/${ID}/endless`);
       expect(marked.request.method).toBe('PUT');
@@ -737,10 +740,13 @@ describe('Game', () => {
       );
       await harness.fixture.whenStable();
       expect(said(screen)).toBe('En pause · Sans fin');
+      // Its name says both, as the label shows them.
+      expect(label(screen).getAttribute('aria-label')).toBe('Statut : En pause, sans fin. Changer');
 
       label(screen).click();
       await harness.fixture.whenStable();
       expect(endless.getAttribute('aria-pressed')).toBe('true');
+      expect(endless.querySelector('[data-endless-icon]')!.classList).toContain('text-accent-text');
       endless.click();
       const taken = await server.request(`/games/${ID}/endless`);
       expect(taken.request.method).toBe('DELETE');

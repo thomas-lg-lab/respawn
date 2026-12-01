@@ -21,7 +21,9 @@
     [attr.data-set-by]="said?.set_by ?? null"
     [attr.aria-label]="
       said
-        ? t('change', { status: t('values.' + said.value) })
+        ? endless()
+          ? t('changeBoth', { status: t('values.' + said.value) })
+          : t('change', { status: t('values.' + said.value) })
         : endless()
           ? t('changeEndless')
           : null
@@ -82,13 +84,15 @@
         [attr.aria-pressed]="endless()"
         (click)="toggleEndless(menu)"
       >
-        <svg
-          lucideInfinity
-          class="size-icon shrink-0"
+        <!-- The colour is on a span: the icon's directive writes its element's classes itself. -->
+        <span
+          class="flex shrink-0"
           [class.text-accent-text]="endless()"
-          [strokeWidth]="2"
           aria-hidden="true"
-        ></svg>
+          data-endless-icon
+        >
+          <svg lucideInfinity class="size-icon" [strokeWidth]="2"></svg>
+        </span>
         <span class="flex flex-1 flex-col py-2">
           {{ t('endless') }}
           <span class="type-caption font-normal text-muted">{{ t('endlessHint') }}</span>

@@ -439,6 +439,7 @@
       "title": "Status",
       "none": "Add a status",
       "change": "Status: {{ status }}. Change",
+      "changeBoth": "Status: {{ status }}, no end. Change",
       "changeEndless": "No status, no end. Change",
       "values": {
         "to_play": "To play",
