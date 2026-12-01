@@ -612,6 +612,152 @@ describe('Game', () => {
     expect(screen.querySelector('[data-cover-refused]')).toBeNull();
   });
 
+  describe('its status', () => {
+    const SINCE = '2026-11-30T20:00:00Z';
+    const standing = (values: Partial<Game> = {}) => ({
+      status: null,
+      endless_since: null,
+      not_finished: null,
+      ...values,
+    });
+    /** What the label says, each of its parts read on its own. */
+    const said = (screen: HTMLElement) =>
+      [...label(screen).querySelectorAll('span')].map((part) => part.textContent.trim()).join(' ');
+    const label = (screen: HTMLElement) =>
+      screen.querySelector<HTMLButtonElement>('[data-standing]')!;
+    const picks = (screen: HTMLElement) =>
+      [...screen.querySelectorAll<HTMLButtonElement>('[data-pick]')].map((pick) => [
+        [...pick.querySelectorAll('span')]
+          .map((part) => part.textContent.trim())
+          .filter(Boolean)
+          .join(' | '),
+        pick.getAttribute('aria-pressed'),
+      ]);
+
+    it('says above the title what the sessions say, and sets a status by hand', async () => {
+      const { harness, server, screen } = await open(
+        eldenRing({ status: { value: 'playing', set_by: 'play', since: SINCE } }),
+      );
+
+      // Above the title, in the accent's colour while the game is played.
+      expect(said(screen)).toBe('En cours');
+      expect(label(screen).classList).toContain('text-accent-text');
+      expect(label(screen).getAttribute('aria-label')).toBe('Statut : En cours. Changer');
+      expect(
+        label(screen).compareDocumentPosition(screen.querySelector('h1')!) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(screen.querySelector<HTMLElement>('[data-standing-panel]')!.hidden).toBe(true);
+
+      label(screen).click();
+      await harness.fixture.whenStable();
+      expect(picks(screen)).toEqual([
+        ['À jouer', 'false'],
+        ['En cours | D’après vos sessions', 'true'],
+        ['En pause', 'false'],
+        ['Fini', 'false'],
+        ['Abandonné', 'false'],
+      ]);
+      // Nothing set by hand: nothing to give back.
+      expect(screen.querySelector('[data-give-back]')).toBeNull();
+
+      screen.querySelector<HTMLButtonElement>('[data-pick="finished"]')!.click();
+      const set = await server.request(`/games/${ID}/status`);
+      expect(set.request.method).toBe('PUT');
+      expect(set.request.body).toEqual({ status: 'finished' });
+      // On its way, the label waits, and keeps the focus the closed panel gave back to it.
+      await vi.waitFor(() => expect(label(screen).getAttribute('aria-disabled')).toBe('true'));
+      expect(document.activeElement).toBe(label(screen));
+      set.flush(standing({ status: { value: 'finished', set_by: 'hand', since: SINCE } }));
+      await harness.fixture.whenStable();
+
+      expect(said(screen)).toBe('Fini');
+      expect(label(screen).classList).not.toContain('text-accent-text');
+      expect(label(screen).hasAttribute('aria-disabled')).toBe(false);
+
+      label(screen).click();
+      await harness.fixture.whenStable();
+      expect(screen.querySelector('[data-from-play]')).toBeNull();
+      screen.querySelector<HTMLButtonElement>('[data-give-back]')!.click();
+      const given = await server.request(`/games/${ID}/status`);
+      expect(given.request.method).toBe('DELETE');
+      given.flush(standing({ status: { value: 'playing', set_by: 'play', since: SINCE } }));
+      await harness.fixture.whenStable();
+      expect(said(screen)).toBe('En cours');
+    });
+
+    it('asks nothing for the status it has by hand already', async () => {
+      const { harness, screen } = await open(
+        eldenRing({ status: { value: 'dropped', set_by: 'hand', since: SINCE } }),
+      );
+
+      label(screen).click();
+      await harness.fixture.whenStable();
+      screen.querySelector<HTMLButtonElement>('[data-pick="dropped"]')!.click();
+      await harness.fixture.whenStable();
+      // No request: afterEach verifies none is left.
+      expect(screen.querySelector<HTMLElement>('[data-standing-panel]')!.hidden).toBe(true);
+    });
+
+    it('offers a status where none is said, and says a game has no end', async () => {
+      const { harness, server, screen } = await open(eldenRing({ playtime_seconds: 0 }));
+
+      expect(said(screen)).toBe('Ajouter un statut');
+      expect(label(screen).getAttribute('aria-label')).toBeNull();
+
+      label(screen).click();
+      await harness.fixture.whenStable();
+      const endless = screen.querySelector<HTMLButtonElement>('[data-pick-endless]')!;
+      expect(endless.getAttribute('aria-pressed')).toBe('false');
+      endless.click();
+      const marked = await server.request(`/games/${ID}/endless`);
+      expect(marked.request.method).toBe('PUT');
+      marked.flush(standing({ endless_since: SINCE }));
+      await harness.fixture.whenStable();
+      expect(said(screen)).toBe('Sans fin');
+
+      label(screen).click();
+      await harness.fixture.whenStable();
+      screen.querySelector<HTMLButtonElement>('[data-pick="paused"]')!.click();
+      (await server.request(`/games/${ID}/status`)).flush(
+        standing({
+          status: { value: 'paused', set_by: 'hand', since: SINCE },
+          endless_since: SINCE,
+        }),
+      );
+      await harness.fixture.whenStable();
+      expect(said(screen)).toBe('En pause · Sans fin');
+
+      label(screen).click();
+      await harness.fixture.whenStable();
+      expect(endless.getAttribute('aria-pressed')).toBe('true');
+      endless.click();
+      const taken = await server.request(`/games/${ID}/endless`);
+      expect(taken.request.method).toBe('DELETE');
+      taken.flush(standing({ status: { value: 'paused', set_by: 'hand', since: SINCE } }));
+      await harness.fixture.whenStable();
+      expect(said(screen)).toBe('En pause');
+    });
+
+    it('says a status could not be changed, until the statuses are opened again', async () => {
+      const { harness, server, screen } = await open();
+
+      label(screen).click();
+      await harness.fixture.whenStable();
+      screen.querySelector<HTMLButtonElement>('[data-pick="to_play"]')!.click();
+      await server.refuse(`/games/${ID}/status`, 404, 'unknown_game');
+      await harness.fixture.whenStable();
+      expect(text(screen, '[data-standing-refused]')).toBe(
+        'Le statut n’a pas pu être changé. Réessayez.',
+      );
+      expect(said(screen)).toBe('Ajouter un statut');
+
+      label(screen).click();
+      await harness.fixture.whenStable();
+      expect(screen.querySelector('[data-standing-refused]')).toBeNull();
+    });
+  });
+
   it('keeps the way to choose when the chosen cover cannot be shown', async () => {
     const { harness, screen } = await open(
       eldenRing({ covers: { sources: ['steam', 'igdb'], chosen: 'igdb' } }),

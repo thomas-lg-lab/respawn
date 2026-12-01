@@ -435,6 +435,23 @@
         "igdb": "IGDB"
       }
     },
+    "standing": {
+      "title": "Status",
+      "none": "Add a status",
+      "change": "Status: {{ status }}. Change",
+      "values": {
+        "to_play": "To play",
+        "playing": "Playing",
+        "paused": "Paused",
+        "finished": "Finished",
+        "dropped": "Dropped"
+      },
+      "fromPlay": "From your sessions",
+      "endless": "No end",
+      "endlessHint": "No end to reach: a sandbox, an online game…",
+      "giveBack": "Give the status back to your sessions",
+      "failed": "The status could not be changed. Try again."
+    },
     "status": {
       "last": "Last session {{ ago }}",
       "never": "Never launched",

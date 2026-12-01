@@ -2,7 +2,15 @@ import { Service, inject } from '@angular/core';
 import { QueryClient, mutationOptions, queryOptions } from '@tanstack/angular-query';
 import { Api } from '../api/api';
 import { libraryKeys } from '../library/library.queries';
-import type { Credits, Game, GameCovers, GameMonths, LibraryMonth } from '../models/models';
+import type {
+  Credits,
+  Game,
+  GameCovers,
+  GameMonths,
+  GameStanding,
+  LibraryMonth,
+  StatusValue,
+} from '../models/models';
 
 /**
  * The keys of what the cache holds about one game and one month. They are under the
@@ -102,6 +110,35 @@ export class GameQueries {
     });
   }
 
+  /**
+   * Sets a game's status by hand; null takes it away, and the game's sessions say it again. The
+   * game takes the answer at once; the library, whose games carry their status, is asked again.
+   */
+  setStatus() {
+    return mutationOptions({
+      mutationFn: ({ id, status }: { id: string; status: StatusValue | null }) => {
+        const path = `/games/${encodeURIComponent(id)}/status`;
+        return status === null
+          ? this.api.delete<GameStanding>(path)
+          : this.api.put<GameStanding>(path, { status });
+      },
+      onSuccess: (standing, { id }) => this.standingChanged(id, standing),
+    });
+  }
+
+  /** Says a game has no end to reach, or takes it back; the same as a status for the rest. */
+  setEndless() {
+    return mutationOptions({
+      mutationFn: ({ id, endless }: { id: string; endless: boolean }) => {
+        const path = `/games/${encodeURIComponent(id)}/endless`;
+        return endless
+          ? this.api.put<GameStanding>(path, null)
+          : this.api.delete<GameStanding>(path);
+      },
+      onSuccess: (standing, { id }) => this.standingChanged(id, standing),
+    });
+  }
+
   /** The store lists a game taken out again, and its owner leaves it out: said no more. */
   dismissNotice() {
     return mutationOptions({
@@ -110,6 +147,11 @@ export class GameQueries {
       onSuccess: (_, id) =>
         this.client.invalidateQueries({ queryKey: gameKeys.one(id), exact: true }),
     });
+  }
+
+  private standingChanged(id: string, standing: GameStanding): Promise<void> {
+    this.client.setQueryData<Game>(gameKeys.one(id), (game) => game && { ...game, ...standing });
+    return this.client.invalidateQueries({ queryKey: libraryKeys.games });
   }
 
   private libraryChanged(): Promise<void> {

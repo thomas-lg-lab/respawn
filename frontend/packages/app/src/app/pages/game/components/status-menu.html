@@ -1,0 +1,114 @@
+<!-- Positioned from a wide screen on: on a phone the panel spans the hero, just under the label,
+     which may stand half way across. -->
+<div
+  class="wide:relative"
+  rsDisclosure
+  #menu="rsDisclosure"
+  (openChange)="toggled($event)"
+  *transloco="let t; prefix: 'game.standing'"
+>
+  @let said = status();
+  <!-- The label is the button: what it says is the game's status, and its name says what a press
+       does. In the accent's colour while the game is played, in the text's otherwise; quiet when
+       nothing is said yet. -->
+  <button
+    rsDisclosureTrigger
+    class="-ms-1 inline-flex min-h-8 items-center gap-1 rounded-thumb px-1 type-label decoration-dotted underline-offset-4 transition-colors duration-hover hover:underline focus-visible:outline-2 focus-visible:outline-focus touch-only:min-h-touch"
+    [class.text-accent-text]="said?.value === 'playing'"
+    [class.text-muted]="!said && !endless()"
+    data-standing
+    [attr.data-status]="said?.value ?? null"
+    [attr.data-set-by]="said?.set_by ?? null"
+    [attr.aria-label]="
+      said
+        ? t('change', { status: t('values.' + said.value) })
+        : endless()
+          ? t('change', { status: t('endless') })
+          : null
+    "
+    [attr.aria-disabled]="pending() || null"
+  >
+    <svg lucideChevronRight class="size-3.5" [strokeWidth]="3" aria-hidden="true"></svg>
+    @if (said) {
+      <span>{{ t('values.' + said.value) }}</span>
+    }
+    @if (said && endless()) {
+      <span aria-hidden="true">·</span>
+    }
+    @if (endless()) {
+      <span data-endless>{{ t('endless') }}</span>
+    }
+    @if (!said && !endless()) {
+      <span>{{ t('none') }}</span>
+    }
+  </button>
+
+  <section
+    rsDisclosurePanel
+    class="absolute inset-x-4 z-10 mt-1.5 flex origin-top-left wide:inset-x-auto wide:top-full wide:left-0 wide:w-72 animate-overlay-in flex-col divide-y divide-line overflow-hidden rounded-card border border-line bg-surface shadow-overlay"
+    [attr.aria-label]="t('title')"
+    data-standing-panel
+  >
+    <div class="flex flex-col p-2" role="group" [attr.aria-label]="t('title')">
+      <p class="px-3 pt-2 pb-1 type-label text-muted">{{ t('title') }}</p>
+      @for (value of statuses; track value) {
+        <!-- The status shown is pressed, whoever said it; a press on it sets it by hand. -->
+        <button
+          type="button"
+          class="flex min-h-row items-center gap-3 rounded-thumb px-3 text-start transition-colors duration-hover hover:bg-surface-2 aria-pressed:font-semibold"
+          [attr.aria-pressed]="said?.value === value"
+          [attr.data-pick]="value"
+          (click)="pick(value, menu)"
+        >
+          <span class="flex size-icon shrink-0 items-center justify-center" aria-hidden="true">
+            @if (said?.value === value) {
+              <svg lucideCheck class="size-icon text-accent-text" [strokeWidth]="2.5"></svg>
+            }
+          </span>
+          <span class="flex-1">{{ t('values.' + value) }}</span>
+          @if (said?.value === value && said?.set_by === 'play') {
+            <span class="type-caption text-muted" data-from-play>{{ t('fromPlay') }}</span>
+          }
+        </button>
+      }
+    </div>
+
+    <div class="flex flex-col p-2">
+      <button
+        type="button"
+        class="flex min-h-row items-center gap-3 rounded-thumb px-3 text-start transition-colors duration-hover hover:bg-surface-2 aria-pressed:font-semibold"
+        data-pick-endless
+        [attr.aria-pressed]="endless()"
+        (click)="toggleEndless(menu)"
+      >
+        <svg
+          lucideInfinity
+          class="size-icon shrink-0"
+          [class.text-accent-text]="endless()"
+          [strokeWidth]="2"
+          aria-hidden="true"
+        ></svg>
+        <span class="flex flex-1 flex-col py-2">
+          {{ t('endless') }}
+          <span class="type-caption font-normal text-muted">{{ t('endlessHint') }}</span>
+        </span>
+      </button>
+      @if (byHand()) {
+        <button
+          type="button"
+          class="flex min-h-row items-center gap-3 rounded-thumb px-3 text-start text-muted transition-colors duration-hover hover:bg-surface-2 hover:text-text"
+          data-give-back
+          (click)="pick(null, menu)"
+        >
+          <svg
+            lucideRotateCcw
+            class="size-icon shrink-0"
+            [strokeWidth]="2"
+            aria-hidden="true"
+          ></svg>
+          {{ t('giveBack') }}
+        </button>
+      }
+    </div>
+  </section>
+</div>
