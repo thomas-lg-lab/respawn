@@ -39,6 +39,10 @@ public enum GamesError
     /// <summary>The owner's library does not have the game.</summary>
     NotInLibrary,
 
+    /// <summary>The game was never played: there is no time to keep with an answer that it is not
+    /// finished.</summary>
+    NotPlayed,
+
     /// <summary>The game cannot be taken out of the library: its store lists every entry of it.</summary>
     StillListed,
 

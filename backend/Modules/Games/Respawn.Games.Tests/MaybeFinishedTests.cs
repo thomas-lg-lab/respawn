@@ -1,0 +1,184 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Respawn.Games.Api;
+using Respawn.Games.Infrastructure.Persistence;
+using Respawn.Games.Tests.Support;
+using Respawn.Testing;
+using static Respawn.Games.Tests.Support.Fixtures;
+
+namespace Respawn.Games.Tests;
+
+/// <summary>The games that may be finished: played as long as IGDB says a game takes at a normal pace, until
+/// the account says they are finished, endless, or not finished; a game answered "not finished" comes back
+/// once played half as long again.</summary>
+public sealed class MaybeFinishedTests
+{
+    /// <summary>Portal 2's time in the recorded library: 1,843 minutes, past IGDB's normal 34,200 seconds.
+    /// Half-Life 2's 734 minutes fall short of its 50,400; Portal was never launched.</summary>
+    private const long Portal2Seconds = 1843 * 60;
+
+    [Fact]
+    public async Task A_game_played_as_long_as_it_takes_is_offered_until_answered_not_finished()
+    {
+        await using var app = await StartAsync();
+        using var browser = app.Browser();
+        var games = await ReadAsync(app, browser);
+        var portal2 = games["Portal 2"];
+
+        var offered = Assert.Single(await OfferedAsync(browser));
+        Assert.Equal(portal2, offered.GetProperty("game_id").GetGuid());
+        Assert.Equal(34200, offered.GetProperty("normally_seconds").GetInt32());
+        Assert.Equal(["Shooter", "Puzzle", "Adventure"], Words(offered.GetProperty("genres")));
+
+        // Not finished: kept with the time played so far, and the game is no longer offered.
+        var answered = await browser.PutAsync($"/api/v1/games/{portal2}/not-finished", null).JsonAsync();
+        Assert.Equal(Portal2Seconds, NotFinished(answered));
+        Assert.Equal(Portal2Seconds, NotFinished(await browser.GetAsync($"/api/v1/games/{portal2}").JsonAsync()));
+        Assert.Equal(Portal2Seconds, NotFinished(await LibraryGameAsync(browser, portal2)));
+        Assert.Empty(await OfferedAsync(browser));
+
+        // Offered again once played half as long again, not a second before.
+        await SetPlaytimeAsync(app, portal2, Portal2Seconds * 3 / 2 - 60);
+        Assert.Empty(await OfferedAsync(browser));
+        await SetPlaytimeAsync(app, portal2, Portal2Seconds * 3 / 2);
+        Assert.Single(await OfferedAsync(browser));
+
+        // Answered again, the time of now is counted from.
+        Assert.Equal(Portal2Seconds * 3 / 2, NotFinished(await browser.PutAsync($"/api/v1/games/{portal2}/not-finished", null).JsonAsync()));
+        Assert.Empty(await OfferedAsync(browser));
+
+        // Time lost since the answer (an account unlinked): the answer no longer holds back the game.
+        await SetPlaytimeAsync(app, portal2, Portal2Seconds * 3 / 2 - 1);
+        Assert.Single(await OfferedAsync(browser));
+        Assert.Equal(Portal2Seconds * 3 / 2 - 1, NotFinished(await browser.PutAsync($"/api/v1/games/{portal2}/not-finished", null).JsonAsync()));
+        Assert.Empty(await OfferedAsync(browser));
+
+        // Taken back, twice: the game is offered again.
+        foreach (var _ in new[] { 1, 2 })
+        {
+            Assert.Null(NotFinished(await browser.DeleteAsync($"/api/v1/games/{portal2}/not-finished").JsonAsync()));
+        }
+
+        Assert.Single(await OfferedAsync(browser));
+        Assert.Null(NotFinished(await LibraryGameAsync(browser, portal2)));
+
+        // Another account sees none of it.
+        TestDatabase.OpenRegistration();
+        using var other = app.Browser();
+        await other.RegisterAsync("second@example.org");
+        Assert.Empty(await OfferedAsync(other));
+    }
+
+    [Fact]
+    public async Task Finished_dropped_or_endless_takes_a_game_off_and_any_other_status_leaves_it()
+    {
+        await using var app = await StartAsync();
+        using var browser = app.Browser();
+        var portal2 = (await ReadAsync(app, browser))["Portal 2"];
+
+        foreach (var status in new[] { "finished", "dropped" })
+        {
+            await browser.PutAsJsonAsync($"/api/v1/games/{portal2}/status", new { status });
+            Assert.Empty(await OfferedAsync(browser));
+        }
+
+        foreach (var status in new[] { "to_play", "playing", "paused" })
+        {
+            await browser.PutAsJsonAsync($"/api/v1/games/{portal2}/status", new { status });
+            Assert.Single(await OfferedAsync(browser));
+        }
+
+        await browser.PutAsync($"/api/v1/games/{portal2}/endless", null);
+        Assert.Empty(await OfferedAsync(browser));
+        await browser.DeleteAsync($"/api/v1/games/{portal2}/endless");
+        Assert.Single(await OfferedAsync(browser));
+    }
+
+    [Fact]
+    public async Task Only_a_game_of_the_library_is_answered_not_finished()
+    {
+        await using var app = await StartAsync();
+        using var browser = app.Browser();
+        var games = await ReadAsync(app, browser);
+        var portal2 = games["Portal 2"];
+        var unknown = Guid.CreateVersion7();
+
+        // A game never played has no time to keep: nothing is kept.
+        Assert.Equal((HttpStatusCode.Conflict, "not_played"), await browser.PutAsync($"/api/v1/games/{games["Portal"]}/not-finished", null).RefusalAsync());
+        Assert.Null(NotFinished(await browser.GetAsync($"/api/v1/games/{games["Portal"]}").JsonAsync()));
+
+        Assert.Equal((HttpStatusCode.NotFound, "unknown_game"), await browser.PutAsync($"/api/v1/games/{unknown}/not-finished", null).RefusalAsync());
+        Assert.Equal((HttpStatusCode.NotFound, "unknown_game"), await browser.DeleteAsync($"/api/v1/games/{unknown}/not-finished").RefusalAsync());
+
+        // An account that does not own the game has no time of it to keep; it takes back nothing.
+        TestDatabase.OpenRegistration();
+        using var other = app.Browser();
+        await other.RegisterAsync("second@example.org");
+        Assert.Equal((HttpStatusCode.NotFound, "not_in_library"), await other.PutAsync($"/api/v1/games/{portal2}/not-finished", null).RefusalAsync());
+        Assert.Null(NotFinished(await other.DeleteAsync($"/api/v1/games/{portal2}/not-finished").JsonAsync()));
+
+        using var stranger = app.Browser();
+        Assert.Equal(HttpStatusCode.Unauthorized, await stranger.GetAsync("/api/v1/library/maybe-finished").StatusAsync());
+        Assert.Equal(HttpStatusCode.Unauthorized, await stranger.PutAsync($"/api/v1/games/{portal2}/not-finished", null).StatusAsync());
+        Assert.Equal(HttpStatusCode.Unauthorized, await stranger.DeleteAsync($"/api/v1/games/{portal2}/not-finished").StatusAsync());
+    }
+
+    [Fact]
+    public async Task The_routes_are_described()
+    {
+        await using var app = await StartAsync();
+        using var browser = app.Browser();
+        var document = await browser.GetAsync("/api/v1/openapi.json").JsonAsync();
+        var paths = document.GetProperty("paths");
+        string[] StatusesOf(string path, string method) =>
+            [.. paths.GetProperty(path).GetProperty(method).GetProperty("responses").EnumerateObject().Select(response => response.Name).Order()];
+        Assert.Equal(["200", "401"], StatusesOf("/api/v1/library/maybe-finished", "get"));
+        Assert.Equal(["200", "401", "403", "404", "409"], StatusesOf("/api/v1/games/{id}/not-finished", "put"));
+        Assert.Equal(["200", "401", "403", "404"], StatusesOf("/api/v1/games/{id}/not-finished", "delete"));
+
+        var schemas = document.GetProperty("components").GetProperty("schemas");
+        string[] Fields(string schema) =>
+            [.. schemas.GetProperty(schema).GetProperty("properties").EnumerateObject().Select(field => field.Name)];
+        Assert.Equal(["games"], Fields("MaybeFinishedResponse"));
+        Assert.Equal(["playtime_seconds", "at"], Fields("NotFinishedResponse"));
+    }
+
+    private static Task<TestApp> StartAsync() => new FakeSteam().StartAppAsync(FakeIgdb.Settings(), new FakeIgdb().Reach);
+
+    private static async Task<List<JsonElement>> OfferedAsync(HttpClient browser) =>
+        [.. (await browser.GetAsync("/api/v1/library/maybe-finished").JsonAsync()).GetProperty("games").EnumerateArray()];
+
+    /// <summary>The time kept with the answer "not finished"; null while there is none.</summary>
+    private static long? NotFinished(JsonElement answer) =>
+        answer.GetProperty("not_finished") is { ValueKind: JsonValueKind.Object } said ? said.GetProperty("playtime_seconds").GetInt64() : null;
+
+    private static async Task<JsonElement> LibraryGameAsync(HttpClient browser, Guid game) =>
+        (await browser.GetAsync("/api/v1/library?limit=500").JsonAsync()).GetProperty("games").EnumerateArray()
+            .Single(item => item.GetProperty("game_id").GetGuid() == game);
+
+    /// <summary>The game's time, as if a reading had said it.</summary>
+    private static async Task SetPlaytimeAsync(TestApp app, Guid game, long seconds)
+    {
+        await using var scope = app.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
+        await db.Ownerships
+            .Where(o => db.StoreEntries.Any(e => e.Id == o.StoreEntryId && e.GameId == game))
+            .ExecuteUpdateAsync(o => o.SetProperty(x => x.PlaytimeSeconds, seconds));
+    }
+
+    private static string[] Words(JsonElement words) => [.. words.EnumerateArray().Select(word => word.GetString() ?? "")];
+
+    /// <summary>A Steam account linked, its library synced and IGDB asked about its games. Returns the games
+    /// by name.</summary>
+    private static async Task<Dictionary<string, Guid>> ReadAsync(TestApp app, HttpClient browser)
+    {
+        await LinkAsync(app, browser);
+        await TurnAsync<SyncScheduler>(app);
+        await TurnAsync<GameDataScheduler>(app);
+        return (await browser.GetAsync("/api/v1/library?limit=500").JsonAsync()).GetProperty("games").EnumerateArray()
+            .ToDictionary(game => game.GetProperty("name").GetString() ?? "", game => game.GetProperty("game_id").GetGuid());
+    }
+}

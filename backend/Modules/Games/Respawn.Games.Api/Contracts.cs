@@ -28,6 +28,8 @@ public sealed record LibraryResponse(int Total, int Offset, int Limit, IReadOnly
 /// first, each once; empty while no store gave any. Their names are those of <c>GET /api/v1/store-tags</c>.</param>
 /// <param name="Status">The game's status for the account; null while it has none.</param>
 /// <param name="EndlessSince">When the account said the game has no end to reach; null while it did not.</param>
+/// <param name="NotFinished">The account's last answer that the game, offered as maybe finished, is not;
+/// null while it gave none.</param>
 public sealed record LibraryGameResponse(
     Guid GameId,
     string? Name,
@@ -41,7 +43,8 @@ public sealed record LibraryGameResponse(
     int? NormallySeconds,
     IReadOnlyList<string> StoreTags,
     GameStatusResponse? Status,
-    DateTimeOffset? EndlessSince)
+    DateTimeOffset? EndlessSince,
+    NotFinishedResponse? NotFinished)
 {
     public static LibraryGameResponse From(OwnedGame game) =>
         new(
@@ -57,7 +60,8 @@ public sealed record LibraryGameResponse(
             game.NormallySeconds,
             game.StoreTags ?? [],
             GameStatusResponse.From(game.Standing?.Status),
-            game.Standing?.EndlessSince);
+            game.Standing?.EndlessSince,
+            NotFinishedResponse.From(game.Standing?.NotFinished));
 }
 
 /// <param name="Tags">Every tag a store gave a game of the instance and named, in no order.</param>
@@ -265,6 +269,8 @@ public sealed record YearResponse(int Year, long Seconds, string Source, DateOnl
 /// /api/v1/games/{id}/hero: a store's library hero, or the game database's artwork.</param>
 /// <param name="Status">The game's status for the account, in its library or not; null while it has none.</param>
 /// <param name="EndlessSince">When the account said the game has no end to reach; null while it did not.</param>
+/// <param name="NotFinished">The account's last answer that the game, offered as maybe finished, is not;
+/// null while it gave none.</param>
 public sealed record GameResponse(
     Guid GameId,
     string? Name,
@@ -279,7 +285,8 @@ public sealed record GameResponse(
     GameCoversResponse Covers,
     bool HasHero,
     GameStatusResponse? Status,
-    DateTimeOffset? EndlessSince)
+    DateTimeOffset? EndlessSince,
+    NotFinishedResponse? NotFinished)
 {
     public static GameResponse From(GameView view) =>
         new(
@@ -296,7 +303,8 @@ public sealed record GameResponse(
             GameCoversResponse.From(view.Covers),
             view.HasHero,
             GameStatusResponse.From(view.Standing?.Status),
-            view.Standing?.EndlessSince);
+            view.Standing?.EndlessSince,
+            NotFinishedResponse.From(view.Standing?.NotFinished));
 }
 
 /// <summary>What the game database says of a game, in its own words (IGDB: English).</summary>
@@ -407,11 +415,26 @@ public sealed record GameStatusResponse(
 /// <param name="Status">Null while the game has none.</param>
 /// <param name="EndlessSince">When the account said the game has no end to reach (a sandbox, a game played
 /// on and on): it is then never offered as one that may be finished. Null while it did not.</param>
-public sealed record GameStandingResponse(GameStatusResponse? Status, DateTimeOffset? EndlessSince)
+/// <param name="NotFinished">The account's last answer that the game, offered as maybe finished, is not;
+/// null while it gave none.</param>
+public sealed record GameStandingResponse(GameStatusResponse? Status, DateTimeOffset? EndlessSince, NotFinishedResponse? NotFinished)
 {
     public static GameStandingResponse From(GameStanding standing) =>
-        new(GameStatusResponse.From(standing.Status), standing.EndlessSince);
+        new(GameStatusResponse.From(standing.Status), standing.EndlessSince, NotFinishedResponse.From(standing.NotFinished));
 }
+
+/// <summary>An answer that a game offered as maybe finished is not.</summary>
+/// <param name="PlaytimeSeconds">The time the game had been played when the answer was given: it is offered
+/// again once played half as long again.</param>
+/// <param name="At">When the answer was given.</param>
+public sealed record NotFinishedResponse(long PlaytimeSeconds, DateTimeOffset At)
+{
+    public static NotFinishedResponse? From(NotFinishedAnswer? answer) =>
+        answer is { } said ? new((long)said.Playtime.TotalSeconds, said.At) : null;
+}
+
+/// <param name="Games">The games that may be finished, the last played first, each as in the library.</param>
+public sealed record MaybeFinishedResponse(IReadOnlyList<LibraryGameResponse> Games);
 
 /// <param name="Status">to_play, playing, paused, finished or dropped.</param>
 public sealed class StatusRequest

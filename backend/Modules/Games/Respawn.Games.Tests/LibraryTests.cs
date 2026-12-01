@@ -51,7 +51,7 @@ public sealed class LibraryTests
         string[] Fields(string schema) =>
             [.. schemas.GetProperty(schema).GetProperty("properties").EnumerateObject().Select(field => field.Name.Replace("_", "", StringComparison.Ordinal).ToLowerInvariant())];
         Assert.Equal(["total", "offset", "limit", "games"], Fields("LibraryResponse"));
-        Assert.Equal(["gameid", "name", "playtimeseconds", "recentplaytimeseconds", "lastplayedat", "entries", "coversource", "genres", "themes", "normallyseconds", "storetags", "status", "endlesssince"], Fields("LibraryGameResponse"));
+        Assert.Equal(["gameid", "name", "playtimeseconds", "recentplaytimeseconds", "lastplayedat", "entries", "coversource", "genres", "themes", "normallyseconds", "storetags", "status", "endlesssince", "notfinished"], Fields("LibraryGameResponse"));
         Assert.Equal(
             ["storeentryid", "linkedaccountid", "source", "externalid", "playtimeseconds", "recentplaytimeseconds", "lastplayedat", "firstseenat", "asof", "missingsince"],
             Fields("LibraryEntryResponse"));
@@ -969,6 +969,9 @@ public sealed class LibraryTests
             throw new InvalidOperationException("the library cannot be written");
 
         public Task SetEndlessAsync(Guid ownerId, Guid gameId, bool endless, DateTimeOffset at, CancellationToken ct) =>
+            throw new InvalidOperationException("the library cannot be written");
+
+        public Task SetNotFinishedAsync(Guid ownerId, Guid gameId, TimeSpan? playtime, DateTimeOffset at, CancellationToken ct) =>
             throw new InvalidOperationException("the library cannot be written");
 
         public Task SaveAsync(IReadOnlyCollection<AccountOwnership> owned, CancellationToken ct) =>

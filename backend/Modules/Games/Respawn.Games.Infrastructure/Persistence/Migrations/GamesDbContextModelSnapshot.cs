@@ -17,7 +17,7 @@ partial class GamesDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261130213000_Statuses";
+    public override string LastMigrationId => "20261201125322_NotFinished";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -345,6 +345,36 @@ partial class GamesDbContextModelSnapshot : ModelSnapshot
                         t.HasCheckConstraint("ck_monthly_playtime_figures", "playtime_seconds >= 0 AND sessions >= 0");
 
                         t.HasCheckConstraint("ck_monthly_playtime_month", "EXTRACT(DAY FROM month) = 1");
+                    });
+            });
+
+        modelBuilder.Entity("Respawn.Games.Infrastructure.Persistence.NotFinishedRow", b =>
+            {
+                b.Property<Guid>("OwnerId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("owner_id");
+
+                b.Property<Guid>("GameId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("game_id");
+
+                b.Property<DateTimeOffset>("AnsweredAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("answered_at");
+
+                b.Property<long>("PlaytimeSeconds")
+                    .HasColumnType("bigint")
+                    .HasColumnName("playtime_seconds");
+
+                b.HasKey("OwnerId", "GameId")
+                    .HasName("pk_not_finished");
+
+                b.HasIndex("GameId")
+                    .HasDatabaseName("ix_not_finished_game_id");
+
+                b.ToTable("not_finished", "games", t =>
+                    {
+                        t.HasCheckConstraint("ck_not_finished_playtime", "playtime_seconds >= 0");
                     });
             });
 
@@ -866,6 +896,16 @@ partial class GamesDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired()
                     .HasConstraintName("fk_monthly_playtime_store_entries_store_entry_id");
+            });
+
+        modelBuilder.Entity("Respawn.Games.Infrastructure.Persistence.NotFinishedRow", b =>
+            {
+                b.HasOne("Respawn.Games.Infrastructure.Persistence.GameRow", null)
+                    .WithMany()
+                    .HasForeignKey("GameId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_not_finished_games_game_id");
             });
 
         modelBuilder.Entity("Respawn.Games.Infrastructure.Persistence.ObservationRow", b =>

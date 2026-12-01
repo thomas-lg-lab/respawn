@@ -42,6 +42,19 @@ public sealed class LibraryController(ILibraryService library, IPlaytimeService 
         return new LibraryResponse(page.Total, offset, limit, [.. page.Games.Select(LibraryGameResponse.From)]);
     }
 
+    [HttpGet("library/maybe-finished")]
+    [Authorize]
+    [EndpointSummary("The games of the signed-in account that may be finished")]
+    [EndpointDescription(
+        "The games of the library played at least as long as IGDB says a game takes at a normal pace "
+        + "(normally_seconds), the last played first, each as in the library. Left out: a game finished or "
+        + "dropped by hand, one said to have no end, and one answered not finished until it is played half as "
+        + "long again. Each is answered with its status (finished), its endless mark, or not-finished.")]
+    [ProducesResponseType<MaybeFinishedResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
+    public async Task<MaybeFinishedResponse> MaybeFinished(CancellationToken ct) =>
+        new([.. (await library.GetMaybeFinishedAsync(Caller.Id(User), ct)).Select(LibraryGameResponse.From)]);
+
     [HttpGet("library/stats")]
     [Authorize]
     [EndpointSummary("The signed-in account's library in figures")]

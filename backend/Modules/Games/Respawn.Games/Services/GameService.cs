@@ -63,6 +63,24 @@ public sealed class GameService(
         return await StandingAsync(ownerId, gameId, ct);
     }
 
+    public async Task<GameStanding> SetNotFinishedAsync(Guid ownerId, Guid gameId, bool notFinished, CancellationToken ct)
+    {
+        _ = await catalogue.FindGameAsync(gameId, ct) ?? throw new GamesException(GamesError.UnknownGame);
+        TimeSpan? playtime = null;
+        if (notFinished)
+        {
+            var owned = OwnedGames.Of(await library.ListGameAsync(ownerId, gameId, ct), sources, clock.GetUtcNow())
+                .SingleOrDefault() ?? throw new GamesException(GamesError.NotInLibrary);
+            // A game never played would keep no time, and its answer would hold nothing back.
+            playtime = owned.Playtime is { } played && played > TimeSpan.Zero
+                ? played
+                : throw new GamesException(GamesError.NotPlayed);
+        }
+
+        await library.SetNotFinishedAsync(ownerId, gameId, playtime, clock.GetUtcNow(), ct);
+        return await StandingAsync(ownerId, gameId, ct);
+    }
+
     /// <summary>What the owner says of a game, with the status its sessions give it while none was set,
     /// as its page and the library read it: a status taken away is answered by the one the sessions give
     /// back. The game's own entries carry what was said with them, read in one statement: the rest of

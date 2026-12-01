@@ -955,6 +955,137 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/games/{id}/not-finished": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Answer that a game offered as maybe finished is not
+         * @description For the signed-in account alone, with the time it played the game so far: the game is not offered again as maybe finished until it is played half as long again. Answering again takes the time of now. To say it is finished, set its status; to say it has no end, mark it endless. A game never played has no time to keep: 409 not_played.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description The game, by its id in the catalogue. */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GameStandingResponse"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /**
+         * Take back that a game is not finished
+         * @description The game is offered again as maybe finished, as long as it may be. Taking back what was not said changes nothing.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description The game, by its id in the catalogue. */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GameStandingResponse"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/credits": {
         parameters: {
             query?: never;
@@ -1287,6 +1418,54 @@ export interface paths {
                 };
                 /** @description Unprocessable Entity */
                 422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/maybe-finished": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The games of the signed-in account that may be finished
+         * @description The games of the library played at least as long as IGDB says a game takes at a normal pace (normally_seconds), the last played first, each as in the library. Left out: a game finished or dropped by hand, one said to have no end, and one answered not finished until it is played half as long again. Each is answered with its status (finished), its endless mark, or not-finished.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MaybeFinishedResponse"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -2325,11 +2504,13 @@ export interface components {
             status: null | components["schemas"]["GameStatusResponse"];
             /** Format: date-time */
             endless_since: null | string;
+            not_finished: null | components["schemas"]["NotFinishedResponse"];
         };
         GameStandingResponse: {
             status: null | components["schemas"]["GameStatusResponse"];
             /** Format: date-time */
             endless_since: null | string;
+            not_finished: null | components["schemas"]["NotFinishedResponse"];
         };
         GameStatusResponse: {
             /** @enum {string} */
@@ -2396,6 +2577,7 @@ export interface components {
             status: null | components["schemas"]["GameStatusResponse"];
             /** Format: date-time */
             endless_since: null | string;
+            not_finished: null | components["schemas"]["NotFinishedResponse"];
         };
         LibraryHistoryResponse: {
             /** Format: date-time */
@@ -2460,12 +2642,21 @@ export interface components {
             email: string;
             password: string;
         };
+        MaybeFinishedResponse: {
+            games: components["schemas"]["LibraryGameResponse"][];
+        };
         MonthGameResponse: {
             /** Format: uuid */
             game_id: string;
             name: null | string;
             /** Format: int64 */
             seconds: number;
+        };
+        NotFinishedResponse: {
+            /** Format: int64 */
+            playtime_seconds: number;
+            /** Format: date-time */
+            at: string;
         };
         OwnKeyRequest: {
             key: string;

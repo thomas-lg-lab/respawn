@@ -981,6 +981,8 @@ internal sealed class EfLibraryStore(GamesDbContext db) : ILibraryStore
             from status in set.DefaultIfEmpty()
             join mark in db.EndlessMarks.Where(m => m.OwnerId == ownerId) on game.Id equals mark.GameId into marked
             from mark in marked.DefaultIfEmpty()
+            join answer in db.NotFinished.Where(a => a.OwnerId == ownerId) on game.Id equals answer.GameId into answered
+            from answer in answered.DefaultIfEmpty()
             select new
             {
                 GameId = game.Id,
@@ -999,6 +1001,8 @@ internal sealed class EfLibraryStore(GamesDbContext db) : ILibraryStore
                 Status = status == null ? null : status.Status,
                 StatusSetAt = status == null ? (DateTimeOffset?)null : status.SetAt,
                 EndlessSince = mark == null ? (DateTimeOffset?)null : mark.MarkedAt,
+                NotFinishedSeconds = answer == null ? (long?)null : answer.PlaytimeSeconds,
+                NotFinishedAt = answer == null ? (DateTimeOffset?)null : answer.AnsweredAt,
             })
             .ToListAsync(ct);
         return [.. rows.Select(row => new OwnedEntry(
@@ -1015,12 +1019,12 @@ internal sealed class EfLibraryStore(GamesDbContext db) : ILibraryStore
             row.AsOf,
             row.MissingSince,
             row.CoverSource,
-            Standing(row.Status, row.StatusSetAt, row.EndlessSince)))];
+            Standing(row.Status, row.StatusSetAt, row.EndlessSince, row.NotFinishedSeconds, row.NotFinishedAt)))];
     }
 
     public async Task<GameStanding> FindStandingAsync(Guid ownerId, Guid gameId, CancellationToken ct)
     {
-        // One statement, so one snapshot: a status and a mark written meanwhile are both seen or both not.
+        // One statement, so one snapshot: what was written meanwhile is all seen or all not.
         var row = await db.Games.AsNoTracking()
             .Where(g => g.Id == gameId)
             .Select(g => new
@@ -1028,9 +1032,13 @@ internal sealed class EfLibraryStore(GamesDbContext db) : ILibraryStore
                 Status = db.Statuses.Where(s => s.OwnerId == ownerId && s.GameId == g.Id).Select(s => s.Status).FirstOrDefault(),
                 StatusSetAt = db.Statuses.Where(s => s.OwnerId == ownerId && s.GameId == g.Id).Select(s => (DateTimeOffset?)s.SetAt).FirstOrDefault(),
                 EndlessSince = db.EndlessMarks.Where(m => m.OwnerId == ownerId && m.GameId == g.Id).Select(m => (DateTimeOffset?)m.MarkedAt).FirstOrDefault(),
+                NotFinishedSeconds = db.NotFinished.Where(a => a.OwnerId == ownerId && a.GameId == g.Id).Select(a => (long?)a.PlaytimeSeconds).FirstOrDefault(),
+                NotFinishedAt = db.NotFinished.Where(a => a.OwnerId == ownerId && a.GameId == g.Id).Select(a => (DateTimeOffset?)a.AnsweredAt).FirstOrDefault(),
             })
             .FirstOrDefaultAsync(ct);
-        return row is null ? GameStanding.None : Standing(row.Status, row.StatusSetAt, row.EndlessSince);
+        return row is null
+            ? GameStanding.None
+            : Standing(row.Status, row.StatusSetAt, row.EndlessSince, row.NotFinishedSeconds, row.NotFinishedAt);
     }
 
     public async Task SetStatusAsync(Guid ownerId, Guid gameId, GameStatus? status, DateTimeOffset at, CancellationToken ct)
@@ -1069,14 +1077,37 @@ internal sealed class EfLibraryStore(GamesDbContext db) : ILibraryStore
             ct);
     }
 
+    public async Task SetNotFinishedAsync(Guid ownerId, Guid gameId, TimeSpan? playtime, DateTimeOffset at, CancellationToken ct)
+    {
+        if (playtime is not { } played)
+        {
+            await db.NotFinished.Where(a => a.OwnerId == ownerId && a.GameId == gameId).ExecuteDeleteAsync(ct);
+            return;
+        }
+
+        // One statement: two answers at once leave one row, the later one's. An answer replaces the one
+        // before, time and date: it is the time of the last answer that is counted from.
+        var seconds = (long)played.TotalSeconds;
+        await db.Database.ExecuteSqlAsync(
+            $"""
+            INSERT INTO games.not_finished (owner_id, game_id, playtime_seconds, answered_at) VALUES ({ownerId}, {gameId}, {seconds}, {at})
+            ON CONFLICT (owner_id, game_id) DO UPDATE SET playtime_seconds = excluded.playtime_seconds, answered_at = excluded.answered_at
+            """,
+            ct);
+    }
+
     /// <summary>What an owner says of a game, from what is kept of it: a status kept here is one they set
     /// by hand.</summary>
-    private static GameStanding Standing(string? status, DateTimeOffset? setAt, DateTimeOffset? endlessSince) =>
-        status is null && endlessSince is null
+    private static GameStanding Standing(
+        string? status, DateTimeOffset? setAt, DateTimeOffset? endlessSince, long? notFinishedSeconds, DateTimeOffset? notFinishedAt) =>
+        status is null && endlessSince is null && notFinishedAt is null
             ? GameStanding.None
             : new GameStanding(
                 status is not null && setAt is { } since ? new StatusSet(StatusWords.ToStatus(status), StatusOrigin.Hand, since) : null,
-                endlessSince);
+                endlessSince,
+                notFinishedSeconds is { } seconds && notFinishedAt is { } answeredAt
+                    ? new NotFinishedAnswer(TimeSpan.FromSeconds(seconds), answeredAt)
+                    : null);
 
     public Task<string?> FindCoverChoiceAsync(Guid ownerId, Guid gameId, CancellationToken ct) =>
         db.CoverChoices.AsNoTracking()

@@ -49,9 +49,10 @@
   instance, a store game pointing to its IGDB game and never merged for it), and the tags the stores' players
   gave each game, named in English whatever the language of the front (`StoreTagService`, and `StoreTagScheduler` in
   `.Api`: a few games a turn, kept once for the instance, by store entry), what an owner says of a game, by catalogue
-  game and not by store entry (a status set by hand, and whether it has no end: `GameStanding`; while none
-  is set, a game of the library is playing or paused from its sessions, worked out at each read by
-  `StatusFromPlay` and never kept), and what is read
+  game and not by store entry (a status set by hand, whether it has no end, and its last "not finished" with the
+  time played then: `GameStanding`; while none is set, a game of the library is playing or paused from its
+  sessions, worked out at each read by `StatusFromPlay` and never kept; the games that may be finished are
+  worked out at each read too, by `MaybeFinished`), and what is read
   back of it all: one game as an owner sees it (`GameService`), and the time played by year, by month of a game and by game of a month, counted by one
   rule (`PlaytimeService`); and its connectors, one
   project per outside source behind a port of the core (`Respawn.Games.Steam`: the Steam Web API, and

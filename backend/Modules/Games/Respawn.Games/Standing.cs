@@ -43,9 +43,46 @@ public sealed record StatusSet(GameStatus Status, StatusOrigin Origin, DateTimeO
 /// launched, or one outside the library).</param>
 /// <param name="EndlessSince">When the account said the game has no end to reach (a sandbox, a game
 /// played on and on), which takes it out of what may be finished; null while it did not.</param>
-public sealed record GameStanding(StatusSet? Status, DateTimeOffset? EndlessSince)
+/// <param name="NotFinished">The account's last answer that the game, offered as maybe finished, is not;
+/// null while it gave none, or took it back.</param>
+public sealed record GameStanding(StatusSet? Status, DateTimeOffset? EndlessSince, NotFinishedAnswer? NotFinished = null)
 {
     public static readonly GameStanding None = new(null, null);
+}
+
+/// <summary>An answer that a game offered as maybe finished is not, with the time played when it was given:
+/// the game is not offered again until it is played a good deal more (<see cref="MaybeFinished.Again"/>).</summary>
+public sealed record NotFinishedAnswer(TimeSpan Playtime, DateTimeOffset At);
+
+/// <summary>The games that may be finished: played as long as players say it takes, and not yet said to be
+/// finished, given up, endless or not finished. Worked out at each read, like
+/// <see cref="StatusFromPlay"/>: time only offers a game, its owner says whether it is finished.</summary>
+public static class MaybeFinished
+{
+    /// <summary>How much longer a game answered "not finished" must be played, against the time it had then,
+    /// before it is offered again: half as long again. Measured on a library's four years of monthly
+    /// playtime, half brought back 7 of the 56 games offered, a quarter 8 (and some of them twice), twice
+    /// as long 1; a game finished in between can be said so from its page.</summary>
+    public const double Again = 1.5;
+
+    /// <summary>Whether a game of the library is offered: its playtime reaches the game database's normal
+    /// duration; it is not finished or dropped by hand, nor said to have no end; and, answered "not
+    /// finished", it was played half as long again since. An answer given over more time than the game has
+    /// now (an account unlinked since, a store entry taken out) no longer holds: the game is offered again
+    /// rather than kept back by time it lost.</summary>
+    public static bool Offers(OwnedGame game)
+    {
+        if (game.NormallySeconds is not > 0 || game.Playtime is not { } played
+            || played < TimeSpan.FromSeconds(game.NormallySeconds.Value))
+        {
+            return false;
+        }
+
+        var said = game.Standing ?? GameStanding.None;
+        return said.EndlessSince is null
+            && said.Status is not { Origin: StatusOrigin.Hand, Status: GameStatus.Finished or GameStatus.Dropped }
+            && (said.NotFinished is not { } answer || played < answer.Playtime || played >= answer.Playtime * Again);
+    }
 }
 
 /// <summary>The status a game's sessions give it while its owner set none, worked out each time it is
