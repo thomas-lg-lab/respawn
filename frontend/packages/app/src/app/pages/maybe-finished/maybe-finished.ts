@@ -35,6 +35,12 @@ import { type DeckAnswer, type Given, statusBefore, tally } from './deck';
     DeckCard,
   ],
   templateUrl: './maybe-finished.html',
+  // A card dragged past the page's side is cut there rather than widening the page: no scroll bar
+  // while it is dragged, on either side. It is cut at the window's edge, past the page's margin.
+  host: {
+    class:
+      'block overflow-x-clip [overflow-clip-margin:--spacing(4)] wide:[overflow-clip-margin:--spacing(10)]',
+  },
 })
 export class MaybeFinished {
   private readonly library = inject(LibraryQueries);
