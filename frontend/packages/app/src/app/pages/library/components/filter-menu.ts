@@ -8,7 +8,7 @@ export interface FilterChoice {
   readonly id: string;
   /**
    * As the row shows it: a genre or a theme as the game database names it, a store's tag in the
-   * reader's language; a length is said by its id.
+   * reader's language; a length or a status is said by its id.
    */
   readonly label: string;
   readonly count: string;
@@ -24,9 +24,23 @@ function plain(text: string): string {
 }
 
 /**
+ * What each kind of menu says, by its keys of the translations: a choice by the game database's or
+ * a store's name, or by its id under `said` for the menus of a few fixed choices (the four lengths,
+ * the five statuses), which have no field to find one; and the rule several picked follow.
+ */
+const KINDS = {
+  genres: { said: null, rule: 'ruleTags', of: 'Genres' },
+  themes: { said: null, rule: 'ruleTags', of: 'Themes' },
+  tags: { said: null, rule: 'ruleTags', of: 'Tags' },
+  lengths: { said: 'length.', rule: 'ruleLengths', of: null },
+  statuses: { said: 'status.', rule: 'ruleStatuses', of: null },
+} as const satisfies Record<string, { said: string | null; rule: string; of: string | null }>;
+
+export type FilterKind = keyof typeof KINDS;
+
+/**
  * One dimension of the library's filters (the genres, the themes, the stores' tags, the lengths, the
- * statuses): a button that
- * says how many of its choices are picked, and a panel of them to tick, with a field to find one
+ * statuses): a button that says how many of its choices are picked, and a panel of them to tick, with a field to find one
  * when there are many, the rule several picked follow, and the way to clear them. Under a
  * computer's pointer the panel opens under its button; on a phone it takes the toolbar's width,
  * and closes on "See N games". It holds none of the choices: the screen does.
@@ -45,7 +59,7 @@ function plain(text: string): string {
   templateUrl: './filter-menu.html',
 })
 export class FilterMenu {
-  readonly kind = input.required<'genres' | 'themes' | 'tags' | 'lengths' | 'statuses'>();
+  readonly kind = input.required<FilterKind>();
   readonly choices = input.required<readonly FilterChoice[]>();
   /** How many games the list would show, as "See N games" says it. */
   readonly shown = input.required<{ one: boolean; none: boolean; count: string }>();
@@ -53,27 +67,19 @@ export class FilterMenu {
   readonly toggled = output<string>();
   readonly cleared = output<void>();
 
-  /**
-   * The menus of a few fixed choices, each said by its key of the translations: the four lengths,
-   * the five statuses. A game is in one of them at most, so several picked keep any of them.
-   */
-  protected readonly fixed = computed(
-    () => this.kind() === 'lengths' || this.kind() === 'statuses',
-  );
+  /** Where a choice's name is among the translations; none when it is the choice's own label. */
+  protected readonly said = computed(() => KINDS[this.kind()].said);
   /** The rule several picked follow, said by the menu's key. */
-  protected readonly rule = computed(() => {
-    const kind = this.kind();
-    return kind === 'lengths' ? 'ruleLengths' : kind === 'statuses' ? 'ruleStatuses' : 'ruleTags';
-  });
-  /** A field to find a choice, for the tags alone. */
-  protected readonly searchable = computed(() => !this.fixed());
+  protected readonly rule = computed(() => KINDS[this.kind()].rule);
   protected readonly typed = signal('');
 
-  /** The keys of the menu's sentences for its kind of tags: the genres, the themes or the stores'. */
+  /**
+   * The keys of the menu's sentences for its kind of tags (the genres, the themes or the stores'):
+   * a field to find one, and what the list says when none is left. None for the fixed menus.
+   */
   protected readonly words = computed(() => {
-    const kind = this.kind();
-    const of = kind === 'genres' ? 'Genres' : kind === 'themes' ? 'Themes' : 'Tags';
-    return { find: 'find' + of, none: 'no' + of, empty: 'empty' + of };
+    const of = KINDS[this.kind()].of;
+    return of && { find: 'find' + of, none: 'no' + of, empty: 'empty' + of };
   });
 
   protected readonly picked = computed(

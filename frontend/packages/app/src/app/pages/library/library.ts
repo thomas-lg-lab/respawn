@@ -331,17 +331,7 @@ export class Library {
 
   /** A length picked, or unpicked; the address keeps them in their own order. */
   protected toggleLength(length: string): void {
-    const picked = LENGTHS.find((each) => each === length);
-    if (!picked) return;
-    const lengths = this.lengths();
-    this.rewrite(
-      {
-        [LIBRARY_LENGTH]: lengths.includes(picked)
-          ? lengths.filter((each) => each !== picked)
-          : LENGTHS.filter((each) => each === picked || lengths.includes(each)),
-      },
-      true,
-    );
+    this.toggleFixed(LIBRARY_LENGTH, LENGTHS, this.lengths(), length);
   }
 
   /** Some of the lengths taken off. */
@@ -352,14 +342,25 @@ export class Library {
 
   /** A status picked, or unpicked; the address keeps them in their own order. */
   protected toggleStatus(status: string): void {
-    const picked = STATUSES.find((each) => each === status);
-    if (!picked) return;
-    const statuses = this.statuses();
+    this.toggleFixed(LIBRARY_STATUS, STATUSES, this.statuses(), status);
+  }
+
+  /**
+   * A choice of a menu of a few fixed ones picked, or unpicked: the address keeps the picked ones
+   * in the menu's order, and leaves out one it does not know.
+   */
+  private toggleFixed(
+    word: string,
+    all: readonly string[],
+    picked: readonly string[],
+    choice: string,
+  ): void {
+    if (!all.includes(choice)) return;
     this.rewrite(
       {
-        [LIBRARY_STATUS]: statuses.includes(picked)
-          ? statuses.filter((each) => each !== picked)
-          : STATUSES.filter((each) => each === picked || statuses.includes(each)),
+        [word]: picked.includes(choice)
+          ? picked.filter((each) => each !== choice)
+          : all.filter((each) => each === choice || picked.includes(each)),
       },
       true,
     );
