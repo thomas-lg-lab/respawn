@@ -16,7 +16,7 @@ import type { DeckAnswer } from '../deck';
     '[style.opacity]': 'shown()',
     '[style.scale]': 'scale()',
   },
-  template: `<ng-container *transloco="let t">{{ t('deck.stamp.' + answer()) }}</ng-container>`,
+  templateUrl: './deck-stamp.html',
   styleUrl: './deck-stamp.css',
 })
 export class DeckStamp {
