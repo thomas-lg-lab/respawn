@@ -18,6 +18,9 @@ internal static class TestDatabase
 {
     private const string Suffix = "_test";
 
+    /// <summary>The longest name PostgreSQL keeps (NAMEDATALEN - 1); the names here are ASCII.</summary>
+    private const int MaxNameLength = 63;
+
     private static readonly string BaseUrl =
         Environment.GetEnvironmentVariable("RESPAWN_TEST_DATABASE_URL")
         ?? "postgresql://respawn:respawn@localhost:5432/respawn_test";
@@ -101,6 +104,13 @@ internal static class TestDatabase
             throw new InvalidOperationException($"the tests empty their database: '{name}' is refused, its name must end in _test");
         }
 
+        // PostgreSQL cuts a longer name without a word: the database made would not be the one looked for.
+        if (name.Length > MaxNameLength)
+        {
+            throw new InvalidOperationException(
+                $"'{name}' is longer than the {MaxNameLength} characters PostgreSQL keeps: shorten the base name or the test class's");
+        }
+
         using var admin = OpenAdmin();
         using var exists = new NpgsqlCommand("SELECT 1 FROM pg_database WHERE datname = @name", admin);
         exists.Parameters.AddWithValue("name", name);
@@ -111,7 +121,7 @@ internal static class TestDatabase
     }
 
     /// <summary>Another database on the same server, as new: created when missing, its schemas dropped
-    /// otherwise (the modules keep everything in theirs, their migrations' history too). Never dropped
+    /// otherwise, `public` too, which is made again as PostgreSQL makes it. Never dropped
     /// itself: dropping a database makes the server write all it holds to disk first, which takes
     /// seconds while the classes' databases are being created side by side.</summary>
     public static string Fresh(string name, string? owner = null)
@@ -122,7 +132,7 @@ internal static class TestDatabase
         var schemas = new List<string>();
         using (var listed = new NpgsqlCommand(
             "SELECT quote_ident(nspname) FROM pg_namespace "
-            + "WHERE nspname NOT LIKE 'pg\\_%' AND nspname NOT IN ('information_schema', 'public')",
+            + "WHERE nspname NOT LIKE 'pg\\_%' AND nspname <> 'information_schema'",
             connection))
         using (var reader = listed.ExecuteReader())
         {
@@ -136,6 +146,10 @@ internal static class TestDatabase
         {
             Execute(connection, $"DROP SCHEMA {string.Join(", ", schemas)} CASCADE");
         }
+
+        // `public` as a new database has it: the database's owner owns it, everyone may use it.
+        Execute(connection, "CREATE SCHEMA IF NOT EXISTS public AUTHORIZATION pg_database_owner");
+        Execute(connection, "GRANT USAGE ON SCHEMA public TO PUBLIC");
 
         return url;
     }

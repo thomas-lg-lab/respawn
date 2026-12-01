@@ -131,26 +131,34 @@ public sealed class DatabaseTests
     [Fact]
     public async Task A_rotated_password_is_picked_up_without_a_restart()
     {
-        // The role and its database are kept from one run to the next, set back as new.
+        // The role and its database are kept from one run to the next, set back as new; between two runs
+        // the role cannot sign in, so its password, written here, opens nothing.
         TestDatabase.Admin(
-            $"DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '{Role}') THEN CREATE ROLE \"{Role}\" LOGIN; END IF; END $$",
-            $"ALTER ROLE \"{Role}\" PASSWORD 'before-rotation'");
-        TestDatabase.Fresh(Role, owner: Role);
-        var file = Path.Combine(Directory.CreateTempSubdirectory("respawn-secrets-").FullName, "database-url");
-        await File.WriteAllTextAsync(file, TestDatabase.UrlFor(Role, Role, "before-rotation"));
+            $"DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '{Role}') THEN CREATE ROLE \"{Role}\"; END IF; END $$",
+            $"ALTER ROLE \"{Role}\" LOGIN PASSWORD 'before-rotation'");
+        try
+        {
+            TestDatabase.Fresh(Role, owner: Role);
+            var file = Path.Combine(Directory.CreateTempSubdirectory("respawn-secrets-").FullName, "database-url");
+            await File.WriteAllTextAsync(file, TestDatabase.UrlFor(Role, Role, "before-rotation"));
 
-        await using var app = TestApp.Offline(file);
-        using var client = app.Browser();
-        Assert.Equal(HttpStatusCode.OK, await client.GetAsync("/api/v1/config").StatusAsync());
+            await using var app = TestApp.Offline(file);
+            using var client = app.Browser();
+            Assert.Equal(HttpStatusCode.OK, await client.GetAsync("/api/v1/config").StatusAsync());
 
-        // The operator rotates the password: the database first, then the mounted file; connections drop.
-        TestDatabase.Admin(
-            $"ALTER ROLE \"{Role}\" PASSWORD 'after-rotation'",
-            $"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = '{Role}'");
-        await File.WriteAllTextAsync(file, TestDatabase.UrlFor(Role, Role, "after-rotation"));
+            // The operator rotates the password: the database first, then the mounted file; connections drop.
+            TestDatabase.Admin(
+                $"ALTER ROLE \"{Role}\" PASSWORD 'after-rotation'",
+                $"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = '{Role}'");
+            await File.WriteAllTextAsync(file, TestDatabase.UrlFor(Role, Role, "after-rotation"));
 
-        // The broken connection is replaced, and the new one reads the file again.
-        Assert.Equal(HttpStatusCode.OK, await client.GetAsync("/api/v1/config").StatusAsync());
+            // The broken connection is replaced, and the new one reads the file again.
+            Assert.Equal(HttpStatusCode.OK, await client.GetAsync("/api/v1/config").StatusAsync());
+        }
+        finally
+        {
+            TestDatabase.Admin($"ALTER ROLE \"{Role}\" NOLOGIN PASSWORD NULL");
+        }
     }
 
     private static object? Scalar(NpgsqlConnection connection, string query)

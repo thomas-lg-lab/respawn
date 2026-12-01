@@ -27,6 +27,16 @@ three more, also ending in `_test`: two for the connection tests, with a role, a
 upgrade of the accounts), so the account needs the right to create databases and roles. No test drops a
 database: dropping one makes the server write everything to disk first, which takes seconds while the
 classes create theirs; a test that needs a database as new takes `TestDatabase.Fresh`, which empties it.
+A name is at most 63 characters, what PostgreSQL keeps; a longer one is refused. The role the connection
+tests use stays too, unable to sign in between two runs.
+
+So the databases of a renamed or removed class stay on the compose server. To drop every test database,
+with no test running (the compose app's `respawn` database is kept):
+
+```bash
+echo "SELECT format('DROP DATABASE %I', datname) FROM pg_database WHERE datname LIKE '%\_test' \gexec" |
+  docker compose exec -T db psql -U respawn -d postgres
+```
 
 ## The tools, kept running
 
