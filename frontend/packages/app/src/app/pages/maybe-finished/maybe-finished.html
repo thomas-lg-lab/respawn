@@ -140,16 +140,10 @@
       </div>
     }
   } @else if (offered.isError()) {
-    <rs-banner tone="warn" role="alert" data-list-refused>{{
-      t(failureKey(offered.error()))
-    }}</rs-banner>
-    <button rsButton type="button" class="self-start" (click)="offered.refetch()">
-      {{ t('app.retry') }}
-    </button>
+    <rs-query-failure data-list-refused [error]="offered.error()" (retry)="offered.refetch()" />
   } @else {
-    <div role="status">
+    <rs-placeholder [label]="t('app.loading')">
       <rs-skeleton class="h-80" />
-      <span class="sr-only">{{ t('app.loading') }}</span>
-    </div>
+    </rs-placeholder>
   }
 </div>

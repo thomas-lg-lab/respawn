@@ -167,17 +167,15 @@
                   <!-- No month known: the history starts in 2022 and with the first sync, so an older
                      game has none to show, and nothing stands here. -->
                 } @else if (historyRefusal(); as refused) {
-                  <rs-banner tone="warn" role="alert" data-months-refused>{{
-                    t(failureKey(refused))
-                  }}</rs-banner>
-                  <button rsButton type="button" class="self-start" (click)="retryHistory()">
-                    {{ t('app.retry') }}
-                  </button>
+                  <rs-query-failure
+                    data-months-refused
+                    [error]="refused"
+                    (retry)="retryHistory()"
+                  />
                 } @else {
-                  <div role="status">
+                  <rs-placeholder [label]="t('game.loading')">
                     <rs-skeleton class="h-60" />
-                    <span class="sr-only">{{ t('game.loading') }}</span>
-                  </div>
+                  </rs-placeholder>
                 }
               </div>
             }
@@ -224,17 +222,11 @@
     <h1 class="type-page-title">{{ t('game.notFound.title') }}</h1>
     <p class="text-muted" data-unknown>{{ t('game.notFound.text') }}</p>
   } @else if (game.isError()) {
-    <rs-banner tone="warn" role="alert" data-game-refused>{{
-      t(failureKey(game.error()))
-    }}</rs-banner>
-    <button rsButton type="button" class="self-start" data-retry (click)="game.refetch()">
-      {{ t('app.retry') }}
-    </button>
+    <rs-query-failure data-game-refused [error]="game.error()" (retry)="game.refetch()" />
   } @else {
-    <div class="flex flex-col gap-5" role="status">
+    <rs-placeholder class="flex flex-col gap-5" [label]="t('game.loading')">
       <rs-skeleton class="h-40 wide:h-61" />
       <rs-skeleton class="h-27" />
-      <span class="sr-only">{{ t('game.loading') }}</span>
-    </div>
+    </rs-placeholder>
   }
 </div>

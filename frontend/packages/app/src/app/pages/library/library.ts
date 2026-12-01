@@ -5,10 +5,10 @@ import { ActivatedRoute, NavigationEnd, type ParamMap, Router, RouterLink } from
 import { filter, map, scan } from 'rxjs';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { LibraryQueries, type StatusValue } from '@respawn/data';
-import { Banner, Button, Skeleton } from '@respawn/ui';
+import { Button, Placeholder, Skeleton } from '@respawn/ui';
+import { QueryFailure } from '@app/components/query-failure/query-failure';
 import { readChoice, writeChoice } from '@respawn/util';
 import { injectQuery } from '@tanstack/angular-query';
-import { failureKey } from '@app/errors/failure-message';
 import { withoutSaidOnce } from '@app/session/said-once';
 import { formatCount, isOne } from '@app/format/format';
 import { LanguageSetting } from '@app/i18n/language';
@@ -85,8 +85,9 @@ function searched(asked: string | null): string {
   imports: [
     RouterLink,
     TranslocoDirective,
-    Banner,
     Button,
+    Placeholder,
+    QueryFailure,
     Skeleton,
     GameGrid,
     GameTable,
@@ -101,7 +102,6 @@ export class Library {
   private readonly location = inject(Location);
   private readonly language = inject(LanguageSetting);
 
-  protected readonly failureKey = failureKey;
   protected readonly currentLanguage = this.language.current;
   protected readonly placeholders = [0, 1, 2, 3, 4, 5, 6, 7];
   protected readonly games = injectQuery(() => this.queries.games());

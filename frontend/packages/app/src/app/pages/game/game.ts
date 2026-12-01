@@ -6,7 +6,8 @@ import { filter, map, startWith } from 'rxjs';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { LucideChevronLeft } from '@lucide/angular';
 import { ApiFailure, GameQueries, LibraryQueries, type StatusValue } from '@respawn/data';
-import { Banner, Button, Skeleton, StatTile } from '@respawn/ui';
+import { Banner, Button, Placeholder, Skeleton, StatTile } from '@respawn/ui';
+import { QueryFailure } from '@app/components/query-failure/query-failure';
 import { injectMutation, injectQuery } from '@tanstack/angular-query';
 import { failureKey } from '@app/errors/failure-message';
 import {
@@ -44,6 +45,8 @@ import { type MonthKey, calendar, monthDetail, secondsIn } from './game-view';
     LucideChevronLeft,
     Banner,
     Button,
+    Placeholder,
+    QueryFailure,
     Skeleton,
     StatTile,
     GameAbout,

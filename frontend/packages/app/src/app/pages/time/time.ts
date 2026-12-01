@@ -2,9 +2,9 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { LibraryQueries } from '@respawn/data';
-import { Banner, Button, Skeleton } from '@respawn/ui';
+import { Button, Placeholder, Skeleton } from '@respawn/ui';
+import { QueryFailure } from '@app/components/query-failure/query-failure';
 import { injectQuery } from '@tanstack/angular-query';
-import { failureKey } from '@app/errors/failure-message';
 import { formatAgo, formatCount, formatShare, isOne, saidPlaytime } from '@app/format/format';
 import { libraryWords } from '@app/games/game-list';
 import { cameFrom, gamePage } from '@app/games/game-page';
@@ -22,14 +22,13 @@ const RECENCIES = [1, 2, 3, 4] as const;
  */
 @Component({
   selector: 'rs-time',
-  imports: [RouterLink, TranslocoDirective, Banner, Button, Skeleton, TimeMap],
+  imports: [RouterLink, TranslocoDirective, Button, Placeholder, QueryFailure, Skeleton, TimeMap],
   templateUrl: './time.html',
 })
 export class Time {
   private readonly queries = inject(LibraryQueries);
   private readonly language = inject(LanguageSetting);
 
-  protected readonly failureKey = failureKey;
   protected readonly recencies = RECENCIES;
   /** The game pressed leads to its page, which leads back here. */
   protected readonly gamePage = gamePage;

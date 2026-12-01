@@ -27,10 +27,7 @@
     }
     @case ('unavailable') {
       <h1 class="type-page-title">{{ t('home.title') }}</h1>
-      <rs-banner tone="warn" role="alert">{{ t(failureKey(accounts.error())) }}</rs-banner>
-      <button rsButton type="button" class="self-start" (click)="accounts.refetch()">
-        {{ t('app.retry') }}
-      </button>
+      <rs-query-failure [error]="accounts.error()" (retry)="accounts.refetch()" />
     }
     @case ('no-account') {
       <rs-no-account [address]="linkAddress" />
@@ -99,23 +96,13 @@
       @if (stats.data(); as figures) {
         <rs-figures [stats]="figures" [language]="currentLanguage()" />
       } @else if (stats.isError()) {
-        <rs-banner tone="warn" role="alert">{{ t(failureKey(stats.error())) }}</rs-banner>
-        <button
-          rsButton
-          type="button"
-          class="self-start"
-          data-figures-retry
-          (click)="stats.refetch()"
-        >
-          {{ t('app.retry') }}
-        </button>
+        <rs-query-failure data-figures-refused [error]="stats.error()" (retry)="stats.refetch()" />
       } @else {
-        <div class="grid grid-cols-1 gap-3 wide:grid-cols-3" role="status">
+        <rs-placeholder class="grid grid-cols-1 gap-3 wide:grid-cols-3" [label]="t('home.loading')">
           @for (tile of tiles; track tile) {
             <rs-skeleton class="h-27" />
           }
-          <span class="sr-only">{{ t('home.loading') }}</span>
-        </div>
+        </rs-placeholder>
       }
 
       <!-- What is left to play, under the figures it adds to; not drawn without a figure to give. -->
@@ -134,10 +121,13 @@
         @if (yearsAwaited || yearsTold || ranked().top.length) {
           <div class="grid grid-cols-1 items-start gap-4 wide:grid-cols-2">
             @if (yearsAwaited) {
-              <div class="only:wide:col-span-2" role="status" data-years-awaited>
+              <rs-placeholder
+                class="only:wide:col-span-2"
+                data-years-awaited
+                [label]="t('home.loading')"
+              >
                 <rs-skeleton class="h-40" />
-                <span class="sr-only">{{ t('home.loading') }}</span>
-              </div>
+              </rs-placeholder>
             } @else if (yearsTold) {
               <rs-years
                 class="only:wide:col-span-2"
@@ -169,10 +159,13 @@
               />
             }
             @if (awaited) {
-              <div class="last:odd:wide:col-span-2" role="status" data-history-awaited>
+              <rs-placeholder
+                class="last:odd:wide:col-span-2"
+                data-history-awaited
+                [label]="t('home.loading')"
+              >
                 <rs-skeleton class="h-40" />
-                <span class="sr-only">{{ t('home.loading') }}</span>
-              </div>
+              </rs-placeholder>
             } @else if (history.data(); as told) {
               <rs-activity
                 class="last:odd:wide:col-span-2"
@@ -184,38 +177,19 @@
           </div>
         }
         @if (history.isError() || pastYears.isError()) {
-          <rs-banner tone="warn" role="alert" data-history-refused>{{
-            t(failureKey(history.error() ?? pastYears.error()))
-          }}</rs-banner>
-          <button
-            rsButton
-            type="button"
-            class="self-start"
-            data-history-retry
-            (click)="retryPast()"
-          >
-            {{ t('app.retry') }}
-          </button>
+          <rs-query-failure
+            data-history-refused
+            [error]="history.error() ?? pastYears.error()"
+            (retry)="retryPast()"
+          />
         }
       } @else if (games.isError()) {
-        <rs-banner tone="warn" role="alert" data-games-refused>{{
-          t(failureKey(games.error()))
-        }}</rs-banner>
-        <button
-          rsButton
-          type="button"
-          class="self-start"
-          data-games-retry
-          (click)="games.refetch()"
-        >
-          {{ t('app.retry') }}
-        </button>
+        <rs-query-failure data-games-refused [error]="games.error()" (retry)="games.refetch()" />
       } @else {
-        <div class="grid grid-cols-1 gap-4 wide:grid-cols-2" role="status">
+        <rs-placeholder class="grid grid-cols-1 gap-4 wide:grid-cols-2" [label]="t('home.loading')">
           <rs-skeleton class="h-40" />
           <rs-skeleton class="h-40" />
-          <span class="sr-only">{{ t('home.loading') }}</span>
-        </div>
+        </rs-placeholder>
       }
     }
   }
