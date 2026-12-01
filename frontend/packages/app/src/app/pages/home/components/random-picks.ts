@@ -15,8 +15,6 @@ import { coverHue } from '@app/games/game-list';
   templateUrl: './random-picks.html',
 })
 export class RandomPicks {
-  /** A game leads to its page, which leads back here. */
-
   readonly games = input.required<readonly LibraryGame[]>();
   /** Whether another draw could give other games. */
   readonly more = input(false);

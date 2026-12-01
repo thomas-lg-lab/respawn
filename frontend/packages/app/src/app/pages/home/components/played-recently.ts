@@ -30,8 +30,6 @@ interface Shown {
   templateUrl: './played-recently.html',
 })
 export class PlayedRecently {
-  /** A game leads to its page, which leads back here. */
-
   readonly played = input.required<Played>();
   readonly language = input.required<string>();
   /** The moment "ago" is counted from. */

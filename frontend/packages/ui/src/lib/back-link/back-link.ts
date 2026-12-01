@@ -9,7 +9,7 @@ import { LucideChevronLeft } from '@lucide/angular';
 @Component({
   selector: 'a[rsBackLink]',
   imports: [LucideChevronLeft],
-  template: `<svg lucideChevronLeft class="icon"></svg><ng-content />`,
+  templateUrl: './back-link.html',
   styleUrl: './back-link.css',
 })
 export class BackLink {}

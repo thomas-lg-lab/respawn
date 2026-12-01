@@ -1,9 +1,10 @@
 import { Component, input } from '@angular/core';
 
 /**
- * The place of something on its way, said once: what it holds (skeletons, drawn to the size of
- * what will stand there) is hidden from screen readers, and `label` tells them what is awaited.
- * Its layout is the caller's, set on the element like any other block's.
+ * The place of something on its way, said once: `label` tells screen readers what is awaited.
+ * What it holds is drawn to the size of what will stand there and must hide itself from them,
+ * as `rs-skeleton` does; this element hides nothing. Its layout is the caller's, set on the
+ * element like any other block's.
  *
  *     <rs-placeholder class="grid grid-cols-2 gap-4" [label]="t('home.loading')">
  *       <rs-skeleton class="h-40" />
@@ -13,7 +14,7 @@ import { Component, input } from '@angular/core';
 @Component({
   selector: 'rs-placeholder',
   host: { role: 'status' },
-  template: `<ng-content /><span class="label">{{ label() }}</span>`,
+  templateUrl: './placeholder.html',
   styleUrl: './placeholder.css',
 })
 export class Placeholder {

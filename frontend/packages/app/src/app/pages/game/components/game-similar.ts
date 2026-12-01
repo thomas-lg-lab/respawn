@@ -33,8 +33,6 @@ interface Shown {
   templateUrl: './game-similar.html',
 })
 export class GameSimilar {
-  /** A game leads to its own page, which leads back where this one does. */
-
   readonly games = input.required<readonly SimilarGame[]>();
   readonly language = input.required<string>();
   /** The moment "ago" is counted from. */

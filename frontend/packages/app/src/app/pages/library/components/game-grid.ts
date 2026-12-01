@@ -33,8 +33,6 @@ interface Tile {
   templateUrl: './game-grid.html',
 })
 export class GameGrid {
-  /** A game leads to its page, which leads back here. */
-
   /** The games to show, in their order; none while they load. */
   readonly games = input<readonly LibraryGame[]>([]);
   readonly language = input.required<string>();

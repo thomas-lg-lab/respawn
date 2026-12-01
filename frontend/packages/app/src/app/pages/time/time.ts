@@ -39,7 +39,6 @@ export class Time {
   private readonly language = inject(LanguageSetting);
 
   protected readonly recencies = RECENCIES;
-  /** The game pressed leads to its page, which leads back here. */
   /** The other games are launched ones: the library opens on those, the most played first. */
   protected readonly othersWords = libraryWords({ filter: 'launched', sort: 'playtime' });
   protected readonly currentLanguage = this.language.current;

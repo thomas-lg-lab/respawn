@@ -28,8 +28,6 @@ export class Resume {
   /** Whether the game says it has a wide image (`has_hero`); false while that is not known. */
   readonly hasHero = input(false);
 
-  /** Its title leads to its page, which leads back here. */
-
   /** The link that launches the game in the Steam client, where a copy of it is listed. */
   protected readonly launch = steamLaunchLink(this.game);
 

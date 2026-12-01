@@ -45,8 +45,6 @@ interface Row {
   templateUrl: './game-table.html',
 })
 export class GameTable {
-  /** A game leads to its page, which leads back here. */
-
   /** The games to show, in their order. */
   readonly games = input.required<readonly LibraryGame[]>();
   /** The playtime a full bar stands for. */

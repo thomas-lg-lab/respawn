@@ -20,7 +20,6 @@ import type { Ranking } from '../library-blocks';
   templateUrl: './time-ranking.html',
 })
 export class TimeRanking {
-  /** A game leads to its page, which leads back here. */
   /** The whole ranking: the launched games of the library, the most played first. */
   protected readonly libraryWords = libraryWords({ filter: 'launched', sort: 'playtime' });
 
