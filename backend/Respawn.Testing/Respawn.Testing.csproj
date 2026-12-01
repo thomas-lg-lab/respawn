@@ -10,6 +10,8 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="11.0.0" />
     <PackageReference Include="xunit.assert" Version="2.9.3" />
+    <!-- BeforeAfterTestAttribute: each test class gets a database of its own (DatabasePerClassAttribute). -->
+    <PackageReference Include="xunit.extensibility.core" Version="2.9.3" />
   </ItemGroup>
 
   <ItemGroup>
