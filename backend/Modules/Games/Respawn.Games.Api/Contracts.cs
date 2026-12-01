@@ -26,6 +26,8 @@ public sealed record LibraryResponse(int Total, int Offset, int Limit, IReadOnly
 /// while it says none.</param>
 /// <param name="StoreTags">The tags its stores' players gave it, as keys (<c>steam:1628</c>), the heaviest
 /// first, each once; empty while no store gave any. Their names are those of <c>GET /api/v1/store-tags</c>.</param>
+/// <param name="Status">The game's status for the account; null while it has none.</param>
+/// <param name="EndlessSince">When the account said the game has no end to reach; null while it did not.</param>
 public sealed record LibraryGameResponse(
     Guid GameId,
     string? Name,
@@ -37,7 +39,9 @@ public sealed record LibraryGameResponse(
     IReadOnlyList<string> Genres,
     IReadOnlyList<string> Themes,
     int? NormallySeconds,
-    IReadOnlyList<string> StoreTags)
+    IReadOnlyList<string> StoreTags,
+    GameStatusResponse? Status,
+    DateTimeOffset? EndlessSince)
 {
     public static LibraryGameResponse From(OwnedGame game) =>
         new(
@@ -51,7 +55,9 @@ public sealed record LibraryGameResponse(
             game.Genres ?? [],
             game.Themes ?? [],
             game.NormallySeconds,
-            game.StoreTags ?? []);
+            game.StoreTags ?? [],
+            GameStatusResponse.From(game.Standing?.Status),
+            game.Standing?.EndlessSince);
 }
 
 /// <param name="Tags">Every tag a store gave a game of the instance and named, in no order.</param>
@@ -257,6 +263,8 @@ public sealed record YearResponse(int Year, long Seconds, string Source, DateOnl
 /// <param name="Covers">The sources the game has a cover from, and the one the account chose.</param>
 /// <param name="HasHero">Whether a source has a wide image for the top of the game's page, to ask of
 /// /api/v1/games/{id}/hero: a store's library hero, or the game database's artwork.</param>
+/// <param name="Status">The game's status for the account, in its library or not; null while it has none.</param>
+/// <param name="EndlessSince">When the account said the game has no end to reach; null while it did not.</param>
 public sealed record GameResponse(
     Guid GameId,
     string? Name,
@@ -269,7 +277,9 @@ public sealed record GameResponse(
     RemovedGameResponse? Removed,
     GameDataResponse? GameData,
     GameCoversResponse Covers,
-    bool HasHero)
+    bool HasHero,
+    GameStatusResponse? Status,
+    DateTimeOffset? EndlessSince)
 {
     public static GameResponse From(GameView view) =>
         new(
@@ -284,7 +294,9 @@ public sealed record GameResponse(
             view.Removed is { } removed ? RemovedGameResponse.From(removed) : null,
             view.GameData is { } said ? GameDataResponse.From(said) : null,
             GameCoversResponse.From(view.Covers),
-            view.HasHero);
+            view.HasHero,
+            GameStatusResponse.From(view.Standing?.Status),
+            view.Standing?.EndlessSince);
 }
 
 /// <summary>What the game database says of a game, in its own words (IGDB: English).</summary>
@@ -371,6 +383,35 @@ public sealed class CoverChoiceRequest
 {
     [Required, StringLength(Limits.Source)]
     public string Source { get; init; } = "";
+}
+
+/// <summary>A game's status for the signed-in account.</summary>
+/// <param name="Value">to_play, playing, paused, finished or dropped.</param>
+/// <param name="SetBy">hand: the account set it, and it stays until the account takes it away, whatever
+/// it plays. play: its sessions set it (playing, paused), and they change it.</param>
+/// <param name="Since">When it was set: by hand, the moment it was chosen, the same status chosen again
+/// keeping its date.</param>
+public sealed record GameStatusResponse(string Value, string SetBy, DateTimeOffset Since)
+{
+    public static GameStatusResponse? From(StatusSet? status) =>
+        status is { } set ? new(StatusWords.Of(set.Status), StatusWords.Of(set.Origin), set.Since) : null;
+}
+
+/// <summary>What the signed-in account says of a game: its status, and whether it has no end.</summary>
+/// <param name="Status">Null while the game has none.</param>
+/// <param name="EndlessSince">When the account said the game has no end to reach (a sandbox, a game played
+/// on and on): it is then never offered as one that may be finished. Null while it did not.</param>
+public sealed record GameStandingResponse(GameStatusResponse? Status, DateTimeOffset? EndlessSince)
+{
+    public static GameStandingResponse From(GameStanding standing) =>
+        new(GameStatusResponse.From(standing.Status), standing.EndlessSince);
+}
+
+/// <param name="Status">to_play, playing, paused, finished or dropped.</param>
+public sealed class StatusRequest
+{
+    [Required, AllowedValues(StatusWords.ToPlay, StatusWords.Playing, StatusWords.Paused, StatusWords.Finished, StatusWords.Dropped)]
+    public string Status { get; init; } = "";
 }
 
 /// <summary>The sources the instance credits.</summary>

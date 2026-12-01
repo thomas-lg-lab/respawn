@@ -403,7 +403,7 @@
           "Games"
         ],
         "summary": "One game, as the signed-in account sees it",
-        "description": "The catalogue's record with what the account owns of it: the entries it is owned through, as in the library, each with its playtime and missing_since, their total, and its rank among the games launched. Any game of the catalogue is answered: one that is not in the library has no entry and no rank, and one the account took out of it says so in removed. What was played of it over time is its months.",
+        "description": "The catalogue's record with what the account owns of it: the entries it is owned through, as in the library, each with its playtime and missing_since, their total, and its rank among the games launched. Any game of the catalogue is answered: one that is not in the library has no entry and no rank, and one the account took out of it says so in removed. Its status and endless_since are what the account says of it, in its library or not. What was played of it over time is its months.",
         "parameters": [
           {
             "name": "id",
@@ -577,6 +577,284 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/GameCoversResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/games/{id}/status": {
+      "put": {
+        "tags": [
+          "Games"
+        ],
+        "summary": "Set a game's status by hand",
+        "description": "For the signed-in account alone, whether the game is in its library or not: to_play, playing, paused, finished or dropped, set_by hand. It stays until the account takes it away, whatever it plays. Setting the status it already has keeps its date. Answers what the account says of the game, as the game's route does.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The game, by its id in the catalogue.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StatusRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StatusRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/StatusRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GameStandingResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Games"
+        ],
+        "summary": "Take away a game's status set by hand",
+        "description": "The game's status is then what its sessions say, if anything. Taking away a status that was not set changes nothing.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The game, by its id in the catalogue.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GameStandingResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/games/{id}/endless": {
+      "put": {
+        "tags": [
+          "Games"
+        ],
+        "summary": "Say a game has no end to reach",
+        "description": "For the signed-in account alone: a sandbox, a game played on and on. Apart from its status, which its sessions keep following. Saying it again keeps its date.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The game, by its id in the catalogue.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GameStandingResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Games"
+        ],
+        "summary": "Take back that a game has no end",
+        "description": "Taking back what was not said changes nothing.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The game, by its id in the catalogue.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GameStandingResponse"
                 }
               }
             }
@@ -2044,7 +2322,9 @@
           "removed",
           "game_data",
           "covers",
-          "has_hero"
+          "has_hero",
+          "status",
+          "endless_since"
         ],
         "type": "object",
         "properties": {
@@ -2126,6 +2406,69 @@
           },
           "has_hero": {
             "type": "boolean"
+          },
+          "status": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GameStatusResponse"
+              }
+            ]
+          },
+          "endless_since": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "GameStandingResponse": {
+        "required": [
+          "status",
+          "endless_since"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GameStatusResponse"
+              }
+            ]
+          },
+          "endless_since": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "GameStatusResponse": {
+        "required": [
+          "value",
+          "set_by",
+          "since"
+        ],
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          },
+          "set_by": {
+            "type": "string"
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -2264,7 +2607,9 @@
           "genres",
           "themes",
           "normally_seconds",
-          "store_tags"
+          "store_tags",
+          "status",
+          "endless_since"
         ],
         "type": "object",
         "properties": {
@@ -2335,6 +2680,23 @@
             "items": {
               "type": "string"
             }
+          },
+          "status": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GameStatusResponse"
+              }
+            ]
+          },
+          "endless_since": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -2844,6 +3206,17 @@
               "integer"
             ],
             "format": "int32"
+          }
+        }
+      },
+      "StatusRequest": {
+        "required": [
+          "status"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
           }
         }
       },

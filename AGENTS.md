@@ -48,8 +48,9 @@
   of each game, whose cover a game shows when its store has none (`GameDataService`, and `GameDataScheduler` in `.Api`: a few games a turn, kept once for the
   instance, a store game pointing to its IGDB game and never merged for it), and the tags the stores' players
   gave each game, named in English whatever the language of the front (`StoreTagService`, and `StoreTagScheduler` in
-  `.Api`: a few games a turn, kept once for the instance, by store entry), and what is read back of it all: one game as an owner sees it
-  (`GameService`), and the time played by year, by month of a game and by game of a month, counted by one
+  `.Api`: a few games a turn, kept once for the instance, by store entry), what an owner says of a game, by catalogue
+  game and not by store entry (a status set by hand, and whether it has no end: `GameStanding`), and what is read
+  back of it all: one game as an owner sees it (`GameService`), and the time played by year, by month of a game and by game of a month, counted by one
   rule (`PlaytimeService`); and its connectors, one
   project per outside source behind a port of the core (`Respawn.Games.Steam`: the Steam Web API, and
   with no key Steam's store (the covers' places, the players' tags) and its image host; `Respawn.Games.Igdb`: IGDB, with the token Twitch gives the

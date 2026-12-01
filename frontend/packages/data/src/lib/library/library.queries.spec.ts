@@ -18,6 +18,8 @@ function game(index: number): LibraryGame {
     themes: [],
     normally_seconds: null,
     store_tags: [],
+    status: null,
+    endless_since: null,
   };
 }
 

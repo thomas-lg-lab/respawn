@@ -153,7 +153,7 @@ public sealed record RemovedGame(Guid GameId, string? Name, DateTimeOffset? Back
 
 /// <summary>One way an owner owns a game: a store entry, through one of their linked accounts. The pair
 /// of the two ids is unique in a library. With it, the source of the cover the owner chose for the
-/// game, when they chose one.</summary>
+/// game, when they chose one, and what they say of the game (null read as <see cref="GameStanding.None"/>).</summary>
 public sealed record OwnedEntry(
     Guid GameId,
     string? GameName,
@@ -167,7 +167,8 @@ public sealed record OwnedEntry(
     DateTimeOffset FirstSeenAt,
     DateTimeOffset AsOf,
     DateTimeOffset? MissingSince = null,
-    string? CoverSource = null);
+    string? CoverSource = null,
+    GameStanding? Standing = null);
 
 /// <summary>A game of an owner's library, once, however many store entries it is owned through: after
 /// a merge, or with two accounts of one store, a game has several.</summary>
@@ -186,6 +187,7 @@ public sealed record OwnedEntry(
 /// says it; null where it was not read or none was said.</param>
 /// <param name="StoreTags">The tags its stores' players gave it, as keys (<see cref="StoreTagKeys"/>), the
 /// heaviest first; null where they were not read, empty when no store gave any.</param>
+/// <param name="Standing">What the owner says of it: its status and whether it has no end.</param>
 public sealed record OwnedGame(
     Guid GameId,
     string? Name,
@@ -197,7 +199,8 @@ public sealed record OwnedGame(
     IReadOnlyList<string>? Genres = null,
     IReadOnlyList<string>? Themes = null,
     int? NormallySeconds = null,
-    IReadOnlyList<string>? StoreTags = null);
+    IReadOnlyList<string>? StoreTags = null,
+    GameStanding? Standing = null);
 
 /// <summary>The orders a library is read in. Whatever the order, the games it cannot place (no name,
 /// no playtime said, never launched) come last.</summary>

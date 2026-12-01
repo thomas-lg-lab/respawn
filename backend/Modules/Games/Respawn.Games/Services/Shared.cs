@@ -106,7 +106,8 @@ internal static class OwnedGames
             Sum(entries.Select(entry => entry.RecentPlaytime)),
             entries.Max(entry => entry.LastPlayedAt),
             entries,
-            entries[0].CoverSource);
+            entries[0].CoverSource,
+            Standing: entries[0].Standing ?? GameStanding.None);
     }
 }
 

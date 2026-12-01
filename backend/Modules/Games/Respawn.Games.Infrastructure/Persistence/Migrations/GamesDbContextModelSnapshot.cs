@@ -17,7 +17,7 @@ partial class GamesDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261129145304_Heroes";
+    public override string LastMigrationId => "20261130213000_Statuses";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -56,6 +56,29 @@ partial class GamesDbContextModelSnapshot : ModelSnapshot
                     .HasDatabaseName("ix_cover_choices_game_id");
 
                 b.ToTable("cover_choices", "games");
+            });
+
+        modelBuilder.Entity("Respawn.Games.Infrastructure.Persistence.EndlessMarkRow", b =>
+            {
+                b.Property<Guid>("OwnerId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("owner_id");
+
+                b.Property<Guid>("GameId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("game_id");
+
+                b.Property<DateTimeOffset>("MarkedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("marked_at");
+
+                b.HasKey("OwnerId", "GameId")
+                    .HasName("pk_endless_marks");
+
+                b.HasIndex("GameId")
+                    .HasDatabaseName("ix_endless_marks_game_id");
+
+                b.ToTable("endless_marks", "games");
             });
 
         modelBuilder.Entity("Respawn.Games.Infrastructure.Persistence.GameRow", b =>
@@ -516,6 +539,38 @@ partial class GamesDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("raw_snapshots", "games");
             });
 
+        modelBuilder.Entity("Respawn.Games.Infrastructure.Persistence.StatusRow", b =>
+            {
+                b.Property<Guid>("OwnerId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("owner_id");
+
+                b.Property<Guid>("GameId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("game_id");
+
+                b.Property<DateTimeOffset>("SetAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("set_at");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)")
+                    .HasColumnName("status");
+
+                b.HasKey("OwnerId", "GameId")
+                    .HasName("pk_statuses");
+
+                b.HasIndex("GameId")
+                    .HasDatabaseName("ix_statuses_game_id");
+
+                b.ToTable("statuses", "games", t =>
+                    {
+                        t.HasCheckConstraint("ck_statuses_status", "status IN ('to_play', 'playing', 'paused', 'finished', 'dropped')");
+                    });
+            });
+
         modelBuilder.Entity("Respawn.Games.Infrastructure.Persistence.StoreEntryRow", b =>
             {
                 b.Property<Guid>("Id")
@@ -769,6 +824,16 @@ partial class GamesDbContextModelSnapshot : ModelSnapshot
                     .HasConstraintName("fk_cover_choices_games_game_id");
             });
 
+        modelBuilder.Entity("Respawn.Games.Infrastructure.Persistence.EndlessMarkRow", b =>
+            {
+                b.HasOne("Respawn.Games.Infrastructure.Persistence.GameRow", null)
+                    .WithMany()
+                    .HasForeignKey("GameId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_endless_marks_games_game_id");
+            });
+
         modelBuilder.Entity("Respawn.Games.Infrastructure.Persistence.ImageRow", b =>
             {
                 b.HasOne("Respawn.Games.Infrastructure.Persistence.GameRow", null)
@@ -875,6 +940,16 @@ partial class GamesDbContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("LinkedAccountId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .HasConstraintName("fk_raw_snapshots_linked_accounts_linked_account_id");
+            });
+
+        modelBuilder.Entity("Respawn.Games.Infrastructure.Persistence.StatusRow", b =>
+            {
+                b.HasOne("Respawn.Games.Infrastructure.Persistence.GameRow", null)
+                    .WithMany()
+                    .HasForeignKey("GameId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_statuses_games_game_id");
             });
 
         modelBuilder.Entity("Respawn.Games.Infrastructure.Persistence.StoreEntryRow", b =>

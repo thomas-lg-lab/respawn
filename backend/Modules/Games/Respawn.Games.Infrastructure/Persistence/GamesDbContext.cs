@@ -39,6 +39,10 @@ public sealed class GamesDbContext(DbContextOptions<GamesDbContext> options) : D
 
     public DbSet<CoverChoiceRow> CoverChoices => Set<CoverChoiceRow>();
 
+    public DbSet<StatusRow> Statuses => Set<StatusRow>();
+
+    public DbSet<EndlessMarkRow> EndlessMarks => Set<EndlessMarkRow>();
+
     public DbSet<StoreTagNameRow> StoreTagNames => Set<StoreTagNameRow>();
 
     public DbSet<StoreEntryTagRow> StoreEntryTags => Set<StoreEntryTagRow>();
@@ -259,6 +263,26 @@ public sealed class GamesDbContext(DbContextOptions<GamesDbContext> options) : D
             choice.Property(c => c.Source).HasMaxLength(Limits.Source);
             choice.HasIndex(c => c.GameId);
             choice.HasOne<GameRow>().WithMany().HasForeignKey(c => c.GameId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<StatusRow>(status =>
+        {
+            status.ToTable("statuses", table => table.HasCheckConstraint(
+                "ck_statuses_status",
+                $"status IN ({string.Join(", ", StatusWords.Statuses.Select(word => $"'{word}'"))})"));
+            // An owner's status for a game, one at most: the library reads them all by owner.
+            status.HasKey(s => new { s.OwnerId, s.GameId });
+            status.Property(s => s.Status).HasMaxLength(StatusWords.MaxLength);
+            status.HasIndex(s => s.GameId);
+            status.HasOne<GameRow>().WithMany().HasForeignKey(s => s.GameId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<EndlessMarkRow>(mark =>
+        {
+            mark.ToTable("endless_marks");
+            mark.HasKey(m => new { m.OwnerId, m.GameId });
+            mark.HasIndex(m => m.GameId);
+            mark.HasOne<GameRow>().WithMany().HasForeignKey(m => m.GameId).OnDelete(DeleteBehavior.Restrict);
         });
     }
 }

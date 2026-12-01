@@ -230,7 +230,7 @@ public interface ILibraryStore
 
     /// <summary>Every way the owner owns a game today, in no order: the ownerships of their linked
     /// accounts, those noted as missing included, without those that left the library. Each with the
-    /// source of the cover the owner chose for its game.</summary>
+    /// source of the cover the owner chose for its game, and what they say of it.</summary>
     Task<IReadOnlyList<OwnedEntry>> ListAsync(Guid ownerId, CancellationToken ct);
 
     /// <summary>The source of the cover the owner chose for a game; null while they chose none.</summary>
@@ -239,6 +239,18 @@ public interface ILibraryStore
     /// <summary>Keeps the owner's choice of a cover for a game, made at that moment, in the place of the
     /// one they made before; null forgets it.</summary>
     Task SetCoverChoiceAsync(Guid ownerId, Guid gameId, string? source, DateTimeOffset at, CancellationToken ct);
+
+    /// <summary>What the owner says of a game: its status and whether it has no end;
+    /// <see cref="GameStanding.None"/> while they said nothing.</summary>
+    Task<GameStanding> FindStandingAsync(Guid ownerId, Guid gameId, CancellationToken ct);
+
+    /// <summary>Keeps the status the owner set by hand on a game, at that moment, in the place of the one
+    /// they set before; the same status again keeps its first date. Null forgets it.</summary>
+    Task SetStatusAsync(Guid ownerId, Guid gameId, GameStatus? status, DateTimeOffset at, CancellationToken ct);
+
+    /// <summary>Notes that the owner says a game has no end, at that moment, or forgets it. Said again, it
+    /// keeps its first date.</summary>
+    Task SetEndlessAsync(Guid ownerId, Guid gameId, bool endless, DateTimeOffset at, CancellationToken ct);
 
     /// <summary>What is known of a game through each of an owner's linked accounts, in the library or
     /// out of it, in no order. Empty when they never owned it.</summary>

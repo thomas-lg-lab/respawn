@@ -969,6 +969,10 @@ internal sealed class EfLibraryStore(GamesDbContext db) : ILibraryStore
             join game in db.Games on entry.GameId equals game.Id
             join choice in db.CoverChoices.Where(c => c.OwnerId == ownerId) on game.Id equals choice.GameId into chosen
             from choice in chosen.DefaultIfEmpty()
+            join status in db.Statuses.Where(s => s.OwnerId == ownerId) on game.Id equals status.GameId into set
+            from status in set.DefaultIfEmpty()
+            join mark in db.EndlessMarks.Where(m => m.OwnerId == ownerId) on game.Id equals mark.GameId into marked
+            from mark in marked.DefaultIfEmpty()
             select new
             {
                 GameId = game.Id,
@@ -984,6 +988,9 @@ internal sealed class EfLibraryStore(GamesDbContext db) : ILibraryStore
                 ownership.AsOf,
                 ownership.MissingSince,
                 CoverSource = choice == null ? null : choice.Source,
+                Status = status == null ? null : status.Status,
+                StatusSetAt = status == null ? (DateTimeOffset?)null : status.SetAt,
+                EndlessSince = mark == null ? (DateTimeOffset?)null : mark.MarkedAt,
             })
             .ToListAsync(ct);
         return [.. rows.Select(row => new OwnedEntry(
@@ -999,8 +1006,69 @@ internal sealed class EfLibraryStore(GamesDbContext db) : ILibraryStore
             row.FirstSeenAt,
             row.AsOf,
             row.MissingSince,
-            row.CoverSource))];
+            row.CoverSource,
+            Standing(row.Status, row.StatusSetAt, row.EndlessSince)))];
     }
+
+    public async Task<GameStanding> FindStandingAsync(Guid ownerId, Guid gameId, CancellationToken ct)
+    {
+        // One statement, so one snapshot: a status and a mark written meanwhile are both seen or both not.
+        var row = await db.Games.AsNoTracking()
+            .Where(g => g.Id == gameId)
+            .Select(g => new
+            {
+                Status = db.Statuses.Where(s => s.OwnerId == ownerId && s.GameId == g.Id).Select(s => s.Status).FirstOrDefault(),
+                StatusSetAt = db.Statuses.Where(s => s.OwnerId == ownerId && s.GameId == g.Id).Select(s => (DateTimeOffset?)s.SetAt).FirstOrDefault(),
+                EndlessSince = db.EndlessMarks.Where(m => m.OwnerId == ownerId && m.GameId == g.Id).Select(m => (DateTimeOffset?)m.MarkedAt).FirstOrDefault(),
+            })
+            .FirstOrDefaultAsync(ct);
+        return row is null ? GameStanding.None : Standing(row.Status, row.StatusSetAt, row.EndlessSince);
+    }
+
+    public async Task SetStatusAsync(Guid ownerId, Guid gameId, GameStatus? status, DateTimeOffset at, CancellationToken ct)
+    {
+        if (status is not { } set)
+        {
+            await db.Statuses.Where(s => s.OwnerId == ownerId && s.GameId == gameId).ExecuteDeleteAsync(ct);
+            return;
+        }
+
+        // One statement: two statuses set at once leave one row, the later one's. The same status again
+        // is no change, and keeps the date it was first set.
+        var word = StatusWords.Of(set);
+        await db.Database.ExecuteSqlAsync(
+            $"""
+            INSERT INTO games.statuses (owner_id, game_id, status, set_at) VALUES ({ownerId}, {gameId}, {word}, {at})
+            ON CONFLICT (owner_id, game_id) DO UPDATE SET status = excluded.status, set_at = excluded.set_at
+            WHERE statuses.status <> excluded.status
+            """,
+            ct);
+    }
+
+    public async Task SetEndlessAsync(Guid ownerId, Guid gameId, bool endless, DateTimeOffset at, CancellationToken ct)
+    {
+        if (!endless)
+        {
+            await db.EndlessMarks.Where(m => m.OwnerId == ownerId && m.GameId == gameId).ExecuteDeleteAsync(ct);
+            return;
+        }
+
+        await db.Database.ExecuteSqlAsync(
+            $"""
+            INSERT INTO games.endless_marks (owner_id, game_id, marked_at) VALUES ({ownerId}, {gameId}, {at})
+            ON CONFLICT (owner_id, game_id) DO NOTHING
+            """,
+            ct);
+    }
+
+    /// <summary>What an owner says of a game, from what is kept of it: a status kept here is one they set
+    /// by hand.</summary>
+    private static GameStanding Standing(string? status, DateTimeOffset? setAt, DateTimeOffset? endlessSince) =>
+        status is null && endlessSince is null
+            ? GameStanding.None
+            : new GameStanding(
+                status is not null && setAt is { } since ? new StatusSet(StatusWords.ToStatus(status), StatusOrigin.Hand, since) : null,
+                endlessSince);
 
     public Task<string?> FindCoverChoiceAsync(Guid ownerId, Guid gameId, CancellationToken ct) =>
         db.CoverChoices.AsNoTracking()

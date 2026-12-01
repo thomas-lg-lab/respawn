@@ -44,7 +44,22 @@ public sealed class GameService(
                     gameData.Source, said.Url, said.Genres, said.Themes, said.Summary, said.TimeToBeat, said.ReleasedOn,
                     await SimilarAsync(gameId, said.Similar ?? [], games, ct))
                 : null,
-            await catalogue.HasHeroAsync(gameId, ct));
+            await catalogue.HasHeroAsync(gameId, ct),
+            await library.FindStandingAsync(ownerId, gameId, ct));
+    }
+
+    public async Task<GameStanding> SetStatusAsync(Guid ownerId, Guid gameId, GameStatus? status, CancellationToken ct)
+    {
+        _ = await catalogue.FindGameAsync(gameId, ct) ?? throw new GamesException(GamesError.UnknownGame);
+        await library.SetStatusAsync(ownerId, gameId, status, clock.GetUtcNow(), ct);
+        return await library.FindStandingAsync(ownerId, gameId, ct);
+    }
+
+    public async Task<GameStanding> SetEndlessAsync(Guid ownerId, Guid gameId, bool endless, CancellationToken ct)
+    {
+        _ = await catalogue.FindGameAsync(gameId, ct) ?? throw new GamesException(GamesError.UnknownGame);
+        await library.SetEndlessAsync(ownerId, gameId, endless, clock.GetUtcNow(), ct);
+        return await library.FindStandingAsync(ownerId, gameId, ct);
     }
 
     /// <summary>How many games close to one its page lists.</summary>
