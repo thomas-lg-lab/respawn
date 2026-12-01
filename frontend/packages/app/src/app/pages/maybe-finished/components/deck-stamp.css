@@ -1,0 +1,41 @@
+/* One look for the three stamps; each answer sets its colour and where it stands on the card. */
+@layer components {
+  :host {
+    position: absolute;
+    top: 1.125rem;
+    z-index: 10;
+    padding: 0.25rem 0.75rem;
+    border: 2px solid;
+    border-radius: var(--rs-radius-thumb);
+    box-shadow: var(--rs-shadow-raised);
+    font-weight: 800;
+    letter-spacing: 0.05em;
+  }
+  /* Pressed on like a stamp: it overshoots a little on its way to its size. */
+  @media (prefers-reduced-motion: no-preference) {
+    :host {
+      transition: scale 200ms cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+  }
+  :host([data-stamp='not_finished']) {
+    inset-inline-start: 1.125rem;
+    rotate: -8deg;
+    border-color: var(--rs-warn);
+    background-color: color-mix(in oklab, var(--rs-warn-bg) 75%, transparent);
+    color: var(--rs-warn);
+  }
+  :host([data-stamp='finished']) {
+    inset-inline-end: 1.125rem;
+    rotate: 8deg;
+    border-color: var(--rs-accent);
+    background-color: color-mix(in oklab, var(--rs-surface) 80%, transparent);
+    color: var(--rs-accent-text);
+  }
+  :host([data-stamp='endless']) {
+    inset-inline-start: 50%;
+    translate: -50% 0;
+    border-color: var(--rs-text);
+    background-color: color-mix(in oklab, var(--rs-surface) 75%, transparent);
+    color: var(--rs-text);
+  }
+}
