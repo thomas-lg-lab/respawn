@@ -1,12 +1,11 @@
 import { Component, computed, input } from '@angular/core';
-import { RouterLink } from '@angular/router';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { LucidePlay } from '@lucide/angular';
 import { type LibraryGame, heroAddress } from '@respawn/data';
 import { Button, Hero, Label } from '@respawn/ui';
 import { formatAgo, formatMoment, saidPlaytime } from '@app/format/format';
 import { coverHue, titleInitial } from '@app/games/game-list';
-import { cameFrom, gamePage } from '@app/games/game-page';
+import { GameLink } from '@app/games/game-link';
 import { steamLaunchLink } from '@app/games/steam-launch';
 
 /**
@@ -18,7 +17,7 @@ import { steamLaunchLink } from '@app/games/steam-launch';
  */
 @Component({
   selector: 'rs-resume',
-  imports: [RouterLink, TranslocoDirective, LucidePlay, Button, Hero, Label],
+  imports: [GameLink, TranslocoDirective, LucidePlay, Button, Hero, Label],
   templateUrl: './resume.html',
 })
 export class Resume {
@@ -28,10 +27,6 @@ export class Resume {
   readonly now = input.required<number>();
   /** Whether the game says it has a wide image (`has_hero`); false while that is not known. */
   readonly hasHero = input(false);
-
-  /** Its title leads to its page, which leads back here. */
-  protected readonly gamePage = gamePage;
-  protected readonly from = cameFrom('home');
 
   /** The link that launches the game in the Steam client, where a copy of it is listed. */
   protected readonly launch = steamLaunchLink(this.game);

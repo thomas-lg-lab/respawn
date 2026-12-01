@@ -10,9 +10,9 @@ import { RouterLink } from '@angular/router';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { LucideChevronLeft, LucideChevronRight, LucideInfinity } from '@lucide/angular';
 import { GameQueries, type LibraryGame, LibraryQueries } from '@respawn/data';
-import { Banner, Button, Card, Skeleton } from '@respawn/ui';
+import { BackLink, Banner, Button, Card, Placeholder, Skeleton } from '@respawn/ui';
+import { QueryFailure } from '@app/components/query-failure/query-failure';
 import { injectMutation, injectQuery } from '@tanstack/angular-query';
-import { failureKey } from '@app/errors/failure-message';
 import { LanguageSetting } from '@app/i18n/language';
 import { DeckCard } from './components/deck-card';
 import { type DeckAnswer, type Given, statusBefore, tally } from './deck';
@@ -38,6 +38,7 @@ const APPLE = /Mac|iPhone|iPad/.test(navigator.platform);
 @Component({
   selector: 'rs-maybe-finished',
   imports: [
+    BackLink,
     RouterLink,
     TranslocoDirective,
     LucideChevronLeft,
@@ -46,6 +47,8 @@ const APPLE = /Mac|iPhone|iPad/.test(navigator.platform);
     Banner,
     Button,
     Card,
+    Placeholder,
+    QueryFailure,
     Skeleton,
     DeckCard,
   ],
@@ -65,7 +68,6 @@ export class MaybeFinished {
   private readonly language = inject(LanguageSetting);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
-  protected readonly failureKey = failureKey;
   protected readonly currentLanguage = this.language.current;
 
   /** The deck: the list read on this visit, which nothing asks again while it is open. */

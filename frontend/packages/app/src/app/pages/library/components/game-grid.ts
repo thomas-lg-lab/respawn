@@ -1,10 +1,9 @@
 import { Component, booleanAttribute, computed, input } from '@angular/core';
-import { RouterLink } from '@angular/router';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { type LibraryGame, coverAddress } from '@respawn/data';
 import { Cover, Skeleton } from '@respawn/ui';
 import { type SaidPlaytime, saidPlaytime } from '@app/format/format';
-import { cameFrom, gamePage } from '@app/games/game-page';
+import { GameLink } from '@app/games/game-link';
 import { coverHue, isMissing } from '@app/games/game-list';
 
 /** The blocks shown while the games load: whole rows of three, four or six. */
@@ -30,14 +29,10 @@ interface Tile {
  */
 @Component({
   selector: 'rs-game-grid',
-  imports: [RouterLink, TranslocoDirective, Cover, Skeleton],
+  imports: [GameLink, TranslocoDirective, Cover, Skeleton],
   templateUrl: './game-grid.html',
 })
 export class GameGrid {
-  /** A game leads to its page, which leads back here. */
-  protected readonly gamePage = gamePage;
-  protected readonly from = cameFrom('library');
-
   /** The games to show, in their order; none while they load. */
   readonly games = input<readonly LibraryGame[]>([]);
   readonly language = input.required<string>();

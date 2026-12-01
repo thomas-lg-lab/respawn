@@ -54,13 +54,9 @@
             @if (said.others; as others) {
               {{ t(others.one ? 'game.othersOne' : 'game.othersMany', { count: others.count }) }}
             } @else if (said.tile.kind === 'game') {
-              <a
-                class="hover:underline"
-                data-game-link
-                [routerLink]="gamePage(said.tile.id)"
-                [state]="from"
-                >{{ said.tile.game.name || t('game.unnamed') }}</a
-              >
+              <a class="hover:underline" data-game-link [rsGameLink]="said.tile.id" from="time">{{
+                said.tile.game.name || t('game.unnamed')
+              }}</a>
             }
           </h2>
           <p class="tabular-nums" data-share>
@@ -92,15 +88,11 @@
     }
   } @else if (games.isError()) {
     <h1 class="type-page-title">{{ t('time.title') }}</h1>
-    <rs-banner tone="warn" role="alert">{{ t(failureKey(games.error())) }}</rs-banner>
-    <button rsButton type="button" class="self-start" data-retry (click)="games.refetch()">
-      {{ t('app.retry') }}
-    </button>
+    <rs-query-failure [error]="games.error()" (retry)="games.refetch()" />
   } @else {
     <h1 class="type-page-title">{{ t('time.title') }}</h1>
-    <div role="status">
+    <rs-placeholder [label]="t('time.loading')">
       <rs-skeleton class="h-125 wide:h-140" />
-      <span class="sr-only">{{ t('time.loading') }}</span>
-    </div>
+    </rs-placeholder>
   }
 </div>

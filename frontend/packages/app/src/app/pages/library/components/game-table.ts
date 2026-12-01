@@ -1,10 +1,9 @@
 import { Component, computed, input } from '@angular/core';
-import { RouterLink } from '@angular/router';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { type LibraryGame, coverAddress } from '@respawn/data';
 import { Cover, SegmentedBar } from '@respawn/ui';
 import { type SaidPlaytime, formatAgo, formatMoment, saidPlaytime } from '@app/format/format';
-import { cameFrom, gamePage } from '@app/games/game-page';
+import { GameLink } from '@app/games/game-link';
 import { coverHue, isMissing } from '@app/games/game-list';
 
 /** A game as its row shows it. */
@@ -42,14 +41,10 @@ interface Row {
  */
 @Component({
   selector: 'rs-game-table',
-  imports: [RouterLink, TranslocoDirective, Cover, SegmentedBar],
+  imports: [GameLink, TranslocoDirective, Cover, SegmentedBar],
   templateUrl: './game-table.html',
 })
 export class GameTable {
-  /** A game leads to its page, which leads back here. */
-  protected readonly gamePage = gamePage;
-  protected readonly from = cameFrom('library');
-
   /** The games to show, in their order. */
   readonly games = input.required<readonly LibraryGame[]>();
   /** The playtime a full bar stands for. */

@@ -558,7 +558,7 @@ describe('Maybe finished', () => {
     const [hades] = offered();
     const { harness, server, screen } = await open(null);
 
-    expect(text(screen, '[data-list-refused]')).toBe(
+    expect(text(screen, '[data-list-refused] rs-banner')).toBe(
       'La base de données ne répond pas. Réessayez dans un instant.',
     );
     button(screen, 'Réessayer').click();

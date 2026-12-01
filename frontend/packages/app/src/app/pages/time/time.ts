@@ -2,12 +2,12 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { LibraryQueries } from '@respawn/data';
-import { Banner, Button, Skeleton } from '@respawn/ui';
+import { Button, Placeholder, Skeleton } from '@respawn/ui';
+import { QueryFailure } from '@app/components/query-failure/query-failure';
 import { injectQuery } from '@tanstack/angular-query';
-import { failureKey } from '@app/errors/failure-message';
 import { formatAgo, formatCount, formatShare, isOne, saidPlaytime } from '@app/format/format';
 import { libraryWords } from '@app/games/game-list';
-import { cameFrom, gamePage } from '@app/games/game-page';
+import { GameLink } from '@app/games/game-link';
 import { LanguageSetting } from '@app/i18n/language';
 import { TimeMap } from './components/time-map';
 import { type TimeTile, timeTiles } from '@app/games/time-tiles';
@@ -22,20 +22,25 @@ const RECENCIES = [1, 2, 3, 4] as const;
  */
 @Component({
   selector: 'rs-time',
-  imports: [RouterLink, TranslocoDirective, Banner, Button, Skeleton, TimeMap],
+  imports: [
+    GameLink,
+    RouterLink,
+    TranslocoDirective,
+    Button,
+    Placeholder,
+    QueryFailure,
+    Skeleton,
+    TimeMap,
+  ],
   templateUrl: './time.html',
 })
 export class Time {
   private readonly queries = inject(LibraryQueries);
   private readonly language = inject(LanguageSetting);
 
-  protected readonly failureKey = failureKey;
   protected readonly recencies = RECENCIES;
-  /** The game pressed leads to its page, which leads back here. */
-  protected readonly gamePage = gamePage;
   /** The other games are launched ones: the library opens on those, the most played first. */
   protected readonly othersWords = libraryWords({ filter: 'launched', sort: 'playtime' });
-  protected readonly from = cameFrom('time');
   protected readonly currentLanguage = this.language.current;
   protected readonly games = injectQuery(() => this.queries.games());
   /** "Ago" is counted from the moment the games were read, so it follows each new reading. */

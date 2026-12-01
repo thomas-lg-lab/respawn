@@ -15,30 +15,9 @@
 >
   <!-- What letting go would say, shown as the card leans; each shows too as its answer takes the
        card away, a button's as a swipe's. -->
-  <span
-    data-stamp="not_finished"
-    class="absolute top-4.5 z-10 rounded-thumb border-2 px-3 py-1 text-lg font-extrabold tracking-wider shadow-raised motion-safe:transition-[scale] motion-safe:duration-200 motion-safe:ease-[cubic-bezier(.34,1.56,.64,1)] start-4.5 -rotate-8 border-warn bg-warn-bg/75 text-warn"
-    aria-hidden="true"
-    [style.opacity]="notFinishedShown()"
-    [style.scale]="notFinishedScale()"
-    >{{ t('deck.stamp.not_finished') }}</span
-  >
-  <span
-    data-stamp="finished"
-    class="absolute top-4.5 z-10 rounded-thumb border-2 px-3 py-1 text-lg font-extrabold tracking-wider shadow-raised motion-safe:transition-[scale] motion-safe:duration-200 motion-safe:ease-[cubic-bezier(.34,1.56,.64,1)] end-4.5 rotate-8 border-accent bg-surface/80 text-accent-text"
-    aria-hidden="true"
-    [style.opacity]="finishedShown()"
-    [style.scale]="finishedScale()"
-    >{{ t('deck.stamp.finished') }}</span
-  >
-  <span
-    data-stamp="endless"
-    class="absolute top-4.5 z-10 rounded-thumb border-2 px-3 py-1 text-lg font-extrabold tracking-wider shadow-raised motion-safe:transition-[scale] motion-safe:duration-200 motion-safe:ease-[cubic-bezier(.34,1.56,.64,1)] start-1/2 -translate-x-1/2 border-text bg-surface/75 text-text"
-    aria-hidden="true"
-    [style.opacity]="endlessShown()"
-    [style.scale]="endlessScale()"
-    >{{ t('deck.stamp.endless') }}</span
-  >
+  <rs-deck-stamp answer="not_finished" [shown]="notFinishedShown()" />
+  <rs-deck-stamp answer="finished" [shown]="finishedShown()" />
+  <rs-deck-stamp answer="endless" [shown]="endlessShown()" />
 
   <div class="flex items-end gap-4.5">
     <rs-cover

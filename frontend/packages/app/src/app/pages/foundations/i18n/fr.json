@@ -43,7 +43,9 @@
     "sortBy": "Trier par",
     "disclosure": "Panneau dépliant",
     "open": "Afficher le panneau",
-    "panel": "Un panneau qui se ferme avec Échap ou un clic à côté."
+    "panel": "Un panneau qui se ferme avec Échap ou un clic à côté.",
+    "backLink": "Lien retour",
+    "backTo": "Bibliothèque"
   },
   "form": {
     "label": "Formulaire",

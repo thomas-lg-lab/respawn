@@ -20,7 +20,7 @@
     [aria-label]="t('search.open')"
     (click)="unfold()"
   >
-    <svg lucideSearch class="size-5" [strokeWidth]="2" aria-hidden="true"></svg>
+    <svg lucideSearch class="size-5"></svg>
   </button>
 
   <!-- Folded, it is still there, cut down to nothing from the right and out of reach: it
@@ -53,7 +53,7 @@
           (mousedown)="$event.preventDefault()"
           (click)="clear()"
         >
-          <svg lucideX class="size-4" [strokeWidth]="2" aria-hidden="true"></svg>
+          <svg lucideX class="size-4"></svg>
         </button>
       } @else {
         <kbd

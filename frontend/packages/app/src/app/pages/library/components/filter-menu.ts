@@ -1,7 +1,7 @@
 import { Component, computed, input, output, signal } from '@angular/core';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { LucideChevronDown, LucideSearch } from '@lucide/angular';
-import { Button, Disclosure, DisclosurePanel, DisclosureTrigger } from '@respawn/ui';
+import { Button, Disclosure, DisclosurePanel, DisclosureTrigger, Overlay } from '@respawn/ui';
 
 /** What a filter menu offers: one row per choice, with how many games it would keep. */
 export interface FilterChoice {
@@ -48,6 +48,7 @@ export type FilterKind = keyof typeof KINDS;
 @Component({
   selector: 'rs-filter-menu',
   imports: [
+    Overlay,
     TranslocoDirective,
     Button,
     Disclosure,

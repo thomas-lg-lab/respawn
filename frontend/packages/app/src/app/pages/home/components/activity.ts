@@ -8,12 +8,11 @@ import {
   input,
   signal,
 } from '@angular/core';
-import { RouterLink } from '@angular/router';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { LucideChevronDown } from '@lucide/angular';
 import { Card } from '@respawn/ui';
 import { formatCount, formatDate, formatDay, isOne, saidPlaytime } from '@app/format/format';
-import { cameFrom, gamePage } from '@app/games/game-page';
+import { GameLink } from '@app/games/game-link';
 import type { PlayedDay } from '../history-blocks';
 
 /**
@@ -24,13 +23,10 @@ import type { PlayedDay } from '../history-blocks';
  */
 @Component({
   selector: 'rs-activity',
-  imports: [RouterLink, TranslocoDirective, LucideChevronDown, Card],
+  imports: [GameLink, TranslocoDirective, LucideChevronDown, Card],
   templateUrl: './activity.html',
 })
 export class Activity {
-  protected readonly gamePage = gamePage;
-  protected readonly from = cameFrom('home');
-
   readonly days = input.required<readonly PlayedDay[]>();
   /** When the history starts: the first sync, said in UTC. `null` while no reading listed a game. */
   readonly since = input.required<string | null>();

@@ -12,7 +12,8 @@ import {
   steamLinkAddress,
   steamLinkOutcome,
 } from '@respawn/data';
-import { Avatar, Banner, Button, Card, Label, Skeleton } from '@respawn/ui';
+import { Avatar, Banner, Button, Card, Label, Placeholder, Skeleton } from '@respawn/ui';
+import { QueryFailure } from '@app/components/query-failure/query-failure';
 import { injectMutation, injectQuery } from '@tanstack/angular-query';
 import { failureKey } from '@app/errors/failure-message';
 import { LanguageSetting } from '@app/i18n/language';
@@ -43,6 +44,8 @@ type Asked = 'sync' | 'key' | 'unlink';
     Button,
     Card,
     Label,
+    Placeholder,
+    QueryFailure,
     Skeleton,
     LinkedAccount,
     Registration,

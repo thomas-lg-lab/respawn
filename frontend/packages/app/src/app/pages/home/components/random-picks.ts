@@ -1,9 +1,8 @@
 import { Component, computed, input, output } from '@angular/core';
-import { RouterLink } from '@angular/router';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { type LibraryGame, coverAddress } from '@respawn/data';
 import { Button, Card, Cover } from '@respawn/ui';
-import { cameFrom, gamePage } from '@app/games/game-page';
+import { GameLink } from '@app/games/game-link';
 import { coverHue } from '@app/games/game-list';
 
 /**
@@ -12,14 +11,10 @@ import { coverHue } from '@app/games/game-list';
  */
 @Component({
   selector: 'rs-random-picks',
-  imports: [RouterLink, TranslocoDirective, Button, Card, Cover],
+  imports: [GameLink, TranslocoDirective, Button, Card, Cover],
   templateUrl: './random-picks.html',
 })
 export class RandomPicks {
-  /** A game leads to its page, which leads back here. */
-  protected readonly gamePage = gamePage;
-  protected readonly from = cameFrom('home');
-
   readonly games = input.required<readonly LibraryGame[]>();
   /** Whether another draw could give other games. */
   readonly more = input(false);

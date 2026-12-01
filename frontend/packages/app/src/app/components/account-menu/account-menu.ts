@@ -9,7 +9,14 @@ import {
   LucideSettings,
 } from '@lucide/angular';
 import type { Account, Credit } from '@respawn/data';
-import { Avatar, Button, Disclosure, DisclosurePanel, DisclosureTrigger } from '@respawn/ui';
+import {
+  Avatar,
+  Button,
+  Disclosure,
+  DisclosurePanel,
+  DisclosureTrigger,
+  Overlay,
+} from '@respawn/ui';
 import type { Character, Theme } from '@respawn/util';
 import { SettingsChoices } from '@app/components/settings-choices/settings-choices';
 import type { Language } from '@app/i18n/language';
@@ -37,6 +44,7 @@ export interface LinkableProvider {
 @Component({
   selector: 'rs-account-menu',
   imports: [
+    Overlay,
     RouterLink,
     TranslocoDirective,
     Avatar,

@@ -1,0 +1,15 @@
+@reference '../../styles/theme.css';
+
+/* No `display`: the panel is hidden by its `hidden` attribute while closed. */
+@layer components {
+  :host {
+    position: absolute;
+    z-index: 10;
+    overflow: hidden;
+    border: 1px solid var(--rs-line);
+    border-radius: var(--rs-radius-card);
+    background-color: var(--rs-surface);
+    box-shadow: var(--rs-shadow-overlay);
+    @apply animate-overlay-in;
+  }
+}

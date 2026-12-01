@@ -78,12 +78,9 @@
       }
     }
   } @else if (games.isError()) {
-    <rs-banner tone="warn" role="alert">{{ t(failureKey(games.error())) }}</rs-banner>
-    <button rsButton type="button" class="self-start" data-retry (click)="games.refetch()">
-      {{ t('app.retry') }}
-    </button>
+    <rs-query-failure [error]="games.error()" (retry)="games.refetch()" />
   } @else {
-    <div role="status">
+    <rs-placeholder [label]="t('library.loading')">
       @if (view() === 'covers') {
         <rs-game-grid loading [language]="currentLanguage()" />
       } @else {
@@ -93,7 +90,6 @@
           }
         </div>
       }
-      <span class="sr-only">{{ t('library.loading') }}</span>
-    </div>
+    </rs-placeholder>
   }
 </div>

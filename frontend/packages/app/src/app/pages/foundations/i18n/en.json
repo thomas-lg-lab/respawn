@@ -43,7 +43,9 @@
     "sortBy": "Sort by",
     "disclosure": "Disclosure",
     "open": "Show the panel",
-    "panel": "A panel that closes on Escape or a click outside."
+    "panel": "A panel that closes on Escape or a click outside.",
+    "backLink": "Back link",
+    "backTo": "Library"
   },
   "form": {
     "label": "Form",

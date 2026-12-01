@@ -25,12 +25,13 @@
         t(picked() === 1 ? 'pickedOne' : 'pickedMany', { count: picked() })
       }}</span>
     }
-    <svg lucideChevronDown class="size-icon" [strokeWidth]="2" aria-hidden="true"></svg>
+    <svg lucideChevronDown class="size-icon"></svg>
   </button>
 
   <section
     rsDisclosurePanel
-    class="absolute inset-x-0 top-full z-10 mt-2 flex max-h-[70vh] flex-col animate-overlay-in overflow-hidden rounded-card border border-line bg-surface shadow-overlay wide:inset-x-auto wide:start-0 wide:max-h-none wide:w-80"
+    rsOverlay
+    class="inset-x-0 top-full mt-2 flex max-h-[70vh] flex-col wide:inset-x-auto wide:start-0 wide:max-h-none wide:w-80"
     [attr.aria-label]="t(kind())"
     [attr.data-filter-panel]="kind()"
   >
@@ -39,8 +40,6 @@
         <svg
           lucideSearch
           class="pointer-events-none absolute start-6 top-1/2 size-4 -translate-y-1/2 text-muted"
-          [strokeWidth]="2"
-          aria-hidden="true"
         ></svg>
         <input
           type="search"

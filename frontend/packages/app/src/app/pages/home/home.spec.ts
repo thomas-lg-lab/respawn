@@ -396,7 +396,7 @@ describe('Home', () => {
     await harness.fixture.whenStable();
     const screen = harness.fixture.nativeElement as HTMLElement;
 
-    screen.querySelector<HTMLButtonElement>('[data-figures-retry]')!.click();
+    screen.querySelector<HTMLButtonElement>('[data-figures-refused] [data-retry]')!.click();
     await server.answer('/library/stats', STATS);
     await harness.fixture.whenStable();
 
@@ -923,12 +923,12 @@ describe('Home', () => {
       await harness.fixture.whenStable();
       const screen = harness.fixture.nativeElement as HTMLElement;
 
-      expect(text(screen, '[data-games-refused]')).toBe(
+      expect(text(screen, '[data-games-refused] rs-banner')).toBe(
         'La base de données ne répond pas. Réessayez dans un instant.',
       );
       expect(text(screen, '[data-figure="total"] .figure')).toBe('612 h');
 
-      screen.querySelector<HTMLButtonElement>('[data-games-retry]')!.click();
+      screen.querySelector<HTMLButtonElement>('[data-games-refused] [data-retry]')!.click();
       const games = played();
       await server.answer(LIBRARY_FIRST_PAGE, { total: 7, offset: 0, limit: 500, games });
       await resumedRecord(server, games, false);
@@ -1107,13 +1107,13 @@ describe('Home', () => {
       await harness.fixture.whenStable();
       const screen = harness.fixture.nativeElement as HTMLElement;
 
-      expect(text(screen, '[data-history-refused]')).toBe(
+      expect(text(screen, '[data-history-refused] rs-banner')).toBe(
         'La base de données ne répond pas. Réessayez dans un instant.',
       );
       expect(screen.querySelector('[data-years]')).toBeNull();
       expect(all(screen, '[data-activity] h3')).toHaveLength(2);
 
-      screen.querySelector<HTMLButtonElement>('[data-history-retry]')!.click();
+      screen.querySelector<HTMLButtonElement>('[data-history-refused] [data-retry]')!.click();
       await server.answer(YEARS, past());
       await harness.fixture.whenStable();
 
@@ -1231,7 +1231,7 @@ describe('Home', () => {
       await harness.fixture.whenStable();
       const screen = harness.fixture.nativeElement as HTMLElement;
 
-      expect(text(screen, '[data-history-refused]')).toBe(
+      expect(text(screen, '[data-history-refused] rs-banner')).toBe(
         'La base de données ne répond pas. Réessayez dans un instant.',
       );
       expect(text(screen, '[data-ranking] h2')).toBe('Où est passé le temps');
@@ -1239,7 +1239,7 @@ describe('Home', () => {
       // The years do not depend on the history: they are drawn all the same.
       expect(text(screen, '[data-year="2025"] .said')).toBe('4 h');
 
-      screen.querySelector<HTMLButtonElement>('[data-history-retry]')!.click();
+      screen.querySelector<HTMLButtonElement>('[data-history-refused] [data-retry]')!.click();
       await server.answer(HISTORY, readings(games));
       await harness.fixture.whenStable();
 
@@ -1271,7 +1271,7 @@ describe('Home', () => {
       expect(screen.querySelector('[data-years]')).toBeNull();
       expect(screen.querySelector('[data-activity]')).toBeNull();
 
-      screen.querySelector<HTMLButtonElement>('[data-history-retry]')!.click();
+      screen.querySelector<HTMLButtonElement>('[data-history-refused] [data-retry]')!.click();
       await server.answer(HISTORY, readings(games));
       await server.answer(YEARS, past());
       await harness.fixture.whenStable();

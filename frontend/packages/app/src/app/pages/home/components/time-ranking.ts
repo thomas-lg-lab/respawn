@@ -2,7 +2,7 @@ import { Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { LucideChevronRight } from '@lucide/angular';
-import { cameFrom, gamePage } from '@app/games/game-page';
+import { GameLink } from '@app/games/game-link';
 import { Card, SegmentedBar } from '@respawn/ui';
 import { formatCount, isOne, saidPlaytime } from '@app/format/format';
 import { libraryWords } from '@app/games/game-list';
@@ -16,13 +16,10 @@ import type { Ranking } from '../library-blocks';
  */
 @Component({
   selector: 'rs-time-ranking',
-  imports: [RouterLink, TranslocoDirective, LucideChevronRight, Card, SegmentedBar],
+  imports: [GameLink, RouterLink, TranslocoDirective, LucideChevronRight, Card, SegmentedBar],
   templateUrl: './time-ranking.html',
 })
 export class TimeRanking {
-  /** A game leads to its page, which leads back here. */
-  protected readonly gamePage = gamePage;
-  protected readonly from = cameFrom('home');
   /** The whole ranking: the launched games of the library, the most played first. */
   protected readonly libraryWords = libraryWords({ filter: 'launched', sort: 'playtime' });
 

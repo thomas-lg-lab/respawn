@@ -13,9 +13,9 @@ import {
   steamLinkAddress,
   steamLinkOutcome,
 } from '@respawn/data';
-import { Banner, Button, Skeleton } from '@respawn/ui';
+import { Banner, Button, Placeholder, Skeleton } from '@respawn/ui';
+import { QueryFailure } from '@app/components/query-failure/query-failure';
 import { injectMutation, injectQuery } from '@tanstack/angular-query';
-import { failureKey } from '@app/errors/failure-message';
 import { formatMoment } from '@app/format/format';
 import { timeTiles } from '@app/games/time-tiles';
 import { LanguageSetting } from '@app/i18n/language';
@@ -86,6 +86,8 @@ type View = 'loading' | 'unavailable' | SyncView;
     LucideRefreshCw,
     Banner,
     Button,
+    Placeholder,
+    QueryFailure,
     Skeleton,
     Activity,
     Figures,
@@ -110,7 +112,6 @@ export class Home {
   private readonly language = inject(LanguageSetting);
   private readonly router = inject(Router);
 
-  protected readonly failureKey = failureKey;
   protected readonly currentLanguage = this.language.current;
   protected readonly tiles = [0, 1, 2];
 

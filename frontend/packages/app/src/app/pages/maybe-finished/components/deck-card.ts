@@ -5,6 +5,7 @@ import { Cover } from '@respawn/ui';
 import { formatAgo, formatMoment, saidPlaytime } from '@app/format/format';
 import { coverHue } from '@app/games/game-list';
 import { type DeckAnswer, SWIPE, swiped, timeScale } from '../deck';
+import { DeckStamp } from './deck-stamp';
 
 /**
  * One game that may be finished, as a card: its cover and title, its last session, and its time
@@ -17,7 +18,7 @@ import { type DeckAnswer, SWIPE, swiped, timeScale } from '../deck';
  */
 @Component({
   selector: 'rs-deck-card',
-  imports: [TranslocoDirective, Cover],
+  imports: [TranslocoDirective, Cover, DeckStamp],
   templateUrl: './deck-card.html',
 })
 export class DeckCard {
@@ -59,10 +60,6 @@ export class DeckCard {
     this.upwards() ? clamp(-this.offset().y / SWIPE) : 0,
   );
   protected readonly leaning = computed(() => swiped(this.offset().x, this.offset().y));
-  /** How big each stamp is: it grows as the card leans, and pops once letting go would answer. */
-  protected readonly finishedScale = computed(() => stampScale(this.finishedShown()));
-  protected readonly notFinishedScale = computed(() => stampScale(this.notFinishedShown()));
-  protected readonly endlessScale = computed(() => stampScale(this.endlessShown()));
 
   protected readonly hue = computed(() => coverHue(this.game().game_id));
   protected readonly cover = computed(() =>
@@ -138,10 +135,6 @@ export class DeckCard {
     this.offset.set({ x: 0, y: 0 });
     this.leaned.emit(0);
   }
-}
-
-function stampScale(shown: number): number {
-  return shown >= 1 ? 1.08 : 0.7 + 0.3 * shown;
 }
 
 function clamp(value: number): number {

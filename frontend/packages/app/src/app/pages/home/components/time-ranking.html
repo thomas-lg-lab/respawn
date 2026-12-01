@@ -7,8 +7,7 @@
         routerLink="/library"
         data-ranking-link
         [queryParams]="libraryWords"
-        >{{ t('home.ranking.title') }}
-        <svg lucideChevronRight class="size-icon" [strokeWidth]="2" aria-hidden="true"></svg
+        >{{ t('home.ranking.title') }} <svg lucideChevronRight class="size-icon"></svg
       ></a>
     </h2>
     <span class="type-caption text-muted tabular-nums" data-ranking-total>{{
@@ -23,10 +22,10 @@
       >
         <span class="type-label text-muted" aria-hidden="true">{{ row.rank }}</span>
         <a
-          class="truncate font-semibold after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-focus"
+          class="stretched-link truncate font-semibold focus-visible:after:-outline-offset-2"
           data-name
-          [routerLink]="gamePage(row.id)"
-          [state]="from"
+          [rsGameLink]="row.id"
+          from="home"
           >{{ row.name ?? t('game.unnamed') }}</a
         >
         <rs-segmented-bar class="hidden wide:flex" [value]="row.seconds" [max]="scale()" />
@@ -48,7 +47,7 @@
           time: t(rest.time.key, { count: rest.time.count }),
         })
       }}
-      <svg lucideChevronRight class="size-3.5" [strokeWidth]="2" aria-hidden="true"></svg
+      <svg lucideChevronRight class="size-3.5"></svg
     ></a>
   }
 </rs-card>
