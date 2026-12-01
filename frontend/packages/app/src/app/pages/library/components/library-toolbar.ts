@@ -1,6 +1,7 @@
 import { Component, computed, input, output } from '@angular/core';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { LucideX } from '@lucide/angular';
+import type { StatusValue } from '@respawn/data';
 import { Button, Pill, PillGroup, Select } from '@respawn/ui';
 import { formatCount } from '@app/format/format';
 import {
@@ -11,6 +12,7 @@ import {
   type LibrarySort,
   type LibraryView,
   SORTS,
+  STATUSES,
   VIEWS,
   shortTag,
 } from '@app/games/game-list';
@@ -18,7 +20,7 @@ import { type FilterChoice, FilterMenu } from './filter-menu';
 
 /**
  * A filter shown as a chip: a tag, shortened when long, with its whole name kept; or a length,
- * or a span of neighbouring lengths read as one, said by its key of the translations.
+ * or a span of neighbouring lengths read as one, or a status, said by its key of the translations.
  */
 interface Chip {
   readonly key: string;
@@ -29,6 +31,7 @@ interface Chip {
   /** The store's tags it stands for, by key. */
   readonly storeTags: readonly string[];
   readonly lengths: readonly LibraryLength[];
+  readonly statuses: readonly StatusValue[];
 }
 
 /** Neighbouring lengths picked together, read as one span. */
@@ -55,12 +58,15 @@ export class LibraryToolbar {
   readonly tags = input<readonly string[]>([]);
   /** The lengths the library is narrowed to: the games in any of them. */
   readonly lengths = input<readonly LibraryLength[]>([]);
+  /** The statuses the library is narrowed to: the games with any of them. */
+  readonly statuses = input<readonly StatusValue[]>([]);
   /** The stores' tags the library is narrowed to, each with its name: the games that bear them all. */
   readonly storeTags = input<readonly { key: string; label: string }[]>([]);
   readonly genreChoices = input<readonly FilterChoice[]>([]);
   readonly themeChoices = input<readonly FilterChoice[]>([]);
   readonly storeTagChoices = input<readonly FilterChoice[]>([]);
   readonly lengthChoices = input<readonly FilterChoice[]>([]);
+  readonly statusChoices = input<readonly FilterChoice[]>([]);
   /** How many games the list holds, as a phone's menu says it. */
   readonly listed = input<{ one: boolean; none: boolean; count: string }>({
     one: false,
@@ -82,11 +88,14 @@ export class LibraryToolbar {
   readonly storeTagsCleared = output<void>();
   readonly lengthToggled = output<string>();
   readonly lengthsDropped = output<readonly LibraryLength[]>();
+  readonly statusToggled = output<string>();
+  readonly statusesDropped = output<readonly StatusValue[]>();
   readonly filterPicked = output<LibraryFilter>();
   readonly sortPicked = output<LibrarySort>();
   readonly viewPicked = output<LibraryView>();
 
   protected readonly allLengths = LENGTHS;
+  protected readonly allStatuses = STATUSES;
   protected readonly sorts = SORTS;
   protected readonly views = VIEWS;
 
@@ -95,8 +104,8 @@ export class LibraryToolbar {
   );
 
   /**
-   * What the menus keep, as chips: the genres and themes, the stores' tags, then the lengths,
-   * neighbours read as one span.
+   * What the menus keep, as chips: the genres and themes, the stores' tags, the lengths,
+   * neighbours read as one span, then the statuses.
    */
   protected readonly chips = computed<Chip[]>(() => {
     const tags: Chip[] = this.tags().map((tag) => ({
@@ -106,6 +115,7 @@ export class LibraryToolbar {
       tags: [tag],
       storeTags: [],
       lengths: [],
+      statuses: [],
     }));
     const storeTags: Chip[] = this.storeTags().map((tag) => ({
       key: 'store-tag:' + tag.key,
@@ -114,6 +124,7 @@ export class LibraryToolbar {
       tags: [],
       storeTags: [tag.key],
       lengths: [],
+      statuses: [],
     }));
     const known = this.lengths().filter((length) => length !== 'unknown');
     const span = SPANS[known.join(',')];
@@ -126,6 +137,7 @@ export class LibraryToolbar {
             tags: [],
             storeTags: [],
             lengths: known,
+            statuses: [],
           },
         ]
       : known.map((length) => ({
@@ -135,6 +147,7 @@ export class LibraryToolbar {
           tags: [],
           storeTags: [],
           lengths: [length],
+          statuses: [],
         }));
     if (this.lengths().includes('unknown')) {
       lengths.push({
@@ -144,15 +157,26 @@ export class LibraryToolbar {
         tags: [],
         storeTags: [],
         lengths: ['unknown'],
+        statuses: [],
       });
     }
-    return [...tags, ...storeTags, ...lengths];
+    const statuses: Chip[] = this.statuses().map((status) => ({
+      key: 'status:' + status,
+      label: 'filters.status.' + status,
+      full: null,
+      tags: [],
+      storeTags: [],
+      lengths: [],
+      statuses: [status],
+    }));
+    return [...tags, ...storeTags, ...lengths, ...statuses];
   });
 
   protected drop(chip: Chip): void {
     if (chip.tags.length) this.tagsDropped.emit(chip.tags);
     if (chip.storeTags.length) this.storeTagsDropped.emit(chip.storeTags);
     if (chip.lengths.length) this.lengthsDropped.emit(chip.lengths);
+    if (chip.statuses.length) this.statusesDropped.emit(chip.statuses);
   }
 
   protected pickSort(event: Event): void {

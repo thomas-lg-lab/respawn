@@ -1,4 +1,4 @@
-import type { LibraryGame } from '@respawn/data';
+import type { LibraryGame, StatusValue } from '@respawn/data';
 import { compareTitles } from '@app/format/format';
 
 /**
@@ -121,6 +121,9 @@ export const LIBRARY_TAG = 'tag';
 
 /** A bucket of length the Library is narrowed to, once per bucket: the home's backlog leads there. */
 export const LIBRARY_LENGTH = 'length';
+
+/** A status the Library is narrowed to, once per status. */
+export const LIBRARY_STATUS = 'status';
 
 /**
  * A game's page on IGDB, as the API gives it, or none: an address that does not lead to IGDB's
@@ -274,6 +277,46 @@ export function tagCounts(
         b.count - a.count ||
         a.tag.localeCompare(b.tag),
     );
+}
+
+/** The five statuses, in the order a game goes through them: a game's menu and the library's. */
+export const STATUSES: readonly StatusValue[] = [
+  'to_play',
+  'playing',
+  'paused',
+  'finished',
+  'dropped',
+];
+
+/**
+ * The games with any of the statuses, whoever said it, the account or the sessions: a game has one
+ * at most, so two picked widen the list. A game with none is kept only when none is picked.
+ */
+export function withStatuses(
+  games: readonly LibraryGame[],
+  statuses: readonly StatusValue[],
+): LibraryGame[] {
+  return statuses.length
+    ? games.filter((game) => game.status !== null && statuses.includes(game.status.value))
+    : [...games];
+}
+
+/** The statuses an address asks for, in their own order, the ones it does not know left out. */
+export function askedStatuses(asked: readonly string[]): StatusValue[] {
+  return STATUSES.filter((status) => asked.includes(status));
+}
+
+/** How many of the games have each status. */
+export function statusCounts(games: readonly LibraryGame[]): Record<StatusValue, number> {
+  const counts: Record<StatusValue, number> = {
+    to_play: 0,
+    playing: 0,
+    paused: 0,
+    finished: 0,
+    dropped: 0,
+  };
+  for (const game of games) if (game.status) counts[game.status.value]++;
+  return counts;
 }
 
 /** How many of the games each bucket holds. */

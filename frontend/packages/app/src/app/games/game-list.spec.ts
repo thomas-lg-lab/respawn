@@ -13,14 +13,17 @@ import {
   sorted,
   steamLaunchAddress,
   askedLengths,
+  askedStatuses,
   askedTags,
   lengthCounts,
   lengthOf,
+  statusCounts,
   shortTag,
   storeTagCounts,
   storeTagName,
   tagCounts,
   withLengths,
+  withStatuses,
   withStoreTags,
   withTags,
 } from '@app/games/game-list';
@@ -237,6 +240,33 @@ describe('the genres, themes and lengths', () => {
     expect(names(withTags(all, []))).toEqual(['Celeste', 'Hades', 'Disco Elysium']);
     expect(names(withLengths(all, ['short', 'unknown']))).toEqual(['Celeste', 'Disco Elysium']);
     expect(lengthCounts(all)).toEqual({ short: 1, medium: 1, long: 0, unknown: 1 });
+  });
+
+  it('keeps the games of any status, whoever said it, and none without one', () => {
+    const since = '2026-12-01T10:00:00Z';
+    const playing = game('Balatro', { status: { value: 'playing', set_by: 'play', since } });
+    const finished = game('Celeste', { status: { value: 'finished', set_by: 'hand', since } });
+    const paused = game('Hades', { status: { value: 'paused', set_by: 'hand', since } });
+    const games = [playing, finished, paused, disco];
+
+    expect(names(withStatuses(games, ['playing', 'finished']))).toEqual(['Balatro', 'Celeste']);
+    expect(names(withStatuses(games, []))).toEqual([
+      'Balatro',
+      'Celeste',
+      'Hades',
+      'Disco Elysium',
+    ]);
+    expect(statusCounts(games)).toEqual({
+      to_play: 0,
+      playing: 1,
+      paused: 1,
+      finished: 1,
+      dropped: 0,
+    });
+    expect(askedStatuses(['dropped', 'playing', 'done', 'playing'])).toEqual([
+      'playing',
+      'dropped',
+    ]);
   });
 
   it('reads the address once per tag and per length, in order, what it does not know left out', () => {

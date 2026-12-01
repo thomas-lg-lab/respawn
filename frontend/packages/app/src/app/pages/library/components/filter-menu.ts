@@ -24,7 +24,8 @@ function plain(text: string): string {
 }
 
 /**
- * One dimension of the library's filters (the genres, the themes, the stores' tags, the lengths): a button that
+ * One dimension of the library's filters (the genres, the themes, the stores' tags, the lengths, the
+ * statuses): a button that
  * says how many of its choices are picked, and a panel of them to tick, with a field to find one
  * when there are many, the rule several picked follow, and the way to clear them. Under a
  * computer's pointer the panel opens under its button; on a phone it takes the toolbar's width,
@@ -44,7 +45,7 @@ function plain(text: string): string {
   templateUrl: './filter-menu.html',
 })
 export class FilterMenu {
-  readonly kind = input.required<'genres' | 'themes' | 'tags' | 'lengths'>();
+  readonly kind = input.required<'genres' | 'themes' | 'tags' | 'lengths' | 'statuses'>();
   readonly choices = input.required<readonly FilterChoice[]>();
   /** How many games the list would show, as "See N games" says it. */
   readonly shown = input.required<{ one: boolean; none: boolean; count: string }>();
@@ -52,8 +53,20 @@ export class FilterMenu {
   readonly toggled = output<string>();
   readonly cleared = output<void>();
 
-  /** A field to find a choice, for the tags alone: the lengths are four. */
-  protected readonly searchable = computed(() => this.kind() !== 'lengths');
+  /**
+   * The menus of a few fixed choices, each said by its key of the translations: the four lengths,
+   * the five statuses. A game is in one of them at most, so several picked keep any of them.
+   */
+  protected readonly fixed = computed(
+    () => this.kind() === 'lengths' || this.kind() === 'statuses',
+  );
+  /** The rule several picked follow, said by the menu's key. */
+  protected readonly rule = computed(() => {
+    const kind = this.kind();
+    return kind === 'lengths' ? 'ruleLengths' : kind === 'statuses' ? 'ruleStatuses' : 'ruleTags';
+  });
+  /** A field to find a choice, for the tags alone. */
+  protected readonly searchable = computed(() => !this.fixed());
   protected readonly typed = signal('');
 
   /** The keys of the menu's sentences for its kind of tags: the genres, the themes or the stores'. */

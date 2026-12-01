@@ -68,7 +68,11 @@
               (change)="toggled.emit(choice.id)"
             />
             <span class="flex-1 font-medium">{{
-              kind() === 'lengths' ? t('length.' + choice.id) : choice.label
+              kind() === 'lengths'
+                ? t('length.' + choice.id)
+                : kind() === 'statuses'
+                  ? t('status.' + choice.id)
+                  : choice.label
             }}</span>
             <span class="type-caption text-muted tabular-nums">{{ choice.count }}</span>
           </label>
@@ -81,7 +85,7 @@
     </ul>
 
     <div class="flex items-center gap-2 border-t border-line px-3 py-2 type-caption text-muted">
-      <span class="flex-1">{{ t(kind() === 'lengths' ? 'ruleLengths' : 'ruleTags') }}</span>
+      <span class="flex-1">{{ t(rule()) }}</span>
       <button
         rsButton
         variant="row"

@@ -1,7 +1,7 @@
 import { Location } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
-import { type LibraryGame, PROVIDER_OUTCOME, type StoreTag } from '@respawn/data';
+import { type LibraryGame, PROVIDER_OUTCOME, type StatusValue, type StoreTag } from '@respawn/data';
 import { TEST_LINKED_ACCOUNT, TEST_SYNC_RUN } from '@respawn/data/testing';
 import { QueryClient } from '@tanstack/angular-query';
 import {
@@ -348,7 +348,7 @@ describe('Library', () => {
     expect(TestBed.inject(Location).path()).toBe('/library');
   });
 
-  describe('the menus of genres, themes and lengths', () => {
+  describe('the menus of genres, themes, lengths and statuses', () => {
     const hours = 3600;
     /** A library with durations: a game in each length, and one IGDB says none of. */
     const timed = (): LibraryGame[] => [
@@ -371,6 +371,14 @@ describe('Library', () => {
       [...panel(screen, kind).querySelectorAll('[data-choice]')].map((each) =>
         [...each.querySelectorAll('span')].map((part) => part.textContent?.trim()).join(' '),
       );
+    /** The timed library, each game named here with a status: set by hand when it is finished, dropped or to play. */
+    const withStatuses = (statuses: Record<string, StatusValue>): LibraryGame[] =>
+      timed().map((each) => {
+        const value = statuses[each.name ?? ''];
+        if (!value) return each;
+        const setBy = value === 'playing' || value === 'paused' ? 'play' : 'hand';
+        return { ...each, status: { value, set_by: setBy, since: '2026-12-01T10:00:00Z' } };
+      });
     const tick = async (
       harness: { fixture: { whenStable(): Promise<unknown> } },
       screen: HTMLElement,
@@ -462,6 +470,85 @@ describe('Library', () => {
       await harness.fixture.whenStable();
       expect(names(screen)).toEqual(['Pokémon']);
       expect(TestBed.inject(Location).path()).toBe('/library?sort=name&length=unknown');
+    });
+
+    it('keeps the games of any status ticked, whoever said it, each with its chip', async () => {
+      const games = withStatuses({
+        Celeste: 'finished',
+        'Disco Elysium': 'paused',
+        Hades: 'playing',
+      });
+      const { harness, screen } = await open(games, 'fr', '/library?sort=name');
+      menu(screen, 'statuses').click();
+      await harness.fixture.whenStable();
+      expect(choices(screen, 'statuses')).toEqual([
+        'À jouer 0',
+        'En cours 1',
+        'En pause 1',
+        'Fini 1',
+        'Abandonné 0',
+      ]);
+      expect(panel(screen, 'statuses').querySelector('[data-filter-find]')).toBeNull();
+      expect(panel(screen, 'statuses').textContent).toContain('Plusieurs : l’un ou l’autre');
+
+      await tick(harness, screen, 'statuses', 'finished');
+      await tick(harness, screen, 'statuses', 'playing');
+      expect(names(screen)).toEqual(['Celeste', 'Hades']);
+      // In the statuses' own order, whichever was ticked first.
+      expect(TestBed.inject(Location).path()).toBe(
+        '/library?sort=name&status=playing&status=finished',
+      );
+      expect(text(screen, '[data-filter-menu="statuses"] [data-picked]')).toBe('2');
+      // A game has one status: the others keep their counts.
+      expect(choices(screen, 'statuses')[2]).toBe('En pause 1');
+      // The lengths count among the games of the statuses ticked, and the other way round.
+      expect(choices(screen, 'lengths')).toEqual([
+        'Moins de 10 h 1',
+        '10 à 30 h 1',
+        'Plus de 30 h 0',
+        'Durée inconnue 0',
+      ]);
+      await tick(harness, screen, 'lengths', 'short');
+      expect(names(screen)).toEqual(['Celeste']);
+      expect(choices(screen, 'statuses')).toEqual([
+        'À jouer 0',
+        'En cours 0',
+        'En pause 0',
+        'Fini 1',
+        'Abandonné 0',
+      ]);
+
+      const chip = screen.querySelector<HTMLButtonElement>('[data-chip="status:finished"]')!;
+      expect(chip.textContent?.trim()).toBe('Fini');
+      expect(chip.getAttribute('aria-label')).toBe('Retirer le filtre Fini');
+      chip.click();
+      await harness.fixture.whenStable();
+      expect(names(screen)).toEqual([]);
+      expect(TestBed.inject(Location).path()).toBe(
+        '/library?sort=name&status=playing&length=short',
+      );
+    });
+
+    it('opens on the statuses its address asks for, and clears them', async () => {
+      const games = withStatuses({ Celeste: 'dropped', 'Disco Elysium': 'to_play' }).filter(
+        (each) => each.name !== 'Pokémon',
+      );
+      const { harness, screen } = await open(
+        games,
+        'en',
+        '/library?sort=name&status=dropped&status=done&status=to_play',
+      );
+      expect(names(screen)).toEqual(['Celeste', 'Disco Elysium']);
+      expect(text(screen, '[data-chip="status:to_play"]')).toBe('To play');
+      expect(text(screen, '[data-chip="status:dropped"]')).toBe('Dropped');
+
+      menu(screen, 'statuses').click();
+      await harness.fixture.whenStable();
+      expect(panel(screen, 'statuses').textContent).toContain('Several: any of them');
+      panel(screen, 'statuses').querySelector<HTMLButtonElement>('[data-filter-clear]')!.click();
+      await harness.fixture.whenStable();
+      expect(names(screen)).toEqual(['Celeste', 'Disco Elysium', 'Hades']);
+      expect(TestBed.inject(Location).path()).toBe('/library?sort=name');
     });
 
     it('lists the stores’ tags in the reader’s language and keeps the games that bear all those ticked', async () => {

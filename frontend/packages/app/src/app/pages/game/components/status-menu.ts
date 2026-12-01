@@ -3,15 +3,7 @@ import { TranslocoDirective } from '@jsverse/transloco';
 import { LucideCheck, LucideChevronRight, LucideInfinity, LucideRotateCcw } from '@lucide/angular';
 import type { GameStatus, StatusValue } from '@respawn/data';
 import { Disclosure, DisclosurePanel, DisclosureTrigger } from '@respawn/ui';
-
-/** The five statuses, in the order a game goes through them. */
-export const STATUSES: readonly StatusValue[] = [
-  'to_play',
-  'playing',
-  'paused',
-  'finished',
-  'dropped',
-];
+import { STATUSES } from '@app/games/game-list';
 
 /** Gives each menu's title an id of its own, which its panel is named by. */
 let menus = 0;
