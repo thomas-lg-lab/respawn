@@ -1012,15 +1012,17 @@ internal sealed class EfLibraryStore(GamesDbContext db) : ILibraryStore
 
     public async Task<GameStanding> FindStandingAsync(Guid ownerId, Guid gameId, CancellationToken ct)
     {
-        var status = await db.Statuses.AsNoTracking()
-            .Where(s => s.OwnerId == ownerId && s.GameId == gameId)
-            .Select(s => new { s.Status, s.SetAt })
+        // One statement, so one snapshot: a status and a mark written meanwhile are both seen or both not.
+        var row = await db.Games.AsNoTracking()
+            .Where(g => g.Id == gameId)
+            .Select(g => new
+            {
+                Status = db.Statuses.Where(s => s.OwnerId == ownerId && s.GameId == g.Id).Select(s => s.Status).FirstOrDefault(),
+                StatusSetAt = db.Statuses.Where(s => s.OwnerId == ownerId && s.GameId == g.Id).Select(s => (DateTimeOffset?)s.SetAt).FirstOrDefault(),
+                EndlessSince = db.EndlessMarks.Where(m => m.OwnerId == ownerId && m.GameId == g.Id).Select(m => (DateTimeOffset?)m.MarkedAt).FirstOrDefault(),
+            })
             .FirstOrDefaultAsync(ct);
-        var endlessSince = await db.EndlessMarks.AsNoTracking()
-            .Where(m => m.OwnerId == ownerId && m.GameId == gameId)
-            .Select(m => (DateTimeOffset?)m.MarkedAt)
-            .FirstOrDefaultAsync(ct);
-        return Standing(status?.Status, status?.SetAt, endlessSince);
+        return row is null ? GameStanding.None : Standing(row.Status, row.StatusSetAt, row.EndlessSince);
     }
 
     public async Task SetStatusAsync(Guid ownerId, Guid gameId, GameStatus? status, DateTimeOffset at, CancellationToken ct)
