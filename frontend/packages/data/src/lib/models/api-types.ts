@@ -2332,8 +2332,10 @@ export interface components {
             endless_since: null | string;
         };
         GameStatusResponse: {
-            value: string;
-            set_by: string;
+            /** @enum {string} */
+            value: "to_play" | "playing" | "paused" | "finished" | "dropped";
+            /** @enum {string} */
+            set_by: "hand" | "play";
             /** Format: date-time */
             since: string;
         };
@@ -2506,9 +2508,12 @@ export interface components {
             games: components["schemas"]["RemovedGameResponse"][];
         };
         SettingsRequest: {
-            language: string;
-            theme: string;
-            character: string;
+            /** @enum {string} */
+            language: "fr" | "en";
+            /** @enum {string} */
+            theme: "system" | "dark" | "light";
+            /** @enum {string} */
+            character: "pixel" | "plain";
         };
         SettingsResponse: {
             language: string;
@@ -2528,7 +2533,8 @@ export interface components {
             normally_seconds: null | number;
         };
         StatusRequest: {
-            status: string;
+            /** @enum {string} */
+            status: "to_play" | "playing" | "paused" | "finished" | "dropped";
         };
         StoreTagResponse: {
             key: string;

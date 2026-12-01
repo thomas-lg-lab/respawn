@@ -389,10 +389,15 @@ public sealed class CoverChoiceRequest
 /// <param name="Value">to_play, playing, paused, finished or dropped.</param>
 /// <param name="SetBy">hand: the account set it, and it stays until the account takes it away, whatever
 /// it plays. play: its sessions give it while none was set, worked out at each request: playing while the
-/// last session is less than 30 days old, paused after; a game never launched has none.</param>
+/// last session is less than 30 days old, paused after; a game never launched, or whose store never said
+/// when it was last played, has none.</param>
 /// <param name="Since">By hand, the moment it was chosen, the same status chosen again keeping its date.
 /// From play, the last session for playing, 30 days after it for paused.</param>
-public sealed record GameStatusResponse(string Value, string SetBy, DateTimeOffset Since)
+public sealed record GameStatusResponse(
+    [property: AllowedValues(StatusWords.ToPlay, StatusWords.Playing, StatusWords.Paused, StatusWords.Finished, StatusWords.Dropped)]
+    string Value,
+    [property: AllowedValues(StatusWords.Hand, StatusWords.Play)] string SetBy,
+    DateTimeOffset Since)
 {
     public static GameStatusResponse? From(StatusSet? status) =>
         status is { } set ? new(StatusWords.Of(set.Status), StatusWords.Of(set.Origin), set.Since) : null;

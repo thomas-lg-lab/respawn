@@ -959,13 +959,21 @@ internal sealed class EfLibraryStore(GamesDbContext db) : ILibraryStore
         await WithoutJitAsync(() => db.Database.ExecuteSqlRawAsync(GainsSince, [linkedAccountId, snapshotId], ct), ct);
     }
 
-    public async Task<IReadOnlyList<OwnedEntry>> ListAsync(Guid ownerId, CancellationToken ct)
+    public Task<IReadOnlyList<OwnedEntry>> ListAsync(Guid ownerId, CancellationToken ct) => ListAsync(ownerId, null, ct);
+
+    public Task<IReadOnlyList<OwnedEntry>> ListGameAsync(Guid ownerId, Guid gameId, CancellationToken ct) =>
+        ListAsync(ownerId, gameId, ct);
+
+    /// <summary>The owner's library, or one game of it: one statement, so what was said of a game is read
+    /// in the same snapshot as its entries.</summary>
+    private async Task<IReadOnlyList<OwnedEntry>> ListAsync(Guid ownerId, Guid? gameId, CancellationToken ct)
     {
         var rows = await (
             from ownership in db.Ownerships.AsNoTracking()
             join account in db.LinkedAccounts on ownership.LinkedAccountId equals account.Id
             where account.OwnerId == ownerId && ownership.UnlistedSince == null
             join entry in db.StoreEntries on ownership.StoreEntryId equals entry.Id
+            where gameId == null || entry.GameId == gameId
             join game in db.Games on entry.GameId equals game.Id
             join choice in db.CoverChoices.Where(c => c.OwnerId == ownerId) on game.Id equals choice.GameId into chosen
             from choice in chosen.DefaultIfEmpty()

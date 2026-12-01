@@ -959,6 +959,9 @@ public sealed class LibraryTests
         public Task SetCoverChoiceAsync(Guid ownerId, Guid gameId, string? source, DateTimeOffset at, CancellationToken ct) =>
             throw new InvalidOperationException("the library cannot be written");
 
+        public Task<IReadOnlyList<OwnedEntry>> ListGameAsync(Guid ownerId, Guid gameId, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<OwnedEntry>>([]);
+
         public Task<GameStanding> FindStandingAsync(Guid ownerId, Guid gameId, CancellationToken ct) =>
             Task.FromResult(GameStanding.None);
 

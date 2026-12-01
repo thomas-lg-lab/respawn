@@ -65,19 +65,12 @@ public sealed class GameService(
 
     /// <summary>What the owner says of a game, with the status its sessions give it while none was set,
     /// as its page and the library read it: a status taken away is answered by the one the sessions give
-    /// back.</summary>
-    private async Task<GameStanding> StandingAsync(Guid ownerId, Guid gameId, CancellationToken ct)
-    {
-        var said = await library.FindStandingAsync(ownerId, gameId, ct);
-        if (said.Status is not null)
-        {
-            return said;
-        }
-
-        var owned = OwnedGames.Of(await library.ListAsync(ownerId, ct), sources, clock.GetUtcNow())
-            .FirstOrDefault(game => game.GameId == gameId);
-        return owned?.Standing ?? said;
-    }
+    /// back. The game's own entries carry what was said with them, read in one statement: the rest of
+    /// the library is not read.</summary>
+    private async Task<GameStanding> StandingAsync(Guid ownerId, Guid gameId, CancellationToken ct) =>
+        OwnedGames.Of(await library.ListGameAsync(ownerId, gameId, ct), sources, clock.GetUtcNow())
+            .SingleOrDefault()?.Standing
+        ?? await library.FindStandingAsync(ownerId, gameId, ct);
 
     /// <summary>How many games close to one its page lists.</summary>
     public const int SimilarShown = 4;

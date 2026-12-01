@@ -217,6 +217,14 @@ public sealed class StatusTests
         Assert.Equal(["status", "endless_since"], Fields("GameStandingResponse"));
         Assert.Equal(["value", "set_by", "since"], Fields("GameStatusResponse"));
         Assert.Equal(["status"], Fields("StatusRequest"));
+
+        // The words are listed, so the front's types know them.
+        string[] Words(string schema, string field) =>
+            [.. schemas.GetProperty(schema).GetProperty("properties").GetProperty(field).GetProperty("enum").EnumerateArray().Select(word => word.GetString() ?? "")];
+        string[] statuses = ["to_play", "playing", "paused", "finished", "dropped"];
+        Assert.Equal(statuses, Words("GameStatusResponse", "value"));
+        Assert.Equal(["hand", "play"], Words("GameStatusResponse", "set_by"));
+        Assert.Equal(statuses, Words("StatusRequest", "status"));
     }
 
     /// <summary>A day that does not move: ten days after Portal 2's last session in the recorded library.</summary>
