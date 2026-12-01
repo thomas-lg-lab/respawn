@@ -5,7 +5,7 @@ import { ActivatedRoute, NavigationEnd, Router } from '@angular/router';
 import { filter, map, startWith } from 'rxjs';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { LucideChevronLeft } from '@lucide/angular';
-import { ApiFailure, GameQueries, LibraryQueries } from '@respawn/data';
+import { ApiFailure, GameQueries, LibraryQueries, type StatusValue } from '@respawn/data';
 import { Banner, Button, Skeleton, StatTile } from '@respawn/ui';
 import { injectMutation, injectQuery } from '@tanstack/angular-query';
 import { failureKey } from '@app/errors/failure-message';
@@ -102,6 +102,8 @@ export class Game {
   protected readonly puttingBack = injectMutation(() => this.queries.putBack());
   protected readonly dismissing = injectMutation(() => this.queries.dismissNotice());
   protected readonly choosing = injectMutation(() => this.queries.chooseCover());
+  protected readonly settingStatus = injectMutation(() => this.queries.setStatus());
+  protected readonly settingEndless = injectMutation(() => this.queries.setEndless());
 
   /** A choice of cover for the game shown: on its way, or refused. */
   protected readonly choosingCover = computed(
@@ -109,6 +111,20 @@ export class Game {
   );
   protected readonly coverRefused = computed(
     () => this.choosing.isError() && this.choosing.variables()?.id === this.id(),
+  );
+
+  /** A change of status or of the "no end" mark for the game shown: on its way, or refused. */
+  private readonly statusAsked = computed(() => this.settingStatus.variables()?.id === this.id());
+  private readonly endlessAsked = computed(() => this.settingEndless.variables()?.id === this.id());
+  protected readonly changingStanding = computed(
+    () =>
+      (this.statusAsked() && this.settingStatus.isPending()) ||
+      (this.endlessAsked() && this.settingEndless.isPending()),
+  );
+  protected readonly standingRefused = computed(
+    () =>
+      (this.statusAsked() && this.settingStatus.isError()) ||
+      (this.endlessAsked() && this.settingEndless.isError()),
   );
 
   /** "Ago" is counted from the moment the game was read, so it follows each new reading. */
@@ -332,6 +348,18 @@ export class Game {
     this.choosing.mutate({ id: this.id(), source });
   }
 
+  /** The status the account says of the game; null gives it back to its sessions. */
+  protected setStatus(status: StatusValue | null): void {
+    this.reset();
+    this.settingStatus.mutate({ id: this.id(), status });
+  }
+
+  /** Says the game has no end to reach, or takes it back. */
+  protected setEndless(endless: boolean): void {
+    this.reset();
+    this.settingEndless.mutate({ id: this.id(), endless });
+  }
+
   protected retryMonth(): void {
     void this.month.refetch();
   }
@@ -342,5 +370,7 @@ export class Game {
     this.puttingBack.reset();
     this.dismissing.reset();
     this.choosing.reset();
+    this.settingStatus.reset();
+    this.settingEndless.reset();
   }
 }

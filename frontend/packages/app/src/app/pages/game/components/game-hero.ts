@@ -1,7 +1,7 @@
 import { Component, computed, input, linkedSignal, output } from '@angular/core';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { LucideArrowUpRight, LucidePlay } from '@lucide/angular';
-import { type Game, coverAddress, heroAddress } from '@respawn/data';
+import { type Game, type StatusValue, coverAddress, heroAddress } from '@respawn/data';
 import { Band, Button, Cover } from '@respawn/ui';
 import { formatAgo, formatMoment } from '@app/format/format';
 import {
@@ -15,6 +15,7 @@ import {
 import { steamLaunchLink } from '@app/games/steam-launch';
 import { CoverChoice } from './cover-choice';
 import { GameTags } from './game-tags';
+import { StatusMenu } from './status-menu';
 
 /** How many genres and themes the hero shows at first; its last pill shows the rest in place. */
 export const HERO_TAGS = 4;
@@ -30,7 +31,7 @@ type Status =
 /**
  * The head of a game's page: its wide image across the top when a source has one, its cover,
  * which chooses among the game's covers when it has more
- * than one, its title and where it stands, the way to its page on the store and, on a
+ * than one, its status above its title, its title and where it stands, the way to its page on the store and, on a
  * computer, to launch it in Steam. A press of "launch" asks the Steam
  * client of the machine it is pressed on, so a device whose only pointer is a finger does
  * not offer it, whatever its width.
@@ -46,6 +47,7 @@ type Status =
     Cover,
     CoverChoice,
     GameTags,
+    StatusMenu,
   ],
   templateUrl: './game-hero.html',
 })
@@ -56,11 +58,19 @@ export class GameHero {
   readonly now = input.required<number>();
   /** While a choice of cover is on its way. */
   readonly choosing = input(false);
+  /** While a change of status or of the "no end" mark is on its way. */
+  readonly standing = input(false);
 
   /** A cover was chosen, by its source; null for the game's own. */
   readonly coverPicked = output<string | null>();
   /** The covers were opened, to choose again. */
   readonly coverOpened = output<void>();
+  /** A status was picked; null gives the game back to its sessions. */
+  readonly statusPicked = output<StatusValue | null>();
+  /** "No end" was said, or taken back. */
+  readonly endlessPicked = output<boolean>();
+  /** The statuses were opened, to change again. */
+  readonly standingOpened = output<void>();
   /** The game's genres, then its themes, as the game database names them. */
   protected readonly tags = computed(() => gameTags(this.game().game_data));
   /**

@@ -98,6 +98,21 @@ export type Credits = Schemas['CreditsResponse'];
 /** One of them: its name as people know it, and its home page. */
 export type Credit = Schemas['CreditResponse'];
 
+/**
+ * What the account says of a game, as the game's route and the routes that change it answer:
+ * its status, since when it says the game has no end, and its last "not finished".
+ */
+export type GameStanding = Schemas['GameStandingResponse'];
+
+/**
+ * A game's status: set by hand, or worked out from its sessions (`set_by: 'play'`, playing or
+ * paused only) while none is set by hand.
+ */
+export type GameStatus = Schemas['GameStatusResponse'];
+
+/** The five words of a status. */
+export type StatusValue = GameStatus['value'];
+
 /** What was played of a game month by month (`GET /api/v1/games/{id}/months`), the earliest first. */
 export type GameMonths = Schemas['GameMonthsResponse'];
 

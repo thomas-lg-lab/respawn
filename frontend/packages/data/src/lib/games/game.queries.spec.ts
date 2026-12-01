@@ -1,7 +1,7 @@
 import type { HttpTestingController } from '@angular/common/http/testing';
 import { MutationObserver, type QueryClient } from '@tanstack/angular-query';
 import { libraryKeys } from '../library/library.queries';
-import type { Game, GameCovers } from '../models/models';
+import type { Game, GameCovers, GameStanding } from '../models/models';
 import { TEST_LIBRARY_STATS } from '../testing/fixtures';
 import { type QueriesSetUp, setUpQueries } from '../testing/queries';
 import { GameQueries, gameKeys } from './game.queries';
@@ -65,6 +65,60 @@ describe('GameQueries', () => {
     expect(sent.request.method).toBe('DELETE');
     sent.flush(GAME.covers);
     await done;
+  });
+
+  it('sets a status: the game takes the answer at once, the library is asked again', async () => {
+    const standing: GameStanding = {
+      status: { value: 'finished', set_by: 'hand', since: '2026-12-01T10:00:00Z' },
+      endless_since: null,
+      not_finished: null,
+    };
+    client.setQueryData(gameKeys.one(ID), GAME);
+    client.setQueryData(libraryKeys.games, []);
+    client.setQueryData(libraryKeys.stats, TEST_LIBRARY_STATS);
+    const set = new MutationObserver(client, queries.setStatus());
+
+    const done = set.mutate({ id: ID, status: 'finished' });
+    const sent = await request(`/api/v1/games/${ID}/status`);
+    expect(sent.request.method).toBe('PUT');
+    expect(sent.request.body).toEqual({ status: 'finished' });
+    sent.flush(standing);
+    await done;
+
+    expect(client.getQueryData<Game>(gameKeys.one(ID))).toMatchObject({
+      ...standing,
+      covers: GAME.covers,
+    });
+    expect(stale(libraryKeys.games)).toBe(true);
+    expect(stale(libraryKeys.stats)).toBe(false);
+  });
+
+  it('gives a game back to its sessions by taking its status away', async () => {
+    const set = new MutationObserver(client, queries.setStatus());
+
+    const done = set.mutate({ id: ID, status: null });
+    const sent = await request(`/api/v1/games/${ID}/status`);
+    expect(sent.request.method).toBe('DELETE');
+    sent.flush({ status: null, endless_since: null, not_finished: null });
+    await done;
+  });
+
+  it('says a game has no end, and takes it back', async () => {
+    for (const [endless, method] of [
+      [true, 'PUT'],
+      [false, 'DELETE'],
+    ] as const) {
+      client.setQueryData(gameKeys.one(ID), GAME);
+      const endlessSince = endless ? '2026-12-01T10:00:00Z' : null;
+
+      const done = new MutationObserver(client, queries.setEndless()).mutate({ id: ID, endless });
+      const sent = await request(`/api/v1/games/${ID}/endless`);
+      expect(sent.request.method).toBe(method);
+      sent.flush({ status: null, endless_since: endlessSince, not_finished: null });
+      await done;
+
+      expect(client.getQueryData<Game>(gameKeys.one(ID))?.endless_since).toBe(endlessSince);
+    }
   });
 
   it('takes a game out and puts it back: the whole library is stale each time', async () => {

@@ -28,13 +28,22 @@
         t('game.cover.failed')
       }}</rs-banner>
     }
+    @if (standingRefused()) {
+      <rs-banner tone="warn" role="alert" data-standing-refused>{{
+        t('game.standing.failed')
+      }}</rs-banner>
+    }
     <rs-game-hero
       [game]="known"
       [language]="currentLanguage()"
       [now]="now()"
       [choosing]="choosingCover()"
+      [standing]="changingStanding()"
       (coverPicked)="chooseCover($event)"
       (coverOpened)="choosing.reset()"
+      (statusPicked)="setStatus($event)"
+      (endlessPicked)="setEndless($event)"
+      (standingOpened)="settingStatus.reset(); settingEndless.reset()"
     />
 
     @if (!neverLaunched()) {

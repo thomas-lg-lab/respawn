@@ -435,6 +435,25 @@
         "igdb": "IGDB"
       }
     },
+    "standing": {
+      "title": "Statut",
+      "none": "Ajouter un statut",
+      "change": "Statut : {{ status }}. Changer",
+      "changeBoth": "Statut : {{ status }}, sans fin. Changer",
+      "changeEndless": "Pas de statut, sans fin. Changer",
+      "values": {
+        "to_play": "À jouer",
+        "playing": "En cours",
+        "paused": "En pause",
+        "finished": "Fini",
+        "dropped": "Abandonné"
+      },
+      "fromPlay": "D’après vos sessions",
+      "endless": "Sans fin",
+      "endlessHint": "Pas de fin à atteindre : bac à sable, jeu en ligne…",
+      "giveBack": "Rendre le statut à vos sessions",
+      "failed": "Le statut n’a pas pu être changé. Réessayez."
+    },
     "status": {
       "last": "Dernière session {{ ago }}",
       "never": "Jamais lancé",

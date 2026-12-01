@@ -54,13 +54,26 @@
     <!-- Cut after two lines on a wide screen, three on a phone: the whole title is the page's name.
        Drawn back by its first letter's side bearing, so that it lines up with the lines under it.
        Under a band, never higher than its foot: only the cover stands over the image, from the top. -->
-    <h1
-      class="-ms-[0.05em] line-clamp-3 type-hero text-balance wrap-anywhere group-data-banded/hero:mt-11 wide:line-clamp-2 wide:group-data-banded/hero:mt-18"
-      data-title
-      [attr.title]="game().name"
+    <!-- The status stands over the title, as a label over a section. -->
+    <div
+      class="flex min-w-0 flex-col items-start gap-1 group-data-banded/hero:mt-11 wide:group-data-banded/hero:mt-18"
     >
-      {{ game().name ?? t('unnamed') }}
-    </h1>
+      <rs-status-menu
+        [status]="game().status"
+        [endless]="!!game().endless_since"
+        [pending]="standing()"
+        (statusPicked)="statusPicked.emit($event)"
+        (endlessPicked)="endlessPicked.emit($event)"
+        (opened)="standingOpened.emit()"
+      />
+      <h1
+        class="-ms-[0.05em] line-clamp-3 self-stretch type-hero text-balance wrap-anywhere wide:line-clamp-2"
+        data-title
+        [attr.title]="game().name"
+      >
+        {{ game().name ?? t('unnamed') }}
+      </h1>
+    </div>
     @let said = status();
     <p
       class="col-start-2 flex flex-wrap items-center gap-2 self-start type-caption text-muted wide:self-center"
