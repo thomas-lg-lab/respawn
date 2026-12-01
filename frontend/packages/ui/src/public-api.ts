@@ -13,6 +13,7 @@ export * from './lib/disclosure/disclosure';
 export * from './lib/hero/hero';
 export * from './lib/label/label';
 export * from './lib/logo/logo';
+export * from './lib/overlay/overlay';
 export * from './lib/pill/pill';
 export * from './lib/pill-group/pill-group';
 export * from './lib/placeholder/placeholder';

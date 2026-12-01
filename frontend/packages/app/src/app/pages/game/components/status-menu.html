@@ -47,7 +47,8 @@
 
   <section
     rsDisclosurePanel
-    class="absolute inset-x-4 z-10 mt-1.5 flex origin-top-left wide:inset-x-auto wide:top-full wide:left-0 wide:w-72 animate-overlay-in flex-col divide-y divide-line overflow-hidden rounded-card border border-line bg-surface shadow-overlay"
+    rsOverlay
+    class="inset-x-4 mt-1.5 flex origin-top-left wide:inset-x-auto wide:top-full wide:left-0 wide:w-72 flex-col divide-y divide-line"
     [attr.aria-labelledby]="titleId"
     data-standing-panel
   >
@@ -57,8 +58,9 @@
         <!-- A choice, not a toggle: the status shown is the current one, whoever said it, and a
              press on it sets it by hand. -->
         <button
+          rsButton
+          variant="row"
           type="button"
-          class="flex min-h-row items-center gap-3 rounded-thumb px-3 text-start transition-colors duration-hover hover:bg-surface-2 aria-[current=true]:font-semibold"
           [attr.aria-current]="said?.value === value || null"
           [attr.data-pick]="value"
           (click)="pick(value, menu)"
@@ -78,8 +80,9 @@
 
     <div class="flex flex-col p-2">
       <button
+        rsButton
+        variant="row"
         type="button"
-        class="flex min-h-row items-center gap-3 rounded-thumb px-3 text-start transition-colors duration-hover hover:bg-surface-2 aria-pressed:font-semibold"
         data-pick-endless
         [attr.aria-pressed]="endless()"
         (click)="toggleEndless(menu)"
@@ -100,8 +103,10 @@
       </button>
       @if (byHand()) {
         <button
+          rsButton
+          variant="row"
           type="button"
-          class="flex min-h-row items-center gap-3 rounded-thumb px-3 text-start text-muted transition-colors duration-hover hover:bg-surface-2 hover:text-text"
+          class="text-muted hover:text-text"
           data-give-back
           (click)="pick(null, menu)"
         >
