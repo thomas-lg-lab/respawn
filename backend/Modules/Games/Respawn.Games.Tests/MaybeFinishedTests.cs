@@ -92,11 +92,28 @@ public sealed class MaybeFinishedTests
         await browser.PutAsJsonAsync($"/api/v1/games/{portal2}/not-finished", new { playtime_seconds = Portal2Seconds, at = earlier });
         Assert.Empty(await OfferedAsync(browser));
 
-        // A date to come is taken as now; no time, or no date, is refused.
+        // A date with an offset is kept as the same moment.
+        var shifted = await browser.PutAsJsonAsync(
+            $"/api/v1/games/{portal2}/not-finished",
+            new { playtime_seconds = 60, at = new DateTimeOffset(2026, 11, 1, 11, 0, 0, TimeSpan.FromHours(1)) }).JsonAsync();
+        Assert.Equal(earlier, shifted.GetProperty("not_finished").GetProperty("at").GetDateTimeOffset());
+
+        // A time longer than the game was played is kept as the time played.
+        var longer = await browser.PutAsJsonAsync(
+            $"/api/v1/games/{portal2}/not-finished", new { playtime_seconds = Portal2Seconds * 2, at = earlier }).JsonAsync();
+        Assert.Equal(Portal2Seconds, NotFinished(longer));
+
+        // A date to come is taken as now; no time, or no date, a time over a century, a date before 1970, is
+        // refused.
         var later = await browser.PutAsJsonAsync(
             $"/api/v1/games/{portal2}/not-finished", new { playtime_seconds = 60, at = DateTimeOffset.UtcNow.AddDays(3) }).JsonAsync();
         Assert.True(later.GetProperty("not_finished").GetProperty("at").GetDateTimeOffset() <= DateTimeOffset.UtcNow);
-        foreach (var body in new object[] { new { at = earlier }, new { playtime_seconds = 0, at = earlier }, new { playtime_seconds = 60 } })
+        foreach (var body in new object[]
+        {
+            new { at = earlier }, new { playtime_seconds = 0, at = earlier }, new { playtime_seconds = 60 },
+            new { playtime_seconds = long.MaxValue, at = earlier },
+            new { playtime_seconds = 60, at = new DateTimeOffset(1969, 12, 31, 0, 0, 0, TimeSpan.Zero) },
+        })
         {
             Assert.Equal(
                 HttpStatusCode.UnprocessableEntity,
@@ -106,6 +123,18 @@ public sealed class MaybeFinishedTests
         Assert.Equal(
             (HttpStatusCode.NotFound, "unknown_game"),
             await browser.PutAsJsonAsync($"/api/v1/games/{Guid.CreateVersion7()}/not-finished", new { playtime_seconds = 60, at = earlier }).RefusalAsync());
+
+        // As for an answer of now: a game never played, or not in the library, keeps nothing.
+        Assert.Equal(
+            (HttpStatusCode.Conflict, "not_played"),
+            await browser.PutAsJsonAsync($"/api/v1/games/{games["Portal"]}/not-finished", new { playtime_seconds = 60, at = earlier }).RefusalAsync());
+        TestDatabase.OpenRegistration();
+        using var other = app.Browser();
+        await other.RegisterAsync("second@example.org");
+        Assert.Equal(
+            (HttpStatusCode.NotFound, "not_in_library"),
+            await other.PutAsJsonAsync($"/api/v1/games/{portal2}/not-finished", new { playtime_seconds = 60, at = earlier }).RefusalAsync());
+        Assert.Null(NotFinished(await other.GetAsync($"/api/v1/games/{portal2}").JsonAsync()));
     }
 
     [Fact]

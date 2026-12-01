@@ -17,8 +17,9 @@ import { type DeckAnswer, SWIPE, swiped, timeScale } from '../deck';
 /**
  * One game that may be finished, as a card: its cover and title, its last session, and its time
  * against the length IGDB's players give it, on one scale. Dragged right it says "finished",
- * left "not finished", once far enough ({@link SWIPE}); let go short of it, it comes back. While
- * the answer is sent (`busy`) it stays where it was let go; refused, it comes back.
+ * left "not finished", once far enough ({@link SWIPE}); let go short of it, it comes back. Once
+ * answered it stays where it was let go, the screen putting the next card in a new one; refused
+ * (`refused`), it comes back. One pointer drags it: a second finger neither moves nor lets it go.
  *
  * Dragging is for a finger or a mouse; the screen's buttons say the same, and "no end" too.
  */
@@ -37,18 +38,21 @@ export class DeckCard {
   readonly now = input.required<number>();
   /** An answer is on its way: the card holds still. */
   readonly busy = input(false, { transform: booleanAttribute });
+  /** Its answer was refused: the card comes back, to be answered again. */
+  readonly refused = input(false, { transform: booleanAttribute });
   readonly answered = output<DeckAnswer>();
 
-  /** Where the drag started, while one is going on. */
-  private readonly start = signal<number | null>(null);
+  /** The pointer that drags the card, and where it started, while a drag is going on. */
+  private readonly start = signal<{ pointer: number; x: number } | null>(null);
   protected readonly dragging = computed(() => this.start() !== null);
   /**
-   * How far the card is dragged, in pixels: kept while its answer is sent, back to nothing once
-   * it was refused (the screen shows the next card in a new one when it was taken).
+   * How far the card is dragged, in pixels: kept once let go on an answer, whether it is being sent
+   * or was taken (the screen then shows the next card in a new one, never this one coming back
+   * first), back to nothing once it was refused.
    */
   protected readonly offset = linkedSignal<boolean, number>({
-    source: this.busy,
-    computation: (busy, previous) => (busy && previous ? previous.value : 0),
+    source: this.refused,
+    computation: (refused, previous) => (!refused && previous ? previous.value : 0),
   });
 
   protected readonly transform = computed(() => {
@@ -91,23 +95,25 @@ export class DeckCard {
   protected grab(event: PointerEvent): void {
     // A second finger on the card does not drag it.
     if (this.busy() || event.isPrimary === false) return;
+    if (this.start() !== null) return;
     (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
-    this.start.set(event.clientX);
+    this.start.set({ pointer: event.pointerId, x: event.clientX });
   }
 
   protected drag(event: PointerEvent): void {
     const start = this.start();
-    if (start !== null) this.offset.set(event.clientX - start);
+    if (start?.pointer === event.pointerId) this.offset.set(event.clientX - start.x);
   }
 
   /** A drag the browser took over (a gesture of the system): nothing is answered, the card comes back. */
-  protected cancel(): void {
+  protected cancel(event: PointerEvent): void {
+    if (this.start()?.pointer !== event.pointerId) return;
     this.start.set(null);
     this.offset.set(0);
   }
 
-  protected release(): void {
-    if (this.start() === null) return;
+  protected release(event: PointerEvent): void {
+    if (this.start()?.pointer !== event.pointerId) return;
     this.start.set(null);
     const answer = swiped(this.offset());
     if (answer) this.answered.emit(answer);

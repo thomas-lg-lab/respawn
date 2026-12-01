@@ -55,12 +55,18 @@ describe('Maybe finished', () => {
   const answer = (screen: HTMLElement, which: string) =>
     screen.querySelector<HTMLButtonElement>(`[data-answer="${which}"]`)!;
 
+  /** A pointer event of the card, by one pointer: the first one unless said. */
+  function pointer(screen: HTMLElement, type: string, clientX: number, id = 1): void {
+    const event = new MouseEvent(type, { clientX, bubbles: true });
+    Object.defineProperties(event, { pointerId: { value: id }, isPrimary: { value: id === 1 } });
+    card(screen)!.dispatchEvent(event);
+  }
+
   /** Drags the card that far and lets it go, as a finger or a mouse does. */
   function drag(screen: HTMLElement, by: number): void {
-    const target = card(screen)!;
-    target.dispatchEvent(new MouseEvent('pointerdown', { clientX: 200, bubbles: true }));
-    target.dispatchEvent(new MouseEvent('pointermove', { clientX: 200 + by, bubbles: true }));
-    target.dispatchEvent(new MouseEvent('pointerup', { clientX: 200 + by, bubbles: true }));
+    pointer(screen, 'pointerdown', 200);
+    pointer(screen, 'pointermove', 200 + by);
+    pointer(screen, 'pointerup', 200 + by);
   }
 
   beforeEach(() => localStorage.clear());
@@ -153,14 +159,46 @@ describe('Maybe finished', () => {
     expect(text(screen, '[data-deck-done] h2')).toBe('Plus rien à confirmer');
   });
 
+  it('lets one finger drag the card: a second neither moves it nor lets it go', async () => {
+    const [hades] = offered();
+    const { harness, server, screen } = await open([hades!]);
+
+    pointer(screen, 'pointerdown', 200);
+    pointer(screen, 'pointermove', 230);
+    pointer(screen, 'pointerdown', 500, 2);
+    pointer(screen, 'pointermove', 600, 2);
+    pointer(screen, 'pointerup', 600, 2);
+    await harness.fixture.whenStable();
+    server.http.expectNone(() => true);
+    expect(card(screen)!.getAttribute('data-leaning')).toBeNull();
+    expect(card(screen)!.hasAttribute('data-dragging')).toBe(true);
+
+    pointer(screen, 'pointerup', 230);
+    await harness.fixture.whenStable();
+    server.http.expectNone(() => true);
+    expect(card(screen)!.hasAttribute('data-dragging')).toBe(false);
+  });
+
+  it('brings a swiped card back once its answer was refused', async () => {
+    const [hades] = offered();
+    const { harness, server, screen } = await open([hades!]);
+
+    drag(screen, 200);
+    await server.refuse(`/games/${hades!.game_id}/status`, 503, 'database_unavailable');
+    await harness.fixture.whenStable();
+    expect(text(screen, '[data-refused]')).toBe(
+      'Votre réponse n’a pas été enregistrée. Réessayez.',
+    );
+    expect(card(screen)!.getAttribute('data-leaning')).toBeNull();
+  });
+
   it('leaves the card where it was when the browser takes the drag over', async () => {
     const [hades] = offered();
     const { harness, server, screen } = await open([hades!]);
 
-    const target = card(screen)!;
-    target.dispatchEvent(new MouseEvent('pointerdown', { clientX: 200, bubbles: true }));
-    target.dispatchEvent(new MouseEvent('pointermove', { clientX: 400, bubbles: true }));
-    target.dispatchEvent(new MouseEvent('pointercancel', { clientX: 400, bubbles: true }));
+    pointer(screen, 'pointerdown', 200);
+    pointer(screen, 'pointermove', 400);
+    pointer(screen, 'pointercancel', 400);
     await harness.fixture.whenStable();
 
     server.http.expectNone(() => true);

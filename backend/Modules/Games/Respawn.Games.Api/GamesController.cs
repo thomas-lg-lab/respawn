@@ -75,8 +75,8 @@ public sealed class GamesController(ICoverService covers, IGameService games, IP
         "For the signed-in account alone, whether the game is in its library or not: to_play, playing, "
         + "paused, finished or dropped, set_by hand. It stays until the account takes it away, whatever it "
         + "plays. Setting the status it already has keeps its date. With since, the status is set with that "
-        + "date: to put back one an earlier read gave, an answer taken back; a date to come is taken as now. "
-        + "Answers what the account says of the game, as the game's route does.")]
+        + "date: to put back one an earlier read gave, an answer taken back; a date to come is taken as now, "
+        + "one before 1970 is refused (422). Answers what the account says of the game, as the game's route does.")]
     [ProducesResponseType<GameStandingResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status403Forbidden)]
@@ -135,8 +135,10 @@ public sealed class GamesController(ICoverService covers, IGameService games, IP
         + "again as maybe finished until it is played half as long again. Answering again takes the time of "
         + "now. To say it is finished, set its status; to say it has no end, mark it endless. A game never "
         + "played has no time to keep: 409 not_played. With a body, the answer an earlier read gave is put "
-        + "back as it was, its time and date (a date to come is taken as now): taking back a later answer "
-        + "brings that one back rather than none.")]
+        + "back as it was, its time and date (a date to come is taken as now, a time longer than the game was "
+        + "played as that time; a date before 1970 or a time over a century is refused, 422): taking back a "
+        + "later answer brings that one back rather than none. Either way, a game not in the library is "
+        + "404 not_in_library.")]
     [ProducesResponseType<GameStandingResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status403Forbidden)]

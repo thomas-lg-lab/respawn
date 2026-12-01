@@ -30,6 +30,7 @@
           [language]="currentLanguage()"
           [now]="now()"
           [busy]="busy()"
+          [refused]="refused() === 'answer'"
           (answered)="answer($event)"
         />
       }

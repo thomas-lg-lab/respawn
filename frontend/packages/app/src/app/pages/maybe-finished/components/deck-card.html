@@ -14,8 +14,8 @@
     [style.transform]="transform()"
     (pointerdown)="grab($event)"
     (pointermove)="drag($event)"
-    (pointerup)="release()"
-    (pointercancel)="cancel()"
+    (pointerup)="release($event)"
+    (pointercancel)="cancel($event)"
   >
     <!-- What letting go would say, shown as the card leans. -->
     <span

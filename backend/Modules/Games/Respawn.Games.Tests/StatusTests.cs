@@ -67,9 +67,18 @@ public sealed class StatusTests
         Assert.Equal(("to_play", "hand", earlier), Status(back));
         Assert.Equal(("to_play", "hand", earlier), Status(await GameAsync(browser, portal)));
 
-        // A date to come is taken as now.
+        // A date with an offset is kept as the same moment.
+        var shifted = await browser.PutAsJsonAsync(
+            $"/api/v1/games/{portal}/status", new { status = "playing", since = earlier.ToOffset(TimeSpan.FromHours(-5)) }).JsonAsync();
+        Assert.Equal(("playing", "hand", earlier), Status(shifted));
+
+        // A date to come is taken as now; one before 1970 is refused.
         var later = await browser.PutAsJsonAsync($"/api/v1/games/{portal}/status", new { status = "paused", since = Now.AddDays(3) }).JsonAsync();
         Assert.Equal(("paused", "hand", Now), Status(later));
+        Assert.Equal(
+            HttpStatusCode.UnprocessableEntity,
+            await browser.PutAsJsonAsync(
+                $"/api/v1/games/{portal}/status", new { status = "dropped", since = DateTimeOffset.UnixEpoch.AddSeconds(-1) }).StatusAsync());
     }
 
     [Fact]

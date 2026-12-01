@@ -28,8 +28,9 @@ public interface IGameService
 
     /// <summary>Puts back an earlier answer that a game is not finished, its time and date as an earlier read
     /// gave them: taking back a later answer brings that one back rather than none. A date to come is taken
-    /// as now.</summary>
-    /// <exception cref="GamesException"><see cref="GamesError.UnknownGame"/>.</exception>
+    /// as now, and a time longer than the game was played as the time it was played.</summary>
+    /// <exception cref="GamesException"><see cref="GamesError.UnknownGame"/>; as for an answer of now,
+    /// <see cref="GamesError.NotInLibrary"/> and <see cref="GamesError.NotPlayed"/>.</exception>
     Task<GameStanding> PutBackNotFinishedAsync(Guid ownerId, Guid gameId, NotFinishedAnswer answer, CancellationToken ct);
 
     /// <summary>Chooses the cover the owner sees for a game, by its source, among the game's

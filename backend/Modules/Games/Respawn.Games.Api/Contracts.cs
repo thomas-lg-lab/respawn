@@ -437,24 +437,46 @@ public sealed record NotFinishedResponse(long PlaytimeSeconds, DateTimeOffset At
 public sealed record MaybeFinishedResponse(IReadOnlyList<LibraryGameResponse> Games);
 
 /// <param name="Status">to_play, playing, paused, finished or dropped.</param>
-/// <param name="Since">The date to set it with, to put back a status an earlier read gave; now when absent.</param>
-public sealed class StatusRequest
+/// <param name="Since">The date to set it with, to put back a status an earlier read gave; now when absent.
+/// Not before 1970.</param>
+public sealed class StatusRequest : IValidatableObject
 {
     [Required, AllowedValues(StatusWords.ToPlay, StatusWords.Playing, StatusWords.Paused, StatusWords.Finished, StatusWords.Dropped)]
     public string Status { get; init; } = "";
 
     public DateTimeOffset? Since { get; init; }
+
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext) =>
+        PutBackDates.Check(Since, nameof(Since));
 }
 
 /// <summary>An earlier answer that a game is not finished, to put back as an earlier read gave it.</summary>
-/// <param name="PlaytimeSeconds">The time the game had been played when it was given.</param>
-/// <param name="At">When it was given.</param>
-public sealed class NotFinishedRequest
+/// <param name="PlaytimeSeconds">The time the game had been played when it was given: at most a century.</param>
+/// <param name="At">When it was given, not before 1970.</param>
+public sealed class NotFinishedRequest : IValidatableObject
 {
-    [Range(1, long.MaxValue)]
+    /// <summary>A century of play, in seconds: more than anyone plays, and far less than a time can hold.</summary>
+    private const long MostSeconds = 100L * 365 * 24 * 3600;
+
+    [Range(1, MostSeconds)]
     public required long PlaytimeSeconds { get; init; }
 
     public required DateTimeOffset At { get; init; }
+
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext) =>
+        PutBackDates.Check(At, nameof(At));
+}
+
+/// <summary>The dates a body puts back, which an earlier read gave: none comes before 1970.</summary>
+internal static class PutBackDates
+{
+    public static IEnumerable<ValidationResult> Check(DateTimeOffset? date, string member)
+    {
+        if (date < DateTimeOffset.UnixEpoch)
+        {
+            yield return new ValidationResult("The date is before 1970.", [member]);
+        }
+    }
 }
 
 /// <summary>The sources the instance credits.</summary>
