@@ -1,4 +1,4 @@
-import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { LucideChevronLeft, LucideChevronRight, LucideInfinity } from '@lucide/angular';
@@ -16,8 +16,9 @@ import { type DeckAnswer, type Given, statusBefore, tally } from './deck';
  * answered with a button: finished, not finished, or no end to reach. The last answer can be
  * taken back; once none is left, what was said is counted.
  *
- * The deck is the list as it was when the screen opened: an answer takes a game off the API's
- * list, and the cards do not move under the hand that answers them.
+ * The deck is the list read when the screen opened, never one kept from before: an answer takes a
+ * game off the API's list, and the cards do not move under the hand that answers them. What was
+ * said of a game before its answer is taken from that read, and put back as it was.
  */
 @Component({
   selector: 'rs-maybe-finished',
@@ -43,13 +44,9 @@ export class MaybeFinished {
   protected readonly failureKey = failureKey;
   protected readonly currentLanguage = this.language.current;
 
-  protected readonly offered = injectQuery(() => this.library.maybeFinished());
-
-  /** The deck: the first list the API gave on this visit, kept whatever it answers after. */
-  protected readonly cards = linkedSignal<LibraryGame[] | undefined, LibraryGame[] | undefined>({
-    source: this.offered.data,
-    computation: (games, previous) => previous?.value ?? games,
-  });
+  /** The deck: the list read on this visit, which nothing asks again while it is open. */
+  protected readonly offered = injectQuery(() => this.library.maybeFinishedDeck());
+  protected readonly cards = this.offered.data;
 
   /** "Ago" is counted from the moment the list was read. */
   protected readonly now = computed(() => this.offered.dataUpdatedAt() || Date.now());
@@ -92,14 +89,27 @@ export class MaybeFinished {
     );
   }
 
-  /** Says an answer of a game, or takes it back (`said` false). */
+  /**
+   * Says an answer of a game, or takes it back (`said` false): what the game had before, as the
+   * deck read it, is put back as it was, its date with it.
+   */
   private send(game: LibraryGame, answer: DeckAnswer, said: boolean): Promise<unknown> {
     const id = game.game_id;
     switch (answer) {
-      case 'finished':
-        return this.status.mutateAsync({ id, status: said ? 'finished' : statusBefore(game) });
+      case 'finished': {
+        if (said) return this.status.mutateAsync({ id, status: 'finished' });
+        const before = statusBefore(game);
+        return this.status.mutateAsync({
+          id,
+          status: before?.value ?? null,
+          since: before?.since,
+        });
+      }
       case 'not_finished':
-        return this.notFinished.mutateAsync({ id, notFinished: said });
+        return this.notFinished.mutateAsync({
+          id,
+          notFinished: said || (game.not_finished ?? false),
+        });
       case 'endless':
         return this.endless.mutateAsync({ id, endless: said });
     }

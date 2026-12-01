@@ -153,6 +153,21 @@ describe('Maybe finished', () => {
     expect(text(screen, '[data-deck-done] h2')).toBe('Plus rien à confirmer');
   });
 
+  it('leaves the card where it was when the browser takes the drag over', async () => {
+    const [hades] = offered();
+    const { harness, server, screen } = await open([hades!]);
+
+    const target = card(screen)!;
+    target.dispatchEvent(new MouseEvent('pointerdown', { clientX: 200, bubbles: true }));
+    target.dispatchEvent(new MouseEvent('pointermove', { clientX: 400, bubbles: true }));
+    target.dispatchEvent(new MouseEvent('pointercancel', { clientX: 400, bubbles: true }));
+    await harness.fixture.whenStable();
+
+    server.http.expectNone(() => true);
+    expect(text(screen, '[data-deck-card] [data-name]')).toBe('Hades');
+    expect(card(screen)!.getAttribute('data-leaning')).toBeNull();
+  });
+
   it('takes the last answer back: the status set by hand before comes back', async () => {
     const [, celeste, factorio] = offered();
     const { harness, server, screen } = await open([celeste!, factorio!]);
@@ -166,7 +181,8 @@ describe('Maybe finished', () => {
     button(screen, 'Annuler').click();
     const undone = await server.request(`/games/${celeste!.game_id}/status`);
     expect(undone.request.method).toBe('PUT');
-    expect(undone.request.body).toEqual({ status: 'to_play' });
+    // As it was, its date with it.
+    expect(undone.request.body).toEqual({ status: 'to_play', since: SINCE });
     undone.flush(standing({ status: { value: 'to_play', set_by: 'hand', since: SINCE } }));
     await harness.fixture.whenStable();
 
@@ -213,6 +229,26 @@ describe('Maybe finished', () => {
     await harness.fixture.whenStable();
 
     expect(text(screen, '[data-deck-card] [data-name]')).toBe('Hades');
+  });
+
+  it('takes back a not finished by putting back the one given before', async () => {
+    const earlier = { playtime_seconds: 10 * HOUR, at: '2026-10-01T10:00:00Z' };
+    const [, celeste] = offered();
+    const { harness, server, screen } = await open([{ ...celeste!, not_finished: earlier }]);
+
+    answer(screen, 'not_finished').click();
+    (await server.request(`/games/${celeste!.game_id}/not-finished`)).flush(
+      standing({ not_finished: { playtime_seconds: 19 * HOUR, at: SINCE } }),
+    );
+    await harness.fixture.whenStable();
+    button(screen, 'Annuler').click();
+    const undone = await server.request(`/games/${celeste!.game_id}/not-finished`);
+    expect(undone.request.method).toBe('PUT');
+    expect(undone.request.body).toEqual(earlier);
+    undone.flush(standing({ not_finished: earlier }));
+    await harness.fixture.whenStable();
+
+    expect(text(screen, '[data-deck-card] [data-name]')).toBe('Celeste');
   });
 
   it('says an answer was not kept, and leaves the card to answer again', async () => {

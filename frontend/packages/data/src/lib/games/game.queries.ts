@@ -9,6 +9,7 @@ import type {
   GameMonths,
   GameStanding,
   LibraryMonth,
+  NotFinished,
   StatusValue,
 } from '../models/models';
 
@@ -111,16 +112,25 @@ export class GameQueries {
   }
 
   /**
-   * Sets a game's status by hand; null takes it away, and the game's sessions say it again. The
-   * game takes the answer at once; the library, whose games carry their status, is asked again.
+   * Sets a game's status by hand; null takes it away, and the game's sessions say it again. With
+   * `since`, the status is set with that date: one an earlier read gave, put back. The game takes
+   * the answer at once; the library, whose games carry their status, is asked again.
    */
   setStatus() {
     return mutationOptions({
-      mutationFn: ({ id, status }: { id: string; status: StatusValue | null }) => {
+      mutationFn: ({
+        id,
+        status,
+        since,
+      }: {
+        id: string;
+        status: StatusValue | null;
+        since?: string;
+      }) => {
         const path = `/games/${encodeURIComponent(id)}/status`;
         return status === null
           ? this.api.delete<GameStanding>(path)
-          : this.api.put<GameStanding>(path, { status });
+          : this.api.put<GameStanding>(path, since ? { status, since } : { status });
       },
       onSuccess: (standing, { id }) => this.standingChanged(id, standing),
     });
@@ -141,15 +151,15 @@ export class GameQueries {
 
   /**
    * Answers that a game offered as maybe finished is not, with the time played so far; false
-   * takes the answer back, and the game is offered again while its time says so.
+   * takes the answer back, and the game is offered again while its time says so; an earlier
+   * answer, as a read gave it, is put back as it was.
    */
   setNotFinished() {
     return mutationOptions({
-      mutationFn: ({ id, notFinished }: { id: string; notFinished: boolean }) => {
+      mutationFn: ({ id, notFinished }: { id: string; notFinished: boolean | NotFinished }) => {
         const path = `/games/${encodeURIComponent(id)}/not-finished`;
-        return notFinished
-          ? this.api.put<GameStanding>(path, null)
-          : this.api.delete<GameStanding>(path);
+        if (notFinished === false) return this.api.delete<GameStanding>(path);
+        return this.api.put<GameStanding>(path, notFinished === true ? null : notFinished);
       },
       onSuccess: (standing, { id }) => this.standingChanged(id, standing),
     });
@@ -167,15 +177,14 @@ export class GameQueries {
 
   /**
    * What the account says of a game changed: the game takes it at once; the library, whose games
-   * carry it, is asked again. The games that may be finished, which it may add or take off, are
-   * only marked stale: the deck answers them one by one and keeps its cards, and the home asks
-   * again when it next opens.
+   * carry it, and the games that may be finished, which it may add or take off, are asked again.
+   * The deck reads its own list (`deckKey`), left as it is.
    */
   private async standingChanged(id: string, standing: GameStanding): Promise<void> {
     this.client.setQueryData<Game>(gameKeys.one(id), (game) => game && { ...game, ...standing });
     await Promise.all([
       this.client.invalidateQueries({ queryKey: libraryKeys.games }),
-      this.client.invalidateQueries({ queryKey: libraryKeys.maybeFinished, refetchType: 'none' }),
+      this.client.invalidateQueries({ queryKey: libraryKeys.maybeFinished }),
     ]);
   }
 

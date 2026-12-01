@@ -49,10 +49,11 @@ public sealed class GameService(
             owned?.Standing ?? await library.FindStandingAsync(ownerId, gameId, ct));
     }
 
-    public async Task<GameStanding> SetStatusAsync(Guid ownerId, Guid gameId, GameStatus? status, CancellationToken ct)
+    public async Task<GameStanding> SetStatusAsync(
+        Guid ownerId, Guid gameId, GameStatus? status, DateTimeOffset? since, CancellationToken ct)
     {
         _ = await catalogue.FindGameAsync(gameId, ct) ?? throw new GamesException(GamesError.UnknownGame);
-        await library.SetStatusAsync(ownerId, gameId, status, clock.GetUtcNow(), ct);
+        await library.SetStatusAsync(ownerId, gameId, status, NotAfterNow(since), ct);
         return await StandingAsync(ownerId, gameId, ct);
     }
 
@@ -79,6 +80,21 @@ public sealed class GameService(
 
         await library.SetNotFinishedAsync(ownerId, gameId, playtime, clock.GetUtcNow(), ct);
         return await StandingAsync(ownerId, gameId, ct);
+    }
+
+    public async Task<GameStanding> PutBackNotFinishedAsync(
+        Guid ownerId, Guid gameId, NotFinishedAnswer answer, CancellationToken ct)
+    {
+        _ = await catalogue.FindGameAsync(gameId, ct) ?? throw new GamesException(GamesError.UnknownGame);
+        await library.SetNotFinishedAsync(ownerId, gameId, answer.Playtime, NotAfterNow(answer.At), ct);
+        return await StandingAsync(ownerId, gameId, ct);
+    }
+
+    /// <summary>A date given to put something back, or now: never one to come.</summary>
+    private DateTimeOffset NotAfterNow(DateTimeOffset? at)
+    {
+        var now = clock.GetUtcNow();
+        return at is { } given && given < now ? given : now;
     }
 
     /// <summary>What the owner says of a game, with the status its sessions give it while none was set,

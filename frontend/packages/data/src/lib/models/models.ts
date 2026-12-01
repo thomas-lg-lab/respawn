@@ -116,6 +116,9 @@ export type GameStanding = Schemas['GameStandingResponse'];
  */
 export type GameStatus = Schemas['GameStatusResponse'];
 
+/** An answer that a game offered as maybe finished is not: the time played then, and when. */
+export type NotFinished = Schemas['NotFinishedResponse'];
+
 /** The five words of a status. */
 export type StatusValue = GameStatus['value'];
 

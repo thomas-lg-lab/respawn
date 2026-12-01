@@ -10,11 +10,11 @@ describe('the deck of maybe finished', () => {
     expect(swiped(0)).toBeNull();
   });
 
-  it('gives back the status a game had by hand, and none for one its sessions said', () => {
+  it('gives back the status a game had by hand with its date, and none for one its sessions said', () => {
     const since = '2026-11-30T10:00:00Z';
-    expect(statusBefore(game('A', { status: { value: 'to_play', set_by: 'hand', since } }))).toBe(
-      'to_play',
-    );
+    expect(
+      statusBefore(game('A', { status: { value: 'to_play', set_by: 'hand', since } })),
+    ).toEqual({ value: 'to_play', set_by: 'hand', since });
     expect(statusBefore(game('B', { status: { value: 'paused', set_by: 'play', since } }))).toBe(
       null,
     );

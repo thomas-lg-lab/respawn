@@ -95,6 +95,34 @@ describe('GameQueries', () => {
     expect(stale(libraryKeys.stats)).toBe(false);
   });
 
+  it('puts back an earlier answer not finished, and a status with its date', async () => {
+    const earlier = { playtime_seconds: 3600, at: '2026-10-01T10:00:00Z' };
+    const back = new MutationObserver(client, queries.setNotFinished()).mutate({
+      id: ID,
+      notFinished: earlier,
+    });
+    const sent = await request(`/api/v1/games/${ID}/not-finished`);
+    expect(sent.request.method).toBe('PUT');
+    expect(sent.request.body).toEqual(earlier);
+    sent.flush({ status: null, endless_since: null, not_finished: earlier });
+    await back;
+
+    const since = '2026-10-01T10:00:00Z';
+    const status = new MutationObserver(client, queries.setStatus()).mutate({
+      id: ID,
+      status: 'to_play',
+      since,
+    });
+    const put = await request(`/api/v1/games/${ID}/status`);
+    expect(put.request.body).toEqual({ status: 'to_play', since });
+    put.flush({
+      status: { value: 'to_play', set_by: 'hand', since },
+      endless_since: null,
+      not_finished: null,
+    });
+    await status;
+  });
+
   it('answers that a game is not finished, and takes the answer back', async () => {
     for (const [notFinished, method] of [
       [true, 'PUT'],

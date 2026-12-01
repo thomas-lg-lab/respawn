@@ -56,6 +56,23 @@ public sealed class StatusTests
     }
 
     [Fact]
+    public async Task A_status_is_put_back_with_the_date_an_earlier_read_gave()
+    {
+        await using var app = await StartAsync(new TestClock { Now = Now });
+        using var browser = app.Browser();
+        var portal = (await ReadAsync(app, browser))["Portal"];
+        var earlier = Now.AddDays(-3);
+
+        var back = await browser.PutAsJsonAsync($"/api/v1/games/{portal}/status", new { status = "to_play", since = earlier }).JsonAsync();
+        Assert.Equal(("to_play", "hand", earlier), Status(back));
+        Assert.Equal(("to_play", "hand", earlier), Status(await GameAsync(browser, portal)));
+
+        // A date to come is taken as now.
+        var later = await browser.PutAsJsonAsync($"/api/v1/games/{portal}/status", new { status = "paused", since = Now.AddDays(3) }).JsonAsync();
+        Assert.Equal(("paused", "hand", Now), Status(later));
+    }
+
+    [Fact]
     public async Task The_sessions_say_playing_then_paused_while_no_status_is_set_by_hand()
     {
         var clock = new TestClock { Now = Now };
@@ -216,7 +233,7 @@ public sealed class StatusTests
             [.. schemas.GetProperty(schema).GetProperty("properties").EnumerateObject().Select(field => field.Name)];
         Assert.Equal(["status", "endless_since", "not_finished"], Fields("GameStandingResponse"));
         Assert.Equal(["value", "set_by", "since"], Fields("GameStatusResponse"));
-        Assert.Equal(["status"], Fields("StatusRequest"));
+        Assert.Equal(["status", "since"], Fields("StatusRequest"));
 
         // The words are listed, so the front's types know them.
         string[] Words(string schema, string field) =>

@@ -437,10 +437,24 @@ public sealed record NotFinishedResponse(long PlaytimeSeconds, DateTimeOffset At
 public sealed record MaybeFinishedResponse(IReadOnlyList<LibraryGameResponse> Games);
 
 /// <param name="Status">to_play, playing, paused, finished or dropped.</param>
+/// <param name="Since">The date to set it with, to put back a status an earlier read gave; now when absent.</param>
 public sealed class StatusRequest
 {
     [Required, AllowedValues(StatusWords.ToPlay, StatusWords.Playing, StatusWords.Paused, StatusWords.Finished, StatusWords.Dropped)]
     public string Status { get; init; } = "";
+
+    public DateTimeOffset? Since { get; init; }
+}
+
+/// <summary>An earlier answer that a game is not finished, to put back as an earlier read gave it.</summary>
+/// <param name="PlaytimeSeconds">The time the game had been played when it was given.</param>
+/// <param name="At">When it was given.</param>
+public sealed class NotFinishedRequest
+{
+    [Range(1, long.MaxValue)]
+    public required long PlaytimeSeconds { get; init; }
+
+    public required DateTimeOffset At { get; init; }
 }
 
 /// <summary>The sources the instance credits.</summary>

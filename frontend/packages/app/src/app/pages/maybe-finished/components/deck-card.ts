@@ -100,6 +100,12 @@ export class DeckCard {
     if (start !== null) this.offset.set(event.clientX - start);
   }
 
+  /** A drag the browser took over (a gesture of the system): nothing is answered, the card comes back. */
+  protected cancel(): void {
+    this.start.set(null);
+    this.offset.set(0);
+  }
+
   protected release(): void {
     if (this.start() === null) return;
     this.start.set(null);

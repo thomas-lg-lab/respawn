@@ -73,6 +73,42 @@ public sealed class MaybeFinishedTests
     }
 
     [Fact]
+    public async Task An_earlier_answer_not_finished_is_put_back_as_it_was()
+    {
+        await using var app = await StartAsync();
+        using var browser = app.Browser();
+        var games = await ReadAsync(app, browser);
+        var portal2 = games["Portal 2"];
+        var earlier = new DateTimeOffset(2026, 11, 1, 10, 0, 0, TimeSpan.Zero);
+
+        // An answer given at a third of the time: put back, the game is offered, its time being well past.
+        var back = await browser.PutAsJsonAsync(
+            $"/api/v1/games/{portal2}/not-finished", new { playtime_seconds = Portal2Seconds / 3, at = earlier }).JsonAsync();
+        Assert.Equal(Portal2Seconds / 3, NotFinished(back));
+        Assert.Equal(earlier, back.GetProperty("not_finished").GetProperty("at").GetDateTimeOffset());
+        Assert.Single(await OfferedAsync(browser));
+
+        // One given at the time it has: put back, it holds the game back.
+        await browser.PutAsJsonAsync($"/api/v1/games/{portal2}/not-finished", new { playtime_seconds = Portal2Seconds, at = earlier });
+        Assert.Empty(await OfferedAsync(browser));
+
+        // A date to come is taken as now; no time, or no date, is refused.
+        var later = await browser.PutAsJsonAsync(
+            $"/api/v1/games/{portal2}/not-finished", new { playtime_seconds = 60, at = DateTimeOffset.UtcNow.AddDays(3) }).JsonAsync();
+        Assert.True(later.GetProperty("not_finished").GetProperty("at").GetDateTimeOffset() <= DateTimeOffset.UtcNow);
+        foreach (var body in new object[] { new { at = earlier }, new { playtime_seconds = 0, at = earlier }, new { playtime_seconds = 60 } })
+        {
+            Assert.Equal(
+                HttpStatusCode.UnprocessableEntity,
+                await browser.PutAsJsonAsync($"/api/v1/games/{portal2}/not-finished", body).StatusAsync());
+        }
+
+        Assert.Equal(
+            (HttpStatusCode.NotFound, "unknown_game"),
+            await browser.PutAsJsonAsync($"/api/v1/games/{Guid.CreateVersion7()}/not-finished", new { playtime_seconds = 60, at = earlier }).RefusalAsync());
+    }
+
+    [Fact]
     public async Task Finished_dropped_or_endless_takes_a_game_off_and_any_other_status_leaves_it()
     {
         await using var app = await StartAsync();
@@ -136,7 +172,7 @@ public sealed class MaybeFinishedTests
         string[] StatusesOf(string path, string method) =>
             [.. paths.GetProperty(path).GetProperty(method).GetProperty("responses").EnumerateObject().Select(response => response.Name).Order()];
         Assert.Equal(["200", "401"], StatusesOf("/api/v1/library/maybe-finished", "get"));
-        Assert.Equal(["200", "401", "403", "404", "409"], StatusesOf("/api/v1/games/{id}/not-finished", "put"));
+        Assert.Equal(["200", "401", "403", "404", "409", "422"], StatusesOf("/api/v1/games/{id}/not-finished", "put"));
         Assert.Equal(["200", "401", "403", "404"], StatusesOf("/api/v1/games/{id}/not-finished", "delete"));
 
         var schemas = document.GetProperty("components").GetProperty("schemas");
@@ -144,6 +180,7 @@ public sealed class MaybeFinishedTests
             [.. schemas.GetProperty(schema).GetProperty("properties").EnumerateObject().Select(field => field.Name)];
         Assert.Equal(["games"], Fields("MaybeFinishedResponse"));
         Assert.Equal(["playtime_seconds", "at"], Fields("NotFinishedResponse"));
+        Assert.Equal(["playtime_seconds", "at"], Fields("NotFinishedRequest"));
     }
 
     private static Task<TestApp> StartAsync() => new FakeSteam().StartAppAsync(FakeIgdb.Settings(), new FakeIgdb().Reach);

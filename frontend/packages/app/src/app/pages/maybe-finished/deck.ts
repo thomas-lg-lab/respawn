@@ -1,4 +1,4 @@
-import type { LibraryGame, StatusValue } from '@respawn/data';
+import type { GameStatus, LibraryGame } from '@respawn/data';
 
 /**
  * The three answers the deck takes for a game that may be finished: finished (its status, set by
@@ -8,7 +8,10 @@ import type { LibraryGame, StatusValue } from '@respawn/data';
 export const ANSWERS = ['not_finished', 'endless', 'finished'] as const;
 export type DeckAnswer = (typeof ANSWERS)[number];
 
-/** A game answered on this visit, and its answer: the last one can be taken back. */
+/**
+ * A game answered on this visit, and its answer: the last one can be taken back. The game is as
+ * the deck read it when it opened, what was said of it before the answer with it.
+ */
 export interface Given {
   readonly game: LibraryGame;
   readonly answer: DeckAnswer;
@@ -28,12 +31,13 @@ export function swiped(offset: number): DeckAnswer | null {
 }
 
 /**
- * The status a game had by hand before it was answered finished, which taking the answer back
- * sets again: a game on the deck is never finished or dropped by hand, but may be to play,
- * playing or paused. Null when its sessions said it, or nothing did: the status is then taken away.
+ * The status a game had by hand before it was answered finished, with its date, which taking the
+ * answer back sets again as it was: a game on the deck is never finished or dropped by hand, but
+ * may be to play, playing or paused. Null when its sessions said it, or nothing did: the status
+ * is then taken away.
  */
-export function statusBefore(game: LibraryGame): StatusValue | null {
-  return game.status?.set_by === 'hand' ? game.status.value : null;
+export function statusBefore(game: LibraryGame): GameStatus | null {
+  return game.status?.set_by === 'hand' ? game.status : null;
 }
 
 /** How many games of the visit got each answer, the ones none got left out, in the deck's order. */
