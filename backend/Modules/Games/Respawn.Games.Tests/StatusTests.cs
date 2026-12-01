@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
 using Respawn.Games.Api;
 using Respawn.Games.Tests.Support;
 using Respawn.Testing;
@@ -9,30 +10,32 @@ using static Respawn.Games.Tests.Support.Fixtures;
 namespace Respawn.Games.Tests;
 
 /// <summary>What an account says of a game: a status set by hand, and that the game has no end. Its own,
-/// on the game's page and in its library, every other account seeing nothing of it.</summary>
+/// on the game's page and in its library, every other account seeing nothing of it. While it set no
+/// status, the game's sessions give one: playing, then paused 30 days after the last.</summary>
 public sealed class StatusTests
 {
     [Fact]
     public async Task An_account_sets_a_status_by_hand_for_itself_alone_and_takes_it_away()
     {
-        await using var app = await new FakeSteam().StartAppAsync();
+        await using var app = await StartAsync(new TestClock { Now = Now });
         using var browser = app.Browser();
-        var portal2 = (await ReadAsync(app, browser))["Portal 2"];
+        // Portal, never launched: no session gives it a status.
+        var portal = (await ReadAsync(app, browser))["Portal"];
 
         // Nothing said yet.
-        Assert.Equal((null, null, null), Status(await GameAsync(browser, portal2)));
-        Assert.Equal(JsonValueKind.Null, (await LibraryGameAsync(browser, portal2)).GetProperty("status").ValueKind);
+        Assert.Equal((null, null, null), Status(await GameAsync(browser, portal)));
+        Assert.Equal(JsonValueKind.Null, (await LibraryGameAsync(browser, portal)).GetProperty("status").ValueKind);
 
-        var set = await browser.PutAsJsonAsync($"/api/v1/games/{portal2}/status", new { status = "finished" }).JsonAsync();
+        var set = await browser.PutAsJsonAsync($"/api/v1/games/{portal}/status", new { status = "finished" }).JsonAsync();
         Assert.Equal(("finished", "hand"), (Status(set).Value, Status(set).SetBy));
         Assert.Equal(JsonValueKind.Null, set.GetProperty("endless_since").ValueKind);
-        Assert.Equal(Status(set), Status(await GameAsync(browser, portal2)));
-        Assert.Equal(Status(set), Status(await LibraryGameAsync(browser, portal2)));
+        Assert.Equal(Status(set), Status(await GameAsync(browser, portal)));
+        Assert.Equal(Status(set), Status(await LibraryGameAsync(browser, portal)));
 
         // The same status again is no change: it keeps its date. Another one is set from now.
-        var again = await browser.PutAsJsonAsync($"/api/v1/games/{portal2}/status", new { status = "finished" }).JsonAsync();
+        var again = await browser.PutAsJsonAsync($"/api/v1/games/{portal}/status", new { status = "finished" }).JsonAsync();
         Assert.Equal(Status(set), Status(again));
-        var dropped = await browser.PutAsJsonAsync($"/api/v1/games/{portal2}/status", new { status = "dropped" }).JsonAsync();
+        var dropped = await browser.PutAsJsonAsync($"/api/v1/games/{portal}/status", new { status = "dropped" }).JsonAsync();
         Assert.Equal(("dropped", "hand"), (Status(dropped).Value, Status(dropped).SetBy));
         Assert.True(Status(dropped).Since >= Status(set).Since);
 
@@ -40,22 +43,67 @@ public sealed class StatusTests
         TestDatabase.OpenRegistration();
         using var other = app.Browser();
         await other.RegisterAsync("second@example.org");
-        Assert.Equal((null, null, null), Status(await GameAsync(other, portal2)));
+        Assert.Equal((null, null, null), Status(await GameAsync(other, portal)));
 
         // Taken away, twice: the second changes nothing.
         foreach (var _ in new[] { 1, 2 })
         {
-            Assert.Equal((null, null, null), Status(await browser.DeleteAsync($"/api/v1/games/{portal2}/status").JsonAsync()));
+            Assert.Equal((null, null, null), Status(await browser.DeleteAsync($"/api/v1/games/{portal}/status").JsonAsync()));
         }
 
-        Assert.Equal((null, null, null), Status(await GameAsync(browser, portal2)));
-        Assert.Equal(JsonValueKind.Null, (await LibraryGameAsync(browser, portal2)).GetProperty("status").ValueKind);
+        Assert.Equal((null, null, null), Status(await GameAsync(browser, portal)));
+        Assert.Equal(JsonValueKind.Null, (await LibraryGameAsync(browser, portal)).GetProperty("status").ValueKind);
+    }
+
+    [Fact]
+    public async Task The_sessions_say_playing_then_paused_while_no_status_is_set_by_hand()
+    {
+        var clock = new TestClock { Now = Now };
+        await using var app = await StartAsync(clock);
+        using var browser = app.Browser();
+        var games = await ReadAsync(app, browser);
+        var (portal2, halfLife2, portal) = (games["Portal 2"], games["Half-Life 2"], games["Portal"]);
+
+        // Portal 2's last session is ten days old, Half-Life 2's from 2012, Portal was never launched.
+        var portal2Last = DateTimeOffset.FromUnixTimeSeconds(1793478600);
+        var halfLife2Last = DateTimeOffset.FromUnixTimeSeconds(1352742600);
+        Assert.Equal(("playing", "play", portal2Last), Status(await GameAsync(browser, portal2)));
+        Assert.Equal(("playing", "play", portal2Last), Status(await LibraryGameAsync(browser, portal2)));
+        Assert.Equal(("paused", "play", halfLife2Last.AddDays(30)), Status(await GameAsync(browser, halfLife2)));
+        Assert.Equal(("paused", "play", halfLife2Last.AddDays(30)), Status(await LibraryGameAsync(browser, halfLife2)));
+        Assert.Equal((null, null, null), Status(await LibraryGameAsync(browser, portal)));
+
+        // Thirty days after its last session, a game is paused from that day on.
+        clock.Now = portal2Last.AddDays(30).AddSeconds(-1);
+        Assert.Equal("playing", Status(await GameAsync(browser, portal2)).Value);
+        clock.Now = portal2Last.AddDays(30);
+        Assert.Equal(("paused", "play", portal2Last.AddDays(30)), Status(await GameAsync(browser, portal2)));
+        Assert.Equal(("paused", "play", portal2Last.AddDays(30)), Status(await LibraryGameAsync(browser, portal2)));
+
+        // A status set by hand wins over the sessions; taken away, the sessions' comes straight back.
+        var finished = await browser.PutAsJsonAsync($"/api/v1/games/{halfLife2}/status", new { status = "finished" }).JsonAsync();
+        Assert.Equal(("finished", "hand"), (Status(finished).Value, Status(finished).SetBy));
+        Assert.Equal("finished", Status(await LibraryGameAsync(browser, halfLife2)).Value);
+        Assert.Equal(
+            ("paused", "play", halfLife2Last.AddDays(30)),
+            Status(await browser.DeleteAsync($"/api/v1/games/{halfLife2}/status").JsonAsync()));
+
+        // The no-end mark leaves the sessions' status as it is.
+        Assert.Equal(
+            ("paused", "play", halfLife2Last.AddDays(30)),
+            Status(await browser.PutAsync($"/api/v1/games/{halfLife2}/endless", null).JsonAsync()));
+
+        // An account that does not own the game has no session of it, so no status from play.
+        TestDatabase.OpenRegistration();
+        using var other = app.Browser();
+        await other.RegisterAsync("second@example.org");
+        Assert.Equal((null, null, null), Status(await GameAsync(other, portal2)));
     }
 
     [Fact]
     public async Task Every_status_is_set_and_only_those()
     {
-        await using var app = await new FakeSteam().StartAppAsync();
+        await using var app = await StartAsync(new TestClock { Now = Now });
         using var browser = app.Browser();
         var portal2 = (await ReadAsync(app, browser))["Portal 2"];
 
@@ -78,55 +126,57 @@ public sealed class StatusTests
     [Fact]
     public async Task A_game_has_no_end_apart_from_its_status()
     {
-        await using var app = await new FakeSteam().StartAppAsync();
+        await using var app = await StartAsync(new TestClock { Now = Now });
         using var browser = app.Browser();
-        var portal2 = (await ReadAsync(app, browser))["Portal 2"];
+        // Portal, never launched: no session gives it a status.
+        var portal = (await ReadAsync(app, browser))["Portal"];
 
-        var marked = await browser.PutAsync($"/api/v1/games/{portal2}/endless", null).JsonAsync();
+        var marked = await browser.PutAsync($"/api/v1/games/{portal}/endless", null).JsonAsync();
         var since = marked.GetProperty("endless_since").GetDateTimeOffset();
         Assert.Equal((null, null, null), Status(marked));
 
         // Said again, it keeps its date; a status set meanwhile leaves it as it is.
-        Assert.Equal(since, (await browser.PutAsync($"/api/v1/games/{portal2}/endless", null).JsonAsync()).GetProperty("endless_since").GetDateTimeOffset());
-        var playing = await browser.PutAsJsonAsync($"/api/v1/games/{portal2}/status", new { status = "playing" }).JsonAsync();
+        Assert.Equal(since, (await browser.PutAsync($"/api/v1/games/{portal}/endless", null).JsonAsync()).GetProperty("endless_since").GetDateTimeOffset());
+        var playing = await browser.PutAsJsonAsync($"/api/v1/games/{portal}/status", new { status = "playing" }).JsonAsync();
         Assert.Equal(since, playing.GetProperty("endless_since").GetDateTimeOffset());
-        Assert.Equal(since, (await GameAsync(browser, portal2)).GetProperty("endless_since").GetDateTimeOffset());
-        Assert.Equal(since, (await LibraryGameAsync(browser, portal2)).GetProperty("endless_since").GetDateTimeOffset());
+        Assert.Equal(since, (await GameAsync(browser, portal)).GetProperty("endless_since").GetDateTimeOffset());
+        Assert.Equal(since, (await LibraryGameAsync(browser, portal)).GetProperty("endless_since").GetDateTimeOffset());
 
         // Taken back, twice; the status stays.
         foreach (var _ in new[] { 1, 2 })
         {
-            var back = await browser.DeleteAsync($"/api/v1/games/{portal2}/endless").JsonAsync();
+            var back = await browser.DeleteAsync($"/api/v1/games/{portal}/endless").JsonAsync();
             Assert.Equal(JsonValueKind.Null, back.GetProperty("endless_since").ValueKind);
             Assert.Equal("playing", Status(back).Value);
         }
 
-        Assert.Equal(JsonValueKind.Null, (await LibraryGameAsync(browser, portal2)).GetProperty("endless_since").ValueKind);
+        Assert.Equal(JsonValueKind.Null, (await LibraryGameAsync(browser, portal)).GetProperty("endless_since").ValueKind);
     }
 
     [Fact]
     public async Task A_game_out_of_the_library_has_a_status_too()
     {
-        await using var app = await new FakeSteam().StartAppAsync();
+        await using var app = await StartAsync(new TestClock { Now = Now });
         using var browser = app.Browser();
-        var portal2 = (await ReadAsync(app, browser))["Portal 2"];
+        // Portal, never launched: no session gives it a status.
+        var portal = (await ReadAsync(app, browser))["Portal"];
 
         // Another account, which owns nothing: any game of the catalogue may be said something of.
         TestDatabase.OpenRegistration();
         using var other = app.Browser();
         await other.RegisterAsync("second@example.org");
-        await other.PutAsJsonAsync($"/api/v1/games/{portal2}/status", new { status = "to_play" });
-        await other.PutAsync($"/api/v1/games/{portal2}/endless", null);
-        var game = await GameAsync(other, portal2);
+        await other.PutAsJsonAsync($"/api/v1/games/{portal}/status", new { status = "to_play" });
+        await other.PutAsync($"/api/v1/games/{portal}/endless", null);
+        var game = await GameAsync(other, portal);
         Assert.Equal("to_play", Status(game).Value);
         Assert.Equal(JsonValueKind.String, game.GetProperty("endless_since").ValueKind);
-        Assert.Equal((null, null, null), Status(await GameAsync(browser, portal2)));
+        Assert.Equal((null, null, null), Status(await GameAsync(browser, portal)));
     }
 
     [Fact]
     public async Task Only_a_signed_in_account_says_something_of_a_game_of_the_catalogue()
     {
-        await using var app = await new FakeSteam().StartAppAsync();
+        await using var app = await StartAsync(new TestClock { Now = Now });
         using var browser = app.Browser();
         var portal2 = (await ReadAsync(app, browser))["Portal 2"];
         var unknown = Guid.CreateVersion7();
@@ -150,7 +200,7 @@ public sealed class StatusTests
     [Fact]
     public async Task The_routes_are_described()
     {
-        await using var app = await new FakeSteam().StartAppAsync();
+        await using var app = await StartAsync(new TestClock { Now = Now });
         using var browser = app.Browser();
         var document = await browser.GetAsync("/api/v1/openapi.json").JsonAsync();
         var paths = document.GetProperty("paths");
@@ -167,7 +217,23 @@ public sealed class StatusTests
         Assert.Equal(["status", "endless_since"], Fields("GameStandingResponse"));
         Assert.Equal(["value", "set_by", "since"], Fields("GameStatusResponse"));
         Assert.Equal(["status"], Fields("StatusRequest"));
+
+        // The words are listed, so the front's types know them.
+        string[] Words(string schema, string field) =>
+            [.. schemas.GetProperty(schema).GetProperty("properties").GetProperty(field).GetProperty("enum").EnumerateArray().Select(word => word.GetString() ?? "")];
+        string[] statuses = ["to_play", "playing", "paused", "finished", "dropped"];
+        Assert.Equal(statuses, Words("GameStatusResponse", "value"));
+        Assert.Equal(["hand", "play"], Words("GameStatusResponse", "set_by"));
+        Assert.Equal(statuses, Words("StatusRequest", "status"));
     }
+
+    /// <summary>A day that does not move: ten days after Portal 2's last session in the recorded library.</summary>
+    private static readonly DateTimeOffset Now = new(2026, 11, 10, 20, 30, 0, TimeSpan.Zero);
+
+    /// <summary>The app on Steam's recorded library, its clock the test's: what the sessions say depends
+    /// on the day.</summary>
+    private static Task<TestApp> StartAsync(TestClock clock) =>
+        new FakeSteam().StartAppAsync(services: services => services.AddSingleton<TimeProvider>(clock));
 
     /// <summary>A status, from an answer that holds one: its value, who set it, since when; nulls for none.</summary>
     private static (string? Value, string? SetBy, DateTimeOffset? Since) Status(JsonElement answer) =>

@@ -6,10 +6,11 @@ public enum GameStatus
     /// <summary>Meant to be played: set by hand.</summary>
     ToPlay,
 
-    /// <summary>Being played.</summary>
+    /// <summary>Being played: by hand, or from its sessions while the last is younger than
+    /// <see cref="StatusFromPlay.PausedAfter"/>.</summary>
     Playing,
 
-    /// <summary>Played, then left for a while.</summary>
+    /// <summary>Played, then left for a while: by hand, or from its sessions once the last is older.</summary>
     Paused,
 
     /// <summary>Played to its end: set by hand.</summary>
@@ -31,17 +32,42 @@ public enum StatusOrigin
 }
 
 /// <summary>A game's status for one account, who set it and since when.</summary>
+/// <param name="Since">By hand, when it was chosen. From play, when the sessions made it so: the last
+/// session for playing, <see cref="StatusFromPlay.PausedAfter"/> after it for paused.</param>
 public sealed record StatusSet(GameStatus Status, StatusOrigin Origin, DateTimeOffset Since);
 
 /// <summary>What one account says of a game, apart from what it played of it: its status, and whether it
 /// has no end to reach. A per-account record of the catalogue's game, whatever the store, whether the
 /// game is in the library or not.</summary>
-/// <param name="Status">Null while it has none: never set by hand, and nothing set from the sessions.</param>
+/// <param name="Status">Null while it has none: never set by hand, and no session to follow (a game never
+/// launched, or one outside the library).</param>
 /// <param name="EndlessSince">When the account said the game has no end to reach (a sandbox, a game
 /// played on and on), which takes it out of what may be finished; null while it did not.</param>
 public sealed record GameStanding(StatusSet? Status, DateTimeOffset? EndlessSince)
 {
     public static readonly GameStanding None = new(null, null);
+}
+
+/// <summary>The status a game's sessions give it while its owner set none, worked out each time it is
+/// read rather than kept: taking a status set by hand away gives the game straight back to its sessions,
+/// and a change of the delay changes every game at once. Finished and dropped are never guessed.</summary>
+public static class StatusFromPlay
+{
+    /// <summary>How long after its last session a game played stops being "playing" and is "paused".</summary>
+    public static readonly TimeSpan PausedAfter = TimeSpan.FromDays(30);
+
+    /// <summary>What the owner said, with the status its sessions give it when they set none: playing
+    /// while the last session is younger than <see cref="PausedAfter"/>, paused after. A game never
+    /// launched, or whose store never said when it was last played, has none.</summary>
+    public static GameStanding Follow(GameStanding said, DateTimeOffset? lastPlayedAt, DateTimeOffset now) =>
+        said.Status is not null || lastPlayedAt is not { } last
+            ? said
+            : said with
+            {
+                Status = now - last < PausedAfter
+                    ? new StatusSet(GameStatus.Playing, StatusOrigin.Play, last)
+                    : new StatusSet(GameStatus.Paused, StatusOrigin.Play, last + PausedAfter),
+            };
 }
 
 /// <summary>The words of a status, in one place: the API speaks them, the database stores them (a row

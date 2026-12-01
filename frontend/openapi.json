@@ -2461,9 +2461,20 @@
         "type": "object",
         "properties": {
           "value": {
+            "enum": [
+              "to_play",
+              "playing",
+              "paused",
+              "finished",
+              "dropped"
+            ],
             "type": "string"
           },
           "set_by": {
+            "enum": [
+              "hand",
+              "play"
+            ],
             "type": "string"
           },
           "since": {
@@ -3130,12 +3141,25 @@
         "type": "object",
         "properties": {
           "language": {
+            "enum": [
+              "fr",
+              "en"
+            ],
             "type": "string"
           },
           "theme": {
+            "enum": [
+              "system",
+              "dark",
+              "light"
+            ],
             "type": "string"
           },
           "character": {
+            "enum": [
+              "pixel",
+              "plain"
+            ],
             "type": "string"
           }
         }
@@ -3216,6 +3240,13 @@
         "type": "object",
         "properties": {
           "status": {
+            "enum": [
+              "to_play",
+              "playing",
+              "paused",
+              "finished",
+              "dropped"
+            ],
             "type": "string"
           }
         }

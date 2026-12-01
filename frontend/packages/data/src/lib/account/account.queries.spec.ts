@@ -205,7 +205,7 @@ describe('AccountQueries', () => {
   it('keeps the three settings on the account, and the account as it answered', async () => {
     client.setQueryData(accountKeys.me, ACCOUNT);
     const save = new MutationObserver(client, queries.saveSettings());
-    const settings = { language: 'fr', theme: 'dark', character: 'plain' };
+    const settings = { language: 'fr', theme: 'dark', character: 'plain' } as const;
 
     const done = save.mutate(settings);
     const sent = await request('/api/v1/me/settings');

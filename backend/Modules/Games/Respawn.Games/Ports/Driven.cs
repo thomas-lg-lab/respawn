@@ -233,6 +233,10 @@ public interface ILibraryStore
     /// source of the cover the owner chose for its game, and what they say of it.</summary>
     Task<IReadOnlyList<OwnedEntry>> ListAsync(Guid ownerId, CancellationToken ct);
 
+    /// <summary>The same for one game alone: the ways the owner owns it today, each with what they say of
+    /// it; empty when it is not in their library.</summary>
+    Task<IReadOnlyList<OwnedEntry>> ListGameAsync(Guid ownerId, Guid gameId, CancellationToken ct);
+
     /// <summary>The source of the cover the owner chose for a game; null while they chose none.</summary>
     Task<string?> FindCoverChoiceAsync(Guid ownerId, Guid gameId, CancellationToken ct);
 

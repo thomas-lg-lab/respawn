@@ -1,4 +1,6 @@
+using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc.ModelBinding.Metadata;
@@ -66,15 +68,30 @@ services.ConfigureHttpJsonOptions(json =>
     json.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower;
     json.SerializerOptions.NumberHandling = JsonNumberHandling.Strict;
 });
-services.AddOpenApi(openApi => openApi.AddDocumentTransformer((document, _, _) =>
+services.AddOpenApi(openApi =>
 {
-    document.Info.Title = "respawn";
-    document.Info.Version = Environment.GetEnvironmentVariable("APP_VERSION") ?? "dev";
-    // The address the description was asked at is not part of the contract: without it the document is
-    // the same wherever the app runs, so the copy the front's types are generated from can be compared.
-    document.Servers?.Clear();
-    return Task.CompletedTask;
-}));
+    openApi.AddDocumentTransformer((document, _, _) =>
+    {
+        document.Info.Title = "respawn";
+        document.Info.Version = Environment.GetEnvironmentVariable("APP_VERSION") ?? "dev";
+        // The address the description was asked at is not part of the contract: without it the document
+        // is the same wherever the app runs, so the copy the front's types are generated from can be compared.
+        document.Servers?.Clear();
+        return Task.CompletedTask;
+    });
+    // A field that takes a closed set of words says them, so the front's types list them rather than
+    // any string: a request checks them, an answer marks them for the description alone.
+    openApi.AddSchemaTransformer((schema, context, _) =>
+    {
+        if (context.JsonPropertyInfo?.AttributeProvider?.GetCustomAttributes(typeof(AllowedValuesAttribute), inherit: true)
+            is [AllowedValuesAttribute allowed, ..])
+        {
+            schema.Enum = [.. allowed.Values.OfType<string>().Select(word => (JsonNode)JsonValue.Create(word))];
+        }
+
+        return Task.CompletedTask;
+    });
+});
 services.AddExceptionHandler<ApiExceptionHandler>();
 
 // Each module names its rate-limit policies; the answer to a request over the limit is the host's.

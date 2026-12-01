@@ -41,7 +41,7 @@ internal static class OwnedGames
                         ? entry with { RecentPlaytime = null }
                         : entry)
                 .GroupBy(entry => entry.GameId)
-                .Select(Game),
+                .Select(owned => Game(owned, now)),
         ];
     }
 
@@ -90,8 +90,9 @@ internal static class OwnedGames
     }
 
     /// <summary>A game from the entries it is owned through: its totals add up, its last session is
-    /// the latest, and its entries come in an order that does not change.</summary>
-    private static OwnedGame Game(IGrouping<Guid, OwnedEntry> owned)
+    /// the latest, its entries come in an order that does not change, and its status follows its
+    /// sessions while its owner set none (<see cref="StatusFromPlay"/>).</summary>
+    private static OwnedGame Game(IGrouping<Guid, OwnedEntry> owned, DateTimeOffset now)
     {
         OwnedEntry[] entries =
         [
@@ -99,15 +100,16 @@ internal static class OwnedGames
                 .ThenBy(entry => entry.ExternalId, StringComparer.Ordinal)
                 .ThenBy(entry => entry.LinkedAccountId),
         ];
+        var lastPlayedAt = entries.Max(entry => entry.LastPlayedAt);
         return new OwnedGame(
             owned.Key,
             entries[0].GameName,
             Sum(entries.Select(entry => entry.Playtime)),
             Sum(entries.Select(entry => entry.RecentPlaytime)),
-            entries.Max(entry => entry.LastPlayedAt),
+            lastPlayedAt,
             entries,
             entries[0].CoverSource,
-            Standing: entries[0].Standing ?? GameStanding.None);
+            Standing: StatusFromPlay.Follow(entries[0].Standing ?? GameStanding.None, lastPlayedAt, now));
     }
 }
 
