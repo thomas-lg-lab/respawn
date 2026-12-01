@@ -1,10 +1,9 @@
 import { Component, computed, input } from '@angular/core';
-import { RouterLink } from '@angular/router';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { coverAddress } from '@respawn/data';
 import { Cover, Label } from '@respawn/ui';
 import { type SaidPlaytime, formatAgo, saidPlaytime } from '@app/format/format';
-import { cameFrom, gamePage } from '@app/games/game-page';
+import { GameLink } from '@app/games/game-link';
 import { coverHue } from '@app/games/game-list';
 import type { PlayedRecently as Played } from '../library-blocks';
 
@@ -27,13 +26,11 @@ interface Shown {
  */
 @Component({
   selector: 'rs-played-recently',
-  imports: [RouterLink, TranslocoDirective, Cover, Label],
+  imports: [GameLink, TranslocoDirective, Cover, Label],
   templateUrl: './played-recently.html',
 })
 export class PlayedRecently {
   /** A game leads to its page, which leads back here. */
-  protected readonly gamePage = gamePage;
-  protected readonly from = cameFrom('home');
 
   readonly played = input.required<Played>();
   readonly language = input.required<string>();

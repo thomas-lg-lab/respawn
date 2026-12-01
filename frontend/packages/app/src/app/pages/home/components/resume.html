@@ -4,7 +4,7 @@
       {{ last() ? t('home.resume.label', { ago: last()?.ago }) : t('home.resume.name') }}
     </p>
     <h2 class="relative type-hero wrap-anywhere" data-resume-name>
-      <a class="hover:underline" [routerLink]="gamePage(game().game_id)" [state]="from">{{
+      <a class="hover:underline" [rsGameLink]="game().game_id" from="home">{{
         game().name ?? t('game.unnamed')
       }}</a>
     </h2>

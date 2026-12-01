@@ -1,10 +1,10 @@
 import { Component, computed, input } from '@angular/core';
-import { RouterLink } from '@angular/router';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { type SimilarGame, coverAddress } from '@respawn/data';
 import { Cover } from '@respawn/ui';
 import { type SaidPlaytime, formatAgo, saidPlaytime } from '@app/format/format';
-import { type Origin, cameThroughGame, gamePage } from '@app/games/game-page';
+import { GameLink } from '@app/games/game-link';
+import type { Origin } from '@app/games/game-page';
 import { coverHue } from '@app/games/game-list';
 
 /** A game as its row says it: its time and last session, or how long it would take. */
@@ -29,13 +29,11 @@ interface Shown {
  */
 @Component({
   selector: 'rs-game-similar',
-  imports: [RouterLink, TranslocoDirective, Cover],
+  imports: [GameLink, TranslocoDirective, Cover],
   templateUrl: './game-similar.html',
 })
 export class GameSimilar {
   /** A game leads to its own page, which leads back where this one does. */
-  protected readonly gamePage = gamePage;
-  protected readonly from = computed(() => cameThroughGame(this.origin()));
 
   readonly games = input.required<readonly SimilarGame[]>();
   readonly language = input.required<string>();

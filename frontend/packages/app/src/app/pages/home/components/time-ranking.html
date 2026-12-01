@@ -22,10 +22,10 @@
       >
         <span class="type-label text-muted" aria-hidden="true">{{ row.rank }}</span>
         <a
-          class="truncate font-semibold after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-focus"
+          class="stretched-link truncate font-semibold focus-visible:after:-outline-offset-2"
           data-name
-          [routerLink]="gamePage(row.id)"
-          [state]="from"
+          [rsGameLink]="row.id"
+          from="home"
           >{{ row.name ?? t('game.unnamed') }}</a
         >
         <rs-segmented-bar class="hidden wide:flex" [value]="row.seconds" [max]="scale()" />

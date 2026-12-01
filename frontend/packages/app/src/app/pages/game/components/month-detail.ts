@@ -1,9 +1,9 @@
 import { Component, computed, input, output } from '@angular/core';
-import { RouterLink } from '@angular/router';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { Button, Label, SegmentedBar } from '@respawn/ui';
 import { formatCount, formatShare, isOne, ordinalForm, saidPlaytime } from '@app/format/format';
-import { type Origin, cameThroughGame, gamePage } from '@app/games/game-page';
+import { GameLink } from '@app/games/game-link';
+import type { Origin } from '@app/games/game-page';
 import type { MonthDetail as Detail, MonthKey } from '../game-view';
 import { monthName } from './month-calendar';
 
@@ -18,13 +18,10 @@ const SEGMENTS = 16;
  */
 @Component({
   selector: 'rs-month-detail',
-  imports: [RouterLink, TranslocoDirective, Button, Label, SegmentedBar],
+  imports: [GameLink, TranslocoDirective, Button, Label, SegmentedBar],
   templateUrl: './month-detail.html',
 })
 export class MonthDetail {
-  protected readonly gamePage = gamePage;
-  protected readonly from = computed(() => cameThroughGame(this.origin()));
-
   readonly month = input.required<MonthKey>();
   /** What the month holds; `null` while it is asked. */
   readonly detail = input.required<Detail | null>();

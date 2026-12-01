@@ -20,11 +20,11 @@
       <span class="flex min-w-0 flex-col gap-0.5">
         <!-- The whole tile leads to the game's page: the link's box is stretched over it. -->
         <a
-          class="line-clamp-2 font-medium wrap-anywhere group-hover:underline after:absolute after:inset-0 after:rounded-field focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-focus"
+          class="stretched-link line-clamp-2 font-medium wrap-anywhere group-hover:underline after:rounded-field focus-visible:after:outline-offset-2"
           data-name
           [class.text-muted]="tile.name === null"
-          [routerLink]="gamePage(tile.id)"
-          [state]="from"
+          [rsGameLink]="tile.id"
+          from="library"
           >{{ tile.name ?? t('game.unnamed') }}</a
         >
         @if (tile.total; as total) {

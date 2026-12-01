@@ -109,6 +109,24 @@
   }
 }
 
+/* A link whose box is stretched over its nearest positioned ancestor (a card, a row): the whole of
+   it leads where the link goes, and the focus ring is drawn around it. The ancestor's radius
+   goes on the link as `after:rounded-*`; a ring inside it, for a row among others, as
+   `focus-visible:after:-outline-offset-2`. */
+@utility stretched-link {
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+  &:focus-visible {
+    outline: none;
+  }
+  &:focus-visible::after {
+    outline: 2px solid var(--rs-focus);
+  }
+}
+
 /* A raised element, a little larger than its neighbours (`aria-pressed:scale-pop`). Tailwind
    has no theme key for a scale: the utility is written here, on its token. */
 @utility scale-pop {

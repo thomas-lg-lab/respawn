@@ -19,10 +19,10 @@
                 <span class="truncate font-semibold" data-name>{{ t('home.activity.gone') }}</span>
               } @else {
                 <a
-                  class="truncate font-semibold after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-focus"
+                  class="stretched-link truncate font-semibold focus-visible:after:-outline-offset-2"
                   data-name
-                  [routerLink]="gamePage(game.id)"
-                  [state]="from"
+                  [rsGameLink]="game.id"
+                  from="home"
                   >{{ game.name ?? t('game.unnamed') }}</a
                 >
               }

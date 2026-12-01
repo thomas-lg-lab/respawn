@@ -39,18 +39,18 @@
               <span class="flex min-w-0 flex-col">
                 @if (row.name !== null) {
                   <a
-                    class="after:absolute after:inset-0 hover:underline focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-focus"
+                    class="stretched-link hover:underline focus-visible:after:-outline-offset-2"
                     data-name
-                    [routerLink]="gamePage(row.id)"
-                    [state]="from"
+                    [rsGameLink]="row.id"
+                    from="library"
                     >{{ row.name }}</a
                   >
                 } @else {
                   <a
-                    class="text-muted after:absolute after:inset-0 hover:underline focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-focus"
+                    class="stretched-link text-muted hover:underline focus-visible:after:-outline-offset-2"
                     data-name
-                    [routerLink]="gamePage(row.id)"
-                    [state]="from"
+                    [rsGameLink]="row.id"
+                    from="library"
                     >{{ t('game.unnamed') }}</a
                   >
                 }

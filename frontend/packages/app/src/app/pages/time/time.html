@@ -54,13 +54,9 @@
             @if (said.others; as others) {
               {{ t(others.one ? 'game.othersOne' : 'game.othersMany', { count: others.count }) }}
             } @else if (said.tile.kind === 'game') {
-              <a
-                class="hover:underline"
-                data-game-link
-                [routerLink]="gamePage(said.tile.id)"
-                [state]="from"
-                >{{ said.tile.game.name || t('game.unnamed') }}</a
-              >
+              <a class="hover:underline" data-game-link [rsGameLink]="said.tile.id" from="time">{{
+                said.tile.game.name || t('game.unnamed')
+              }}</a>
             }
           </h2>
           <p class="tabular-nums" data-share>

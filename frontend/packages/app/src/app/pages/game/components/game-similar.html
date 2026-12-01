@@ -14,10 +14,11 @@
           <span class="flex min-w-0 flex-col">
             <!-- The whole row leads to the game's page: the link's box is stretched over it. -->
             <a
-              class="truncate font-semibold after:absolute after:inset-0 after:rounded-row focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-focus"
+              class="stretched-link truncate font-semibold after:rounded-row"
               data-name
-              [routerLink]="gamePage(game.id)"
-              [state]="from()"
+              [rsGameLink]="game.id"
+              [from]="origin()"
+              throughGame
               >{{ game.name ?? t('game.unnamed') }}</a
             >
             <span class="truncate type-caption text-muted tabular-nums" data-said>
