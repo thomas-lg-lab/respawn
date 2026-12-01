@@ -42,6 +42,9 @@ const TABS = (
   ] as const
 ).map((tab) => ({ ...tab, path: ORIGINS[tab.screen] }));
 
+/** The screens reached from the home alone, which stand under its tab: the deck of maybe finished. */
+const UNDER_HOME = /^\/maybe-finished(?:[;?#]|$)/;
+
 /**
  * The frame of the signed-in screens: the header, with the tabs, the search and the account
  * menu, and the screen under it; on a phone the tabs are a bar at the foot of the window. It
@@ -126,6 +129,7 @@ export class Shell {
   protected readonly currentTab = computed((): Partial<Record<Origin, 'page' | 'true'>> => {
     const screen = originOf(this.address());
     if (screen) return { [screen]: 'page' };
+    if (UNDER_HOME.test(this.address())) return { home: 'true' };
     const game = this.gameOrigin();
     return game ? { [game]: 'true' } : {};
   });

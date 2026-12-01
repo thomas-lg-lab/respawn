@@ -139,6 +139,22 @@ export class GameQueries {
     });
   }
 
+  /**
+   * Answers that a game offered as maybe finished is not, with the time played so far; false
+   * takes the answer back, and the game is offered again while its time says so.
+   */
+  setNotFinished() {
+    return mutationOptions({
+      mutationFn: ({ id, notFinished }: { id: string; notFinished: boolean }) => {
+        const path = `/games/${encodeURIComponent(id)}/not-finished`;
+        return notFinished
+          ? this.api.put<GameStanding>(path, null)
+          : this.api.delete<GameStanding>(path);
+      },
+      onSuccess: (standing, { id }) => this.standingChanged(id, standing),
+    });
+  }
+
   /** The store lists a game taken out again, and its owner leaves it out: said no more. */
   dismissNotice() {
     return mutationOptions({
@@ -149,9 +165,18 @@ export class GameQueries {
     });
   }
 
-  private standingChanged(id: string, standing: GameStanding): Promise<void> {
+  /**
+   * What the account says of a game changed: the game takes it at once; the library, whose games
+   * carry it, is asked again. The games that may be finished, which it may add or take off, are
+   * only marked stale: the deck answers them one by one and keeps its cards, and the home asks
+   * again when it next opens.
+   */
+  private async standingChanged(id: string, standing: GameStanding): Promise<void> {
     this.client.setQueryData<Game>(gameKeys.one(id), (game) => game && { ...game, ...standing });
-    return this.client.invalidateQueries({ queryKey: libraryKeys.games });
+    await Promise.all([
+      this.client.invalidateQueries({ queryKey: libraryKeys.games }),
+      this.client.invalidateQueries({ queryKey: libraryKeys.maybeFinished, refetchType: 'none' }),
+    ]);
   }
 
   private libraryChanged(): Promise<void> {

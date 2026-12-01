@@ -566,6 +566,52 @@
       "neverTakes": "Jamais lancé · environ {{ time }}"
     }
   },
+  "deck": {
+    "title": "Peut-être finis",
+    "intro": "Rien ne passe en « Fini » sans vous. Glissez la carte à droite si vous l’avez fini, à gauche sinon.",
+    "position": "{{ position }} sur {{ total }}",
+    "played": "de jeu",
+    "normally": "normalement {{ time }}",
+    "source": "Durée habituelle d’après les joueurs d’IGDB.",
+    "stamp": {
+      "finished": "FINI",
+      "not_finished": "PAS FINI"
+    },
+    "answer": {
+      "not_finished": "Pas fini",
+      "endless": "Sans fin",
+      "finished": "Fini"
+    },
+    "said": {
+      "finished": "{{ name }} : fini.",
+      "not_finished": "{{ name }} : pas fini. Il reviendra si vous y jouez encore une bonne part de son temps.",
+      "endless": "{{ name }} : sans fin. Il ne reviendra pas ici."
+    },
+    "undo": "Annuler",
+    "refused": "Votre réponse n’a pas été enregistrée. Réessayez.",
+    "undoRefused": "Votre réponse n’a pas pu être annulée. Réessayez.",
+    "done": {
+      "title": "Plus rien à confirmer",
+      "finishedOne": "{{ count }} jeu fini",
+      "finishedMany": "{{ count }} jeux finis",
+      "not_finishedOne": "{{ count }} pas encore",
+      "not_finishedMany": "{{ count }} pas encore",
+      "endlessOne": "{{ count }} sans fin",
+      "endlessMany": "{{ count }} sans fin",
+      "more": "Les suivants viendront avec vos sessions.",
+      "home": "Retour à l’accueil"
+    },
+    "empty": {
+      "title": "Aucun jeu à confirmer",
+      "text": "Un jeu arrive ici quand votre temps atteint la durée habituelle qu’en donnent les joueurs d’IGDB."
+    },
+    "block": {
+      "one": "1 jeu",
+      "many": "{{ count }} jeux",
+      "text": "Votre temps a atteint leur durée habituelle. À vous de dire s’ils sont finis.",
+      "go": "Confirmer, un par un"
+    }
+  },
   "notFound": {
     "label": "Introuvable",
     "title": "Cette page n’existe pas",

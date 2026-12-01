@@ -1,0 +1,281 @@
+import type { GameStanding, LibraryGame } from '@respawn/data';
+import { TEST_LINKED_ACCOUNT } from '@respawn/data/testing';
+import type { Language } from '@app/i18n/language';
+import { ACCOUNT, api, button, start, text } from '@app/testing/app-testing';
+import { ago, game } from '@app/testing/games';
+import '../../layout/shell';
+import './maybe-finished';
+
+const LIST = '/library/maybe-finished';
+const SINCE = '2026-12-01T10:00:00Z';
+const HOUR = 3600;
+
+/** What the API answers once an answer about a game was kept. */
+function standing(values: Partial<GameStanding> = {}): GameStanding {
+  return { status: null, endless_since: null, not_finished: null, ...values };
+}
+
+/** Three games that may be finished, the last played first, as the API lists them. */
+function offered(): LibraryGame[] {
+  return [
+    game('Hades', {
+      playtime_seconds: 46 * HOUR,
+      last_played_at: ago(4),
+      normally_seconds: 23 * HOUR,
+      status: { value: 'playing', set_by: 'play', since: ago(4) },
+    }),
+    game('Celeste', {
+      playtime_seconds: 19 * HOUR,
+      last_played_at: ago(40),
+      normally_seconds: 12 * HOUR,
+      status: { value: 'to_play', set_by: 'hand', since: SINCE },
+    }),
+    game('Factorio', {
+      playtime_seconds: 300 * HOUR,
+      last_played_at: ago(400),
+      normally_seconds: 60 * HOUR,
+    }),
+  ];
+}
+
+describe('Maybe finished', () => {
+  /** Opens the deck, signed in, the API listing these games, or refusing to for `null`. */
+  async function open(games: LibraryGame[] | null, language: Language = 'fr') {
+    const { harness, server, arrived } = await start('/maybe-finished', language);
+    await server.answer('/me', ACCOUNT);
+    await arrived;
+    await server.answer('/linked-accounts', { accounts: [TEST_LINKED_ACCOUNT] });
+    if (games) await server.answer(LIST, { games });
+    else await server.refuse(LIST, 503, 'database_unavailable');
+    await harness.fixture.whenStable();
+    return { harness, server, screen: harness.fixture.nativeElement as HTMLElement };
+  }
+
+  const card = (screen: HTMLElement) => screen.querySelector<HTMLElement>('[data-deck-card]');
+  const answer = (screen: HTMLElement, which: string) =>
+    screen.querySelector<HTMLButtonElement>(`[data-answer="${which}"]`)!;
+
+  /** Drags the card that far and lets it go, as a finger or a mouse does. */
+  function drag(screen: HTMLElement, by: number): void {
+    const target = card(screen)!;
+    target.dispatchEvent(new MouseEvent('pointerdown', { clientX: 200, bubbles: true }));
+    target.dispatchEvent(new MouseEvent('pointermove', { clientX: 200 + by, bubbles: true }));
+    target.dispatchEvent(new MouseEvent('pointerup', { clientX: 200 + by, bubbles: true }));
+  }
+
+  beforeEach(() => localStorage.clear());
+  afterEach(() => api().http.verify());
+
+  it('shows the first game, its time against its usual length, under the home tab', async () => {
+    const { screen } = await open(offered());
+
+    expect(text(screen, 'h1')).toBe('Peut-être finis');
+    expect(text(screen, '[data-position]')).toBe('1 sur 3');
+    expect(text(screen, '[data-deck-card] [data-name]')).toBe('Hades');
+    expect(text(screen, '[data-last]')).toBe('Dernière session il y a 4 jours');
+    expect(text(screen, '[data-played] .type-figure')).toBe('46 h');
+    expect(text(screen, '[data-played] .text-muted')).toBe('de jeu');
+    expect(text(screen, '[data-normally]')).toBe('normalement 23 h');
+    expect(screen.querySelector('[data-scale]')).not.toBeNull();
+    expect(text(screen, '[data-back]')).toBe('Accueil');
+    // The deck stands under the home: its tab says so, in the row and in the phone's bar,
+    // without being the page.
+    const current = [...screen.querySelectorAll('[data-tabs] a[aria-current]')].map((tab) => [
+      tab.textContent.trim(),
+      tab.getAttribute('aria-current'),
+    ]);
+    expect(current).toEqual([
+      ['Accueil', 'true'],
+      ['Accueil', 'true'],
+    ]);
+  });
+
+  it('answers each game with a button, then counts what was said', async () => {
+    const [hades, celeste, factorio] = offered();
+    const { harness, server, screen } = await open([hades!, celeste!, factorio!]);
+
+    answer(screen, 'finished').click();
+    const finished = await server.request(`/games/${hades!.game_id}/status`);
+    expect(finished.request.method).toBe('PUT');
+    expect(finished.request.body).toEqual({ status: 'finished' });
+    finished.flush(standing({ status: { value: 'finished', set_by: 'hand', since: SINCE } }));
+    await harness.fixture.whenStable();
+    expect(text(screen, '[data-deck-card] [data-name]')).toBe('Celeste');
+    expect(text(screen, '[data-position]')).toBe('2 sur 3');
+    expect(text(screen, '[data-last-answer] span')).toBe('Hades : fini.');
+
+    answer(screen, 'not_finished').click();
+    const notFinished = await server.request(`/games/${celeste!.game_id}/not-finished`);
+    expect(notFinished.request.method).toBe('PUT');
+    notFinished.flush(standing({ not_finished: { playtime_seconds: 19 * HOUR, at: SINCE } }));
+    await harness.fixture.whenStable();
+    expect(text(screen, '[data-last-answer] span')).toBe(
+      'Celeste : pas fini. Il reviendra si vous y jouez encore une bonne part de son temps.',
+    );
+
+    answer(screen, 'endless').click();
+    const endless = await server.request(`/games/${factorio!.game_id}/endless`);
+    expect(endless.request.method).toBe('PUT');
+    endless.flush(standing({ endless_since: SINCE }));
+    await harness.fixture.whenStable();
+
+    expect(card(screen)).toBeNull();
+    expect(screen.querySelector('[data-answers]')).toBeNull();
+    expect(text(screen, '[data-deck-done] h2')).toBe('Plus rien à confirmer');
+    expect(
+      [...screen.querySelectorAll('[data-tally] li')].map((each) => each.textContent.trim()),
+    ).toEqual(['1 pas encore', '1 sans fin', '1 jeu fini']);
+    // The list is not asked again under the hand that answers it.
+    server.http.expectNone(`/api/v1${LIST}`);
+  });
+
+  it('answers with a swipe: right finished, left not finished, short of it nothing', async () => {
+    const [hades, celeste] = offered();
+    const { harness, server, screen } = await open([hades!, celeste!]);
+
+    drag(screen, 60);
+    await harness.fixture.whenStable();
+    server.http.expectNone(() => true);
+    expect(text(screen, '[data-deck-card] [data-name]')).toBe('Hades');
+
+    drag(screen, 200);
+    (await server.request(`/games/${hades!.game_id}/status`)).flush(
+      standing({ status: { value: 'finished', set_by: 'hand', since: SINCE } }),
+    );
+    await harness.fixture.whenStable();
+    expect(text(screen, '[data-deck-card] [data-name]')).toBe('Celeste');
+
+    drag(screen, -200);
+    const notFinished = await server.request(`/games/${celeste!.game_id}/not-finished`);
+    expect(notFinished.request.method).toBe('PUT');
+    notFinished.flush(standing({ not_finished: { playtime_seconds: 19 * HOUR, at: SINCE } }));
+    await harness.fixture.whenStable();
+    expect(text(screen, '[data-deck-done] h2')).toBe('Plus rien à confirmer');
+  });
+
+  it('takes the last answer back: the status set by hand before comes back', async () => {
+    const [, celeste, factorio] = offered();
+    const { harness, server, screen } = await open([celeste!, factorio!]);
+
+    answer(screen, 'finished').click();
+    (await server.request(`/games/${celeste!.game_id}/status`)).flush(
+      standing({ status: { value: 'finished', set_by: 'hand', since: SINCE } }),
+    );
+    await harness.fixture.whenStable();
+
+    button(screen, 'Annuler').click();
+    const undone = await server.request(`/games/${celeste!.game_id}/status`);
+    expect(undone.request.method).toBe('PUT');
+    expect(undone.request.body).toEqual({ status: 'to_play' });
+    undone.flush(standing({ status: { value: 'to_play', set_by: 'hand', since: SINCE } }));
+    await harness.fixture.whenStable();
+
+    expect(text(screen, '[data-deck-card] [data-name]')).toBe('Celeste');
+    expect(text(screen, '[data-position]')).toBe('1 sur 2');
+    expect(screen.querySelector('[data-last-answer]')).toBeNull();
+  });
+
+  it('takes back a finished with no status by hand, and the other answers, by taking them away', async () => {
+    const [hades, , factorio] = offered();
+    const { harness, server, screen } = await open([hades!, factorio!]);
+
+    answer(screen, 'finished').click();
+    (await server.request(`/games/${hades!.game_id}/status`)).flush(
+      standing({ status: { value: 'finished', set_by: 'hand', since: SINCE } }),
+    );
+    await harness.fixture.whenStable();
+    button(screen, 'Annuler').click();
+    const status = await server.request(`/games/${hades!.game_id}/status`);
+    expect(status.request.method).toBe('DELETE');
+    status.flush(standing());
+    await harness.fixture.whenStable();
+
+    answer(screen, 'endless').click();
+    (await server.request(`/games/${hades!.game_id}/endless`)).flush(
+      standing({ endless_since: SINCE }),
+    );
+    await harness.fixture.whenStable();
+    button(screen, 'Annuler').click();
+    const endless = await server.request(`/games/${hades!.game_id}/endless`);
+    expect(endless.request.method).toBe('DELETE');
+    endless.flush(standing());
+    await harness.fixture.whenStable();
+
+    answer(screen, 'not_finished').click();
+    (await server.request(`/games/${hades!.game_id}/not-finished`)).flush(
+      standing({ not_finished: { playtime_seconds: 46 * HOUR, at: SINCE } }),
+    );
+    await harness.fixture.whenStable();
+    button(screen, 'Annuler').click();
+    const notFinished = await server.request(`/games/${hades!.game_id}/not-finished`);
+    expect(notFinished.request.method).toBe('DELETE');
+    notFinished.flush(standing());
+    await harness.fixture.whenStable();
+
+    expect(text(screen, '[data-deck-card] [data-name]')).toBe('Hades');
+  });
+
+  it('says an answer was not kept, and leaves the card to answer again', async () => {
+    const [hades] = offered();
+    const { harness, server, screen } = await open([hades!]);
+
+    answer(screen, 'finished').click();
+    await server.refuse(`/games/${hades!.game_id}/status`, 503, 'database_unavailable');
+    await harness.fixture.whenStable();
+
+    expect(text(screen, '[data-refused]')).toBe(
+      'Votre réponse n’a pas été enregistrée. Réessayez.',
+    );
+    expect(text(screen, '[data-deck-card] [data-name]')).toBe('Hades');
+    expect(answer(screen, 'finished').disabled).toBe(false);
+
+    answer(screen, 'finished').click();
+    (await server.request(`/games/${hades!.game_id}/status`)).flush(
+      standing({ status: { value: 'finished', set_by: 'hand', since: SINCE } }),
+    );
+    await harness.fixture.whenStable();
+    expect(screen.querySelector('[data-refused]')).toBeNull();
+    expect(text(screen, '[data-deck-done] h2')).toBe('Plus rien à confirmer');
+  });
+
+  it('says there is none to confirm, and leads back home', async () => {
+    const { screen } = await open([]);
+
+    expect(text(screen, '[data-deck-done] h2')).toBe('Aucun jeu à confirmer');
+    expect(screen.querySelector('[data-tally]')).toBeNull();
+    expect(screen.querySelector('[data-home]')?.getAttribute('href')).toBe('/');
+  });
+
+  it('says the list could not be read, and asks again on request', async () => {
+    const [hades] = offered();
+    const { harness, server, screen } = await open(null);
+
+    expect(text(screen, '[data-list-refused]')).toBe(
+      'La base de données ne répond pas. Réessayez dans un instant.',
+    );
+    button(screen, 'Réessayer').click();
+    await server.answer(LIST, { games: [hades!] });
+    await harness.fixture.whenStable();
+    expect(text(screen, '[data-deck-card] [data-name]')).toBe('Hades');
+  });
+
+  it('says the deck in English too', async () => {
+    const [hades] = offered();
+    const { harness, server, screen } = await open([hades!], 'en');
+
+    expect(text(screen, 'h1')).toBe('Maybe finished');
+    expect(text(screen, '[data-position]')).toBe('1 of 1');
+    expect(text(screen, '[data-played] .text-muted')).toBe('played');
+    expect(text(screen, '[data-normally]')).toBe('usually 23 h');
+    expect(answer(screen, 'not_finished').textContent.trim()).toBe('Not finished');
+    expect(answer(screen, 'endless').textContent.trim()).toBe('No end');
+
+    answer(screen, 'finished').click();
+    (await server.request(`/games/${hades!.game_id}/status`)).flush(
+      standing({ status: { value: 'finished', set_by: 'hand', since: SINCE } }),
+    );
+    await harness.fixture.whenStable();
+    expect(text(screen, '[data-last-answer] span')).toBe('Hades: finished.');
+    expect(text(screen, '[data-tally]')).toBe('1 game finished');
+  });
+});

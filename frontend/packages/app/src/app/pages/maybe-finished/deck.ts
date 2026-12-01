@@ -1,0 +1,58 @@
+import type { LibraryGame, StatusValue } from '@respawn/data';
+
+/**
+ * The three answers the deck takes for a game that may be finished: finished (its status, set by
+ * hand), not finished (kept with the time played, until it is played half as long again), and no
+ * end to reach (the mark, which keeps it off the deck for good).
+ */
+export const ANSWERS = ['not_finished', 'endless', 'finished'] as const;
+export type DeckAnswer = (typeof ANSWERS)[number];
+
+/** A game answered on this visit, and its answer: the last one can be taken back. */
+export interface Given {
+  readonly game: LibraryGame;
+  readonly answer: DeckAnswer;
+}
+
+/** How far a card is dragged, in pixels, before letting it go answers. */
+export const SWIPE = 120;
+
+/**
+ * What a card dragged that far says: right is finished, left is not finished, and short of
+ * {@link SWIPE} either way, nothing yet. "No end" has no swipe: only its button says it.
+ */
+export function swiped(offset: number): DeckAnswer | null {
+  if (offset >= SWIPE) return 'finished';
+  if (offset <= -SWIPE) return 'not_finished';
+  return null;
+}
+
+/**
+ * The status a game had by hand before it was answered finished, which taking the answer back
+ * sets again: a game on the deck is never finished or dropped by hand, but may be to play,
+ * playing or paused. Null when its sessions said it, or nothing did: the status is then taken away.
+ */
+export function statusBefore(game: LibraryGame): StatusValue | null {
+  return game.status?.set_by === 'hand' ? game.status.value : null;
+}
+
+/** How many games of the visit got each answer, the ones none got left out, in the deck's order. */
+export function tally(given: readonly Given[]): { answer: DeckAnswer; count: number }[] {
+  return ANSWERS.map((answer) => ({
+    answer,
+    count: given.filter((each) => each.answer === answer).length,
+  })).filter((each) => each.count > 0);
+}
+
+/**
+ * The time played and the usual length on one scale, each in percent of its end: the longer of
+ * the two and a little more, so neither touches the end. Null without a length to set it against.
+ */
+export function timeScale(
+  played: number | null,
+  normally: number | null,
+): { played: number; normally: number } | null {
+  if (!played || played <= 0 || !normally || normally <= 0) return null;
+  const end = Math.max(played, normally) * 1.15;
+  return { played: (100 * played) / end, normally: (100 * normally) / end };
+}

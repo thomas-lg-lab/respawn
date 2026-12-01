@@ -35,6 +35,12 @@ export type Library = Schemas['LibraryResponse'];
 export type LibraryGame = Schemas['LibraryGameResponse'];
 
 /**
+ * The games that may be finished (`GET /api/v1/library/maybe-finished`): played at least as
+ * long as IGDB's normal pace says, the last played first, each as in the library.
+ */
+export type MaybeFinished = Schemas['MaybeFinishedResponse'];
+
+/**
  * The names of the tags the stores' players gave the games (`GET /api/v1/store-tags`): a game
  * carries its tags by key in `store_tags`.
  */

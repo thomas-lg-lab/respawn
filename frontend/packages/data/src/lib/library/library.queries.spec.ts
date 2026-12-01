@@ -114,4 +114,13 @@ describe('LibraryQueries', () => {
   it('holds the years with the rest of the library, so a sync that ends marks them stale', () => {
     expect(queries.years().queryKey.slice(0, 1)).toEqual([...libraryKeys.everything]);
   });
+
+  it('reads the games that may be finished, with the rest of the library', async () => {
+    const offered = [game(2), game(1)];
+    const maybe = client.fetchQuery(queries.maybeFinished());
+    (await request('/api/v1/library/maybe-finished')).flush({ games: offered });
+
+    expect(await maybe).toEqual(offered);
+    expect(queries.maybeFinished().queryKey.slice(0, 1)).toEqual([...libraryKeys.everything]);
+  });
 });

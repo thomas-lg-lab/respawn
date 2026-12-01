@@ -91,6 +91,10 @@
       @if (recently().games.length) {
         <rs-played-recently [played]="recently()" [language]="currentLanguage()" [now]="now()" />
       }
+      <!-- The games that may be finished: only while one is left to answer. -->
+      @if (maybeFinished.data()?.length) {
+        <rs-maybe-finished-block [games]="maybeFinished.data() ?? []" />
+      }
 
       @if (stats.data(); as figures) {
         <rs-figures [stats]="figures" [language]="currentLanguage()" />

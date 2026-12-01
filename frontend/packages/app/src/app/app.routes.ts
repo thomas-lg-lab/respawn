@@ -33,6 +33,12 @@ export const routes: Routes = [
         loadComponent: () => import('./pages/time/time').then((m) => m.Time),
       },
       {
+        // The games that may be finished, one at a time: reached from the home, never from a tab.
+        path: 'maybe-finished',
+        loadComponent: () =>
+          import('./pages/maybe-finished/maybe-finished').then((m) => m.MaybeFinished),
+      },
+      {
         // A game's page: reached from a game wherever one is shown, never from a tab.
         path: 'games/:id',
         loadComponent: () => import('./pages/game/game').then((m) => m.Game),

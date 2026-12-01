@@ -1,0 +1,23 @@
+<rs-card class="flex flex-col gap-3.5" data-maybe-finished *transloco="let t">
+  <div class="flex flex-wrap items-baseline justify-between gap-x-4">
+    <h2 class="type-card-title">{{ t('deck.title') }}</h2>
+    <span class="type-caption text-muted tabular-nums" data-count>{{
+      t(games().length === 1 ? 'deck.block.one' : 'deck.block.many', { count: games().length })
+    }}</span>
+  </div>
+  <p class="text-muted">{{ t('deck.block.text') }}</p>
+  <div class="flex items-center gap-4">
+    <div class="flex" aria-hidden="true">
+      @for (game of peek(); track game.id) {
+        <rs-cover
+          class="-me-3 w-11 rounded-thumb border-2 border-surface"
+          [hue]="game.hue"
+          [src]="game.cover"
+        />
+      }
+    </div>
+    <a rsButton variant="primary" class="ms-auto" routerLink="/maybe-finished" data-to-deck>{{
+      t('deck.block.go')
+    }}</a>
+  </div>
+</rs-card>

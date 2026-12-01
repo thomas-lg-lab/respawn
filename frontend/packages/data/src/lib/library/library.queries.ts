@@ -7,6 +7,7 @@ import type {
   LibraryHistory,
   LibraryStats,
   LibraryYears,
+  MaybeFinished,
   StoreTags,
 } from '../models/models';
 
@@ -18,6 +19,7 @@ export const libraryKeys = {
   history: ['library', 'history'] as const,
   years: ['library', 'years'] as const,
   storeTags: ['library', 'store-tags'] as const,
+  maybeFinished: ['library', 'maybe-finished'] as const,
 };
 
 /** The most games the API gives in one answer. */
@@ -83,6 +85,18 @@ export class LibraryQueries {
     return queryOptions({
       queryKey: libraryKeys.storeTags,
       queryFn: () => this.api.get<StoreTags>('/store-tags'),
+      staleTime: Infinity,
+    });
+  }
+
+  /**
+   * The games that may be finished, the last played first: a sync that adds time may add some,
+   * and an answer about one takes it off (the game's answers mark this stale).
+   */
+  maybeFinished() {
+    return queryOptions({
+      queryKey: libraryKeys.maybeFinished,
+      queryFn: async () => (await this.api.get<MaybeFinished>('/library/maybe-finished')).games,
       staleTime: Infinity,
     });
   }

@@ -1,0 +1,129 @@
+<div class="mx-auto flex w-full max-w-130 flex-col gap-5" *transloco="let t">
+  <a
+    class="-mb-2 -ms-2.5 inline-flex min-h-touch items-center gap-2 self-start rounded-pill ps-2.5 pe-3.5 font-semibold text-muted transition-colors duration-hover hover:bg-surface-2 hover:text-text"
+    data-back
+    routerLink="/"
+  >
+    <svg lucideChevronLeft class="size-4.5" [strokeWidth]="2" aria-hidden="true"></svg>
+    {{ t('nav.home') }}
+  </a>
+  <div class="flex flex-col gap-1.5">
+    <h1 class="type-page-title">{{ t('deck.title') }}</h1>
+    <p class="text-muted">{{ t('deck.intro') }}</p>
+  </div>
+
+  @if (refused(); as what) {
+    <rs-banner tone="warn" role="alert" [attr.data-refused]="what">{{
+      t(what === 'answer' ? 'deck.refused' : 'deck.undoRefused')
+    }}</rs-banner>
+  }
+
+  @if (cards(); as deck) {
+    @if (current(); as game) {
+      <!-- A card per game, made anew for each: the next one does not slide in from where the
+           last one was let go. -->
+      @for (each of [game]; track each.game_id) {
+        <rs-deck-card
+          [game]="each"
+          [position]="given().length + 1"
+          [total]="deck.length"
+          [language]="currentLanguage()"
+          [now]="now()"
+          [busy]="busy()"
+          (answered)="answer($event)"
+        />
+      }
+      <!-- The two answers a swipe gives side by side, "no end" between them; on a phone, under them. -->
+      <div class="mt-2 grid grid-cols-2 gap-2 wide:grid-cols-3 wide:gap-3" data-answers>
+        <button
+          rsButton
+          type="button"
+          data-answer="not_finished"
+          [disabled]="busy()"
+          (click)="answer('not_finished')"
+        >
+          <svg lucideChevronLeft class="size-icon" [strokeWidth]="2" aria-hidden="true"></svg>
+          {{ t('deck.answer.not_finished') }}
+        </button>
+        <button
+          rsButton
+          type="button"
+          class="order-last col-span-2 wide:order-none wide:col-span-1"
+          data-answer="endless"
+          [disabled]="busy()"
+          (click)="answer('endless')"
+        >
+          <svg lucideInfinity class="size-icon" [strokeWidth]="2" aria-hidden="true"></svg>
+          {{ t('deck.answer.endless') }}
+        </button>
+        <button
+          rsButton
+          variant="primary"
+          type="button"
+          data-answer="finished"
+          [disabled]="busy()"
+          (click)="answer('finished')"
+        >
+          {{ t('deck.answer.finished') }}
+          <svg lucideChevronRight class="size-icon" [strokeWidth]="2" aria-hidden="true"></svg>
+        </button>
+      </div>
+    } @else {
+      <rs-card class="flex flex-col items-center gap-2 py-7 text-center" data-deck-done>
+        @if (given().length) {
+          <h2 class="type-page-title">{{ t('deck.done.title') }}</h2>
+          <ul class="flex flex-wrap justify-center gap-x-4 text-muted tabular-nums" data-tally>
+            @for (each of counted(); track each.answer) {
+              <li [attr.data-count]="each.answer">
+                {{
+                  t('deck.done.' + each.answer + (each.count === 1 ? 'One' : 'Many'), {
+                    count: each.count,
+                  })
+                }}
+              </li>
+            }
+          </ul>
+          <p class="text-muted">{{ t('deck.done.more') }}</p>
+        } @else {
+          <h2 class="type-page-title">{{ t('deck.empty.title') }}</h2>
+          <p class="text-muted">{{ t('deck.empty.text') }}</p>
+        }
+        <a rsButton class="mt-2" routerLink="/" data-home>{{ t('deck.done.home') }}</a>
+      </rs-card>
+    }
+
+    <!-- The last answer, said, and the way to take it back. -->
+    @if (last(); as said) {
+      <div
+        class="flex items-center justify-between gap-3 type-caption text-muted"
+        role="status"
+        data-last-answer
+      >
+        <span>{{
+          t('deck.said.' + said.answer, { name: said.game.name ?? t('game.unnamed') })
+        }}</span>
+        <button
+          type="button"
+          class="min-h-touch shrink-0 font-semibold text-accent-text hover:underline disabled:opacity-60"
+          data-undo
+          [disabled]="busy()"
+          (click)="undo()"
+        >
+          {{ t('deck.undo') }}
+        </button>
+      </div>
+    }
+  } @else if (offered.isError()) {
+    <rs-banner tone="warn" role="alert" data-list-refused>{{
+      t(failureKey(offered.error()))
+    }}</rs-banner>
+    <button rsButton type="button" class="self-start" (click)="offered.refetch()">
+      {{ t('app.retry') }}
+    </button>
+  } @else {
+    <div role="status">
+      <rs-skeleton class="h-80" />
+      <span class="sr-only">{{ t('app.loading') }}</span>
+    </div>
+  }
+</div>

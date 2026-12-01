@@ -566,6 +566,52 @@
       "neverTakes": "Never launched · about {{ time }}"
     }
   },
+  "deck": {
+    "title": "Maybe finished",
+    "intro": "Nothing becomes “Finished” without you. Swipe the card right if you finished it, left if not.",
+    "position": "{{ position }} of {{ total }}",
+    "played": "played",
+    "normally": "usually {{ time }}",
+    "source": "Usual length, as IGDB’s players say.",
+    "stamp": {
+      "finished": "FINISHED",
+      "not_finished": "NOT FINISHED"
+    },
+    "answer": {
+      "not_finished": "Not finished",
+      "endless": "No end",
+      "finished": "Finished"
+    },
+    "said": {
+      "finished": "{{ name }}: finished.",
+      "not_finished": "{{ name }}: not finished. It will come back if you play a good deal more of it.",
+      "endless": "{{ name }}: no end. It will not come back here."
+    },
+    "undo": "Undo",
+    "refused": "Your answer was not saved. Try again.",
+    "undoRefused": "Your answer could not be undone. Try again.",
+    "done": {
+      "title": "Nothing left to confirm",
+      "finishedOne": "{{ count }} game finished",
+      "finishedMany": "{{ count }} games finished",
+      "not_finishedOne": "{{ count }} not yet",
+      "not_finishedMany": "{{ count }} not yet",
+      "endlessOne": "{{ count }} with no end",
+      "endlessMany": "{{ count }} with no end",
+      "more": "The next ones will come with your sessions.",
+      "home": "Back to the home"
+    },
+    "empty": {
+      "title": "No game to confirm",
+      "text": "A game comes here when your time reaches the usual length IGDB’s players give it."
+    },
+    "block": {
+      "one": "1 game",
+      "many": "{{ count }} games",
+      "text": "Your time reached their usual length. It is for you to say whether they are finished.",
+      "go": "Confirm, one by one"
+    }
+  },
   "notFound": {
     "label": "Not found",
     "title": "This page does not exist",
