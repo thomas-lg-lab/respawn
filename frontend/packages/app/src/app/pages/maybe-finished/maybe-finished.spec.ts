@@ -56,15 +56,19 @@ describe('Maybe finished', () => {
   const answer = (screen: HTMLElement, which: string) =>
     screen.querySelector<HTMLButtonElement>(`[data-answer="${which}"]`)!;
 
-  /** A pointer event of the card, by one pointer: the first one unless said. */
+  /**
+   * A pointer event of the card, by one pointer: the first one unless said, its main button
+   * held from its press to its release unless said.
+   */
   function pointer(
     screen: HTMLElement,
     type: string,
     clientX: number,
     id = 1,
     clientY = 300,
+    { button = 0, buttons = type === 'pointerup' ? 0 : 1 }: MouseEventInit = {},
   ): void {
-    const event = new MouseEvent(type, { clientX, clientY, bubbles: true });
+    const event = new MouseEvent(type, { clientX, clientY, button, buttons, bubbles: true });
     Object.defineProperties(event, { pointerId: { value: id }, isPrimary: { value: id === 1 } });
     card(screen)!.dispatchEvent(event);
   }
@@ -237,8 +241,6 @@ describe('Maybe finished', () => {
     TestBed.tick();
     expect(text(screen, '[data-deck-card] [data-name]')).toBe('Celeste');
     expect(text(screen, '[data-last-answer] span')).toBe('Hades : fini.');
-    // Nothing is taken back while an answer is on its way.
-    expect(screen.querySelector<HTMLButtonElement>('[data-undo]')!.disabled).toBe(true);
     answer(screen, 'endless').click();
     TestBed.tick();
     expect(text(screen, '[data-deck-card] [data-name]')).toBe('Factorio');
@@ -253,7 +255,8 @@ describe('Maybe finished', () => {
       );
     });
     expect(text(screen, '[data-deck-card] [data-name]')).toBe('Hades');
-    expect(text(screen, '[data-position]')).toBe('2 sur 3');
+    // Its own place in the deck, whatever was answered after it.
+    expect(text(screen, '[data-position]')).toBe('1 sur 3');
     expect(text(screen, '[data-last-answer] span')).toBe(
       'Celeste : sans fin. Il ne reviendra pas ici.',
     );
@@ -320,6 +323,94 @@ describe('Maybe finished', () => {
     );
     await harness.fixture.whenStable();
     expect(text(screen, '[data-deck-done] h2')).toBe('Plus rien à confirmer');
+  });
+
+  it('answers no arrow pressed on what stands outside the deck', async () => {
+    const [hades] = offered();
+    const { harness, server, screen } = await open([hades!]);
+
+    // The header's tabs, its menu: they keep their arrows.
+    const tab = screen.querySelector<HTMLElement>('[data-tabs] a')!;
+    tab.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }),
+    );
+    tab.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true }),
+    );
+    await harness.fixture.whenStable();
+    server.http.expectNone(() => true);
+
+    // A button of the deck is the deck's.
+    answer(screen, 'endless').dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }),
+    );
+    (await server.request(`/games/${hades!.game_id}/status`)).flush(
+      standing({ status: { value: 'finished', set_by: 'hand', since: SINCE } }),
+    );
+    await harness.fixture.whenStable();
+  });
+
+  it('takes the last answer back once the answers on their way are answered', async () => {
+    const [hades, celeste] = offered();
+    const { harness, server, screen } = await open([hades!, celeste!]);
+    const undo = () => screen.querySelector<HTMLButtonElement>('[data-undo]')!;
+
+    answer(screen, 'finished').click();
+    TestBed.tick();
+    undo().click();
+    TestBed.tick();
+    expect(undo().disabled).toBe(true);
+    (await server.request(`/games/${hades!.game_id}/status`)).flush(
+      standing({ status: { value: 'finished', set_by: 'hand', since: SINCE } }),
+    );
+    const undone = await server.request(`/games/${hades!.game_id}/status`);
+    expect(undone.request.method).toBe('DELETE');
+    undone.flush(standing());
+    await harness.fixture.whenStable();
+    expect(text(screen, '[data-deck-card] [data-name]')).toBe('Hades');
+    expect(screen.querySelector('[data-last-answer]')).toBeNull();
+
+    // An answer refused meanwhile is not taken back, nor the one before it.
+    answer(screen, 'finished').click();
+    (await server.request(`/games/${hades!.game_id}/status`)).flush(
+      standing({ status: { value: 'finished', set_by: 'hand', since: SINCE } }),
+    );
+    await harness.fixture.whenStable();
+    answer(screen, 'endless').click();
+    TestBed.tick();
+    undo().click();
+    await server.refuse(`/games/${celeste!.game_id}/endless`, 503, 'database_unavailable');
+    await harness.fixture.whenStable();
+    server.http.expectNone(() => true);
+    expect(text(screen, '[data-deck-card] [data-name]')).toBe('Celeste');
+    expect(text(screen, '[data-refused]')).toBe(
+      'Votre réponse n’a pas été enregistrée. Réessayez.',
+    );
+    expect(undo().disabled).toBe(false);
+  });
+
+  it('drags with the main button alone, and lets go of a mouse no longer held', async () => {
+    const [hades] = offered();
+    const { harness, server, screen } = await open([hades!]);
+
+    // A right click: its menu may keep the release from the page.
+    pointer(screen, 'pointerdown', 200, 1, 300, { button: 2, buttons: 2 });
+    pointer(screen, 'pointermove', 400, 1, 300, { buttons: 0 });
+    await harness.fixture.whenStable();
+    expect(card(screen)!.hasAttribute('data-dragging')).toBe(false);
+    expect(card(screen)!.getAttribute('data-leaning')).toBeNull();
+
+    // Held, then its release lost: the next move finds nothing held, and the card comes back.
+    pointer(screen, 'pointerdown', 200);
+    pointer(screen, 'pointermove', 400);
+    await harness.fixture.whenStable();
+    expect(card(screen)!.getAttribute('data-leaning')).toBe('finished');
+    pointer(screen, 'pointermove', 420, 1, 300, { buttons: 0 });
+    pointer(screen, 'pointerup', 420);
+    await harness.fixture.whenStable();
+    server.http.expectNone(() => true);
+    expect(card(screen)!.hasAttribute('data-dragging')).toBe(false);
+    expect(card(screen)!.getAttribute('data-leaning')).toBeNull();
   });
 
   it('brings a swiped card back once its answer was refused', async () => {

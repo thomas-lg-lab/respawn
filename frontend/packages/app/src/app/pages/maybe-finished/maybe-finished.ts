@@ -1,4 +1,11 @@
-import { type AnimationCallbackEvent, Component, computed, inject, signal } from '@angular/core';
+import {
+  type AnimationCallbackEvent,
+  Component,
+  ElementRef,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { LucideChevronLeft, LucideChevronRight, LucideInfinity } from '@lucide/angular';
@@ -56,6 +63,7 @@ export class MaybeFinished {
   private readonly library = inject(LibraryQueries);
   private readonly gameQueries = inject(GameQueries);
   private readonly language = inject(LanguageSetting);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   protected readonly failureKey = failureKey;
   protected readonly currentLanguage = this.language.current;
@@ -87,6 +95,10 @@ export class MaybeFinished {
     );
   });
   protected readonly last = computed(() => this.given().at(-1) ?? null);
+  /** A card's place in the deck, from 1: a card coming back takes its own, not the count of answers. */
+  protected positionOf(game: LibraryGame): number {
+    return (this.cards()?.indexOf(game) ?? -1) + 1;
+  }
 
   /** How far the card shown leans towards an answer: the next one comes forward with it. */
   protected readonly lean = signal(0);
@@ -100,7 +112,10 @@ export class MaybeFinished {
   private readonly endless = injectMutation(() => this.gameQueries.setEndless());
   /** How many answers, or takings back, the API has not answered yet. */
   private readonly sending = signal(0);
-  protected readonly busy = computed(() => this.sending() > 0);
+  /** Whether an answer is being taken back: asked, waiting for the answers on their way, or sent. */
+  protected readonly undoing = signal(false);
+  /** The answer to take back once every answer on its way is answered. */
+  private queuedUndo: Given | null = null;
 
   /** An answer, or its taking back, the API refused: said until the next one is tried. */
   protected readonly refused = signal<'answer' | 'undo' | null>(null);
@@ -117,25 +132,55 @@ export class MaybeFinished {
     this.promoted = this.lean();
     this.lean.set(0);
     this.given.update((given) => [...given, said]);
-    void this.sent(this.send(game, answer, true)).catch(() => {
-      this.back = said;
-      this.given.update((given) => given.filter((each) => each !== said));
-      this.refused.set('answer');
-    });
+    void this.sent(this.send(game, answer, true)).then(
+      () => this.settled(),
+      () => {
+        this.back = said;
+        this.given.update((given) => given.filter((each) => each !== said));
+        this.refused.set('answer');
+        this.settled();
+      },
+    );
   }
 
-  /** Takes the last answer back: its card is shown again once the API forgot the answer. */
+  /**
+   * Takes the last answer back: its card is shown again once the API forgot the answer. Asked
+   * while answers are on their way, it waits for them all.
+   */
   protected undo(): void {
     const last = this.last();
-    if (!last || this.busy()) return;
+    if (!last || this.undoing()) return;
     this.refused.set(null);
-    void this.sent(this.send(last.game, last.answer, false)).then(
-      () => {
-        this.back = last;
-        this.given.update((given) => given.filter((each) => each !== last));
-      },
-      () => this.refused.set('undo'),
-    );
+    this.undoing.set(true);
+    if (this.sending() > 0) {
+      this.queuedUndo = last;
+      return;
+    }
+    this.takeBack(last);
+  }
+
+  /**
+   * An answer of the API came: once none is on its way, the undo asked meanwhile is sent, if its
+   * answer is still the last one. One refused, or another given since, is not what was asked.
+   */
+  private settled(): void {
+    const queued = this.queuedUndo;
+    if (!queued || this.sending() > 0) return;
+    this.queuedUndo = null;
+    if (this.last() === queued) this.takeBack(queued);
+    else this.undoing.set(false);
+  }
+
+  private takeBack(last: Given): void {
+    void this.sent(this.send(last.game, last.answer, false))
+      .then(
+        () => {
+          this.back = last;
+          this.given.update((given) => given.filter((each) => each !== last));
+        },
+        () => this.refused.set('undo'),
+      )
+      .finally(() => this.undoing.set(false));
   }
 
   /** Undo's shortcut as this system writes it. */
@@ -143,11 +188,14 @@ export class MaybeFinished {
 
   /**
    * The keyboard answers as the buttons do: left not finished, right finished, up no end, and the
-   * system's undo takes the last answer back. Never while a field is written in, nor with another
-   * key held, so the browser's shortcuts stay its own.
+   * system's undo takes the last answer back. Never while a field is written in, nor from what
+   * stands outside the deck (the header's menu, its tabs), nor with another key held, so the
+   * browser's shortcuts stay its own.
    */
   protected key(event: KeyboardEvent): void {
     if (event.defaultPrevented || event.isComposing || writing(event.target)) return;
+    // Only from the deck, or from nothing in particular: the header's menu and tabs keep their keys.
+    if (!this.forDeck(event.target)) return;
     const held = APPLE ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
     if (held && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'z') {
       event.preventDefault();
@@ -159,6 +207,16 @@ export class MaybeFinished {
     if (!answer || !this.current()) return;
     event.preventDefault();
     if (!event.repeat) this.answer(answer);
+  }
+
+  /** Whether a key was pressed on the deck's screen, or with nothing focused. */
+  private forDeck(target: EventTarget | null): boolean {
+    return (
+      !(target instanceof Element) ||
+      target === document.body ||
+      target === document.documentElement ||
+      this.host.nativeElement.contains(target)
+    );
   }
 
   /** A card leaving: answered, it goes on the side of its answer; put under another, it fades. */

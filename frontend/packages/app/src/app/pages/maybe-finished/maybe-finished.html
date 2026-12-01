@@ -27,7 +27,7 @@
           <rs-deck-card
             class="col-start-1 row-start-1"
             [game]="each"
-            [position]="given().length + 1"
+            [position]="positionOf(each)"
             [total]="deck.length"
             [language]="currentLanguage()"
             [now]="now()"
@@ -53,7 +53,7 @@
                 class="flex flex-1 flex-col motion-safe:transition-opacity motion-safe:duration-hover [&>article]:flex-1 [&>article]:border-0"
                 [style.opacity]="under().opacity"
                 [game]="each"
-                [position]="given().length + 2"
+                [position]="positionOf(each)"
                 [total]="deck.length"
                 [language]="currentLanguage()"
                 [now]="now()"
@@ -90,8 +90,8 @@
           <svg lucideChevronRight class="size-icon" [strokeWidth]="2" aria-hidden="true"></svg>
         </button>
       </div>
-      <!-- The keyboard's answers, where there is one: never on a phone. -->
-      <p class="hidden text-center type-caption text-muted wide:block touch-only:hidden" data-keys>
+      <!-- The keyboard's answers, where there is one: never on a device a finger alone points at. -->
+      <p class="text-center type-caption text-muted touch-only:hidden" data-keys>
         {{ t('deck.keys', { undo: undoKey }) }}
       </p>
     } @else {
@@ -132,7 +132,7 @@
           type="button"
           class="min-h-touch shrink-0 font-semibold text-accent-text hover:underline disabled:opacity-60"
           data-undo
-          [disabled]="busy()"
+          [disabled]="undoing()"
           (click)="undo()"
         >
           {{ t('deck.undo') }}

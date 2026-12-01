@@ -92,8 +92,9 @@ export class DeckCard {
   );
 
   protected grab(event: PointerEvent): void {
-    // A second finger on the card does not drag it.
-    if (event.isPrimary === false) return;
+    // A second finger on the card does not drag it, nor a mouse's other buttons: a right click's
+    // menu may keep its release from the page, and the card would follow a mouse no longer held.
+    if (event.isPrimary === false || event.button !== 0) return;
     if (this.start() !== null) return;
     (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
     this.start.set({ pointer: event.pointerId, x: event.clientX, y: event.clientY });
@@ -102,6 +103,11 @@ export class DeckCard {
   protected drag(event: PointerEvent): void {
     const start = this.start();
     if (start?.pointer !== event.pointerId) return;
+    // Nothing held any more, its release lost on the way: the card comes back, answering nothing.
+    if (event.buttons === 0) {
+      this.cancel(event);
+      return;
+    }
     // Down answers nothing: the card follows it only a little.
     const y = event.clientY - start.y;
     const x = event.clientX - start.x;
@@ -109,7 +115,11 @@ export class DeckCard {
     this.leaned.emit(clamp(Math.max(Math.abs(x), -y) / SWIPE));
   }
 
-  /** A drag the browser took over (a gesture of the system): nothing is answered, the card comes back. */
+  /**
+   * A drag the browser took over (a gesture of the system), or whose pointer the card lost before
+   * its release: nothing is answered, the card comes back. A release loses the pointer too, after
+   * it: the drag is over by then, and nothing moves.
+   */
   protected cancel(event: PointerEvent): void {
     if (this.start()?.pointer !== event.pointerId) return;
     this.start.set(null);
