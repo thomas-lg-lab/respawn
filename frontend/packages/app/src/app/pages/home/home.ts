@@ -13,9 +13,9 @@ import {
   steamLinkAddress,
   steamLinkOutcome,
 } from '@respawn/data';
-import { Banner, Button, Skeleton } from '@respawn/ui';
+import { Banner, Button, Placeholder, Skeleton } from '@respawn/ui';
+import { QueryFailure } from '@app/components/query-failure/query-failure';
 import { injectMutation, injectQuery } from '@tanstack/angular-query';
-import { failureKey } from '@app/errors/failure-message';
 import { formatMoment } from '@app/format/format';
 import { timeTiles } from '@app/games/time-tiles';
 import { LanguageSetting } from '@app/i18n/language';
@@ -24,6 +24,7 @@ import { Activity } from './components/activity';
 import { Backlog, hasBacklog } from './components/backlog';
 import { Figures } from './components/figures';
 import { FirstSync } from './components/first-sync';
+import { MaybeFinishedBlock } from './components/maybe-finished';
 import { NoAccount } from './components/no-account';
 import { PlayedRecently } from './components/played-recently';
 import { RandomPicks } from './components/random-picks';
@@ -85,10 +86,13 @@ type View = 'loading' | 'unavailable' | SyncView;
     LucideRefreshCw,
     Banner,
     Button,
+    Placeholder,
+    QueryFailure,
     Skeleton,
     Activity,
     Figures,
     FirstSync,
+    MaybeFinishedBlock,
     NoAccount,
     PlayedRecently,
     RandomPicks,
@@ -108,7 +112,6 @@ export class Home {
   private readonly language = inject(LanguageSetting);
   private readonly router = inject(Router);
 
-  protected readonly failureKey = failureKey;
   protected readonly currentLanguage = this.language.current;
   protected readonly tiles = [0, 1, 2];
 
@@ -157,6 +160,15 @@ export class Home {
    */
   protected readonly pastYears = injectQuery(() => ({
     ...this.library.years(),
+    enabled: this.view() === 'ready',
+  }));
+
+  /**
+   * The games that may be finished, asked with the rest: a block leads to them while one is left.
+   * Not being able to tell is not worth a word here: the block is just not drawn.
+   */
+  protected readonly maybeFinished = injectQuery(() => ({
+    ...this.library.maybeFinished(),
     enabled: this.view() === 'ready',
   }));
 

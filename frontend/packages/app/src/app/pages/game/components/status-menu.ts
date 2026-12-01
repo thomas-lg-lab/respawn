@@ -2,7 +2,7 @@ import { Component, computed, input, output } from '@angular/core';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { LucideCheck, LucideChevronRight, LucideInfinity, LucideRotateCcw } from '@lucide/angular';
 import type { GameStatus, StatusValue } from '@respawn/data';
-import { Disclosure, DisclosurePanel, DisclosureTrigger } from '@respawn/ui';
+import { Button, Disclosure, DisclosurePanel, DisclosureTrigger, Overlay } from '@respawn/ui';
 import { STATUSES } from '@app/games/game-list';
 
 /** Gives each menu's title an id of its own, which its panel is named by. */
@@ -18,6 +18,8 @@ let menus = 0;
 @Component({
   selector: 'rs-status-menu',
   imports: [
+    Button,
+    Overlay,
     TranslocoDirective,
     LucideCheck,
     LucideChevronRight,

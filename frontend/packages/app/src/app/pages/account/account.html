@@ -72,19 +72,15 @@
         [variant]="all.length ? 'outlined' : 'primary'"
         [href]="linkAddress"
       >
-        <svg lucideLink class="size-icon" [strokeWidth]="2" aria-hidden="true"></svg>
+        <svg lucideLink class="size-icon"></svg>
         {{ t(all.length ? 'account.linked.another' : 'account.linked.first') }}
       </a>
     } @else if (accounts.isError()) {
-      <rs-banner tone="warn" role="alert">{{ t(failureKey(accounts.error())) }}</rs-banner>
-      <button rsButton type="button" class="self-start" data-retry (click)="accounts.refetch()">
-        {{ t('app.retry') }}
-      </button>
+      <rs-query-failure [error]="accounts.error()" (retry)="accounts.refetch()" />
     } @else {
-      <div role="status">
+      <rs-placeholder [label]="t('app.loading')">
         <rs-skeleton class="h-40" />
-        <span class="sr-only">{{ t('app.loading') }}</span>
-      </div>
+      </rs-placeholder>
     }
   </section>
 

@@ -47,7 +47,7 @@
             <button rsButton type="button">{{ t('components.outlined') }}</button>
             <button rsButton type="button" disabled>{{ t('components.disabled') }}</button>
             <button rsButton variant="icon" type="button" [aria-label]="t('components.sync')">
-              <svg lucideRefreshCw class="size-icon" [strokeWidth]="2" aria-hidden="true"></svg>
+              <svg lucideRefreshCw class="size-icon"></svg>
             </button>
           </div>
         </div>
@@ -146,6 +146,10 @@
             </label>
           </div>
         </div>
+        <div class="flex flex-col gap-2">
+          <span class="type-caption text-muted">{{ t('components.backLink') }}</span>
+          <a rsBackLink routerLink=".">{{ t('components.backTo') }}</a>
+        </div>
 
         <div class="flex flex-col gap-2">
           <span class="type-caption text-muted">{{ t('components.disclosure') }}</span>
@@ -153,7 +157,8 @@
             <button rsButton rsDisclosureTrigger type="button">{{ t('components.open') }}</button>
             <section
               rsDisclosurePanel
-              class="absolute top-full left-0 z-10 mt-2 w-64 rounded-card border border-control-line bg-surface p-4"
+              rsOverlay
+              class="top-full left-0 mt-2 w-64 p-4"
               [attr.aria-label]="t('components.disclosure')"
             >
               {{ t('components.panel') }}
@@ -229,7 +234,9 @@
         </div>
         <div class="flex flex-col gap-2">
           <span class="type-caption text-muted">{{ t('library.skeleton') }}</span>
-          <rs-skeleton class="h-18" />
+          <rs-placeholder [label]="t('library.skeleton')">
+            <rs-skeleton class="h-18" />
+          </rs-placeholder>
         </div>
       </div>
     </section>

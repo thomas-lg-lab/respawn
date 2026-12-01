@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { TranslocoTestingModule } from '@jsverse/transloco';
 import en from '@app/i18n/en.json';
 import fr from '@app/i18n/fr.json';
@@ -10,6 +11,7 @@ describe('Foundations', () => {
   async function create(language: 'fr' | 'en') {
     localStorage.setItem('respawn.language', language);
     TestBed.configureTestingModule({
+      providers: [provideRouter([])],
       imports: [
         TranslocoTestingModule.forRoot({
           langs: { fr, en },

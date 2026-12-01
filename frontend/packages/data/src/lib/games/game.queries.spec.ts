@@ -75,6 +75,7 @@ describe('GameQueries', () => {
     };
     client.setQueryData(gameKeys.one(ID), GAME);
     client.setQueryData(libraryKeys.games, []);
+    client.setQueryData(libraryKeys.maybeFinished, []);
     client.setQueryData(libraryKeys.stats, TEST_LIBRARY_STATS);
     const set = new MutationObserver(client, queries.setStatus());
 
@@ -90,7 +91,59 @@ describe('GameQueries', () => {
       covers: GAME.covers,
     });
     expect(stale(libraryKeys.games)).toBe(true);
+    expect(stale(libraryKeys.maybeFinished)).toBe(true);
     expect(stale(libraryKeys.stats)).toBe(false);
+  });
+
+  it('puts back an earlier answer not finished, and a status with its date', async () => {
+    const earlier = { playtime_seconds: 3600, at: '2026-10-01T10:00:00Z' };
+    const back = new MutationObserver(client, queries.setNotFinished()).mutate({
+      id: ID,
+      notFinished: earlier,
+    });
+    const sent = await request(`/api/v1/games/${ID}/not-finished`);
+    expect(sent.request.method).toBe('PUT');
+    expect(sent.request.body).toEqual(earlier);
+    sent.flush({ status: null, endless_since: null, not_finished: earlier });
+    await back;
+
+    const since = '2026-10-01T10:00:00Z';
+    const status = new MutationObserver(client, queries.setStatus()).mutate({
+      id: ID,
+      status: 'to_play',
+      since,
+    });
+    const put = await request(`/api/v1/games/${ID}/status`);
+    expect(put.request.body).toEqual({ status: 'to_play', since });
+    put.flush({
+      status: { value: 'to_play', set_by: 'hand', since },
+      endless_since: null,
+      not_finished: null,
+    });
+    await status;
+  });
+
+  it('answers that a game is not finished, and takes the answer back', async () => {
+    for (const [notFinished, method] of [
+      [true, 'PUT'],
+      [false, 'DELETE'],
+    ] as const) {
+      client.setQueryData(gameKeys.one(ID), GAME);
+      client.setQueryData(libraryKeys.maybeFinished, []);
+      const answer = notFinished ? { playtime_seconds: 7200, at: '2026-12-01T10:00:00Z' } : null;
+
+      const done = new MutationObserver(client, queries.setNotFinished()).mutate({
+        id: ID,
+        notFinished,
+      });
+      const sent = await request(`/api/v1/games/${ID}/not-finished`);
+      expect(sent.request.method).toBe(method);
+      sent.flush({ status: null, endless_since: null, not_finished: answer });
+      await done;
+
+      expect(client.getQueryData<Game>(gameKeys.one(ID))?.not_finished).toEqual(answer);
+      expect(stale(libraryKeys.maybeFinished)).toBe(true);
+    }
   });
 
   it('gives a game back to its sessions by taking its status away', async () => {

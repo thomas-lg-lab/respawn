@@ -114,4 +114,26 @@ describe('LibraryQueries', () => {
   it('holds the years with the rest of the library, so a sync that ends marks them stale', () => {
     expect(queries.years().queryKey.slice(0, 1)).toEqual([...libraryKeys.everything]);
   });
+
+  it('reads the games that may be finished, with the rest of the library', async () => {
+    const offered = [game(2), game(1)];
+    const maybe = client.fetchQuery(queries.maybeFinished());
+    (await request('/api/v1/library/maybe-finished')).flush({ games: offered });
+
+    expect(await maybe).toEqual(offered);
+    expect(queries.maybeFinished().queryKey.slice(0, 1)).toEqual([...libraryKeys.everything]);
+  });
+
+  it('reads the deck anew at each visit, and leaves it as it is while it is open', async () => {
+    const offered = [game(2), game(1)];
+    const options = queries.maybeFinishedDeck();
+    const deck = client.fetchQuery(options);
+    (await request('/api/v1/library/maybe-finished')).flush({ games: offered });
+
+    expect(await deck).toEqual(offered);
+    // Outside the library: an answer or a sync that marks the library stale leaves it alone.
+    expect(options.queryKey[0]).not.toBe(libraryKeys.everything[0]);
+    expect(options.gcTime).toBe(0);
+    expect(options.refetchOnWindowFocus).toBe(false);
+  });
 });

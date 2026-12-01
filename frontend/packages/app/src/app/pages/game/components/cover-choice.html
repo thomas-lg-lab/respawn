@@ -39,7 +39,7 @@
       aria-hidden="true"
       data-cover-backdrop
     >
-      <svg lucideImage class="size-5.5" [strokeWidth]="2" aria-hidden="true"></svg>
+      <svg lucideImage class="size-5.5"></svg>
       <span class="hidden wide:inline">{{ t('cover.change') }}</span>
     </span>
     <!-- Where nothing is pointed at, the mark that says the cover can be changed. -->
@@ -48,13 +48,14 @@
       aria-hidden="true"
       data-cover-mark
     >
-      <svg lucideImage class="size-3.5" [strokeWidth]="2" aria-hidden="true"></svg>
+      <svg lucideImage class="size-3.5"></svg>
     </span>
   </button>
 
   <section
     rsDisclosurePanel
-    class="absolute top-full left-0 z-10 mt-2 w-65 max-w-[calc(100cqw-2rem)] origin-top-left animate-overlay-in rounded-card border border-line bg-surface-2 p-3.5 shadow-overlay"
+    rsOverlay
+    class="top-full left-0 mt-2 w-65 max-w-[calc(100cqw-2rem)] origin-top-left bg-surface-2 p-3.5"
     [attr.aria-label]="t('cover.title')"
     data-cover-panel
   >
@@ -79,7 +80,7 @@
             class="inline-flex items-center gap-1 group-aria-pressed:font-semibold group-aria-pressed:text-accent-text"
           >
             @if (source === shown()) {
-              <svg lucideCheck class="size-3.5" [strokeWidth]="2.5" aria-hidden="true"></svg>
+              <svg lucideCheck class="size-3.5" [strokeWidth]="2.5"></svg>
             }
             {{ t('cover.sources.' + source) }}
           </span>

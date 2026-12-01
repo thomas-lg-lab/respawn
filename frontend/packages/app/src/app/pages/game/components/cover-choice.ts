@@ -2,7 +2,7 @@ import { Component, computed, input, output } from '@angular/core';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { LucideCheck, LucideImage } from '@lucide/angular';
 import { type GameCovers, coverAddress } from '@respawn/data';
-import { Cover, Disclosure, DisclosurePanel, DisclosureTrigger } from '@respawn/ui';
+import { Cover, Disclosure, DisclosurePanel, DisclosureTrigger, Overlay } from '@respawn/ui';
 
 /**
  * A game's cover, for an account that can choose it among its sources: the cover itself is the
@@ -15,6 +15,7 @@ import { Cover, Disclosure, DisclosurePanel, DisclosureTrigger } from '@respawn/
 @Component({
   selector: 'rs-cover-choice',
   imports: [
+    Overlay,
     TranslocoDirective,
     LucideCheck,
     LucideImage,

@@ -1,0 +1,28 @@
+@reference '../../styles/theme.css';
+
+@layer components {
+  /* Pulled back by its padding, so that its words, not its fill, line up with the column. */
+  :host {
+    display: inline-flex;
+    align-self: flex-start;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: var(--rs-size-touch);
+    margin-block-end: -0.5rem;
+    margin-inline-start: -0.625rem;
+    padding-inline: 0.625rem 0.875rem;
+    border-radius: var(--rs-radius-pill);
+    color: var(--rs-muted);
+    font-weight: 600;
+    transition-property: background-color, color;
+    transition-duration: var(--rs-duration-hover);
+  }
+  :host(:hover) {
+    background-color: var(--rs-surface-2);
+    color: var(--rs-text);
+  }
+  .icon {
+    width: 1.125rem;
+    height: 1.125rem;
+  }
+}

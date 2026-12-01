@@ -1,0 +1,144 @@
+<div class="mx-auto flex w-full max-w-130 flex-col gap-5" *transloco="let t">
+  <a rsBackLink data-back routerLink="/">
+    {{ t('nav.home') }}
+  </a>
+  <div class="flex flex-col gap-1.5">
+    <h1 class="type-page-title">{{ t('deck.title') }}</h1>
+    <p class="text-muted">{{ t('deck.intro') }}</p>
+  </div>
+
+  @if (refused(); as what) {
+    <rs-banner tone="warn" role="alert" [attr.data-refused]="what">{{
+      t(what === 'answer' ? 'deck.refused' : 'deck.undoRefused')
+    }}</rs-banner>
+  }
+
+  @if (cards(); as deck) {
+    @if (current(); as game) {
+      <!-- A card per game, made anew for each: the one answered leaves as the next one comes up,
+           both in the same place, over the next card of the deck. -->
+      <div class="relative isolate grid">
+        @for (each of [game]; track each.game_id) {
+          <rs-deck-card
+            class="col-start-1 row-start-1"
+            [game]="each"
+            [position]="positionOf(each)"
+            [total]="deck.length"
+            [language]="currentLanguage()"
+            [now]="now()"
+            (answered)="answer($event)"
+            (leaned)="lean.set($event)"
+            (animate.enter)="arrive($event)"
+            (animate.leave)="leave($event)"
+          />
+        }
+        <!-- The next card, under it and cut to its size: out of reach, said by no screen reader. -->
+        @if (next(); as upcoming) {
+          @for (each of [upcoming]; track each.game_id) {
+            <div
+              class="absolute inset-0 -z-1 flex flex-col overflow-hidden rounded-card border border-line bg-surface-2 motion-safe:transition-transform motion-safe:duration-hover"
+              inert
+              aria-hidden="true"
+              data-next-card
+              [style.transform]="under().transform"
+              (animate.enter)="comeUnder($event)"
+            >
+              <!-- Stretched to the card above's size, whatever its own: its edge shows under it. -->
+              <rs-deck-card
+                class="flex flex-1 flex-col motion-safe:transition-opacity motion-safe:duration-hover [&>article]:flex-1 [&>article]:border-0"
+                [style.opacity]="under().opacity"
+                [game]="each"
+                [position]="positionOf(each)"
+                [total]="deck.length"
+                [language]="currentLanguage()"
+                [now]="now()"
+              />
+            </div>
+          }
+        }
+      </div>
+      <!-- The two answers a swipe gives side by side, "no end" between them; on a phone, under them. -->
+      <!-- Room above them for the next card's edge. -->
+      <div class="mt-5 grid grid-cols-2 gap-2 wide:grid-cols-3 wide:gap-3" data-answers>
+        <button rsButton type="button" data-answer="not_finished" (click)="answer('not_finished')">
+          <svg lucideChevronLeft class="size-icon"></svg>
+          {{ t('deck.answer.not_finished') }}
+        </button>
+        <button
+          rsButton
+          type="button"
+          class="order-last col-span-2 wide:order-none wide:col-span-1"
+          data-answer="endless"
+          (click)="answer('endless')"
+        >
+          <svg lucideInfinity class="size-icon"></svg>
+          {{ t('deck.answer.endless') }}
+        </button>
+        <button
+          rsButton
+          variant="primary"
+          type="button"
+          data-answer="finished"
+          (click)="answer('finished')"
+        >
+          {{ t('deck.answer.finished') }}
+          <svg lucideChevronRight class="size-icon"></svg>
+        </button>
+      </div>
+      <!-- The keyboard's answers, where there is one: never on a device a finger alone points at. -->
+      <p class="text-center type-caption text-muted touch-only:hidden" data-keys>
+        {{ t('deck.keys', { undo: undoKey }) }}
+      </p>
+    } @else {
+      <rs-card class="flex flex-col items-center gap-2 py-7 text-center" data-deck-done>
+        @if (given().length) {
+          <h2 class="type-page-title">{{ t('deck.done.title') }}</h2>
+          <ul class="flex flex-wrap justify-center gap-x-4 text-muted tabular-nums" data-tally>
+            @for (each of counted(); track each.answer) {
+              <li [attr.data-count]="each.answer">
+                {{
+                  t('deck.done.' + each.answer + (each.count === 1 ? 'One' : 'Many'), {
+                    count: each.count,
+                  })
+                }}
+              </li>
+            }
+          </ul>
+          <p class="text-muted">{{ t('deck.done.more') }}</p>
+        } @else {
+          <h2 class="type-page-title">{{ t('deck.empty.title') }}</h2>
+          <p class="text-muted">{{ t('deck.empty.text') }}</p>
+        }
+        <a rsButton class="mt-2" routerLink="/" data-home>{{ t('deck.done.home') }}</a>
+      </rs-card>
+    }
+
+    <!-- The last answer, said, and the way to take it back. -->
+    @if (last(); as said) {
+      <div
+        class="flex items-center justify-between gap-3 type-caption text-muted"
+        role="status"
+        data-last-answer
+      >
+        <span>{{
+          t('deck.said.' + said.answer, { name: said.game.name ?? t('game.unnamed') })
+        }}</span>
+        <button
+          type="button"
+          class="min-h-touch shrink-0 font-semibold text-accent-text hover:underline disabled:opacity-60"
+          data-undo
+          [disabled]="undoing()"
+          (click)="undo()"
+        >
+          {{ t('deck.undo') }}
+        </button>
+      </div>
+    }
+  } @else if (offered.isError()) {
+    <rs-query-failure data-list-refused [error]="offered.error()" (retry)="offered.refetch()" />
+  } @else {
+    <rs-placeholder [label]="t('app.loading')">
+      <rs-skeleton class="h-80" />
+    </rs-placeholder>
+  }
+</div>

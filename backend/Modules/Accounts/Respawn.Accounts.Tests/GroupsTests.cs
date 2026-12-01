@@ -221,11 +221,7 @@ public sealed class GroupsTests
     public async Task The_migration_puts_the_existing_accounts_in_a_default_group()
     {
         // A database as it was before groups: migrated up to the first migration, with two accounts.
-        TestDatabase.EnsureCreated();
-        var name = TestDatabase.Name[..^"_test".Length] + "_upgrade_test";
-        var url = TestDatabase.UrlFor(name);
-        TestDatabase.Admin($"DROP DATABASE IF EXISTS \"{name}\" WITH (FORCE)");
-        TestDatabase.Create(url);
+        var url = TestDatabase.Fresh(TestDatabase.Name[..^"_test".Length] + "_upgrade_test");
 
         await using var dataSource = TestDatabase.DataSource(url);
         var options = new DbContextOptionsBuilder<AccountsDbContext>();

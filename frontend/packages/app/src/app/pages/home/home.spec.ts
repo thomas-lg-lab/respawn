@@ -48,6 +48,7 @@ function neverRead(last: Partial<SyncRun> | null, linkedAt = new Date()): Linked
 const SYNC = `/linked-accounts/${TEST_LINKED_ACCOUNT.id}/sync`;
 const HISTORY = '/library/history';
 const YEARS = '/library/years';
+const MAYBE_FINISHED = '/library/maybe-finished';
 
 /** A small library that has been played, as the API gives it: by title. */
 function played(): LibraryGame[] {
@@ -96,8 +97,10 @@ async function library(
   history: LibraryHistory = NO_HISTORY,
   years: LibraryYears = NO_YEARS,
   hero = false,
+  maybeFinished: LibraryGame[] = [],
 ): Promise<void> {
   await server.answer('/library/stats', stats);
+  await server.answer(MAYBE_FINISHED, { games: maybeFinished });
   await server.answer(HISTORY, history);
   await server.answer(YEARS, years);
   await server.answer(LIBRARY_FIRST_PAGE, { total: games.length, offset: 0, limit: 500, games });
@@ -142,6 +145,7 @@ describe('Home', () => {
       history = NO_HISTORY,
       years = NO_YEARS,
       hero = false,
+      maybeFinished = [],
     }: {
       path?: string;
       stats?: LibraryStats | null;
@@ -149,13 +153,14 @@ describe('Home', () => {
       history?: LibraryHistory;
       years?: LibraryYears;
       hero?: boolean;
+      maybeFinished?: LibraryGame[];
     } = {},
   ) {
     const { harness, server, arrived } = await start(path);
     await server.answer('/me', ACCOUNT);
     await server.answer('/linked-accounts', { accounts });
     const read = accounts.some((each) => each.sync.last_succeeded_at);
-    if (read && stats) await library(server, stats, games, history, years, hero);
+    if (read && stats) await library(server, stats, games, history, years, hero, maybeFinished);
     await arrived;
     await harness.fixture.whenStable();
     return { harness, server, screen: harness.fixture.nativeElement as HTMLElement };
@@ -383,6 +388,7 @@ describe('Home', () => {
     await server.answer('/me', ACCOUNT);
     await server.home([linkedAccount()]);
     await server.refuse('/library/stats', 503, 'database_unavailable');
+    await server.answer(MAYBE_FINISHED, { games: [] });
     await server.answer(HISTORY, NO_HISTORY);
     await server.answer(YEARS, NO_YEARS);
     await server.answer(LIBRARY_FIRST_PAGE, { total: 0, offset: 0, limit: 500, games: [] });
@@ -390,7 +396,7 @@ describe('Home', () => {
     await harness.fixture.whenStable();
     const screen = harness.fixture.nativeElement as HTMLElement;
 
-    screen.querySelector<HTMLButtonElement>('[data-figures-retry]')!.click();
+    screen.querySelector<HTMLButtonElement>('[data-figures-refused] [data-retry]')!.click();
     await server.answer('/library/stats', STATS);
     await harness.fixture.whenStable();
 
@@ -518,6 +524,35 @@ describe('Home', () => {
 
     // A draw is told what chance gives: never left so for the tests that follow.
     afterEach(() => vi.restoreAllMocks());
+
+    describe('the games that may be finished', () => {
+      it('leads to the deck while one is left, with how many and the first covers', async () => {
+        const maybe = [game('Hades'), game('Celeste'), game('Tunic'), game('Inside')];
+        const { screen } = await open([linkedAccount()], { games: played(), maybeFinished: maybe });
+
+        expect(text(screen, '[data-maybe-finished] h2')).toBe('Peut-être finis');
+        expect(text(screen, '[data-maybe-finished] [data-count]')).toBe('4 jeux');
+        expect(screen.querySelectorAll('[data-maybe-finished] rs-cover')).toHaveLength(3);
+        const go = screen.querySelector('[data-to-deck]')!;
+        expect(go.textContent.trim()).toBe('Confirmer, un par un');
+        expect(go.getAttribute('href')).toBe('/maybe-finished');
+      });
+
+      it('says one game in the singular', async () => {
+        const { screen } = await open([linkedAccount()], {
+          games: played(),
+          maybeFinished: [game('Hades')],
+        });
+
+        expect(text(screen, '[data-maybe-finished] [data-count]')).toBe('1 jeu');
+      });
+
+      it('is not drawn while none is left', async () => {
+        const { screen } = await open([linkedAccount()], { games: played() });
+
+        expect(screen.querySelector('[data-maybe-finished]')).toBeNull();
+      });
+    });
 
     describe('what is left to play', () => {
       const hours = 3600;
@@ -880,6 +915,7 @@ describe('Home', () => {
       await server.answer('/me', ACCOUNT);
       await server.home([linkedAccount()]);
       await server.answer('/library/stats', STATS);
+      await server.answer(MAYBE_FINISHED, { games: [] });
       await server.answer(HISTORY, NO_HISTORY);
       await server.answer(YEARS, NO_YEARS);
       await server.refuse(LIBRARY_FIRST_PAGE, 503, 'database_unavailable');
@@ -887,12 +923,12 @@ describe('Home', () => {
       await harness.fixture.whenStable();
       const screen = harness.fixture.nativeElement as HTMLElement;
 
-      expect(text(screen, '[data-games-refused]')).toBe(
+      expect(text(screen, '[data-games-refused] rs-banner')).toBe(
         'La base de données ne répond pas. Réessayez dans un instant.',
       );
       expect(text(screen, '[data-figure="total"] .figure')).toBe('612 h');
 
-      screen.querySelector<HTMLButtonElement>('[data-games-retry]')!.click();
+      screen.querySelector<HTMLButtonElement>('[data-games-refused] [data-retry]')!.click();
       const games = played();
       await server.answer(LIBRARY_FIRST_PAGE, { total: 7, offset: 0, limit: 500, games });
       await resumedRecord(server, games, false);
@@ -1057,6 +1093,7 @@ describe('Home', () => {
       await server.home([linkedAccount()]);
       const games = played();
       await server.answer('/library/stats', STATS);
+      await server.answer(MAYBE_FINISHED, { games: [] });
       await server.answer(LIBRARY_FIRST_PAGE, {
         total: games.length,
         offset: 0,
@@ -1070,13 +1107,13 @@ describe('Home', () => {
       await harness.fixture.whenStable();
       const screen = harness.fixture.nativeElement as HTMLElement;
 
-      expect(text(screen, '[data-history-refused]')).toBe(
+      expect(text(screen, '[data-history-refused] rs-banner')).toBe(
         'La base de données ne répond pas. Réessayez dans un instant.',
       );
       expect(screen.querySelector('[data-years]')).toBeNull();
       expect(all(screen, '[data-activity] h3')).toHaveLength(2);
 
-      screen.querySelector<HTMLButtonElement>('[data-history-retry]')!.click();
+      screen.querySelector<HTMLButtonElement>('[data-history-refused] [data-retry]')!.click();
       await server.answer(YEARS, past());
       await harness.fixture.whenStable();
 
@@ -1180,6 +1217,7 @@ describe('Home', () => {
       await server.home([linkedAccount()]);
       const games = played();
       await server.answer('/library/stats', STATS);
+      await server.answer(MAYBE_FINISHED, { games: [] });
       await server.answer(LIBRARY_FIRST_PAGE, {
         total: games.length,
         offset: 0,
@@ -1193,7 +1231,7 @@ describe('Home', () => {
       await harness.fixture.whenStable();
       const screen = harness.fixture.nativeElement as HTMLElement;
 
-      expect(text(screen, '[data-history-refused]')).toBe(
+      expect(text(screen, '[data-history-refused] rs-banner')).toBe(
         'La base de données ne répond pas. Réessayez dans un instant.',
       );
       expect(text(screen, '[data-ranking] h2')).toBe('Où est passé le temps');
@@ -1201,7 +1239,7 @@ describe('Home', () => {
       // The years do not depend on the history: they are drawn all the same.
       expect(text(screen, '[data-year="2025"] .said')).toBe('4 h');
 
-      screen.querySelector<HTMLButtonElement>('[data-history-retry]')!.click();
+      screen.querySelector<HTMLButtonElement>('[data-history-refused] [data-retry]')!.click();
       await server.answer(HISTORY, readings(games));
       await harness.fixture.whenStable();
 
@@ -1215,6 +1253,7 @@ describe('Home', () => {
       await server.home([linkedAccount()]);
       const games = played();
       await server.answer('/library/stats', STATS);
+      await server.answer(MAYBE_FINISHED, { games: [] });
       await server.answer(LIBRARY_FIRST_PAGE, {
         total: games.length,
         offset: 0,
@@ -1232,7 +1271,7 @@ describe('Home', () => {
       expect(screen.querySelector('[data-years]')).toBeNull();
       expect(screen.querySelector('[data-activity]')).toBeNull();
 
-      screen.querySelector<HTMLButtonElement>('[data-history-retry]')!.click();
+      screen.querySelector<HTMLButtonElement>('[data-history-refused] [data-retry]')!.click();
       await server.answer(HISTORY, readings(games));
       await server.answer(YEARS, past());
       await harness.fixture.whenStable();
@@ -1263,6 +1302,7 @@ describe('Home', () => {
       await server.home([linkedAccount()]);
       const games = played();
       await server.answer('/library/stats', STATS);
+      await server.answer(MAYBE_FINISHED, { games: [] });
       await server.answer(LIBRARY_FIRST_PAGE, {
         total: games.length,
         offset: 0,
@@ -1307,6 +1347,7 @@ describe('Home', () => {
       (await server.request(SYNC)).flush(succeeded());
       await server.home([linkedAccount()]);
       await server.answer('/library/stats', STATS);
+      await server.answer(MAYBE_FINISHED, { games: [] });
       await server.answer(HISTORY, told);
       await server.answer(YEARS, NO_YEARS);
       const asked = await server.request(LIBRARY_FIRST_PAGE);

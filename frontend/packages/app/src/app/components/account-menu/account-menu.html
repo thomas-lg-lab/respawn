@@ -17,7 +17,8 @@
   <!-- Three parts under one frame, a rule between them: who, the settings, what can be done. -->
   <section
     rsDisclosurePanel
-    class="absolute top-full right-0 z-10 mt-2.5 w-85 max-w-[calc(100cqw-2rem)] divide-y divide-line origin-top-right animate-overlay-in overflow-hidden rounded-card border border-line bg-surface shadow-overlay"
+    rsOverlay
+    class="top-full right-0 mt-2.5 w-85 max-w-[calc(100cqw-2rem)] divide-y divide-line origin-top-right"
     [attr.aria-label]="t('menu')"
   >
     <div class="flex items-center gap-3 bg-surface-2 p-4.5">
@@ -77,7 +78,7 @@
               class="flex min-h-row items-center gap-3 px-3 text-muted"
               [attr.data-linked-provider]="provider.name"
             >
-              <svg lucideCheck class="size-icon" [strokeWidth]="2" aria-hidden="true"></svg>
+              <svg lucideCheck class="size-icon"></svg>
               {{ t('providerLinked', { provider: provider.label }) }}
             </p>
           } @else {
@@ -87,7 +88,7 @@
               [href]="provider.address"
               [attr.data-link-provider]="provider.name"
             >
-              <svg lucideLink class="size-icon" [strokeWidth]="2" aria-hidden="true"></svg>
+              <svg lucideLink class="size-icon"></svg>
               {{ t('linkProvider', { provider: provider.label }) }}
             </a>
           }
@@ -98,14 +99,9 @@
     <div class="flex flex-col p-2">
       <!-- The way to the account screen: the panel closes behind it, and its button takes the focus. -->
       <a rsButton variant="row" routerLink="/account" data-account-link (click)="menu.dismiss()">
-        <svg lucideSettings class="size-icon" [strokeWidth]="2" aria-hidden="true"></svg>
+        <svg lucideSettings class="size-icon"></svg>
         {{ t('view') }}
-        <svg
-          lucideChevronRight
-          class="ms-auto size-icon text-muted"
-          [strokeWidth]="2"
-          aria-hidden="true"
-        ></svg>
+        <svg lucideChevronRight class="ms-auto size-icon text-muted"></svg>
       </a>
       <button
         rsButton
@@ -115,7 +111,7 @@
         [disabled]="signingOut()"
         (click)="signOut.emit()"
       >
-        <svg lucideLogOut class="size-icon" [strokeWidth]="2" aria-hidden="true"></svg>
+        <svg lucideLogOut class="size-icon"></svg>
         {{ t('signOut') }}
       </button>
     </div>

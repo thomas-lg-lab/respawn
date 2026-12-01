@@ -1215,7 +1215,7 @@ describe('Game', () => {
     await harness.fixture.whenStable();
 
     expect(screen.querySelector('[data-calendar]')).toBeNull();
-    expect(text(screen, '[data-months-refused]')).toBe(
+    expect(text(screen, '[data-months-refused] rs-banner')).toBe(
       'La base de données ne répond pas. Réessayez dans un instant.',
     );
 
