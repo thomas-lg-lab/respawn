@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { type AnimationCallbackEvent, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { LucideChevronLeft, LucideChevronRight, LucideInfinity } from '@lucide/angular';
@@ -9,12 +9,17 @@ import { failureKey } from '@app/errors/failure-message';
 import { LanguageSetting } from '@app/i18n/language';
 import { DeckCard } from './components/deck-card';
 import { type DeckAnswer, type Given, statusBefore, tally } from './deck';
+import { cardArrives, cardLeaves } from './motion';
 
 /**
  * The games that may be finished, one card at a time: their time reached the length IGDB's
  * players give them, and only the owner says whether they are finished. A card is swiped or
  * answered with a button: finished, not finished, or no end to reach. The last answer can be
  * taken back; once none is left, what was said is counted.
+ *
+ * An answer takes its card off at once, the API keeping it meanwhile: the next card does not wait
+ * for it. Refused, the card comes back on top, to be answered again. Taking an answer back waits
+ * for the API, and for every answer still on its way.
  *
  * The deck is the list read when the screen opened, never one kept from before: an answer takes a
  * game off the API's list, and the cards do not move under the hand that answers them. What was
@@ -57,31 +62,46 @@ export class MaybeFinished {
   /** "Ago" is counted from the moment the list was read. */
   protected readonly now = computed(() => this.offered.dataUpdatedAt() || Date.now());
 
-  /** The answers of this visit, in order: the cards are answered one after the other. */
+  /**
+   * The answers of this visit, in order, those on their way with them: the cards are answered one
+   * after the other.
+   */
   protected readonly given = signal<readonly Given[]>([]);
-  protected readonly current = computed(() => this.cards()?.[this.given().length] ?? null);
+  private readonly answered = computed(
+    () => new Set(this.given().map((each) => each.game.game_id)),
+  );
+  /** The first card of the deck not answered: one whose answer was refused comes back first. */
+  protected readonly current = computed(
+    () => this.cards()?.find((game) => !this.answered().has(game.game_id)) ?? null,
+  );
   protected readonly last = computed(() => this.given().at(-1) ?? null);
   protected readonly counted = computed(() => tally(this.given()));
 
   private readonly status = injectMutation(() => this.gameQueries.setStatus());
   private readonly notFinished = injectMutation(() => this.gameQueries.setNotFinished());
   private readonly endless = injectMutation(() => this.gameQueries.setEndless());
-  protected readonly busy = computed(
-    () => this.status.isPending() || this.notFinished.isPending() || this.endless.isPending(),
-  );
+  /** How many answers, or takings back, the API has not answered yet. */
+  private readonly sending = signal(0);
+  protected readonly busy = computed(() => this.sending() > 0);
 
   /** An answer, or its taking back, the API refused: said until the next one is tried. */
   protected readonly refused = signal<'answer' | 'undo' | null>(null);
 
-  /** Answers the card shown; it is taken off the deck once the API kept the answer. */
+  /** A card coming back, refused or taken back: it comes from the side it left by. */
+  private back: Given | null = null;
+
+  /** Answers the card shown, which leaves at once; refused, it comes back on top. */
   protected answer(answer: DeckAnswer): void {
     const game = this.current();
-    if (!game || this.busy()) return;
+    if (!game) return;
+    const said: Given = { game, answer };
     this.refused.set(null);
-    void this.send(game, answer, true).then(
-      () => this.given.update((given) => [...given, { game, answer }]),
-      () => this.refused.set('answer'),
-    );
+    this.given.update((given) => [...given, said]);
+    void this.sent(this.send(game, answer, true)).catch(() => {
+      this.back = said;
+      this.given.update((given) => given.filter((each) => each !== said));
+      this.refused.set('answer');
+    });
   }
 
   /** Takes the last answer back: its card is shown again once the API forgot the answer. */
@@ -89,10 +109,33 @@ export class MaybeFinished {
     const last = this.last();
     if (!last || this.busy()) return;
     this.refused.set(null);
-    void this.send(last.game, last.answer, false).then(
-      () => this.given.update((given) => given.slice(0, -1)),
+    void this.sent(this.send(last.game, last.answer, false)).then(
+      () => {
+        this.back = last;
+        this.given.update((given) => given.filter((each) => each !== last));
+      },
       () => this.refused.set('undo'),
     );
+  }
+
+  /** A card leaving: answered, it goes on the side of its answer; put under another, it fades. */
+  protected leave(event: AnimationCallbackEvent): void {
+    const id = event.target.querySelector('[data-deck-card]')?.getAttribute('data-game');
+    const said = this.given().find((each) => each.game.game_id === id);
+    cardLeaves(event.target, said?.answer ?? null, event.animationComplete);
+  }
+
+  /** The card shown coming: back from the side it left by, or new over the deck. */
+  protected arrive(event: AnimationCallbackEvent): void {
+    const back = this.back?.game.game_id === this.current()?.game_id ? this.back : null;
+    this.back = null;
+    cardArrives(event.target, back?.answer ?? null, event.animationComplete);
+  }
+
+  /** Counts a request while the API has not answered it. */
+  private sent<T>(request: Promise<T>): Promise<T> {
+    this.sending.update((count) => count + 1);
+    return request.finally(() => this.sending.update((count) => count - 1));
   }
 
   /**

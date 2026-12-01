@@ -1,85 +1,79 @@
-<div class="relative" *transloco="let t">
-  <!-- The next cards, under this one: a deck, not a page. -->
-  <div
-    class="absolute inset-x-3.5 top-3.5 -bottom-2.5 rounded-card border border-line bg-surface-2"
+<article
+  class="relative flex cursor-grab touch-pan-y flex-col gap-4 rounded-card border border-line bg-surface p-5 select-none active:cursor-grabbing motion-safe:transition-transform motion-safe:duration-hover data-dragging:transition-none data-[leaning=finished]:border-accent-text data-[leaning=not_finished]:border-muted"
+  data-deck-card
+  [attr.aria-label]="game().name ?? t('game.unnamed')"
+  [attr.data-game]="game().game_id"
+  [attr.data-dragging]="dragging() ? '' : null"
+  [attr.data-leaning]="leaning()"
+  [style.transform]="transform()"
+  (pointerdown)="grab($event)"
+  (pointermove)="drag($event)"
+  (pointerup)="release($event)"
+  (pointercancel)="cancel($event)"
+  *transloco="let t"
+>
+  <!-- What letting go would say, shown as the card leans. -->
+  <span
+    class="absolute start-4.5 top-4.5 rounded-thumb border-2 border-muted px-2.5 py-1 font-bold text-muted"
     aria-hidden="true"
-  ></div>
-  <article
-    class="relative flex cursor-grab touch-pan-y flex-col gap-4 rounded-card border border-line bg-surface p-5 select-none active:cursor-grabbing motion-safe:transition-transform motion-safe:duration-hover data-dragging:transition-none data-[leaning=finished]:border-accent-text data-[leaning=not_finished]:border-muted"
-    data-deck-card
-    [attr.aria-label]="game().name ?? t('game.unnamed')"
-    [attr.data-game]="game().game_id"
-    [attr.data-dragging]="dragging() ? '' : null"
-    [attr.data-leaning]="leaning()"
-    [style.transform]="transform()"
-    (pointerdown)="grab($event)"
-    (pointermove)="drag($event)"
-    (pointerup)="release($event)"
-    (pointercancel)="cancel($event)"
+    [style.opacity]="notFinishedShown()"
+    >{{ t('deck.stamp.not_finished') }}</span
   >
-    <!-- What letting go would say, shown as the card leans. -->
-    <span
-      class="absolute start-4.5 top-4.5 rounded-thumb border-2 border-muted px-2.5 py-1 font-bold text-muted"
-      aria-hidden="true"
-      [style.opacity]="notFinishedShown()"
-      >{{ t('deck.stamp.not_finished') }}</span
-    >
-    <span
-      class="absolute end-4.5 top-4.5 rounded-thumb border-2 border-accent-text px-2.5 py-1 font-bold text-accent-text"
-      aria-hidden="true"
-      [style.opacity]="finishedShown()"
-      >{{ t('deck.stamp.finished') }}</span
-    >
+  <span
+    class="absolute end-4.5 top-4.5 rounded-thumb border-2 border-accent-text px-2.5 py-1 font-bold text-accent-text"
+    aria-hidden="true"
+    [style.opacity]="finishedShown()"
+    >{{ t('deck.stamp.finished') }}</span
+  >
 
-    <div class="flex items-end gap-4.5">
-      <rs-cover
-        class="pointer-events-none w-30 shrink-0 rounded-thumb"
-        aria-hidden="true"
-        eager
-        [hue]="hue()"
-        [src]="cover()"
-      />
-      <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span class="type-caption text-muted tabular-nums" data-position>{{
-          t('deck.position', { position: position(), total: total() })
+  <div class="flex items-end gap-4.5">
+    <rs-cover
+      class="pointer-events-none w-30 shrink-0 rounded-thumb"
+      aria-hidden="true"
+      eager
+      [hue]="hue()"
+      [src]="cover()"
+    />
+    <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+      <span class="type-caption text-muted tabular-nums" data-position>{{
+        t('deck.position', { position: position(), total: total() })
+      }}</span>
+      <h2 class="type-page-title wrap-anywhere" data-name>
+        {{ game().name ?? t('game.unnamed') }}
+      </h2>
+      @if (last(); as session) {
+        <span class="type-caption text-muted" data-last [attr.title]="session.moment">{{
+          t('game.status.last', { ago: session.ago })
         }}</span>
-        <h2 class="type-page-title wrap-anywhere" data-name>
-          {{ game().name ?? t('game.unnamed') }}
-        </h2>
-        @if (last(); as session) {
-          <span class="type-caption text-muted" data-last [attr.title]="session.moment">{{
-            t('game.status.last', { ago: session.ago })
-          }}</span>
-        }
-      </div>
-    </div>
-
-    <div class="flex flex-col gap-2">
-      <div class="flex flex-wrap items-baseline justify-between gap-x-3 tabular-nums">
-        <span class="flex items-baseline gap-1.5" data-played>
-          <span class="type-figure">{{ t(played().key, { count: played().count }) }}</span>
-          <span class="text-muted">{{ t('deck.played') }}</span>
-        </span>
-        @if (normally(); as usual) {
-          <span class="type-caption text-muted" data-normally>{{
-            t('deck.normally', { time: t(usual.key, { count: usual.count }) })
-          }}</span>
-        }
-      </div>
-      <!-- The time played on one scale with the usual length, a mark where that length stands. -->
-      @if (scale(); as drawn) {
-        <div class="relative h-2.5 rounded-pill bg-surface-2" aria-hidden="true" data-scale>
-          <span
-            class="absolute inset-y-0 start-0 rounded-pill bg-accent"
-            [style.width.%]="drawn.played"
-          ></span>
-          <span
-            class="absolute -top-1 -bottom-1 w-0.5 -translate-x-1/2 rounded-pill bg-text"
-            [style.left.%]="drawn.normally"
-          ></span>
-        </div>
       }
-      <span class="type-caption text-muted">{{ t('deck.source') }}</span>
     </div>
-  </article>
-</div>
+  </div>
+
+  <div class="flex flex-col gap-2">
+    <div class="flex flex-wrap items-baseline justify-between gap-x-3 tabular-nums">
+      <span class="flex items-baseline gap-1.5" data-played>
+        <span class="type-figure">{{ t(played().key, { count: played().count }) }}</span>
+        <span class="text-muted">{{ t('deck.played') }}</span>
+      </span>
+      @if (normally(); as usual) {
+        <span class="type-caption text-muted" data-normally>{{
+          t('deck.normally', { time: t(usual.key, { count: usual.count }) })
+        }}</span>
+      }
+    </div>
+    <!-- The time played on one scale with the usual length, a mark where that length stands. -->
+    @if (scale(); as drawn) {
+      <div class="relative h-2.5 rounded-pill bg-surface-2" aria-hidden="true" data-scale>
+        <span
+          class="absolute inset-y-0 start-0 rounded-pill bg-accent"
+          [style.width.%]="drawn.played"
+        ></span>
+        <span
+          class="absolute -top-1 -bottom-1 w-0.5 -translate-x-1/2 rounded-pill bg-text"
+          [style.left.%]="drawn.normally"
+        ></span>
+      </div>
+    }
+    <span class="type-caption text-muted">{{ t('deck.source') }}</span>
+  </div>
+</article>

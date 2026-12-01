@@ -1,3 +1,4 @@
+import { TestBed } from '@angular/core/testing';
 import type { GameStanding, LibraryGame } from '@respawn/data';
 import { TEST_LINKED_ACCOUNT } from '@respawn/data/testing';
 import type { Language } from '@app/i18n/language';
@@ -177,6 +178,54 @@ describe('Maybe finished', () => {
     await harness.fixture.whenStable();
     server.http.expectNone(() => true);
     expect(card(screen)!.hasAttribute('data-dragging')).toBe(false);
+  });
+
+  it('takes a card off at once, and puts one refused back on top', async () => {
+    const [hades, celeste, factorio] = offered();
+    const { harness, server, screen } = await open([hades!, celeste!, factorio!]);
+
+    // The next card comes without waiting for the API, and the one after it too: while an answer
+    // is on its way, nothing is stable, so the screen is drawn by hand.
+    answer(screen, 'finished').click();
+    TestBed.tick();
+    expect(text(screen, '[data-deck-card] [data-name]')).toBe('Celeste');
+    expect(text(screen, '[data-last-answer] span')).toBe('Hades : fini.');
+    // Nothing is taken back while an answer is on its way.
+    expect(screen.querySelector<HTMLButtonElement>('[data-undo]')!.disabled).toBe(true);
+    answer(screen, 'endless').click();
+    TestBed.tick();
+    expect(text(screen, '[data-deck-card] [data-name]')).toBe('Factorio');
+    expect(text(screen, '[data-position]')).toBe('3 sur 3');
+
+    await server.refuse(`/games/${hades!.game_id}/status`, 503, 'database_unavailable');
+    // The refusal reaches the screen once the request's promise settled.
+    await vi.waitFor(() => {
+      TestBed.tick();
+      expect(text(screen, '[data-refused]')).toBe(
+        'Votre réponse n’a pas été enregistrée. Réessayez.',
+      );
+    });
+    expect(text(screen, '[data-deck-card] [data-name]')).toBe('Hades');
+    expect(text(screen, '[data-position]')).toBe('2 sur 3');
+    expect(text(screen, '[data-last-answer] span')).toBe(
+      'Celeste : sans fin. Il ne reviendra pas ici.',
+    );
+
+    (await server.request(`/games/${celeste!.game_id}/endless`)).flush(
+      standing({ endless_since: SINCE }),
+    );
+    await harness.fixture.whenStable();
+    expect(screen.querySelector<HTMLButtonElement>('[data-undo]')!.disabled).toBe(false);
+
+    // Answered again, it leaves for the card that was shown before it came back.
+    answer(screen, 'finished').click();
+    TestBed.tick();
+    expect(screen.querySelector('[data-refused]')).toBeNull();
+    expect(text(screen, '[data-deck-card] [data-name]')).toBe('Factorio');
+    (await server.request(`/games/${hades!.game_id}/status`)).flush(
+      standing({ status: { value: 'finished', set_by: 'hand', since: SINCE } }),
+    );
+    await harness.fixture.whenStable();
   });
 
   it('brings a swiped card back once its answer was refused', async () => {

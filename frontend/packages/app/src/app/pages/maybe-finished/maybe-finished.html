@@ -20,29 +20,30 @@
 
   @if (cards(); as deck) {
     @if (current(); as game) {
-      <!-- A card per game, made anew for each: the next one does not slide in from where the
-           last one was let go. -->
-      @for (each of [game]; track each.game_id) {
-        <rs-deck-card
-          [game]="each"
-          [position]="given().length + 1"
-          [total]="deck.length"
-          [language]="currentLanguage()"
-          [now]="now()"
-          [busy]="busy()"
-          [refused]="refused() === 'answer'"
-          (answered)="answer($event)"
-        />
-      }
+      <!-- A card per game, made anew for each: the one answered leaves as the next one comes,
+           both in the same place, over the next cards of the deck. -->
+      <div class="relative grid">
+        <div
+          class="absolute inset-x-3.5 top-3.5 -bottom-2.5 rounded-card border border-line bg-surface-2"
+          aria-hidden="true"
+        ></div>
+        @for (each of [game]; track each.game_id) {
+          <rs-deck-card
+            class="col-start-1 row-start-1"
+            [game]="each"
+            [position]="given().length + 1"
+            [total]="deck.length"
+            [language]="currentLanguage()"
+            [now]="now()"
+            (answered)="answer($event)"
+            (animate.enter)="arrive($event)"
+            (animate.leave)="leave($event)"
+          />
+        }
+      </div>
       <!-- The two answers a swipe gives side by side, "no end" between them; on a phone, under them. -->
       <div class="mt-2 grid grid-cols-2 gap-2 wide:grid-cols-3 wide:gap-3" data-answers>
-        <button
-          rsButton
-          type="button"
-          data-answer="not_finished"
-          [disabled]="busy()"
-          (click)="answer('not_finished')"
-        >
+        <button rsButton type="button" data-answer="not_finished" (click)="answer('not_finished')">
           <svg lucideChevronLeft class="size-icon" [strokeWidth]="2" aria-hidden="true"></svg>
           {{ t('deck.answer.not_finished') }}
         </button>
@@ -51,7 +52,6 @@
           type="button"
           class="order-last col-span-2 wide:order-none wide:col-span-1"
           data-answer="endless"
-          [disabled]="busy()"
           (click)="answer('endless')"
         >
           <svg lucideInfinity class="size-icon" [strokeWidth]="2" aria-hidden="true"></svg>
@@ -62,7 +62,6 @@
           variant="primary"
           type="button"
           data-answer="finished"
-          [disabled]="busy()"
           (click)="answer('finished')"
         >
           {{ t('deck.answer.finished') }}
