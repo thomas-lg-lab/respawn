@@ -10,7 +10,7 @@ import { RouterLink } from '@angular/router';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { LucideChevronLeft, LucideChevronRight, LucideInfinity } from '@lucide/angular';
 import { GameQueries, type LibraryGame, LibraryQueries } from '@respawn/data';
-import { Banner, Button, Card, Placeholder, Skeleton } from '@respawn/ui';
+import { BackLink, Banner, Button, Card, Placeholder, Skeleton } from '@respawn/ui';
 import { QueryFailure } from '@app/components/query-failure/query-failure';
 import { injectMutation, injectQuery } from '@tanstack/angular-query';
 import { LanguageSetting } from '@app/i18n/language';
@@ -38,6 +38,7 @@ const APPLE = /Mac|iPhone|iPad/.test(navigator.platform);
 @Component({
   selector: 'rs-maybe-finished',
   imports: [
+    BackLink,
     RouterLink,
     TranslocoDirective,
     LucideChevronLeft,

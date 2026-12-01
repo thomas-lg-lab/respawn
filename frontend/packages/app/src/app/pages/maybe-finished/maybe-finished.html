@@ -1,10 +1,5 @@
 <div class="mx-auto flex w-full max-w-130 flex-col gap-5" *transloco="let t">
-  <a
-    class="-mb-2 -ms-2.5 inline-flex min-h-touch items-center gap-2 self-start rounded-pill ps-2.5 pe-3.5 font-semibold text-muted transition-colors duration-hover hover:bg-surface-2 hover:text-text"
-    data-back
-    routerLink="/"
-  >
-    <svg lucideChevronLeft class="size-4.5"></svg>
+  <a rsBackLink data-back routerLink="/">
     {{ t('nav.home') }}
   </a>
   <div class="flex flex-col gap-1.5">

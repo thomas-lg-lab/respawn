@@ -1,9 +1,11 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormField, FormRoot, email, form, required } from '@angular/forms/signals';
+import { RouterLink } from '@angular/router';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import { LucideRefreshCw } from '@lucide/angular';
 import {
   Avatar,
+  BackLink,
   Banner,
   Button,
   Card,
@@ -16,8 +18,10 @@ import {
   Hero,
   Label,
   Logo,
+  Overlay,
   Pill,
   PillGroup,
+  Placeholder,
   SearchField,
   SegmentedBar,
   Select,
@@ -48,6 +52,10 @@ type Filter = (typeof FILTERS)[number];
   selector: 'rs-foundations',
   imports: [
     TranslocoDirective,
+    RouterLink,
+    BackLink,
+    Overlay,
+    Placeholder,
     FormField,
     FormRoot,
     Avatar,
