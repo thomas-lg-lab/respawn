@@ -97,7 +97,7 @@ public sealed class DatabaseTests
     {
         // Only the password is taken on the fly: no request is served from a database that was not migrated.
         await using var app = await TestApp.StartAsync(); // the test database, migrated and empty
-        var other = OtherDatabase("respawn_other_test"); // empty: no table at all
+        var other = TestDatabase.Fresh("respawn_other_test"); // empty: no table at all
         var file = Path.Combine(Directory.CreateTempSubdirectory("respawn-secrets-").FullName, "database-url");
         await File.WriteAllTextAsync(file, TestDatabase.Url);
         var logs = new LogCollector();
@@ -131,12 +131,11 @@ public sealed class DatabaseTests
     [Fact]
     public async Task A_rotated_password_is_picked_up_without_a_restart()
     {
-        TestDatabase.EnsureCreated();
+        // The role and its database are kept from one run to the next, set back as new.
         TestDatabase.Admin(
-            $"DROP DATABASE IF EXISTS \"{Role}\" WITH (FORCE)",
-            $"DROP ROLE IF EXISTS \"{Role}\"",
-            $"CREATE ROLE \"{Role}\" LOGIN PASSWORD 'before-rotation'");
-        OtherDatabase(Role, owner: Role);
+            $"DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '{Role}') THEN CREATE ROLE \"{Role}\" LOGIN; END IF; END $$",
+            $"ALTER ROLE \"{Role}\" PASSWORD 'before-rotation'");
+        TestDatabase.Fresh(Role, owner: Role);
         var file = Path.Combine(Directory.CreateTempSubdirectory("respawn-secrets-").FullName, "database-url");
         await File.WriteAllTextAsync(file, TestDatabase.UrlFor(Role, Role, "before-rotation"));
 
@@ -152,15 +151,6 @@ public sealed class DatabaseTests
 
         // The broken connection is replaced, and the new one reads the file again.
         Assert.Equal(HttpStatusCode.OK, await client.GetAsync("/api/v1/config").StatusAsync());
-    }
-
-    /// <summary>A second, empty database on the same server; its connection string.</summary>
-    private static string OtherDatabase(string name, string? owner = null)
-    {
-        TestDatabase.Admin($"DROP DATABASE IF EXISTS \"{name}\" WITH (FORCE)");
-        var url = TestDatabase.UrlFor(name);
-        TestDatabase.Create(url, owner);
-        return url;
     }
 
     private static object? Scalar(NpgsqlConnection connection, string query)

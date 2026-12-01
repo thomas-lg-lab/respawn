@@ -1,16 +1,18 @@
+using System.Collections.Concurrent;
 using Npgsql;
 using Respawn.Persistence;
 
 namespace Respawn.Testing;
 
 /// <summary>
-/// The tests run against a real PostgreSQL, each test project in a database of its own: the projects
-/// run side by side, and each empties its tables.
+/// The tests run against a real PostgreSQL, each test class in a database of its own: the classes run
+/// side by side, the tests of one class one after the other, and each test empties its tables.
 ///
 /// RESPAWN_TEST_DATABASE_URL names the server and a base name, `respawn_test` on the compose server by
-/// default; a project's database takes the project's name in it (`respawn_accounts_test`,
-/// `respawn_host_test`), beside the database the compose app uses and never that one. It is created
-/// when missing. A base name that does not end in `_test` is refused.
+/// default; a class's database takes the project's name and the class's in it
+/// (`respawn_accounts_groups_test` for GroupsTests in Respawn.Accounts.Tests), beside the database the
+/// compose app uses and never that one. It is created when missing. A base name that does not end in
+/// `_test` is refused.
 /// </summary>
 internal static class TestDatabase
 {
@@ -20,17 +22,39 @@ internal static class TestDatabase
         Environment.GetEnvironmentVariable("RESPAWN_TEST_DATABASE_URL")
         ?? "postgresql://respawn:respawn@localhost:5432/respawn_test";
 
-    public static readonly string Url = UrlFor(OwnName());
+    private static readonly string ProjectPrefix = OwnPrefix();
 
-    private static readonly Lazy<string> Created = new(() =>
-    {
-        Create(Url);
-        return Url;
-    });
+    /// <summary>The class of the test under way, set before each test by <see cref="DatabasePerClassAttribute"/>.</summary>
+    private static readonly AsyncLocal<string?> CurrentClass = new();
+
+    private static readonly ConcurrentDictionary<string, Lazy<bool>> Created = new();
+
+    /// <summary>The database of the test under way: its class's.</summary>
+    public static string Url => UrlFor(ProjectPrefix + (CurrentClass.Value
+        ?? throw new InvalidOperationException(
+            "no test is under way: the database is its class's, and the test project needs [assembly: DatabasePerClass]")) + Suffix);
 
     public static string Name => ConnectionStrings.Parse(Url).Database!;
 
-    public static void EnsureCreated() => _ = Created.Value;
+    public static void EnsureCreated()
+    {
+        var url = Url;
+        _ = Created.GetOrAdd(url, _ => new Lazy<bool>(() =>
+        {
+            Create(url);
+            return true;
+        })).Value;
+    }
+
+    /// <summary>Points the helpers at the class's database for the test that starts: GroupsTests gives
+    /// `groups`, so names stay short and readable.</summary>
+    internal static void Enter(Type testClass)
+    {
+        var name = testClass.Name.EndsWith("Tests", StringComparison.Ordinal) ? testClass.Name[..^"Tests".Length] : testClass.Name;
+        CurrentClass.Value = "_" + new string([.. name.ToLowerInvariant().Where(char.IsAsciiLetterOrDigit)]);
+    }
+
+    internal static void Leave() => CurrentClass.Value = null;
 
     /// <summary>The same server, as a URI naming another database and, when given, another account.</summary>
     public static string UrlFor(string database, string? user = null, string? password = null)
@@ -40,9 +64,9 @@ internal static class TestDatabase
         return $"postgresql://{credentials}@{target.Host}:{target.Port}/{database}";
     }
 
-    /// <summary>The base name with the test project's name in it: Respawn.Accounts.Tests gives
-    /// respawn_accounts_test, and Respawn.Tests, the host's tests, respawn_host_test.</summary>
-    private static string OwnName()
+    /// <summary>The base name with the test project's name in it, before the class's and the suffix:
+    /// Respawn.Accounts.Tests gives respawn_accounts, and Respawn.Tests, the host's tests, respawn_host.</summary>
+    private static string OwnPrefix()
     {
         var name = ConnectionStrings.Parse(BaseUrl).Database ?? "";
         if (!name.EndsWith(Suffix, StringComparison.Ordinal))
@@ -66,7 +90,7 @@ internal static class TestDatabase
         var module = project == "Respawn.Tests"
             ? "host"
             : project["Respawn.".Length..^".Tests".Length].Replace('.', '_').ToLowerInvariant();
-        return $"{name[..^Suffix.Length]}_{module}{Suffix}";
+        return $"{name[..^Suffix.Length]}_{module}";
     }
 
     public static void Create(string url, string? owner = null)
@@ -84,6 +108,36 @@ internal static class TestDatabase
         {
             Execute(admin, $"CREATE DATABASE \"{name}\"" + (owner is null ? "" : $" OWNER \"{owner}\""));
         }
+    }
+
+    /// <summary>Another database on the same server, as new: created when missing, its schemas dropped
+    /// otherwise (the modules keep everything in theirs, their migrations' history too). Never dropped
+    /// itself: dropping a database makes the server write all it holds to disk first, which takes
+    /// seconds while the classes' databases are being created side by side.</summary>
+    public static string Fresh(string name, string? owner = null)
+    {
+        var url = UrlFor(name);
+        Create(url, owner);
+        using var connection = Open(url);
+        var schemas = new List<string>();
+        using (var listed = new NpgsqlCommand(
+            "SELECT quote_ident(nspname) FROM pg_namespace "
+            + "WHERE nspname NOT LIKE 'pg\\_%' AND nspname NOT IN ('information_schema', 'public')",
+            connection))
+        using (var reader = listed.ExecuteReader())
+        {
+            while (reader.Read())
+            {
+                schemas.Add(reader.GetString(0));
+            }
+        }
+
+        if (schemas.Count > 0)
+        {
+            Execute(connection, $"DROP SCHEMA {string.Join(", ", schemas)} CASCADE");
+        }
+
+        return url;
     }
 
     /// <summary>Runs statements on the maintenance database: where databases and roles are created.</summary>

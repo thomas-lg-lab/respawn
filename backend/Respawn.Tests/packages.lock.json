@@ -629,7 +629,8 @@
         "dependencies": {
           "Microsoft.AspNetCore.Mvc.Testing": "[11.0.0, )",
           "Respawn.Host": "[1.0.0, )",
-          "xunit.assert": "[2.9.3, )"
+          "xunit.assert": "[2.9.3, )",
+          "xunit.extensibility.core": "[2.9.3, )"
         }
       }
     }

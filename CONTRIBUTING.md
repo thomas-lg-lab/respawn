@@ -17,12 +17,16 @@ docker run --rm --network respawn_default -v "$PWD:/work" -w /work \
 docker build -t respawn .
 ```
 
-Each test project runs in a database of its own, beside the `respawn` database the compose app uses: the
-projects run side by side, and each empties its tables. `RESPAWN_TEST_DATABASE_URL` gives the server and a base
-name ending in `_test` (anything else is refused); a project puts its own name in it, so `respawn_test` gives
-`respawn_accounts_test`, `respawn_games_test` and `respawn_host_test`. The tests create these databases when they are missing (and
+Each test class runs in a database of its own, beside the `respawn` database the compose app uses: the
+classes run side by side, the tests of one class one after the other, and each test empties its tables
+(`[assembly: DatabasePerClass]` in each test project). `RESPAWN_TEST_DATABASE_URL` gives the server and a base
+name ending in `_test` (anything else is refused); a class puts its project's name and its own in it, so
+`respawn_test` gives `respawn_accounts_groups_test` for `GroupsTests` in `Respawn.Accounts.Tests`, and
+`respawn_host_contract_test` for `ContractTests` in the host's tests. The tests create these databases when they are missing (and
 three more, also ending in `_test`: two for the connection tests, with a role, and one for the test of an
-upgrade of the accounts), so the account needs the right to create databases and roles.
+upgrade of the accounts), so the account needs the right to create databases and roles. No test drops a
+database: dropping one makes the server write everything to disk first, which takes seconds while the
+classes create theirs; a test that needs a database as new takes `TestDatabase.Fresh`, which empties it.
 
 ## The tools, kept running
 
