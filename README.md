@@ -58,10 +58,15 @@ and where your time went.
   two weeks and the games never launched, the time played per year, the most played and their time map,
   what is left to play in hours (the games never launched, at IGDB's normal pace, by length; a game with
   no duration, or one said to take more than 200 hours, counted apart), three never launched drawn at
-  random, and the latest days played; each figure, each length and the ranking open the library on the
-  games they count.
+  random, the games your time says you may have finished, and the latest days played; each figure, each
+  length and the ranking open the library on the games they count.
+- **Statuses**, each account its own: to play, playing, paused, finished or dropped, set on a game's page
+  or, while none is set, playing and paused followed from your sessions; a mark for the games that never
+  end. The games whose time reached their usual length come one card at a time, to say finished, not yet
+  or never ending with a swipe, a button or a key; "not yet" keeps a game away until it is played half as
+  long again.
 - **The library** as covers or as a list, each browser keeping its own choice, searched, filtered (launched,
-  recent, never launched), narrowed by genre, theme, Steam's tags and length (the tags Steam's players gave,
+  recent, never launched), narrowed by genre, theme, Steam's tags, length and status (the tags Steam's players gave,
   in English, as IGDB's genres and themes are: "Souls-like", "Local Co-Op"; several genres, themes or tags keep the games that have
   them all, several lengths any of them; a game's page leads there with one of its genres) and
   sorted, all of it kept on its address; **the Time tab**, the time
@@ -87,9 +92,9 @@ and where your time went.
 
 **Roadmap**, in order:
 
-1. **Next**: **statuses and ratings** for each game, each account its own: playing and paused followed from
-   your sessions, and the games your time says you may have finished, confirmed or not with a swipe.
-   With them, **sharing with a group** and a first **next-game suggestion**, explained.
+1. **Next**: the statuses counted (the share of games finished, what is left to play in hours) and a
+   **favourite** mark on the games you loved. With them, **sharing with a group** and a first
+   **next-game suggestion**, explained.
 2. **Searching your own backlog** by what you feel like playing, and **tokens for the public API.**
 3. **More stores.**
 
