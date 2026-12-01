@@ -43,6 +43,8 @@ public sealed class GamesDbContext(DbContextOptions<GamesDbContext> options) : D
 
     public DbSet<EndlessMarkRow> EndlessMarks => Set<EndlessMarkRow>();
 
+    public DbSet<NotFinishedRow> NotFinished => Set<NotFinishedRow>();
+
     public DbSet<StoreTagNameRow> StoreTagNames => Set<StoreTagNameRow>();
 
     public DbSet<StoreEntryTagRow> StoreEntryTags => Set<StoreEntryTagRow>();
@@ -283,6 +285,15 @@ public sealed class GamesDbContext(DbContextOptions<GamesDbContext> options) : D
             mark.HasKey(m => new { m.OwnerId, m.GameId });
             mark.HasIndex(m => m.GameId);
             mark.HasOne<GameRow>().WithMany().HasForeignKey(m => m.GameId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<NotFinishedRow>(answer =>
+        {
+            answer.ToTable("not_finished", table => table.HasCheckConstraint(
+                "ck_not_finished_playtime", "playtime_seconds >= 0"));
+            answer.HasKey(a => new { a.OwnerId, a.GameId });
+            answer.HasIndex(a => a.GameId);
+            answer.HasOne<GameRow>().WithMany().HasForeignKey(a => a.GameId).OnDelete(DeleteBehavior.Restrict);
         });
     }
 }

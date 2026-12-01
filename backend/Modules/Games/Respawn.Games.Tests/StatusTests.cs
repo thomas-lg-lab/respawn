@@ -214,7 +214,7 @@ public sealed class StatusTests
         var schemas = document.GetProperty("components").GetProperty("schemas");
         string[] Fields(string schema) =>
             [.. schemas.GetProperty(schema).GetProperty("properties").EnumerateObject().Select(field => field.Name)];
-        Assert.Equal(["status", "endless_since"], Fields("GameStandingResponse"));
+        Assert.Equal(["status", "endless_since", "not_finished"], Fields("GameStandingResponse"));
         Assert.Equal(["value", "set_by", "since"], Fields("GameStatusResponse"));
         Assert.Equal(["status"], Fields("StatusRequest"));
 

@@ -62,6 +62,12 @@ public interface ILibraryService
     /// <see cref="Limits.LibraryPage"/>.</exception>
     Task<LibraryPage> GetLibraryAsync(Guid ownerId, LibrarySort sort, int offset, int limit, CancellationToken ct);
 
+    /// <summary>The games of an owner's library that may be finished (<see cref="MaybeFinished.Offers"/>),
+    /// the last played first, each with its normal duration as the game database says it. The owner answers
+    /// each with its status (finished), the no-end mark, or "not finished"
+    /// (<see cref="IGameService.SetNotFinishedAsync"/>).</summary>
+    Task<IReadOnlyList<OwnedGame>> GetMaybeFinishedAsync(Guid ownerId, CancellationToken ct);
+
     /// <summary>An owner's library in figures, over the same games as <see cref="GetLibraryAsync"/>.</summary>
     Task<LibraryStats> GetStatsAsync(Guid ownerId, CancellationToken ct);
 

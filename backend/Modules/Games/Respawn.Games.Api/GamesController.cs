@@ -124,6 +124,35 @@ public sealed class GamesController(ICoverService covers, IGameService games, IP
     public async Task<GameStandingResponse> ForgetEndless([Description("The game, by its id in the catalogue.")] Guid id, CancellationToken ct) =>
         GameStandingResponse.From(await games.SetEndlessAsync(Caller.Id(User), id, endless: false, ct));
 
+    [HttpPut("games/{id:guid}/not-finished")]
+    [Authorize]
+    [Produces("application/json")]
+    [EndpointSummary("Answer that a game offered as maybe finished is not")]
+    [EndpointDescription(
+        "For the signed-in account alone, with the time it played the game so far: the game is not offered "
+        + "again as maybe finished until it is played half as long again. Answering again takes the time of "
+        + "now. To say it is finished, set its status; to say it has no end, mark it endless.")]
+    [ProducesResponseType<GameStandingResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status404NotFound)]
+    public async Task<GameStandingResponse> AnswerNotFinished([Description("The game, by its id in the catalogue.")] Guid id, CancellationToken ct) =>
+        GameStandingResponse.From(await games.SetNotFinishedAsync(Caller.Id(User), id, notFinished: true, ct));
+
+    [HttpDelete("games/{id:guid}/not-finished")]
+    [Authorize]
+    [Produces("application/json")]
+    [EndpointSummary("Take back that a game is not finished")]
+    [EndpointDescription(
+        "The game is offered again as maybe finished, as long as it may be. Taking back what was not said "
+        + "changes nothing.")]
+    [ProducesResponseType<GameStandingResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status404NotFound)]
+    public async Task<GameStandingResponse> ForgetNotFinished([Description("The game, by its id in the catalogue.")] Guid id, CancellationToken ct) =>
+        GameStandingResponse.From(await games.SetNotFinishedAsync(Caller.Id(User), id, notFinished: false, ct));
+
     [HttpGet("credits")]
     [Authorize]
     [Produces("application/json")]

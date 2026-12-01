@@ -409,6 +409,19 @@ public sealed class StatusRow
     public DateTimeOffset SetAt { get; set; }
 }
 
+/// <summary>An owner's answer that a game offered as maybe finished is not, with the time they had played it
+/// then (<see cref="NotFinishedAnswer"/>): the last one alone is kept.</summary>
+public sealed class NotFinishedRow
+{
+    public Guid OwnerId { get; set; }
+
+    public Guid GameId { get; set; }
+
+    public long PlaytimeSeconds { get; set; }
+
+    public DateTimeOffset AnsweredAt { get; set; }
+}
+
 /// <summary>A game its owner says has no end to reach.</summary>
 public sealed class EndlessMarkRow
 {

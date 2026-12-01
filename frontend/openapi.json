@@ -892,6 +892,130 @@
         }
       }
     },
+    "/api/v1/games/{id}/not-finished": {
+      "put": {
+        "tags": [
+          "Games"
+        ],
+        "summary": "Answer that a game offered as maybe finished is not",
+        "description": "For the signed-in account alone, with the time it played the game so far: the game is not offered again as maybe finished until it is played half as long again. Answering again takes the time of now. To say it is finished, set its status; to say it has no end, mark it endless.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The game, by its id in the catalogue.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GameStandingResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Games"
+        ],
+        "summary": "Take back that a game is not finished",
+        "description": "The game is offered again as maybe finished, as long as it may be. Taking back what was not said changes nothing.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The game, by its id in the catalogue.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GameStandingResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/credits": {
       "get": {
         "tags": [
@@ -1224,6 +1348,37 @@
           },
           "422": {
             "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/library/maybe-finished": {
+      "get": {
+        "tags": [
+          "Library"
+        ],
+        "summary": "The games of the signed-in account that may be finished",
+        "description": "The games of the library played at least as long as IGDB says a game takes at a normal pace (normally_seconds), the last played first, each as in the library. Left out: a game finished or dropped by hand, one said to have no end, and one answered not finished until it is played half as long again. Each is answered with its status (finished), its endless mark, or not-finished.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaybeFinishedResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
             "content": {
               "application/json": {
                 "schema": {
@@ -2324,7 +2479,8 @@
           "covers",
           "has_hero",
           "status",
-          "endless_since"
+          "endless_since",
+          "not_finished"
         ],
         "type": "object",
         "properties": {
@@ -2423,13 +2579,24 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "not_finished": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/NotFinishedResponse"
+              }
+            ]
           }
         }
       },
       "GameStandingResponse": {
         "required": [
           "status",
-          "endless_since"
+          "endless_since",
+          "not_finished"
         ],
         "type": "object",
         "properties": {
@@ -2449,6 +2616,16 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "not_finished": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/NotFinishedResponse"
+              }
+            ]
           }
         }
       },
@@ -2620,7 +2797,8 @@
           "normally_seconds",
           "store_tags",
           "status",
-          "endless_since"
+          "endless_since",
+          "not_finished"
         ],
         "type": "object",
         "properties": {
@@ -2708,6 +2886,16 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "not_finished": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/NotFinishedResponse"
+              }
+            ]
           }
         }
       },
@@ -2947,6 +3135,20 @@
           }
         }
       },
+      "MaybeFinishedResponse": {
+        "required": [
+          "games"
+        ],
+        "type": "object",
+        "properties": {
+          "games": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryGameResponse"
+            }
+          }
+        }
+      },
       "MonthGameResponse": {
         "required": [
           "game_id",
@@ -2968,6 +3170,23 @@
           "seconds": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "NotFinishedResponse": {
+        "required": [
+          "playtime_seconds",
+          "at"
+        ],
+        "type": "object",
+        "properties": {
+          "playtime_seconds": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },

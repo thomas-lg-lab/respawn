@@ -179,6 +179,35 @@ public sealed class LibraryService(
             ]);
     }
 
+    public async Task<IReadOnlyList<OwnedGame>> GetMaybeFinishedAsync(Guid ownerId, CancellationToken ct)
+    {
+        var games = await GamesAsync(ownerId, ct);
+
+        // A game never launched has no time to compare: the game database is asked of the others alone.
+        var launched = games.Where(OwnedGames.Launched).ToList();
+        var facts = await catalogue.FindGameFactsAsync([.. launched.Select(game => game.GameId)], ct);
+        var offered = launched
+            .Select(game => game with { NormallySeconds = facts.GetValueOrDefault(game.GameId)?.TimeToBeat?.Normally })
+            .Where(MaybeFinished.Offers)
+            .ToList();
+        offered.Sort(Order(LibrarySort.LastPlayed));
+        if (offered.Count == 0)
+        {
+            return offered;
+        }
+
+        var tags = await catalogue.FindStoreTagsAsync([.. offered.Select(game => game.GameId)], ct);
+        return
+        [
+            .. offered.Select(game => game with
+            {
+                Genres = facts[game.GameId].Genres,
+                Themes = facts[game.GameId].Themes,
+                StoreTags = tags.GetValueOrDefault(game.GameId) ?? [],
+            }),
+        ];
+    }
+
     public async Task<LibraryStats> GetStatsAsync(Guid ownerId, CancellationToken ct)
     {
         var games = await GamesAsync(ownerId, ct);

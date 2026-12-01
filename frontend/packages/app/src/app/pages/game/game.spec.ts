@@ -85,6 +85,7 @@ function eldenRing(values: Partial<Game> = {}): Game {
     has_hero: true,
     status: null,
     endless_since: null,
+    not_finished: null,
     ...values,
   };
 }

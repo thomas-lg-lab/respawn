@@ -15,6 +15,14 @@ public interface IGameService
     /// <exception cref="GamesException"><see cref="GamesError.UnknownGame"/>.</exception>
     Task<GameStanding> SetEndlessAsync(Guid ownerId, Guid gameId, bool endless, CancellationToken ct);
 
+    /// <summary>Answers that a game offered as maybe finished is not (<see cref="MaybeFinished"/>), for the
+    /// owner alone, with the time they played it so far: it is not offered again until played half as long
+    /// again. Said again, the answer takes the time of now. False takes the answer back, and the game is
+    /// offered again as long as it may be finished.</summary>
+    /// <exception cref="GamesException"><see cref="GamesError.UnknownGame"/>; or
+    /// <see cref="GamesError.NotInLibrary"/>, for an answer: a game not in the library has no time played.</exception>
+    Task<GameStanding> SetNotFinishedAsync(Guid ownerId, Guid gameId, bool notFinished, CancellationToken ct);
+
     /// <summary>Chooses the cover the owner sees for a game, by its source, among the game's
     /// (<see cref="GameCovers.Sources"/>); null, or the game's own cover's source, goes back to the
     /// game's own. Theirs alone: every other account keeps seeing what it chose.</summary>
