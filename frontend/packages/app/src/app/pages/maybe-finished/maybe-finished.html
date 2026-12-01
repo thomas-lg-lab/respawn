@@ -68,6 +68,10 @@
           <svg lucideChevronRight class="size-icon" [strokeWidth]="2" aria-hidden="true"></svg>
         </button>
       </div>
+      <!-- The keyboard's answers, where there is one: never on a phone. -->
+      <p class="hidden text-center type-caption text-muted wide:block touch-only:hidden" data-keys>
+        {{ t('deck.keys', { undo: undoKey }) }}
+      </p>
     } @else {
       <rs-card class="flex flex-col items-center gap-2 py-7 text-center" data-deck-done>
         @if (given().length) {

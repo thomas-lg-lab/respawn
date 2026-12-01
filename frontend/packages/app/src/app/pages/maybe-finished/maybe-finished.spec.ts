@@ -57,8 +57,14 @@ describe('Maybe finished', () => {
     screen.querySelector<HTMLButtonElement>(`[data-answer="${which}"]`)!;
 
   /** A pointer event of the card, by one pointer: the first one unless said. */
-  function pointer(screen: HTMLElement, type: string, clientX: number, id = 1): void {
-    const event = new MouseEvent(type, { clientX, bubbles: true });
+  function pointer(
+    screen: HTMLElement,
+    type: string,
+    clientX: number,
+    id = 1,
+    clientY = 300,
+  ): void {
+    const event = new MouseEvent(type, { clientX, clientY, bubbles: true });
     Object.defineProperties(event, { pointerId: { value: id }, isPrimary: { value: id === 1 } });
     card(screen)!.dispatchEvent(event);
   }
@@ -160,6 +166,28 @@ describe('Maybe finished', () => {
     expect(text(screen, '[data-deck-done] h2')).toBe('Plus rien à confirmer');
   });
 
+  it('answers no end with a swipe up, and nothing with one down', async () => {
+    const [hades] = offered();
+    const { harness, server, screen } = await open([hades!]);
+
+    pointer(screen, 'pointerdown', 200);
+    pointer(screen, 'pointermove', 210, 1, 600);
+    pointer(screen, 'pointerup', 210, 1, 600);
+    await harness.fixture.whenStable();
+    server.http.expectNone(() => true);
+
+    pointer(screen, 'pointerdown', 200);
+    pointer(screen, 'pointermove', 220, 1, 300 - 200);
+    await harness.fixture.whenStable();
+    expect(card(screen)!.getAttribute('data-leaning')).toBe('endless');
+    pointer(screen, 'pointerup', 220, 1, 300 - 200);
+    const endless = await server.request(`/games/${hades!.game_id}/endless`);
+    expect(endless.request.method).toBe('PUT');
+    endless.flush(standing({ endless_since: SINCE }));
+    await harness.fixture.whenStable();
+    expect(text(screen, '[data-deck-done] h2')).toBe('Plus rien à confirmer');
+  });
+
   it('lets one finger drag the card: a second neither moves it nor lets it go', async () => {
     const [hades] = offered();
     const { harness, server, screen } = await open([hades!]);
@@ -226,6 +254,53 @@ describe('Maybe finished', () => {
       standing({ status: { value: 'finished', set_by: 'hand', since: SINCE } }),
     );
     await harness.fixture.whenStable();
+  });
+
+  it('answers with the arrows and takes back with the system undo, never from a field', async () => {
+    const [hades, celeste] = offered();
+    const { harness, server, screen } = await open([hades!, celeste!]);
+    const press = (key: string, init: KeyboardEventInit = {}, on: EventTarget = document) =>
+      on.dispatchEvent(
+        new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }),
+      );
+
+    expect(text(screen, '[data-keys]')).toBe(
+      'Au clavier : ← pas fini · ↑ sans fin · → fini · Ctrl+Z annule.',
+    );
+
+    // Written in the search field, or with another key held, an arrow answers nothing.
+    const field = document.createElement('input');
+    document.body.append(field);
+    press('ArrowRight', {}, field);
+    field.remove();
+    press('ArrowRight', { shiftKey: true });
+    server.http.expectNone(() => true);
+
+    press('ArrowRight');
+    (await server.request(`/games/${hades!.game_id}/status`)).flush(
+      standing({ status: { value: 'finished', set_by: 'hand', since: SINCE } }),
+    );
+    await harness.fixture.whenStable();
+    expect(text(screen, '[data-deck-card] [data-name]')).toBe('Celeste');
+
+    press('z', { ctrlKey: true });
+    const undone = await server.request(`/games/${hades!.game_id}/status`);
+    expect(undone.request.method).toBe('DELETE');
+    undone.flush(standing());
+    await harness.fixture.whenStable();
+    expect(text(screen, '[data-deck-card] [data-name]')).toBe('Hades');
+
+    press('ArrowUp');
+    (await server.request(`/games/${hades!.game_id}/endless`)).flush(
+      standing({ endless_since: SINCE }),
+    );
+    await harness.fixture.whenStable();
+    press('ArrowLeft');
+    (await server.request(`/games/${celeste!.game_id}/not-finished`)).flush(
+      standing({ not_finished: { playtime_seconds: 19 * HOUR, at: SINCE } }),
+    );
+    await harness.fixture.whenStable();
+    expect(text(screen, '[data-deck-done] h2')).toBe('Plus rien à confirmer');
   });
 
   it('brings a swiped card back once its answer was refused', async () => {

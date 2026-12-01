@@ -1,5 +1,5 @@
 <article
-  class="relative flex cursor-grab touch-pan-y flex-col gap-4 rounded-card border border-line bg-surface p-5 select-none active:cursor-grabbing motion-safe:transition-transform motion-safe:duration-hover data-dragging:transition-none data-[leaning=finished]:border-accent-text data-[leaning=not_finished]:border-muted"
+  class="relative flex cursor-grab touch-none flex-col gap-4 rounded-card border border-line bg-surface p-5 select-none active:cursor-grabbing motion-safe:transition-transform motion-safe:duration-hover data-dragging:transition-none data-[leaning=finished]:border-accent data-[leaning=finished]:ring-4 data-[leaning=finished]:ring-accent/20 data-[leaning=not\_finished]:border-warn data-[leaning=not\_finished]:ring-4 data-[leaning=not\_finished]:ring-warn/20 data-[leaning=endless]:border-text data-[leaning=endless]:ring-4 data-[leaning=endless]:ring-text/15"
   data-deck-card
   [attr.aria-label]="game().name ?? t('game.unnamed')"
   [attr.data-game]="game().game_id"
@@ -12,18 +12,31 @@
   (pointercancel)="cancel($event)"
   *transloco="let t"
 >
-  <!-- What letting go would say, shown as the card leans. -->
+  <!-- What letting go would say, shown as the card leans; each shows too as its answer takes the
+       card away, a button's as a swipe's. -->
   <span
-    class="absolute start-4.5 top-4.5 rounded-thumb border-2 border-muted px-2.5 py-1 font-bold text-muted"
+    data-stamp="not_finished"
+    class="absolute top-4.5 z-10 rounded-thumb border-2 px-3 py-1 text-lg font-extrabold tracking-wider shadow-raised motion-safe:transition-[scale] motion-safe:duration-200 motion-safe:ease-[cubic-bezier(.34,1.56,.64,1)] start-4.5 -rotate-8 border-warn bg-warn-bg/75 text-warn"
     aria-hidden="true"
     [style.opacity]="notFinishedShown()"
+    [style.scale]="notFinishedScale()"
     >{{ t('deck.stamp.not_finished') }}</span
   >
   <span
-    class="absolute end-4.5 top-4.5 rounded-thumb border-2 border-accent-text px-2.5 py-1 font-bold text-accent-text"
+    data-stamp="finished"
+    class="absolute top-4.5 z-10 rounded-thumb border-2 px-3 py-1 text-lg font-extrabold tracking-wider shadow-raised motion-safe:transition-[scale] motion-safe:duration-200 motion-safe:ease-[cubic-bezier(.34,1.56,.64,1)] end-4.5 rotate-8 border-accent bg-surface/80 text-accent-text"
     aria-hidden="true"
     [style.opacity]="finishedShown()"
+    [style.scale]="finishedScale()"
     >{{ t('deck.stamp.finished') }}</span
+  >
+  <span
+    data-stamp="endless"
+    class="absolute top-4.5 z-10 rounded-thumb border-2 px-3 py-1 text-lg font-extrabold tracking-wider shadow-raised motion-safe:transition-[scale] motion-safe:duration-200 motion-safe:ease-[cubic-bezier(.34,1.56,.64,1)] start-1/2 -translate-x-1/2 border-text bg-surface/75 text-text"
+    aria-hidden="true"
+    [style.opacity]="endlessShown()"
+    [style.scale]="endlessScale()"
+    >{{ t('deck.stamp.endless') }}</span
   >
 
   <div class="flex items-end gap-4.5">

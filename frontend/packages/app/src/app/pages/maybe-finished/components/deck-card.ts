@@ -9,7 +9,7 @@ import { type DeckAnswer, SWIPE, swiped, timeScale } from '../deck';
 /**
  * One game that may be finished, as a card: its cover and title, its last session, and its time
  * against the length IGDB's players give it, on one scale. Dragged right it says "finished",
- * left "not finished", once far enough ({@link SWIPE}); let go short of it, it comes back. Once
+ * left "not finished", up "no end", once far enough ({@link SWIPE}); let go short of it, it comes back. Once
  * answered it stays where it was let go, the screen taking it away from there and putting the
  * next card in a new one. One pointer drags it: a second finger neither moves nor lets it go.
  *
@@ -31,20 +31,33 @@ export class DeckCard {
   readonly answered = output<DeckAnswer>();
 
   /** The pointer that drags the card, and where it started, while a drag is going on. */
-  private readonly start = signal<{ pointer: number; x: number } | null>(null);
+  private readonly start = signal<{ pointer: number; x: number; y: number } | null>(null);
   protected readonly dragging = computed(() => this.start() !== null);
   /** How far the card is dragged, in pixels: kept once let go on an answer, the card leaving from there. */
-  protected readonly offset = signal(0);
+  protected readonly offset = signal({ x: 0, y: 0 });
 
   protected readonly transform = computed(() => {
-    const offset = this.offset();
-    const tilt = Math.max(-8, Math.min(8, offset / 25));
-    return `translateX(${offset}px) rotate(${tilt}deg)`;
+    const { x, y } = this.offset();
+    const tilt = Math.max(-8, Math.min(8, x / 25));
+    return `translate(${x}px, ${y}px) rotate(${tilt}deg)`;
   });
+  /** Whether the card goes more up than across: "no end" is the stamp shown, alone. */
+  private readonly upwards = computed(() => -this.offset().y > Math.abs(this.offset().x));
   /** How much each stamp shows: none at rest, all of it once letting go would answer. */
-  protected readonly finishedShown = computed(() => clamp(this.offset() / SWIPE));
-  protected readonly notFinishedShown = computed(() => clamp(-this.offset() / SWIPE));
-  protected readonly leaning = computed(() => swiped(this.offset()));
+  protected readonly finishedShown = computed(() =>
+    this.upwards() ? 0 : clamp(this.offset().x / SWIPE),
+  );
+  protected readonly notFinishedShown = computed(() =>
+    this.upwards() ? 0 : clamp(-this.offset().x / SWIPE),
+  );
+  protected readonly endlessShown = computed(() =>
+    this.upwards() ? clamp(-this.offset().y / SWIPE) : 0,
+  );
+  protected readonly leaning = computed(() => swiped(this.offset().x, this.offset().y));
+  /** How big each stamp is: it grows as the card leans, and pops once letting go would answer. */
+  protected readonly finishedScale = computed(() => stampScale(this.finishedShown()));
+  protected readonly notFinishedScale = computed(() => stampScale(this.notFinishedShown()));
+  protected readonly endlessScale = computed(() => stampScale(this.endlessShown()));
 
   protected readonly hue = computed(() => coverHue(this.game().game_id));
   protected readonly cover = computed(() =>
@@ -78,28 +91,35 @@ export class DeckCard {
     if (event.isPrimary === false) return;
     if (this.start() !== null) return;
     (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
-    this.start.set({ pointer: event.pointerId, x: event.clientX });
+    this.start.set({ pointer: event.pointerId, x: event.clientX, y: event.clientY });
   }
 
   protected drag(event: PointerEvent): void {
     const start = this.start();
-    if (start?.pointer === event.pointerId) this.offset.set(event.clientX - start.x);
+    if (start?.pointer !== event.pointerId) return;
+    // Down answers nothing: the card follows it only a little.
+    const y = event.clientY - start.y;
+    this.offset.set({ x: event.clientX - start.x, y: y > 0 ? y / 4 : y });
   }
 
   /** A drag the browser took over (a gesture of the system): nothing is answered, the card comes back. */
   protected cancel(event: PointerEvent): void {
     if (this.start()?.pointer !== event.pointerId) return;
     this.start.set(null);
-    this.offset.set(0);
+    this.offset.set({ x: 0, y: 0 });
   }
 
   protected release(event: PointerEvent): void {
     if (this.start()?.pointer !== event.pointerId) return;
     this.start.set(null);
-    const answer = swiped(this.offset());
+    const answer = swiped(this.offset().x, this.offset().y);
     if (answer) this.answered.emit(answer);
-    else this.offset.set(0);
+    else this.offset.set({ x: 0, y: 0 });
   }
+}
+
+function stampScale(shown: number): number {
+  return shown >= 1 ? 1.08 : 0.7 + 0.3 * shown;
 }
 
 function clamp(value: number): number {

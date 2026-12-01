@@ -568,14 +568,15 @@
   },
   "deck": {
     "title": "Peut-être finis",
-    "intro": "Rien ne passe en « Fini » sans vous. Glissez la carte à droite si vous l’avez fini, à gauche sinon.",
+    "intro": "Rien ne passe en « Fini » sans vous. Glissez la carte à droite si vous l’avez fini, à gauche sinon, vers le haut s’il n’a pas de fin.",
     "position": "{{ position }} sur {{ total }}",
     "played": "de jeu",
     "normally": "normalement {{ time }}",
     "source": "Durée habituelle d’après les joueurs d’IGDB.",
     "stamp": {
       "finished": "FINI",
-      "not_finished": "PAS FINI"
+      "not_finished": "PAS FINI",
+      "endless": "SANS FIN"
     },
     "answer": {
       "not_finished": "Pas fini",
@@ -587,6 +588,7 @@
       "not_finished": "{{ name }} : pas fini. Il reviendra si vous y jouez encore une bonne part de son temps.",
       "endless": "{{ name }} : sans fin. Il ne reviendra pas ici."
     },
+    "keys": "Au clavier : ← pas fini · ↑ sans fin · → fini · {{ undo }} annule.",
     "undo": "Annuler",
     "refused": "Votre réponse n’a pas été enregistrée. Réessayez.",
     "undoRefused": "Votre réponse n’a pas pu être annulée. Réessayez.",

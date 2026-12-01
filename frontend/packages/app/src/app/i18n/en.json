@@ -568,14 +568,15 @@
   },
   "deck": {
     "title": "Maybe finished",
-    "intro": "Nothing becomes “Finished” without you. Swipe the card right if you finished it, left if not.",
+    "intro": "Nothing becomes “Finished” without you. Swipe the card right if you finished it, left if not, up if it has no end.",
     "position": "{{ position }} of {{ total }}",
     "played": "played",
     "normally": "usually {{ time }}",
     "source": "Usual length, as IGDB’s players say.",
     "stamp": {
       "finished": "FINISHED",
-      "not_finished": "NOT FINISHED"
+      "not_finished": "NOT FINISHED",
+      "endless": "NO END"
     },
     "answer": {
       "not_finished": "Not finished",
@@ -587,6 +588,7 @@
       "not_finished": "{{ name }}: not finished. It will come back if you play a good deal more of it.",
       "endless": "{{ name }}: no end. It will not come back here."
     },
+    "keys": "With the keyboard: ← not finished · ↑ no end · → finished · {{ undo }} undoes.",
     "undo": "Undo",
     "refused": "Your answer was not saved. Try again.",
     "undoRefused": "Your answer could not be undone. Try again.",

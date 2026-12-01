@@ -2,12 +2,17 @@ import { game } from '@app/testing/games';
 import { SWIPE, statusBefore, swiped, tally, timeScale } from './deck';
 
 describe('the deck of maybe finished', () => {
-  it('answers a card let go far enough: right finished, left not finished', () => {
+  it('answers a card let go far enough: right finished, left not finished, up no end', () => {
     expect(swiped(SWIPE)).toBe('finished');
     expect(swiped(-SWIPE - 40)).toBe('not_finished');
     expect(swiped(SWIPE - 1)).toBeNull();
     expect(swiped(-SWIPE + 1)).toBeNull();
     expect(swiped(0)).toBeNull();
+    expect(swiped(20, -SWIPE)).toBe('endless');
+    expect(swiped(0, -SWIPE + 1)).toBeNull();
+    // Down says nothing; up and across as far, across wins.
+    expect(swiped(0, SWIPE * 2)).toBeNull();
+    expect(swiped(SWIPE + 10, -SWIPE - 10)).toBe('finished');
   });
 
   it('gives back the status a game had by hand with its date, and none for one its sessions said', () => {

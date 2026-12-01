@@ -21,12 +21,14 @@ export interface Given {
 export const SWIPE = 120;
 
 /**
- * What a card dragged that far says: right is finished, left is not finished, and short of
- * {@link SWIPE} either way, nothing yet. "No end" has no swipe: only its button says it.
+ * What a card dragged that far says, across (`x`) and up (`y`, negative upwards): right is
+ * finished, left is not finished, up is no end, once {@link SWIPE} away; up wins only when the
+ * card went more up than across. Short of it every way, nothing yet.
  */
-export function swiped(offset: number): DeckAnswer | null {
-  if (offset >= SWIPE) return 'finished';
-  if (offset <= -SWIPE) return 'not_finished';
+export function swiped(x: number, y = 0): DeckAnswer | null {
+  if (-y >= SWIPE && -y > Math.abs(x)) return 'endless';
+  if (x >= SWIPE) return 'finished';
+  if (x <= -SWIPE) return 'not_finished';
   return null;
 }
 

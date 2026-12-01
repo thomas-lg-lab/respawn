@@ -11,6 +11,9 @@ import { DeckCard } from './components/deck-card';
 import { type DeckAnswer, type Given, statusBefore, tally } from './deck';
 import { cardArrives, cardLeaves } from './motion';
 
+/** Where the system's shortcuts take Command rather than Control. */
+const APPLE = /Mac|iPhone|iPad/.test(navigator.platform);
+
 /**
  * The games that may be finished, one card at a time: their time reached the length IGDB's
  * players give them, and only the owner says whether they are finished. A card is swiped or
@@ -41,10 +44,12 @@ import { cardArrives, cardLeaves } from './motion';
   ],
   templateUrl: './maybe-finished.html',
   // A card dragged past the page's side is cut there rather than widening the page: no scroll bar
-  // while it is dragged, on either side. It is cut at the window's edge, past the page's margin.
+  // while it is dragged, on either side. It is cut at the window's edge, past the page's margin,
+  // and dragged up, under the header rather than over its menu. The margins are written as lengths:
+  // Chromium takes a margin made with var() as none, and --spacing() makes one.
   host: {
-    class:
-      'block overflow-x-clip [overflow-clip-margin:--spacing(4)] wide:[overflow-clip-margin:--spacing(10)]',
+    '(document:keydown)': 'key($event)',
+    class: 'block overflow-clip [overflow-clip-margin:1rem] wide:[overflow-clip-margin:2.5rem]',
   },
 })
 export class MaybeFinished {
@@ -118,6 +123,29 @@ export class MaybeFinished {
     );
   }
 
+  /** Undo's shortcut as this system writes it. */
+  protected readonly undoKey = APPLE ? '⌘Z' : 'Ctrl+Z';
+
+  /**
+   * The keyboard answers as the buttons do: left not finished, right finished, up no end, and the
+   * system's undo takes the last answer back. Never while a field is written in, nor with another
+   * key held, so the browser's shortcuts stay its own.
+   */
+  protected key(event: KeyboardEvent): void {
+    if (event.defaultPrevented || event.isComposing || writing(event.target)) return;
+    const held = APPLE ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+    if (held && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'z') {
+      event.preventDefault();
+      this.undo();
+      return;
+    }
+    if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    const answer = KEYS[event.key];
+    if (!answer || !this.current()) return;
+    event.preventDefault();
+    if (!event.repeat) this.answer(answer);
+  }
+
   /** A card leaving: answered, it goes on the side of its answer; put under another, it fades. */
   protected leave(event: AnimationCallbackEvent): void {
     const id = event.target.querySelector('[data-deck-card]')?.getAttribute('data-game');
@@ -163,4 +191,19 @@ export class MaybeFinished {
         return this.endless.mutateAsync({ id, endless: said });
     }
   }
+}
+
+/** The keys that answer, as the buttons are laid out: "no end" lifts the card. */
+const KEYS: Partial<Record<string, DeckAnswer>> = {
+  ArrowLeft: 'not_finished',
+  ArrowRight: 'finished',
+  ArrowUp: 'endless',
+};
+
+/** Whether a key goes to something written in: a field, a list to choose from, an editable text. */
+function writing(target: EventTarget | null): boolean {
+  return (
+    target instanceof HTMLElement &&
+    (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
+  );
 }
