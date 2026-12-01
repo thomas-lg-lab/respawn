@@ -13,6 +13,9 @@ export const STATUSES: readonly StatusValue[] = [
   'dropped',
 ];
 
+/** Gives each menu's title an id of its own, which its panel is named by. */
+let menus = 0;
+
 /**
  * What the account says of a game, as a pixel label above its title: its status, whether set by
  * hand or followed from its sessions, in the accent's colour only while it is being played, and
@@ -50,6 +53,7 @@ export class StatusMenu {
   readonly opened = output<void>();
 
   protected readonly statuses = STATUSES;
+  protected readonly titleId = `rs-status-menu-title-${++menus}`;
   protected readonly byHand = computed(() => this.status()?.set_by === 'hand');
 
   protected pick(status: StatusValue | null, menu: Disclosure): void {

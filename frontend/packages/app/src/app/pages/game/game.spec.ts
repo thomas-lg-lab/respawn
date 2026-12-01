@@ -631,7 +631,7 @@ describe('Game', () => {
           .map((part) => part.textContent.trim())
           .filter(Boolean)
           .join(' | '),
-        pick.getAttribute('aria-pressed'),
+        pick.getAttribute('aria-current'),
       ]);
 
     it('says above the title what the sessions say, and sets a status by hand', async () => {
@@ -652,12 +652,20 @@ describe('Game', () => {
       label(screen).click();
       await harness.fixture.whenStable();
       expect(picks(screen)).toEqual([
-        ['À jouer', 'false'],
+        ['À jouer', null],
         ['En cours | D’après vos sessions', 'true'],
-        ['En pause', 'false'],
-        ['Fini', 'false'],
-        ['Abandonné', 'false'],
+        ['En pause', null],
+        ['Fini', null],
+        ['Abandonné', null],
       ]);
+      // A choice, not a toggle; the panel is named by its visible title, once.
+      expect(screen.querySelector('[data-pick][aria-pressed]')).toBeNull();
+      const panel = screen.querySelector<HTMLElement>('[data-standing-panel]')!;
+      expect(panel.hasAttribute('aria-label')).toBe(false);
+      expect(document.getElementById(panel.getAttribute('aria-labelledby')!)?.textContent).toBe(
+        'Statut',
+      );
+      expect(panel.querySelector('[role="group"]')).toBeNull();
       // Nothing set by hand: nothing to give back.
       expect(screen.querySelector('[data-give-back]')).toBeNull();
 
@@ -715,6 +723,8 @@ describe('Game', () => {
       marked.flush(standing({ endless_since: SINCE }));
       await harness.fixture.whenStable();
       expect(said(screen)).toBe('Sans fin');
+      // "No end" is not a status: the label's name says there is none.
+      expect(label(screen).getAttribute('aria-label')).toBe('Pas de statut, sans fin. Changer');
 
       label(screen).click();
       await harness.fixture.whenStable();
@@ -746,6 +756,24 @@ describe('Game', () => {
       await harness.fixture.whenStable();
       screen.querySelector<HTMLButtonElement>('[data-pick="to_play"]')!.click();
       await server.refuse(`/games/${ID}/status`, 404, 'unknown_game');
+      await harness.fixture.whenStable();
+      expect(text(screen, '[data-standing-refused]')).toBe(
+        'Le statut n’a pas pu être changé. Réessayez.',
+      );
+      expect(said(screen)).toBe('Ajouter un statut');
+
+      label(screen).click();
+      await harness.fixture.whenStable();
+      expect(screen.querySelector('[data-standing-refused]')).toBeNull();
+    });
+
+    it('says "no end" could not be said, until the statuses are opened again', async () => {
+      const { harness, server, screen } = await open();
+
+      label(screen).click();
+      await harness.fixture.whenStable();
+      screen.querySelector<HTMLButtonElement>('[data-pick-endless]')!.click();
+      await server.refuse(`/games/${ID}/endless`, 404, 'unknown_game');
       await harness.fixture.whenStable();
       expect(text(screen, '[data-standing-refused]')).toBe(
         'Le statut n’a pas pu être changé. Réessayez.',

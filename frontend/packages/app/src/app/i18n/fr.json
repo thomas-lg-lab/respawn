@@ -439,6 +439,7 @@
       "title": "Statut",
       "none": "Ajouter un statut",
       "change": "Statut : {{ status }}. Changer",
+      "changeEndless": "Pas de statut, sans fin. Changer",
       "values": {
         "to_play": "À jouer",
         "playing": "En cours",

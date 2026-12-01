@@ -10,10 +10,10 @@
   @let said = status();
   <!-- The label is the button: what it says is the game's status, and its name says what a press
        does. In the accent's colour while the game is played, in the text's otherwise; quiet when
-       nothing is said yet. -->
+       nothing is said yet. While a change is on its way, it waits, faded. -->
   <button
     rsDisclosureTrigger
-    class="-ms-1 inline-flex min-h-8 items-center gap-1 rounded-thumb px-1 type-label decoration-dotted underline-offset-4 transition-colors duration-hover hover:underline focus-visible:outline-2 focus-visible:outline-focus touch-only:min-h-touch"
+    class="-ms-1 inline-flex min-h-8 items-center gap-1 rounded-thumb px-1 type-label decoration-dotted underline-offset-4 transition-colors duration-hover hover:underline focus-visible:outline-2 focus-visible:outline-focus aria-disabled:cursor-progress aria-disabled:opacity-60 aria-disabled:hover:no-underline touch-only:min-h-touch"
     [class.text-accent-text]="said?.value === 'playing'"
     [class.text-muted]="!said && !endless()"
     data-standing
@@ -23,7 +23,7 @@
       said
         ? t('change', { status: t('values.' + said.value) })
         : endless()
-          ? t('change', { status: t('endless') })
+          ? t('changeEndless')
           : null
     "
     [attr.aria-disabled]="pending() || null"
@@ -46,17 +46,18 @@
   <section
     rsDisclosurePanel
     class="absolute inset-x-4 z-10 mt-1.5 flex origin-top-left wide:inset-x-auto wide:top-full wide:left-0 wide:w-72 animate-overlay-in flex-col divide-y divide-line overflow-hidden rounded-card border border-line bg-surface shadow-overlay"
-    [attr.aria-label]="t('title')"
+    [attr.aria-labelledby]="titleId"
     data-standing-panel
   >
-    <div class="flex flex-col p-2" role="group" [attr.aria-label]="t('title')">
-      <p class="px-3 pt-2 pb-1 type-label text-muted">{{ t('title') }}</p>
+    <div class="flex flex-col p-2">
+      <p class="px-3 pt-2 pb-1 type-label text-muted" [id]="titleId">{{ t('title') }}</p>
       @for (value of statuses; track value) {
-        <!-- The status shown is pressed, whoever said it; a press on it sets it by hand. -->
+        <!-- A choice, not a toggle: the status shown is the current one, whoever said it, and a
+             press on it sets it by hand. -->
         <button
           type="button"
-          class="flex min-h-row items-center gap-3 rounded-thumb px-3 text-start transition-colors duration-hover hover:bg-surface-2 aria-pressed:font-semibold"
-          [attr.aria-pressed]="said?.value === value"
+          class="flex min-h-row items-center gap-3 rounded-thumb px-3 text-start transition-colors duration-hover hover:bg-surface-2 aria-[current=true]:font-semibold"
+          [attr.aria-current]="said?.value === value || null"
           [attr.data-pick]="value"
           (click)="pick(value, menu)"
         >
