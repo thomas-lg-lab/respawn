@@ -34,7 +34,7 @@
     [attr.aria-label]="t(kind())"
     [attr.data-filter-panel]="kind()"
   >
-    @if (searchable()) {
+    @if (words(); as words) {
       <div class="relative p-3 pb-2">
         <svg
           lucideSearch
@@ -46,8 +46,8 @@
           type="search"
           class="h-10 w-full rounded-field border border-control-line bg-bg ps-9 pe-3 type-control"
           data-filter-find
-          [attr.aria-label]="t(words().find)"
-          [attr.placeholder]="t(words().find)"
+          [attr.aria-label]="t(words.find)"
+          [attr.placeholder]="t(words.find)"
           [value]="typed()"
           (input)="find($event)"
         />
@@ -68,20 +68,22 @@
               (change)="toggled.emit(choice.id)"
             />
             <span class="flex-1 font-medium">{{
-              kind() === 'lengths' ? t('length.' + choice.id) : choice.label
+              said() ? t(said() + choice.id) : choice.label
             }}</span>
             <span class="type-caption text-muted tabular-nums">{{ choice.count }}</span>
           </label>
         </li>
       } @empty {
-        <li class="px-2.5 py-3 type-caption text-muted" data-no-choice>
-          {{ typed().trim() ? t(words().none) : t(words().empty) }}
-        </li>
+        @if (words(); as words) {
+          <li class="px-2.5 py-3 type-caption text-muted" data-no-choice>
+            {{ typed().trim() ? t(words.none) : t(words.empty) }}
+          </li>
+        }
       }
     </ul>
 
     <div class="flex items-center gap-2 border-t border-line px-3 py-2 type-caption text-muted">
-      <span class="flex-1">{{ t(kind() === 'lengths' ? 'ruleLengths' : 'ruleTags') }}</span>
+      <span class="flex-1">{{ t(rule()) }}</span>
       <button
         rsButton
         variant="row"

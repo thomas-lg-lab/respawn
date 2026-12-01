@@ -4,7 +4,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, NavigationEnd, type ParamMap, Router, RouterLink } from '@angular/router';
 import { filter, map, scan } from 'rxjs';
 import { TranslocoDirective } from '@jsverse/transloco';
-import { LibraryQueries } from '@respawn/data';
+import { LibraryQueries, type StatusValue } from '@respawn/data';
 import { Banner, Button, Skeleton } from '@respawn/ui';
 import { readChoice, writeChoice } from '@respawn/util';
 import { injectQuery } from '@tanstack/angular-query';
@@ -22,6 +22,7 @@ import {
   LIBRARY_LENGTH,
   LIBRARY_SEARCH,
   LIBRARY_SORT,
+  LIBRARY_STATUS,
   LIBRARY_TAG,
   type LibraryFilter,
   type LibraryLength,
@@ -29,9 +30,11 @@ import {
   type LibraryView,
   VIEWS,
   LENGTHS,
+  STATUSES,
   askedFilter,
   askedLengths,
   askedSort,
+  askedStatuses,
   askedTags,
   filterCounts,
   kept,
@@ -40,10 +43,12 @@ import {
   longestPlaytime,
   matching,
   sorted,
+  statusCounts,
   storeTagCounts,
   storeTagName,
   tagCounts,
   withLengths,
+  withStatuses,
   withStoreTags,
   withTags,
 } from '@app/games/game-list';
@@ -133,6 +138,8 @@ export class Library {
   protected readonly storeTags = this.asked((words) => askedTags(words.getAll(LIBRARY_TAG)));
   /** The lengths the library is narrowed to: the games in any of them. */
   protected readonly lengths = this.asked((words) => askedLengths(words.getAll(LIBRARY_LENGTH)));
+  /** The statuses the library is narrowed to: the games with any of them. */
+  protected readonly statuses = this.asked((words) => askedStatuses(words.getAll(LIBRARY_STATUS)));
   protected readonly sort = this.asked((words) => askedSort(words.get(LIBRARY_SORT)));
   protected readonly view = signal<LibraryView>(readChoice(VIEW_KEY, VIEWS) ?? 'covers');
   /**
@@ -158,6 +165,7 @@ export class Library {
         this.tags().join(','),
         this.storeTags().join(','),
         this.lengths().join(','),
+        this.statuses().join(','),
         this.filter(),
         this.sort(),
         this.arrivals(),
@@ -170,21 +178,31 @@ export class Library {
 
   /** What the search keeps: everything else narrows it. */
   private readonly found = computed(() => matching(this.games.data() ?? [], this.search()));
-  /** What the tags and the lengths keep of it: the filters count among these. */
+  /** What the tags, the statuses and the lengths keep of it: the filters count among these. */
   protected readonly counts = computed(() =>
     filterCounts(
       withLengths(
-        withStoreTags(withTags(this.found(), this.tags()), this.storeTags()),
+        withStatuses(
+          withStoreTags(withTags(this.found(), this.tags()), this.storeTags()),
+          this.statuses(),
+        ),
         this.lengths(),
       ),
     ),
   );
-  /** What the filter keeps; then the tags; then the lengths: the list. */
+  /** What the filter keeps; then the tags; then the statuses and the lengths: the list. */
   private readonly filtered = computed(() => kept(this.found(), this.filter()));
   private readonly tagged = computed(() =>
     withStoreTags(withTags(this.filtered(), this.tags()), this.storeTags()),
   );
-  private readonly narrowed = computed(() => withLengths(this.tagged(), this.lengths()));
+  /**
+   * The tagged games of the statuses picked, and those of the lengths picked: each is what the
+   * other's menu counts among. A game has one of each, so a menu's picks never narrow its own
+   * counts.
+   */
+  private readonly ofStatuses = computed(() => withStatuses(this.tagged(), this.statuses()));
+  private readonly ofLengths = computed(() => withLengths(this.tagged(), this.lengths()));
+  private readonly narrowed = computed(() => withLengths(this.ofStatuses(), this.lengths()));
 
   private readonly listed = computed(() =>
     sorted(this.narrowed(), this.sort(), this.language.current()),
@@ -222,12 +240,23 @@ export class Library {
    */
   protected readonly lengthChoices = computed<FilterChoice[]>(() => {
     const language = this.language.current();
-    const counts = lengthCounts(this.tagged());
+    const counts = lengthCounts(this.ofStatuses());
     return LENGTHS.map((id) => ({
       id,
       label: id,
       count: formatCount(counts[id], language),
       picked: this.lengths().includes(id),
+    }));
+  });
+  /** Each status with how many games the other filters keep with it; a game has one at most. */
+  protected readonly statusChoices = computed<FilterChoice[]>(() => {
+    const language = this.language.current();
+    const counts = statusCounts(this.ofLengths());
+    return STATUSES.map((id) => ({
+      id,
+      label: id,
+      count: formatCount(counts[id], language),
+      picked: this.statuses().includes(id),
     }));
   });
   /** How many games the list holds, as a phone's menu says it on its last button. */
@@ -302,23 +331,45 @@ export class Library {
 
   /** A length picked, or unpicked; the address keeps them in their own order. */
   protected toggleLength(length: string): void {
-    const picked = LENGTHS.find((each) => each === length);
-    if (!picked) return;
-    const lengths = this.lengths();
-    this.rewrite(
-      {
-        [LIBRARY_LENGTH]: lengths.includes(picked)
-          ? lengths.filter((each) => each !== picked)
-          : LENGTHS.filter((each) => each === picked || lengths.includes(each)),
-      },
-      true,
-    );
+    this.toggleFixed(LIBRARY_LENGTH, LENGTHS, this.lengths(), length);
   }
 
   /** Some of the lengths taken off. */
   protected dropLengths(dropped: readonly LibraryLength[]): void {
     const kept = this.lengths().filter((length) => !dropped.includes(length));
     this.rewrite({ [LIBRARY_LENGTH]: kept }, true);
+  }
+
+  /** A status picked, or unpicked; the address keeps them in their own order. */
+  protected toggleStatus(status: string): void {
+    this.toggleFixed(LIBRARY_STATUS, STATUSES, this.statuses(), status);
+  }
+
+  /**
+   * A choice of a menu of a few fixed ones picked, or unpicked: the address keeps the picked ones
+   * in the menu's order, and leaves out one it does not know.
+   */
+  private toggleFixed(
+    word: string,
+    all: readonly string[],
+    picked: readonly string[],
+    choice: string,
+  ): void {
+    if (!all.includes(choice)) return;
+    this.rewrite(
+      {
+        [word]: picked.includes(choice)
+          ? picked.filter((each) => each !== choice)
+          : all.filter((each) => each === choice || picked.includes(each)),
+      },
+      true,
+    );
+  }
+
+  /** Some of the statuses taken off. */
+  protected dropStatuses(dropped: readonly StatusValue[]): void {
+    const kept = this.statuses().filter((status) => !dropped.includes(status));
+    this.rewrite({ [LIBRARY_STATUS]: kept }, true);
   }
 
   /**
