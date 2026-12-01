@@ -8,7 +8,7 @@
         data-ranking-link
         [queryParams]="libraryWords"
         >{{ t('home.ranking.title') }}
-        <svg lucideChevronRight class="size-icon" [strokeWidth]="2" aria-hidden="true"></svg
+        <svg lucideChevronRight class="size-icon"></svg
       ></a>
     </h2>
     <span class="type-caption text-muted tabular-nums" data-ranking-total>{{
@@ -48,7 +48,7 @@
           time: t(rest.time.key, { count: rest.time.count }),
         })
       }}
-      <svg lucideChevronRight class="size-3.5" [strokeWidth]="2" aria-hidden="true"></svg
+      <svg lucideChevronRight class="size-3.5"></svg
     ></a>
   }
 </rs-card>

@@ -72,7 +72,7 @@
         [variant]="all.length ? 'outlined' : 'primary'"
         [href]="linkAddress"
       >
-        <svg lucideLink class="size-icon" [strokeWidth]="2" aria-hidden="true"></svg>
+        <svg lucideLink class="size-icon"></svg>
         {{ t(all.length ? 'account.linked.another' : 'account.linked.first') }}
       </a>
     } @else if (accounts.isError()) {

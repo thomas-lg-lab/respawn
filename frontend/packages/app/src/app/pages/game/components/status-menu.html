@@ -30,7 +30,7 @@
     "
     [attr.aria-disabled]="pending() || null"
   >
-    <svg lucideChevronRight class="size-3.5" [strokeWidth]="3" aria-hidden="true"></svg>
+    <svg lucideChevronRight class="size-3.5" [strokeWidth]="3"></svg>
     @if (said) {
       <span>{{ t('values.' + said.value) }}</span>
     }
@@ -91,7 +91,7 @@
           aria-hidden="true"
           data-endless-icon
         >
-          <svg lucideInfinity class="size-icon" [strokeWidth]="2"></svg>
+          <svg lucideInfinity class="size-icon"></svg>
         </span>
         <span class="flex flex-1 flex-col py-2">
           {{ t('endless') }}
@@ -108,8 +108,6 @@
           <svg
             lucideRotateCcw
             class="size-icon shrink-0"
-            [strokeWidth]="2"
-            aria-hidden="true"
           ></svg>
           {{ t('giveBack') }}
         </button>

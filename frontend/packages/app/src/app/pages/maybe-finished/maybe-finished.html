@@ -4,7 +4,7 @@
     data-back
     routerLink="/"
   >
-    <svg lucideChevronLeft class="size-4.5" [strokeWidth]="2" aria-hidden="true"></svg>
+    <svg lucideChevronLeft class="size-4.5"></svg>
     {{ t('nav.home') }}
   </a>
   <div class="flex flex-col gap-1.5">
@@ -66,7 +66,7 @@
       <!-- Room above them for the next card's edge. -->
       <div class="mt-5 grid grid-cols-2 gap-2 wide:grid-cols-3 wide:gap-3" data-answers>
         <button rsButton type="button" data-answer="not_finished" (click)="answer('not_finished')">
-          <svg lucideChevronLeft class="size-icon" [strokeWidth]="2" aria-hidden="true"></svg>
+          <svg lucideChevronLeft class="size-icon"></svg>
           {{ t('deck.answer.not_finished') }}
         </button>
         <button
@@ -76,7 +76,7 @@
           data-answer="endless"
           (click)="answer('endless')"
         >
-          <svg lucideInfinity class="size-icon" [strokeWidth]="2" aria-hidden="true"></svg>
+          <svg lucideInfinity class="size-icon"></svg>
           {{ t('deck.answer.endless') }}
         </button>
         <button
@@ -87,7 +87,7 @@
           (click)="answer('finished')"
         >
           {{ t('deck.answer.finished') }}
-          <svg lucideChevronRight class="size-icon" [strokeWidth]="2" aria-hidden="true"></svg>
+          <svg lucideChevronRight class="size-icon"></svg>
         </button>
       </div>
       <!-- The keyboard's answers, where there is one: never on a device a finger alone points at. -->
