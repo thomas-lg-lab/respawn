@@ -62,6 +62,14 @@ public interface ILibraryService
     /// <see cref="Limits.LibraryPage"/>.</exception>
     Task<LibraryPage> GetLibraryAsync(Guid ownerId, LibrarySort sort, int offset, int limit, CancellationToken ct);
 
+    /// <summary>The games of an owner's library proposed to play next, the best first
+    /// (<see cref="NextGames.Rank"/>), each with its genres, themes, normal duration and tags as the library
+    /// gives them, and the part of them from <paramref name="offset"/> on. A game set aside less than
+    /// <see cref="NextGames.SetAsideFor"/> ago is left out, and counted.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">A negative offset, or a limit outside 1 to
+    /// <see cref="Limits.NextGamesPage"/>.</exception>
+    Task<NextGamesPage> GetNextGamesAsync(Guid ownerId, int offset, int limit, CancellationToken ct);
+
     /// <summary>The games of an owner's library that may be finished (<see cref="MaybeFinished.Offers"/>),
     /// the last played first, each with its normal duration as the game database says it. The owner answers
     /// each with its status (finished), the no-end mark, or "not finished"

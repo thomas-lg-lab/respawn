@@ -1092,6 +1092,136 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/games/{id}/set-aside": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set a game aside from the next games
+         * @description For the signed-in account alone: the game is not proposed to play next for 30 days. Setting it aside again starts the 30 days again. Then it is a candidate like any other, proposed only if it is still close to the taste.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description The game, by its id in the catalogue. */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ErrorResponse"];
+                        "application/json": components["schemas"]["ErrorResponse"];
+                        "text/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ErrorResponse"];
+                        "application/json": components["schemas"]["ErrorResponse"];
+                        "text/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ErrorResponse"];
+                        "application/json": components["schemas"]["ErrorResponse"];
+                        "text/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /**
+         * Take a game back from the side
+         * @description It can be proposed again at once: an undo. Taking back a game not set aside changes nothing.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description The game, by its id in the catalogue. */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ErrorResponse"];
+                        "application/json": components["schemas"]["ErrorResponse"];
+                        "text/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ErrorResponse"];
+                        "application/json": components["schemas"]["ErrorResponse"];
+                        "text/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ErrorResponse"];
+                        "application/json": components["schemas"]["ErrorResponse"];
+                        "text/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/games/{id}/not-finished": {
         parameters: {
             query?: never;
@@ -1618,6 +1748,68 @@ export interface paths {
                 };
                 /** @description Unauthorized */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/next-games": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The games proposed to the signed-in account to play next
+         * @description The games of the library it has not played through, the closest to its taste first, each as in the library with why it is proposed. The taste is worked out at each request from what it played (the hours, on a logarithm), finished, dropped and loved, over the tags of the stores' players and IGDB's genres and themes. Proposed: a game never launched, one set to play by hand, and one paused (or played with no last session its store dates) before its normal duration. Left out: a game being played, finished or dropped by hand, said to have no end, no longer listed by any store, or set aside in the last 30 days. The first six each lead with another feature, so they do not all look alike. Read it in parts with offset and limit.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description How many proposals to skip. */
+                    offset?: number;
+                    /** @description The most proposals to answer with. */
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NextGamesResponse"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unprocessable Entity */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -2786,6 +2978,13 @@ export interface components {
         LibraryYearsResponse: {
             years: components["schemas"]["YearResponse"][];
         };
+        LikeGameResponse: {
+            /** Format: uuid */
+            game_id: string;
+            name: null | string;
+            /** Format: int64 */
+            playtime_seconds: null | number;
+        };
         LinkedAccountResponse: {
             /** Format: uuid */
             id: string;
@@ -2814,6 +3013,29 @@ export interface components {
             /** Format: int64 */
             seconds: number;
         };
+        NextGameReasonResponse: {
+            features: components["schemas"]["ReasonFeatureResponse"][];
+            like: components["schemas"]["LikeGameResponse"][];
+        };
+        NextGameResponse: {
+            game: components["schemas"]["LibraryGameResponse"];
+            /** @enum {string} */
+            kind: "never" | "to_play" | "paused";
+            /** Format: double */
+            score: number;
+            reason: components["schemas"]["NextGameReasonResponse"];
+        };
+        NextGamesResponse: {
+            /** Format: int32 */
+            total: number;
+            /** Format: int32 */
+            offset: number;
+            /** Format: int32 */
+            limit: number;
+            /** Format: int32 */
+            set_aside: number;
+            games: components["schemas"]["NextGameResponse"][];
+        };
         NotFinishedRequest: {
             /** Format: int64 */
             playtime_seconds: number;
@@ -2832,6 +3054,13 @@ export interface components {
         ProviderResponse: {
             name: string;
             label: string;
+        };
+        ReasonFeatureResponse: {
+            /** @enum {string} */
+            kind: "store_tag" | "genre" | "theme";
+            key: string;
+            /** Format: double */
+            share: number;
         };
         RegisterRequest: {
             email: string;

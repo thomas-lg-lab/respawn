@@ -432,6 +432,17 @@ public sealed class EndlessMarkRow
     public DateTimeOffset MarkedAt { get; set; }
 }
 
+/// <summary>A game its owner set aside from the next games, and when: it is not proposed for a while
+/// (<see cref="Respawn.Games.NextGames.SetAsideFor"/>). The row stays after: its time alone says it is over.</summary>
+public sealed class SetAsideRow
+{
+    public Guid OwnerId { get; set; }
+
+    public Guid GameId { get; set; }
+
+    public DateTimeOffset SetAt { get; set; }
+}
+
 /// <summary>A game its owner says is a favourite (a "coup de cœur").</summary>
 public sealed class FavouriteRow
 {

@@ -158,6 +158,37 @@ public sealed class GamesController(ICoverService covers, IGameService games, IP
     public async Task<GameStandingResponse> ForgetFavourite([Description("The game, by its id in the catalogue.")] Guid id, CancellationToken ct) =>
         GameStandingResponse.From(await games.SetFavouriteAsync(Caller.Id(User), id, favourite: false, since: null, ct));
 
+    [HttpPut("games/{id:guid}/set-aside")]
+    [Authorize]
+    [EndpointSummary("Set a game aside from the next games")]
+    [EndpointDescription(
+        "For the signed-in account alone: the game is not proposed to play next for 30 days. Setting it aside "
+        + "again starts the 30 days again. Then it is a candidate like any other, proposed only if it is still "
+        + "close to the taste.")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> SetAside([Description("The game, by its id in the catalogue.")] Guid id, CancellationToken ct)
+    {
+        await games.SetAsideAsync(Caller.Id(User), id, setAside: true, ct);
+        return NoContent();
+    }
+
+    [HttpDelete("games/{id:guid}/set-aside")]
+    [Authorize]
+    [EndpointSummary("Take a game back from the side")]
+    [EndpointDescription("It can be proposed again at once: an undo. Taking back a game not set aside changes nothing.")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> TakeBack([Description("The game, by its id in the catalogue.")] Guid id, CancellationToken ct)
+    {
+        await games.SetAsideAsync(Caller.Id(User), id, setAside: false, ct);
+        return NoContent();
+    }
+
     [HttpPut("games/{id:guid}/not-finished")]
     [Authorize]
     [Produces("application/json")]

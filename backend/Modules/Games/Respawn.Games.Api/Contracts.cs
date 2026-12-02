@@ -447,6 +447,89 @@ public sealed record NotFinishedResponse(long PlaytimeSeconds, DateTimeOffset At
         answer is { } said ? new((long)said.Playtime.TotalSeconds, said.At) : null;
 }
 
+/// <param name="Total">How many games are proposed in all, whatever part of them this answer holds.</param>
+/// <param name="Offset">How many proposals come before the first of this answer.</param>
+/// <param name="Limit">The most proposals this answer could hold.</param>
+/// <param name="SetAside">How many games of the library are set aside today, left out of the proposals.</param>
+/// <param name="Games">The proposals, the best first.</param>
+public sealed record NextGamesResponse(int Total, int Offset, int Limit, int SetAside, IReadOnlyList<NextGameResponse> Games);
+
+/// <param name="Game">The game, as in the library.</param>
+/// <param name="Kind">never: never launched. to_play: set to play by hand. paused: paused, or played with no last
+/// session its store dates, and played less than its normal duration (or IGDB gives none).</param>
+/// <param name="Score">How close the game is to the account's taste, about 0 to 1: only the order means
+/// something, and it changes with the library.</param>
+/// <param name="Reason">Why it is proposed.</param>
+public sealed record NextGameResponse(
+    LibraryGameResponse Game,
+    [property: AllowedValues(NextGameWords.Never, NextGameWords.ToPlay, NextGameWords.Paused)] string Kind,
+    double Score,
+    NextGameReasonResponse Reason)
+{
+    public static NextGameResponse From(NextGame next) =>
+        new(
+            LibraryGameResponse.From(next.Game),
+            NextGameWords.Of(next.Kind),
+            Math.Round(next.Score, 4),
+            new NextGameReasonResponse(
+                [.. next.Reason.Features.Select(ReasonFeatureResponse.From)],
+                [.. next.Reason.Like.Select(LikeGameResponse.From)]));
+}
+
+/// <param name="Features">What the game shares with the taste that weighs most in its score, the heaviest
+/// first: three at most.</param>
+/// <param name="Like">The games played that are closest to it and weigh most in the taste: two at most, none
+/// when no game played is close.</param>
+public sealed record NextGameReasonResponse(IReadOnlyList<ReasonFeatureResponse> Features, IReadOnlyList<LikeGameResponse> Like);
+
+/// <param name="Kind">store_tag: a tag of its store's players, whose key is named by
+/// <c>GET /api/v1/store-tags</c>. genre or theme: as IGDB names it (English).</param>
+/// <param name="Key">The tag's key (<c>steam:1628</c>), or the genre's or theme's name.</param>
+/// <param name="Share">Its share of what the game has in common with the taste, between 0 and 1.</param>
+public sealed record ReasonFeatureResponse(
+    [property: AllowedValues(NextGameWords.StoreTag, NextGameWords.Genre, NextGameWords.Theme)] string Kind,
+    string Key,
+    double Share)
+{
+    public static ReasonFeatureResponse From(ReasonFeature feature) =>
+        new(NextGameWords.Of(feature.Feature.Kind), feature.Feature.Key, Math.Round(feature.Share, 4));
+}
+
+/// <param name="GameId">A game of the library the account played.</param>
+/// <param name="Name">Its name; null while no source has named it.</param>
+/// <param name="PlaytimeSeconds">The total played; null when no store said.</param>
+public sealed record LikeGameResponse(Guid GameId, string? Name, long? PlaytimeSeconds)
+{
+    public static LikeGameResponse From(LikeGame game) => new(game.GameId, game.Name, Seconds.Of(game.Playtime));
+}
+
+/// <summary>The words of the next games on the wire.</summary>
+public static class NextGameWords
+{
+    public const string Never = "never";
+    public const string ToPlay = "to_play";
+    public const string Paused = "paused";
+    public const string StoreTag = "store_tag";
+    public const string Genre = "genre";
+    public const string Theme = "theme";
+
+    public static string Of(NextGameKind kind) => kind switch
+    {
+        NextGameKind.Never => Never,
+        NextGameKind.ToPlay => ToPlay,
+        NextGameKind.Paused => Paused,
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
+    };
+
+    public static string Of(TasteFeatureKind kind) => kind switch
+    {
+        TasteFeatureKind.StoreTag => StoreTag,
+        TasteFeatureKind.Genre => Genre,
+        TasteFeatureKind.Theme => Theme,
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
+    };
+}
+
 /// <param name="Games">The games that may be finished, the last played first, each as in the library.</param>
 public sealed record MaybeFinishedResponse(IReadOnlyList<LibraryGameResponse> Games);
 
