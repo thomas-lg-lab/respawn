@@ -10,9 +10,10 @@ import { coverHue, isMissing } from '@app/games/game-list';
 const PLACEHOLDERS = 12;
 
 /**
- * The statuses a tile says: only those the account gave, never those worked out from its
- * sessions. Playing and paused would mark nearly every game launched, and say no more than the
- * playtime and the home already do.
+ * The statuses a tile says: to play, finished and dropped, which only the account gives. Playing
+ * and paused are left out even when the account set them by hand: worked out from the sessions,
+ * they would mark nearly every game launched, and they say no more than the playtime and the
+ * home already do.
  */
 const SAID: readonly StatusValue[] = ['to_play', 'finished', 'dropped'];
 

@@ -35,12 +35,12 @@
               }}</span>
             }
             @if (tile.said; as said) {
-              <!-- After the playtime, a dot parts them. -->
+              <!-- After the playtime, a dot parts them; it has an empty alternative, so it is not heard. -->
               <span
-                class="font-medium text-text data-after-playtime:before:me-1 data-after-playtime:before:font-normal data-after-playtime:before:text-muted data-after-playtime:before:content-['·']"
+                class="font-medium text-text data-after-playtime:before:me-1 data-after-playtime:before:font-normal data-after-playtime:before:text-muted data-after-playtime:before:content-['·'_/_'']"
                 data-said
                 [attr.data-after-playtime]="tile.total !== null ? '' : null"
-                >{{ t('library.filters.status.' + said) }}</span
+                >{{ t('game.standing.values.' + said) }}</span
               >
             }
           </span>
