@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc.ModelBinding.Metadata;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.OpenApi;
 using Respawn.Accounts.Api;
 using Respawn.Games.Api;
 using Respawn.Host.Configuration;
@@ -87,6 +88,22 @@ services.AddOpenApi(openApi =>
             is [AllowedValuesAttribute allowed, ..])
         {
             schema.Enum = [.. allowed.Values.OfType<string>().Select(word => (JsonNode)JsonValue.Create(word))];
+        }
+
+        return Task.CompletedTask;
+    });
+    // The same for a query parameter repeated for several words: its items say them.
+    openApi.AddOperationTransformer((operation, context, _) =>
+    {
+        foreach (var parameter in operation.Parameters ?? [])
+        {
+            var described = context.Description.ParameterDescriptions.FirstOrDefault(said => said.Name == parameter.Name);
+            if ((described?.ModelMetadata as DefaultModelMetadata)?.Attributes.ParameterAttributes?.OfType<EachOfAttribute>().FirstOrDefault()
+                    is { } each
+                && parameter.Schema?.Items is OpenApiSchema items)
+            {
+                items.Enum = [.. each.Words.Select(word => (JsonNode)JsonValue.Create(word))];
+            }
         }
 
         return Task.CompletedTask;

@@ -202,6 +202,49 @@ public sealed record OwnedGame(
     IReadOnlyList<string>? StoreTags = null,
     GameStanding? Standing = null);
 
+/// <summary>How long a game takes at the game database's normal pace, in the buckets the library's filter, the
+/// home's backlog and the next games share.</summary>
+public enum GameLength
+{
+    /// <summary>Under <see cref="GameLengths.ShortUnder"/>: an evening or a few.</summary>
+    Short,
+
+    /// <summary>From <see cref="GameLengths.ShortUnder"/> to <see cref="GameLengths.LongOver"/>.</summary>
+    Medium,
+
+    /// <summary>Over <see cref="GameLengths.LongOver"/>.</summary>
+    Long,
+
+    /// <summary>No duration said, or one past <see cref="GameLengths.Longest"/>.</summary>
+    Unknown,
+}
+
+/// <summary>The buckets of <see cref="GameLength"/>. The front draws the same ones for the library it holds.</summary>
+public static class GameLengths
+{
+    /// <summary>A game shorter than this is short.</summary>
+    public static readonly TimeSpan ShortUnder = TimeSpan.FromHours(10);
+
+    /// <summary>A game longer than this is long; up to it, medium.</summary>
+    public static readonly TimeSpan LongOver = TimeSpan.FromHours(30);
+
+    /// <summary>Past this, a duration says a game that never ends (a sandbox, a survival game) rather than how
+    /// long it takes: IGDB gives Garry's Mod 33,501 hours. It is taken as no duration.</summary>
+    public static readonly TimeSpan Longest = TimeSpan.FromHours(200);
+
+    /// <summary>The bucket of a duration given in seconds, null when none was said.</summary>
+    public static GameLength Of(int? normallySeconds)
+    {
+        if (normallySeconds is not > 0 || TimeSpan.FromSeconds(normallySeconds.Value) > Longest)
+        {
+            return GameLength.Unknown;
+        }
+
+        var normally = TimeSpan.FromSeconds(normallySeconds.Value);
+        return normally < ShortUnder ? GameLength.Short : normally <= LongOver ? GameLength.Medium : GameLength.Long;
+    }
+}
+
 /// <summary>The orders a library is read in. Whatever the order, the games it cannot place (no name,
 /// no playtime said, never launched) come last.</summary>
 public enum LibrarySort

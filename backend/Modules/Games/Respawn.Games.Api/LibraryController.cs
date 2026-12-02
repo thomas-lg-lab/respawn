@@ -68,7 +68,10 @@ public sealed class LibraryController(ILibraryService library, IPlaytimeService 
         + "genres and themes. Proposed: a game never launched, one set to play by hand, and one paused (or played "
         + "with no last session its store dates) before its normal duration. Left out: a game being played, finished or dropped by hand, said to have no end, no "
         + "longer listed by any store, or set aside in the last 30 days. The first six each lead with another "
-        + "feature, so they do not all look alike. Read it in parts with offset and limit.")]
+        + "feature, so they do not all look alike. Read it in parts with offset and limit. length and kind keep "
+        + "some of them, in the same order: the order is the whole list's, so the first six kept may lead with "
+        + "the same feature, and total counts what is kept. set_aside counts the games set aside that would be "
+        + "proposed otherwise, whatever the filter.")]
     [ProducesResponseType<NextGamesResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status422UnprocessableEntity)]
@@ -77,11 +80,33 @@ public sealed class LibraryController(ILibraryService library, IPlaytimeService 
         int offset = 0,
         [FromQuery, Range(1, Limits.NextGamesPage), Description("The most proposals to answer with.")]
         int limit = NextGamesLimit,
+        [FromQuery(Name = "length"), EachOf(NextGameWords.Short, NextGameWords.Medium, NextGameWords.Long, NextGameWords.Unknown)]
+        [Description("Only the games of these lengths at IGDB's normal pace, repeated for several: short (under 10 hours), medium (10 to 30), long (over 30) or unknown (none said, or over 200). Every length when absent.")]
+        string[]? length = null,
+        [FromQuery(Name = "kind"), EachOf(NextGameWords.Never, NextGameWords.ToPlay, NextGameWords.Paused)]
+        [Description("Only the games proposed for these reasons, repeated for several: never, to_play or paused. Every kind when absent.")]
+        string[]? kind = null,
         CancellationToken ct = default)
     {
-        var page = await library.GetNextGamesAsync(Caller.Id(User), offset, limit, ct);
+        var filter = new NextGamesFilter(
+            (length ?? []).Select(NextGameWords.ParseLength).ToHashSet(),
+            (kind ?? []).Select(NextGameWords.ParseKind).ToHashSet());
+        var page = await library.GetNextGamesAsync(Caller.Id(User), filter, offset, limit, ct);
         return new NextGamesResponse(page.Total, offset, limit, page.SetAside, [.. page.Games.Select(NextGameResponse.From)]);
     }
+
+    [HttpGet("library/set-aside")]
+    [Authorize]
+    [EndpointSummary("The games the signed-in account set aside from the next games")]
+    [EndpointDescription(
+        "The games of the library set aside in the last 30 days that would be proposed otherwise, the last set "
+        + "aside first, each as in the library with when it was set aside and when it may be proposed again. A game "
+        + "finished or dropped by hand, said to have no end or no longer listed by any store since is not listed. "
+        + "Taking one back (DELETE /api/v1/games/{id}/set-aside) makes it a candidate at once.")]
+    [ProducesResponseType<SetAsideResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
+    public async Task<SetAsideResponse> SetAside(CancellationToken ct) =>
+        new([.. (await library.GetSetAsideAsync(Caller.Id(User), ct)).Select(SetAsideGameResponse.From)]);
 
     [HttpGet("library/stats")]
     [Authorize]

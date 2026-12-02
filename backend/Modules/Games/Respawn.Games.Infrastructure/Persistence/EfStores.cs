@@ -315,6 +315,27 @@ internal sealed class EfCatalogue(GamesDbContext db) : ICatalogue
                 game => Facts(game.OrderBy(row => row.Source, StringComparer.Ordinal).ThenBy(row => row.EntryId).First().Game));
     }
 
+    public async Task<IReadOnlyDictionary<Guid, GameTraits>> FindGameTraitsAsync(IReadOnlyCollection<Guid> gameIds, CancellationToken ct)
+    {
+        Guid[] ids = [.. gameIds];
+        var rows = await (
+            from e in db.StoreEntries.AsNoTracking().Where(e => ids.Contains(e.GameId))
+            join g in db.IgdbGames.AsNoTracking() on e.IgdbId equals (long?)g.IgdbId
+            select new { e.GameId, e.Source, EntryId = e.Id, g.Genres, g.Themes, g.NormallySeconds })
+            .ToListAsync(ct);
+
+        // The same entry as the facts: the two never say a game differently.
+        return rows
+            .GroupBy(row => row.GameId)
+            .ToDictionary(
+                game => game.Key,
+                game =>
+                {
+                    var first = game.OrderBy(row => row.Source, StringComparer.Ordinal).ThenBy(row => row.EntryId).First();
+                    return new GameTraits(first.Genres, first.Themes, first.NormallySeconds > 0 ? first.NormallySeconds : null);
+                });
+    }
+
     private static GameFacts Facts(IgdbGameRow game)
     {
         // A duration of nothing says nothing: kept as it came, never shown as a pace.
@@ -1140,8 +1161,11 @@ internal sealed class EfLibraryStore(GamesDbContext db) : ILibraryStore
             ct);
     }
 
-    public async Task<IReadOnlyList<Guid>> ListSetAsideAsync(Guid ownerId, DateTimeOffset since, CancellationToken ct) =>
-        await db.SetAside.AsNoTracking().Where(s => s.OwnerId == ownerId && s.SetAt > since).Select(s => s.GameId).ToListAsync(ct);
+    public async Task<IReadOnlyList<SetAsideMark>> ListSetAsideAsync(Guid ownerId, DateTimeOffset since, CancellationToken ct) =>
+        await db.SetAside.AsNoTracking()
+            .Where(s => s.OwnerId == ownerId && s.SetAt > since)
+            .Select(s => new SetAsideMark(s.GameId, s.SetAt))
+            .ToListAsync(ct);
 
     public async Task SetNotFinishedAsync(Guid ownerId, Guid gameId, TimeSpan? playtime, DateTimeOffset at, CancellationToken ct)
     {

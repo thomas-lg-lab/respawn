@@ -503,12 +503,28 @@ public sealed record LikeGameResponse(Guid GameId, string? Name, long? PlaytimeS
     public static LikeGameResponse From(LikeGame game) => new(game.GameId, game.Name, Seconds.Of(game.Playtime));
 }
 
+/// <param name="Games">The games set aside in the last 30 days that would be proposed otherwise, the last set aside first.</param>
+public sealed record SetAsideResponse(IReadOnlyList<SetAsideGameResponse> Games);
+
+/// <param name="Game">The game, as in the library.</param>
+/// <param name="SetAt">When it was set aside.</param>
+/// <param name="Until">When it may be proposed again, if it is still close to the taste.</param>
+public sealed record SetAsideGameResponse(LibraryGameResponse Game, DateTimeOffset SetAt, DateTimeOffset Until)
+{
+    public static SetAsideGameResponse From(SetAsideGame aside) =>
+        new(LibraryGameResponse.From(aside.Game), aside.At, aside.Until);
+}
+
 /// <summary>The words of the next games on the wire.</summary>
 public static class NextGameWords
 {
     public const string Never = "never";
     public const string ToPlay = "to_play";
     public const string Paused = "paused";
+    public const string Short = "short";
+    public const string Medium = "medium";
+    public const string Long = "long";
+    public const string Unknown = "unknown";
     public const string StoreTag = "store_tag";
     public const string Genre = "genre";
     public const string Theme = "theme";
@@ -519,6 +535,25 @@ public static class NextGameWords
         NextGameKind.ToPlay => ToPlay,
         NextGameKind.Paused => Paused,
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
+    };
+
+    /// <summary>A kind as the query says it, already checked.</summary>
+    public static NextGameKind ParseKind(string kind) => kind switch
+    {
+        Never => NextGameKind.Never,
+        ToPlay => NextGameKind.ToPlay,
+        Paused => NextGameKind.Paused,
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
+    };
+
+    /// <summary>A length as the query says it, already checked.</summary>
+    public static GameLength ParseLength(string length) => length switch
+    {
+        Short => GameLength.Short,
+        Medium => GameLength.Medium,
+        Long => GameLength.Long,
+        Unknown => GameLength.Unknown,
+        _ => throw new ArgumentOutOfRangeException(nameof(length), length, null),
     };
 
     public static string Of(TasteFeatureKind kind) => kind switch

@@ -109,11 +109,18 @@ public sealed class NextGameTests
         Assert.Equal(2, rogueMetro.GetArrayLength());
         Assert.Equal(1, Math.Round(rogueMetro.EnumerateArray().Sum(feature => feature.GetProperty("share").GetDouble()), 3));
 
-        // In parts.
+        // Each with the tags its store's players gave, as in the library.
+        Assert.Equal(["steam:" + Roguelike, "steam:" + Metroidvania], Words(proposed.Single(next => Name(next) == "Rogue Metro New").GetProperty("game").GetProperty("store_tags")));
+        Assert.Empty(proposed.Single(next => Name(next) == "World Untagged").GetProperty("game").GetProperty("store_tags").EnumerateArray());
+
+        // In parts: each part says its games as the whole list does, reason and tags included, the last one
+        // cut short.
         var part = await NextAsync(browser, "?offset=1&limit=2");
         Assert.Equal(7, part.GetProperty("total").GetInt32());
         Assert.Equal((1, 2), (part.GetProperty("offset").GetInt32(), part.GetProperty("limit").GetInt32()));
-        Assert.Equal(proposed.Skip(1).Take(2).Select(Name), Proposals(part).Select(Name));
+        Assert.Equal(proposed.Skip(1).Take(2).Select(next => next.GetRawText()), Proposals(part).Select(next => next.GetRawText()));
+        Assert.Equal(proposed.Skip(5).Select(next => next.GetRawText()), Proposals(await NextAsync(browser, "?offset=5&limit=10")).Select(next => next.GetRawText()));
+        Assert.Empty(Proposals(await NextAsync(browser, "?offset=7")));
         Assert.Equal(10, (await NextAsync(browser)).GetProperty("limit").GetInt32());
         foreach (var query in new[] { "?limit=0", "?limit=101", "?offset=-1" })
         {
@@ -148,11 +155,39 @@ public sealed class NextGameTests
         Assert.Equal(1, aside.GetProperty("set_aside").GetInt32());
         Assert.DoesNotContain(id, Proposals(aside).Select(next => next.GetProperty("game").GetProperty("game_id").GetGuid()));
 
+        // Listed, as in the library, with when it may be proposed again. A filter does not change the count.
+        var listed = Assert.Single(await SetAsideAsync(browser));
+        Assert.Equal(id, listed.GetProperty("game").GetProperty("game_id").GetGuid());
+        Assert.Equal(first.GetProperty("game").GetProperty("name").GetString(), listed.GetProperty("game").GetProperty("name").GetString());
+        Assert.Equal(
+            TimeSpan.FromDays(30),
+            listed.GetProperty("until").GetDateTimeOffset() - listed.GetProperty("set_at").GetDateTimeOffset());
+        Assert.Equal(1, (await NextAsync(browser, "?kind=paused")).GetProperty("set_aside").GetInt32());
+
+        // Two set aside: the last first.
+        var second = Proposals(aside)[0].GetProperty("game").GetProperty("game_id").GetGuid();
+        await browser.PutAsync($"/api/v1/games/{second}/set-aside", null);
+        Assert.Equal([second, id], (await SetAsideAsync(browser)).Select(game => game.GetProperty("game").GetProperty("game_id").GetGuid()));
+        Assert.Equal(2, (await NextAsync(browser)).GetProperty("set_aside").GetInt32());
+
+        // One finished, or said to have no end, since: it would not be proposed anyway, so it waits for nothing.
+        await browser.PutAsJsonAsync($"/api/v1/games/{second}/status", new { status = "finished" });
+        Assert.Equal([id], (await SetAsideAsync(browser)).Select(game => game.GetProperty("game").GetProperty("game_id").GetGuid()));
+        Assert.Equal(1, (await NextAsync(browser)).GetProperty("set_aside").GetInt32());
+        await browser.DeleteAsync($"/api/v1/games/{second}/status");
+        await browser.PutAsync($"/api/v1/games/{second}/endless", null);
+        Assert.Equal([id], (await SetAsideAsync(browser)).Select(game => game.GetProperty("game").GetProperty("game_id").GetGuid()));
+        Assert.Equal(1, (await NextAsync(browser)).GetProperty("set_aside").GetInt32());
+        await browser.DeleteAsync($"/api/v1/games/{second}/endless");
+        Assert.Equal(2, (await NextAsync(browser)).GetProperty("set_aside").GetInt32());
+        await browser.DeleteAsync($"/api/v1/games/{second}/set-aside");
+
         // Another account's proposals are its own.
         TestDatabase.OpenRegistration();
         using var other = app.Browser();
         await other.RegisterAsync("second@example.org");
         Assert.Equal(0, (await NextAsync(other)).GetProperty("set_aside").GetInt32());
+        Assert.Empty(await SetAsideAsync(other));
 
         // Taken back, twice: proposed again at once.
         foreach (var _ in new[] { 1, 2 })
@@ -164,6 +199,7 @@ public sealed class NextGameTests
         Assert.Equal(total, back.GetProperty("total").GetInt32());
         Assert.Equal(0, back.GetProperty("set_aside").GetInt32());
         Assert.Equal(id, Proposals(back)[0].GetProperty("game").GetProperty("game_id").GetGuid());
+        Assert.Empty(await SetAsideAsync(browser));
 
         // Set aside 30 days ago or more: proposed again.
         await browser.PutAsync($"/api/v1/games/{id}/set-aside", null);
@@ -174,6 +210,7 @@ public sealed class NextGameTests
         }
 
         Assert.Equal(total, (await NextAsync(browser)).GetProperty("total").GetInt32());
+        Assert.Empty(await SetAsideAsync(browser));
 
         // Whatever the game, a game the catalogue does not know is refused; a stranger, before anything.
         Assert.Equal(
@@ -184,6 +221,7 @@ public sealed class NextGameTests
             await browser.DeleteAsync($"/api/v1/games/{Guid.CreateVersion7()}/set-aside").RefusalAsync());
         using var stranger = app.Browser();
         Assert.Equal(HttpStatusCode.Unauthorized, await stranger.GetAsync("/api/v1/library/next-games").StatusAsync());
+        Assert.Equal(HttpStatusCode.Unauthorized, await stranger.GetAsync("/api/v1/library/set-aside").StatusAsync());
         Assert.Equal(HttpStatusCode.Unauthorized, await stranger.PutAsync($"/api/v1/games/{games["Rogue New"]}/set-aside", null).StatusAsync());
         Assert.Equal(HttpStatusCode.Unauthorized, await stranger.DeleteAsync($"/api/v1/games/{games["Rogue New"]}/set-aside").StatusAsync());
     }
@@ -211,6 +249,86 @@ public sealed class NextGameTests
     }
 
     [Fact]
+    public async Task A_paused_game_comes_after_the_same_game_never_launched_even_under_zero()
+    {
+        // A roguelike liked a little, farming dropped: two farming games with a touch of roguelike share a little
+        // with the taste and score under zero. Paused by hand, one of them says nothing of the taste.
+        Game[] library =
+        [
+            new("Rogue Liked", 61, LongAgo, [(Roguelike, 100)], NormallyHours: 1),
+            new("Farm Dropped", 30, LongAgo, [(Farming, 100)]),
+            new("Farm Rogue A Paused", 0, null, [(Farming, 100), (Roguelike, 10)]),
+            new("Farm Rogue B New", 0, null, [(Farming, 100), (Roguelike, 10)]),
+            new("Horror New", 0, null, [(Horror, 100)]),
+        ];
+        await using var app = await StartAsync(library);
+        using var browser = app.Browser();
+        var games = await ReadAsync(app, browser, library);
+        await browser.PutAsJsonAsync($"/api/v1/games/{games["Farm Dropped"]}/status", new { status = "dropped" });
+        await browser.PutAsJsonAsync($"/api/v1/games/{games["Farm Rogue A Paused"]}/status", new { status = "paused" });
+
+        var proposed = Proposals(await NextAsync(browser));
+        Assert.Equal(["Farm Rogue B New", "Farm Rogue A Paused"], proposed.Select(Name));
+        var (never, paused) = (proposed[0].GetProperty("score").GetDouble(), proposed[1].GetProperty("score").GetDouble());
+        Assert.True(never < 0);
+        Assert.Equal(Math.Round(never / 0.9, 3), Math.Round(paused, 3));
+    }
+
+    [Fact]
+    public async Task The_proposals_are_kept_by_length_and_kind_in_the_order_of_the_whole_list()
+    {
+        // The same roguelike at every length, and one paused: the taste is the one played through. A horror game
+        // keeps the roguelike rare enough to weigh, and shares nothing with the taste.
+        Game[] library =
+        [
+            new("Horror New", 0, null, [(Horror, 100)]),
+            new("Rogue Played Through", 900, LongAgo, [(Roguelike, 100)], NormallyHours: 5),
+            new("Rogue Short", 0, null, [(Roguelike, 100)], NormallyHours: 9),
+            new("Rogue Medium", 0, null, [(Roguelike, 100)], NormallyHours: 10),
+            new("Rogue Thirty", 0, null, [(Roguelike, 100)], NormallyHours: 30),
+            new("Rogue Long", 0, null, [(Roguelike, 100)], NormallyHours: 31),
+            new("Rogue Endless Length", 0, null, [(Roguelike, 100)], NormallyHours: 201),
+            new("Rogue Unknown", 0, null, [(Roguelike, 100)]),
+            new("Rogue Paused", 120, LongAgo, [(Roguelike, 100)], NormallyHours: 20),
+        ];
+        await using var app = await StartAsync(library);
+        using var browser = app.Browser();
+        await ReadAsync(app, browser, library);
+
+        var all = Proposals(await NextAsync(browser)).Select(Name).ToList();
+        Assert.Equal(7, all.Count);
+        async Task<List<string>> Kept(string query, params string[] games)
+        {
+            var answer = await NextAsync(browser, query);
+            var names = Proposals(answer).Select(Name).ToList();
+            Assert.Equal(all.Where(games.Contains), names);
+            Assert.Equal(games.Length, answer.GetProperty("total").GetInt32());
+            return names;
+        }
+
+        // The library's buckets: under 10 hours, 10 to 30, over 30; none said or over 200, unknown.
+        await Kept("?length=short", "Rogue Short");
+        await Kept("?length=medium", "Rogue Medium", "Rogue Thirty", "Rogue Paused");
+        await Kept("?length=long", "Rogue Long");
+        await Kept("?length=unknown", "Rogue Endless Length", "Rogue Unknown");
+        await Kept("?length=short&length=long", "Rogue Short", "Rogue Long");
+        await Kept("?kind=paused", "Rogue Paused");
+        await Kept("?kind=never&kind=to_play", [.. all.Where(name => name != "Rogue Paused")]);
+        await Kept("?length=medium&kind=never", "Rogue Medium", "Rogue Thirty");
+        await Kept("?length=short&kind=paused");
+
+        // In parts, counted once filtered.
+        var part = await NextAsync(browser, "?length=medium&offset=1&limit=1");
+        Assert.Equal(3, part.GetProperty("total").GetInt32());
+        Assert.Equal(all.Where(new[] { "Rogue Medium", "Rogue Thirty", "Rogue Paused" }.Contains).Skip(1).Take(1), Proposals(part).Select(Name));
+
+        foreach (var query in new[] { "?length=huge", "?length=short&length=", "?kind=finished", "?kind=Never" })
+        {
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, await browser.GetAsync("/api/v1/library/next-games" + query).StatusAsync());
+        }
+    }
+
+    [Fact]
     public async Task The_routes_are_described()
     {
         await using var app = await StartAsync();
@@ -222,6 +340,16 @@ public sealed class NextGameTests
         Assert.Equal(["200", "401", "422"], StatusesOf("/api/v1/library/next-games", "get"));
         Assert.Equal(["204", "401", "403", "404"], StatusesOf("/api/v1/games/{id}/set-aside", "put"));
         Assert.Equal(["204", "401", "403", "404"], StatusesOf("/api/v1/games/{id}/set-aside", "delete"));
+        Assert.Equal(["200", "401"], StatusesOf("/api/v1/library/set-aside", "get"));
+        var parameters = paths.GetProperty("/api/v1/library/next-games").GetProperty("get").GetProperty("parameters")
+            .EnumerateArray().ToDictionary(parameter => parameter.GetProperty("name").GetString() ?? "");
+        Assert.Equal(["offset", "limit", "length", "kind"], parameters.Keys);
+        Assert.Equal("array", parameters["length"].GetProperty("schema").GetProperty("type").GetString());
+        Assert.Equal("array", parameters["kind"].GetProperty("schema").GetProperty("type").GetString());
+        string[] Words(string parameter) =>
+            [.. parameters[parameter].GetProperty("schema").GetProperty("items").GetProperty("enum").EnumerateArray().Select(word => word.GetString() ?? "")];
+        Assert.Equal(["short", "medium", "long", "unknown"], Words("length"));
+        Assert.Equal(["never", "to_play", "paused"], Words("kind"));
 
         var schemas = document.GetProperty("components").GetProperty("schemas");
         string[] Fields(string schema) =>
@@ -231,6 +359,8 @@ public sealed class NextGameTests
         Assert.Equal(["features", "like"], Fields("NextGameReasonResponse"));
         Assert.Equal(["kind", "key", "share"], Fields("ReasonFeatureResponse"));
         Assert.Equal(["game_id", "name", "playtime_seconds"], Fields("LikeGameResponse"));
+        Assert.Equal(["games"], Fields("SetAsideResponse"));
+        Assert.Equal(["game", "set_at", "until"], Fields("SetAsideGameResponse"));
     }
 
     /// <summary>A game of the crafted library.</summary>
@@ -265,12 +395,17 @@ public sealed class NextGameTests
     private static async Task<JsonElement> NextAsync(HttpClient browser, string query = "") =>
         await browser.GetAsync("/api/v1/library/next-games" + query).JsonAsync();
 
+    private static async Task<List<JsonElement>> SetAsideAsync(HttpClient browser) =>
+        [.. (await browser.GetAsync("/api/v1/library/set-aside").JsonAsync()).GetProperty("games").EnumerateArray()];
+
     private static List<JsonElement> Proposals(JsonElement answer) => [.. answer.GetProperty("games").EnumerateArray()];
 
     private static string Name(JsonElement next) => next.GetProperty("game").GetProperty("name").GetString() ?? "";
 
     private static (string Kind, string Key) Feature(JsonElement feature) =>
         (feature.GetProperty("kind").GetString() ?? "", feature.GetProperty("key").GetString() ?? "");
+
+    private static string[] Words(JsonElement array) => [.. array.EnumerateArray().Select(word => word.GetString() ?? "")];
 
     private static (string Kind, string Key) Lead(JsonElement next) => Feature(next.GetProperty("reason").GetProperty("features")[0]);
 

@@ -167,19 +167,10 @@ public sealed class LibraryService(
 
         // What the game database says, and the tags the stores' players gave, read for the games of this
         // page alone.
-        Guid[] ids = [.. page.Select(game => game.GameId)];
-        var facts = await catalogue.FindGameFactsAsync(ids, ct);
-        var tags = await catalogue.FindStoreTagsAsync(ids, ct);
-        return new LibraryPage(
-            games.Count,
-            [
-                .. page.Select(game => (facts.GetValueOrDefault(game.GameId) is { } said
-                    ? game with { Genres = said.Genres, Themes = said.Themes, NormallySeconds = said.TimeToBeat?.Normally }
-                    : game with { Genres = [], Themes = [] }) with { StoreTags = tags.GetValueOrDefault(game.GameId) ?? [] }),
-            ]);
+        return new LibraryPage(games.Count, await DescribedAsync(page, ct));
     }
 
-    public async Task<NextGamesPage> GetNextGamesAsync(Guid ownerId, int offset, int limit, CancellationToken ct)
+    public async Task<NextGamesPage> GetNextGamesAsync(Guid ownerId, NextGamesFilter filter, int offset, int limit, CancellationToken ct)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(offset);
         ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
@@ -188,9 +179,8 @@ public sealed class LibraryService(
         // The taste is the whole library's: everything it is made of is read for every game.
         var games = await GamesAsync(ownerId, ct);
         Guid[] ids = [.. games.Select(game => game.GameId)];
-        var facts = await catalogue.FindGameFactsAsync(ids, ct);
+        var facts = await catalogue.FindGameTraitsAsync(ids, ct);
         var weights = await catalogue.FindStoreTagWeightsAsync(ids, ct);
-        var tags = await catalogue.FindStoreTagsAsync(ids, ct);
         // A tag and a genre or theme of the game database are told the same by their English names.
         var names = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var tag in await catalogue.ListStoreTagNamesAsync(ct))
@@ -201,20 +191,75 @@ public sealed class LibraryService(
             }
         }
 
-        List<OwnedGame> owned =
-        [
-            .. games.Select(game => (facts.GetValueOrDefault(game.GameId) is { } said
-                ? game with { Genres = said.Genres, Themes = said.Themes, NormallySeconds = said.TimeToBeat?.Normally }
-                : game with { Genres = [], Themes = [] }) with { StoreTags = tags.GetValueOrDefault(game.GameId) ?? [] }),
-        ];
+        // The tags a game shows are read for the games of the page alone, below: the taste takes the weights.
+        List<OwnedGame> owned = [.. games.Select(game => Described(game, facts, NoTags))];
 
         var inLibrary = ids.ToHashSet();
         var setAside = (await library.ListSetAsideAsync(ownerId, clock.GetUtcNow() - NextGames.SetAsideFor, ct))
+            .Select(mark => mark.GameId)
             .Where(inLibrary.Contains)
             .ToHashSet();
-        var ranked = NextGames.Rank(owned, weights, names, setAside);
-        return new NextGamesPage(ranked.Count, setAside.Count, [.. ranked.Skip(offset).Take(limit)]);
+        var ranking = NextGames.Rank(owned, weights, names, setAside);
+        List<RankedGame> kept = [.. ranking.Games.Where(filter.Keeps)];
+
+        // Counted like the list of them: a game set aside that would no longer be proposed anyway (finished,
+        // dropped, said to have no end since) is not waiting for anything.
+        var waiting = owned.Count(game => setAside.Contains(game.GameId) && NextGames.KindOf(game, setAside: false) is not null);
+
+        // Why each is proposed, and the tags it shows, worked out for the games of this page alone.
+        List<RankedGame> page = [.. kept.Skip(offset).Take(limit)];
+        var shown = await DescribedAsync([.. page.Select(ranked => ranked.Game)], facts, ct);
+        return new NextGamesPage(
+            kept.Count,
+            waiting,
+            [.. page.Select((ranked, index) => ranking.Reasoned(ranked) with { Game = shown[index] })]);
     }
+
+    public async Task<IReadOnlyList<SetAsideGame>> GetSetAsideAsync(Guid ownerId, CancellationToken ct)
+    {
+        var marks = (await library.ListSetAsideAsync(ownerId, clock.GetUtcNow() - NextGames.SetAsideFor, ct))
+            .ToDictionary(mark => mark.GameId, mark => mark.At);
+        var games = (await GamesAsync(ownerId, ct)).Where(game => marks.ContainsKey(game.GameId)).ToList();
+        return
+        [
+            .. (await DescribedAsync(games, ct))
+                .Where(game => NextGames.KindOf(game, setAside: false) is not null)
+                .Select(game => new SetAsideGame(game, marks[game.GameId], marks[game.GameId] + NextGames.SetAsideFor))
+                .OrderByDescending(aside => aside.At)
+                .ThenBy(aside => aside.Game, Comparer<OwnedGame>.Create(OwnedGames.ByName)),
+        ];
+    }
+
+    /// <summary>No game's tags: for games described for a reckoning, not to be shown.</summary>
+    private static readonly IReadOnlyDictionary<Guid, IReadOnlyList<string>> NoTags = new Dictionary<Guid, IReadOnlyList<string>>();
+
+    /// <summary>The games as the library answers them (<see cref="Described"/>), in their order: what the game
+    /// database says and the tags the stores' players gave, read for these games alone.</summary>
+    private async Task<List<OwnedGame>> DescribedAsync(IReadOnlyList<OwnedGame> games, CancellationToken ct) =>
+        await DescribedAsync(games, await catalogue.FindGameTraitsAsync([.. games.Select(game => game.GameId)], ct), ct);
+
+    /// <inheritdoc cref="DescribedAsync(IReadOnlyList{OwnedGame}, CancellationToken)"/>
+    /// <param name="facts">What the game database says, already read for these games or more.</param>
+    private async Task<List<OwnedGame>> DescribedAsync(
+        IReadOnlyList<OwnedGame> games, IReadOnlyDictionary<Guid, GameTraits> facts, CancellationToken ct)
+    {
+        if (games.Count == 0)
+        {
+            return [];
+        }
+
+        var tags = await catalogue.FindStoreTagsAsync([.. games.Select(game => game.GameId)], ct);
+        return [.. games.Select(game => Described(game, facts, tags))];
+    }
+
+    /// <summary>A game with what the game database says of it and the tags its stores' players gave, as the
+    /// library answers it.</summary>
+    private static OwnedGame Described(
+        OwnedGame game, IReadOnlyDictionary<Guid, GameTraits> facts, IReadOnlyDictionary<Guid, IReadOnlyList<string>> tags) =>
+        (facts.GetValueOrDefault(game.GameId) is { } said
+            ? game with { Genres = said.Genres, Themes = said.Themes, NormallySeconds = said.NormallySeconds }
+            : game with { Genres = [], Themes = [] }) with
+        { StoreTags = tags.GetValueOrDefault(game.GameId) ?? [] };
 
     public async Task<IReadOnlyList<OwnedGame>> GetMaybeFinishedAsync(Guid ownerId, CancellationToken ct)
     {
@@ -222,32 +267,19 @@ public sealed class LibraryService(
 
         // A game never launched has no time to compare: the game database is asked of the others alone.
         var launched = games.Where(OwnedGames.Launched).ToList();
-        var facts = await catalogue.FindGameFactsAsync([.. launched.Select(game => game.GameId)], ct);
+        var facts = await catalogue.FindGameTraitsAsync([.. launched.Select(game => game.GameId)], ct);
         var offered = launched
-            .Select(game => game with { NormallySeconds = facts.GetValueOrDefault(game.GameId)?.TimeToBeat?.Normally })
+            .Select(game => game with { NormallySeconds = facts.GetValueOrDefault(game.GameId)?.NormallySeconds })
             .Where(MaybeFinished.Offers)
             .ToList();
         offered.Sort(Order(LibrarySort.LastPlayed));
-        if (offered.Count == 0)
-        {
-            return offered;
-        }
-
-        var tags = await catalogue.FindStoreTagsAsync([.. offered.Select(game => game.GameId)], ct);
-        return
-        [
-            .. offered.Select(game => game with
-            {
-                Genres = facts[game.GameId].Genres,
-                Themes = facts[game.GameId].Themes,
-                StoreTags = tags.GetValueOrDefault(game.GameId) ?? [],
-            }),
-        ];
+        return await DescribedAsync(offered, facts, ct);
     }
 
     public async Task<LibraryStats> GetStatsAsync(Guid ownerId, CancellationToken ct)
     {
-        var games = await GamesAsync(ownerId, ct);
+        // Counts alone: no cover is shown, so none chosen is looked for.
+        var games = OwnedGames.Of(await library.ListAsync(ownerId, ct), sources, clock.GetUtcNow());
         var entries = games.SelectMany(game => game.Entries).ToList();
         var launched = games.Count(OwnedGames.Launched);
         return new LibraryStats(
