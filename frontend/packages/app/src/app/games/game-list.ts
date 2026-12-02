@@ -27,11 +27,12 @@ function launched(game: LibraryGame): boolean {
  * What is left to play: a game set "to play" by hand, and a game never launched unless it was
  * said finished or dropped. A game marked as having no end is never in it, whatever its status.
  * A launched game paused or dropped is not either: its time played says nothing of what is left.
+ * Nor is one already played as long as the game database says it takes: nothing is left of it.
  */
 export function inBacklog(game: LibraryGame): boolean {
   if (game.endless_since) return false;
   const status = game.status?.value;
-  if (status === 'to_play') return true;
+  if (status === 'to_play') return timeLeft(game) !== 0;
   return !launched(game) && status !== 'finished' && status !== 'dropped';
 }
 
@@ -248,24 +249,34 @@ export function lengthOf(game: Pick<LibraryGame, 'normally_seconds'>): LibraryLe
  * nothing once played that long. None while its duration is not known (`lengthOf` says
  * `unknown`): it is never guessed.
  */
-export function timeLeft(game: LibraryGame): number | null {
+export function timeLeft(
+  game: Pick<LibraryGame, 'normally_seconds' | 'playtime_seconds'>,
+): number | null {
   if (lengthOf(game) === 'unknown') return null;
   return Math.max(0, game.normally_seconds! - (game.playtime_seconds ?? 0));
 }
 
 /**
  * The games launched that can be finished, and how many of them were said finished or dropped:
- * a game marked as having no end is in neither count. Finished is said by the account only.
+ * a game marked as having no end is in neither count, `endless` says how many were left out.
+ * Finished is said by the account only.
  */
 export function completion(games: readonly LibraryGame[]): {
   launched: number;
   finished: number;
   dropped: number;
+  endless: number;
 } {
-  const counted = games.filter((game) => launched(game) && !game.endless_since);
+  const played = games.filter(launched);
+  const counted = played.filter((game) => !game.endless_since);
   const said = (status: StatusValue) =>
     counted.filter((game) => game.status?.value === status).length;
-  return { launched: counted.length, finished: said('finished'), dropped: said('dropped') };
+  return {
+    launched: counted.length,
+    finished: said('finished'),
+    dropped: said('dropped'),
+    endless: played.length - counted.length,
+  };
 }
 
 /**

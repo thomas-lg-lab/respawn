@@ -636,11 +636,25 @@ describe('Home', () => {
         const { screen } = await open([linkedAccount()], { games });
 
         expect(text(screen, '[data-backlog-total]')).toBe('environ 28 h');
-        expect(text(screen, '[data-backlog-covers]')).toBe('sur 3 des 3 jeux qui restent à jouer');
+        expect(text(screen, '[data-backlog-covers]')).toBe('sur 2 des 2 jeux qui restent à jouer');
         expect(lengths(screen).map((each) => each.text)).toEqual([
           'Moins de 10 h 1 jeu · environ 8 h',
-          '10 à 30 h 2 jeux · environ 20 h',
+          '10 à 30 h 1 jeu · environ 20 h',
         ]);
+      });
+
+      it('is not drawn when the only game set to play was already played as long as it takes', async () => {
+        const since = '2026-11-30T10:00:00Z';
+        const games = [
+          game('Tunic', {
+            playtime_seconds: 40 * hours,
+            normally_seconds: 12 * hours,
+            status: { value: 'to_play', set_by: 'hand', since },
+          }),
+        ];
+        const { screen } = await open([linkedAccount()], { games });
+
+        expect(screen.querySelector('[data-backlog]')).toBeNull();
       });
 
       it('counts apart, in games, a game said to take more than 200 hours', async () => {

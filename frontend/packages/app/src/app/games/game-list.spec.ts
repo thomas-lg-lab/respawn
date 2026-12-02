@@ -4,6 +4,7 @@ import {
   coverHue,
   completion,
   filterCounts,
+  inBacklog,
   isMissing,
   kept,
   longestPlaytime,
@@ -294,7 +295,28 @@ describe('the genres, themes and lengths', () => {
       game('Inside', { status: { value: 'finished', set_by: 'hand', since } }),
     ];
 
-    expect(completion(games)).toEqual({ launched: 3, finished: 1, dropped: 1 });
+    expect(completion(games)).toEqual({ launched: 3, finished: 1, dropped: 1, endless: 1 });
+  });
+
+  it('leaves out of what is left to play a game set to play but already played as long as it takes', () => {
+    const since = '2026-12-01T10:00:00Z';
+    const toPlay = { value: 'to_play', set_by: 'hand', since } as const;
+
+    expect(
+      inBacklog(
+        game('Tunic', { playtime_seconds: 72000, normally_seconds: 36000, status: toPlay }),
+      ),
+    ).toBe(false);
+    expect(
+      inBacklog(
+        game('Celeste', { playtime_seconds: 7200, normally_seconds: 36000, status: toPlay }),
+      ),
+    ).toBe(true);
+    expect(
+      inBacklog(
+        game('Pokémon', { playtime_seconds: 72000, normally_seconds: null, status: toPlay }),
+      ),
+    ).toBe(true);
   });
 
   it('gives what is left of a game at a normal pace, nothing once played that long', () => {

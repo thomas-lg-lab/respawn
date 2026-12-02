@@ -41,8 +41,9 @@ export class Time {
   protected readonly recencies = RECENCIES;
   /** The other games are launched ones: the library opens on those, the most played first. */
   protected readonly othersWords = libraryWords({ filter: 'launched', sort: 'playtime' });
-  protected readonly finishedWords = libraryWords({ statuses: ['finished'] });
-  protected readonly droppedWords = libraryWords({ statuses: ['dropped'] });
+  /** The finished and dropped games among the launched ones, as the completion counts them. */
+  protected readonly finishedWords = libraryWords({ filter: 'launched', statuses: ['finished'] });
+  protected readonly droppedWords = libraryWords({ filter: 'launched', statuses: ['dropped'] });
   protected readonly currentLanguage = this.language.current;
   protected readonly games = injectQuery(() => this.queries.games());
   /** "Ago" is counted from the moment the games were read, so it follows each new reading. */
@@ -108,6 +109,7 @@ export class Time {
       finished: formatCount(counts.finished, language),
       count: formatCount(counts.launched, language),
       anyFinished: counts.finished > 0,
+      anyEndless: counts.endless > 0,
       dropped:
         counts.dropped > 0
           ? { one: isOne(counts.dropped, language), count: formatCount(counts.dropped, language) }

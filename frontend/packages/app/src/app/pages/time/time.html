@@ -95,7 +95,11 @@
                 : t('time.completion.ofMany', { finished: done.finished, count: done.count })
             }}</span>
           </p>
-          <p class="type-caption text-muted">{{ t('time.completion.endless') }}</p>
+          @if (done.anyEndless) {
+            <p class="type-caption text-muted" data-completion-endless>
+              {{ t('time.completion.endless') }}
+            </p>
+          }
           @if (done.anyFinished || done.dropped) {
             <div class="flex flex-wrap gap-x-5 gap-y-1">
               @if (done.anyFinished) {

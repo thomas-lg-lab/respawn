@@ -36,7 +36,7 @@ export function hasBacklog(games: readonly LibraryGame[]): boolean {
  * already played, split by length; a game whose duration is not known, or past what any game
  * takes to finish, is counted apart, in games, and never guessed. A game marked as having no
  * end is left out, and so is a launched game paused or dropped: its time played says nothing
- * of what is left. Each length leads to those games in the library. Not drawn when no game
+ * of what is left; a game played as long as it normally takes is left out too, nothing is left. Each length leads to those games in the library. Not drawn when no game
  * left to play has a known duration: there is no figure to give.
  */
 @Component({

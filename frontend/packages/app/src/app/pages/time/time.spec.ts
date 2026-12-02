@@ -170,21 +170,25 @@ describe('Time', () => {
     expect(text(screen, '[data-completion] h2')).toBe('Finis');
     expect(text(screen, '[data-completion-share]')).toBe('67 %');
     expect(text(screen, '[data-completion-count]')).toBe('2 des 3 jeux lancés');
+    expect(text(screen, '[data-completion-endless]')).toBe(
+      'Les jeux « Sans fin » ne sont pas comptés.',
+    );
     expect(screen.querySelector('[data-completion-finished]')?.getAttribute('href')).toBe(
-      '/library?status=finished',
+      '/library?filter=launched&status=finished',
     );
     expect(text(screen, '[data-completion-dropped]')).toBe('1 jeu abandonné');
     expect(screen.querySelector('[data-completion-dropped]')?.getAttribute('href')).toBe(
-      '/library?status=dropped',
+      '/library?filter=launched&status=dropped',
     );
   });
 
-  it('says none finished yet without a link to them', async () => {
+  it('says none finished yet without a link to them, nor a word of endless games', async () => {
     const { screen } = await open();
 
     expect(text(screen, '[data-completion-share]')).toBe('0 %');
     expect(text(screen, '[data-completion-count]')).toBe('0 des 3 jeux lancés');
     expect(screen.querySelector('[data-completion] a')).toBeNull();
+    expect(screen.querySelector('[data-completion-endless]')).toBeNull();
   });
 
   it('draws nothing under two launched games, and leads to the home', async () => {
