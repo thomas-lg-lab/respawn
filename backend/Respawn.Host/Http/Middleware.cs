@@ -1,3 +1,4 @@
+using System.Net;
 using Respawn.Host.Configuration;
 using Respawn.Host.Errors;
 using Respawn.SharedKernel;
@@ -35,8 +36,11 @@ internal sealed class ProxyWarningMiddleware(RequestDelegate next, HttpSettings 
 /// <summary>Security headers on every response, an answer of the API kept by nobody unless its route
 /// says otherwise (it is one account's), and the rule that goes with a cookie session: a
 /// state-changing request must come from this site's own pages.</summary>
-internal sealed class SiteGuardMiddleware(RequestDelegate next)
+internal sealed class SiteGuardMiddleware(RequestDelegate next, HttpSettings settings)
 {
+    /// <summary>A year, the host alone: the instance does not speak for the rest of its domain.</summary>
+    private const string HttpsOnly = "max-age=31536000";
+
     public async Task InvokeAsync(HttpContext context)
     {
         context.Response.OnStarting(() =>
@@ -45,6 +49,14 @@ internal sealed class SiteGuardMiddleware(RequestDelegate next)
             headers.XContentTypeOptions = "nosniff";
             headers["Referrer-Policy"] = "same-origin";
             headers.ContentSecurityPolicy = Front.ContentSecurityPolicy(context);
+            // A Secure cookie says the instance is reached over HTTPS, though the app may only see the
+            // plain HTTP of the reverse proxy in front of it: the browser is told to come back over HTTPS
+            // only. A browser ignores it over plain HTTP; a loopback host is left out, where it would
+            // stay on every local service for a year.
+            if (settings.CookieSecure && !Loopback(context.Request.Host))
+            {
+                headers.StrictTransportSecurity = HttpsOnly;
+            }
             if (headers.CacheControl.Count == 0 && context.Request.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase))
             {
                 headers.CacheControl = "no-store";
@@ -64,6 +76,11 @@ internal sealed class SiteGuardMiddleware(RequestDelegate next)
 
         await next(context);
     }
+
+    private static bool Loopback(HostString host) =>
+        string.Equals(host.Host, "localhost", StringComparison.OrdinalIgnoreCase)
+        || host.Host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase)
+        || (IPAddress.TryParse(host.Host, out var address) && IPAddress.IsLoopback(address));
 
     /// <summary>
     /// Whether a state-changing request comes from this site's own pages.

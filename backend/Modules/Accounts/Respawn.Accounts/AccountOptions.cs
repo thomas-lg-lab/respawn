@@ -5,7 +5,11 @@ public sealed class AccountOptions
 {
     public int SessionDays { get; init; } = 30;
 
+    /// <summary>The shortest local password, from 1 to <see cref="PasswordMaxLength"/>.</summary>
     public int PasswordMinLength { get; init; } = 12;
+
+    /// <summary>The longest password a request may carry: past it, hashing it is only work for the server.</summary>
+    public const int PasswordMaxLength = 256;
 
     /// <summary>Failed sign-ins before an account is locked.</summary>
     public int LockoutThreshold { get; init; } = 5;
