@@ -367,8 +367,8 @@ public sealed class AccountsTests
         await owner.RegisterAsync();
         using var browser = app.Browser();
 
-        // The right password, verified against the hash the account kept; the account keeps another
-        // one by the time the sign-in reaches its transaction.
+        // The right password, verified against the hash the account kept; the password is changed,
+        // as Identity changes one (the hash and the stamp), by the time the sign-in reaches its transaction.
         hasher.Hold();
         Task<HttpResponseMessage> signIn;
         try
@@ -378,7 +378,9 @@ public sealed class AccountsTests
             var other = new Argon2PasswordHasher().HashPassword(new AppUser(), "another password, set meanwhile");
             using var scope = app.Services.CreateScope();
             await scope.ServiceProvider.GetRequiredService<AccountsDbContext>().Users
-                .ExecuteUpdateAsync(set => set.SetProperty(u => u.PasswordHash, other));
+                .ExecuteUpdateAsync(set => set
+                    .SetProperty(u => u.PasswordHash, other)
+                    .SetProperty(u => u.SecurityStamp, Guid.NewGuid().ToString()));
         }
         finally
         {
@@ -394,25 +396,50 @@ public sealed class AccountsTests
     [Fact]
     public async Task A_hash_of_an_older_kind_is_replaced_at_the_first_sign_in()
     {
-        var hasher = new AgeingHasher();
+        using var hasher = new HeldHasher();
         await using var app = await TestApp.StartAsync(services: services =>
             services.AddSingleton<IPasswordHasher<AppUser>>(hasher));
         using var browser = app.Browser();
         await browser.RegisterAsync();
         var old = (await OnlyUserAsync(app)).PasswordHash!;
 
-        // The hash kept is said to be of an older kind: the sign-in that proves the password keeps a new one.
+        // The hash kept is said to be of an older kind: a wrong password leaves it there.
         hasher.Old = old;
         Assert.Equal(HttpStatusCode.Unauthorized, await browser.LoginAsync("first@example.org", "wrong password").StatusAsync());
-        Assert.Equal(old, (await OnlyUserAsync(app)).PasswordHash);
-        Assert.Equal(HttpStatusCode.OK, await browser.LoginAsync("first@example.org", TestApp.Password).StatusAsync());
+        Assert.Equal((old, 0), ((await OnlyUserAsync(app)).PasswordHash, hasher.Hashed));
+
+        // So does the right one while the account is locked: refused, and at the cost of a wrong one.
+        TestDatabase.Run("UPDATE accounts.users SET lockout_end = now() + interval '1 hour'");
+        Assert.Equal(HttpStatusCode.Unauthorized, await browser.LoginAsync("first@example.org", TestApp.Password).StatusAsync());
+        Assert.Equal((old, 0), ((await OnlyUserAsync(app)).PasswordHash, hasher.Hashed));
+        TestDatabase.Run("UPDATE accounts.users SET lockout_end = NULL, access_failed_count = 0");
+
+        // Two sign-ins that prove the password, sent together: both verified against the old hash,
+        // one replaces it before the other reaches its transaction, and both are let in.
+        using var second = app.Browser();
+        hasher.Hold();
+        Task<HttpResponseMessage>[] signIns;
+        try
+        {
+            signIns = [browser.LoginAsync("first@example.org", TestApp.Password), second.LoginAsync("first@example.org", TestApp.Password)];
+            foreach (var _ in signIns)
+            {
+                Assert.True(await hasher.Verifying.WaitAsync(TimeSpan.FromSeconds(30), CancellationToken.None));
+            }
+        }
+        finally
+        {
+            hasher.LetGo();
+        }
+
+        Assert.All(await Task.WhenAll(signIns), signIn => Assert.Equal(HttpStatusCode.OK, signIn.StatusCode));
         var replaced = await OnlyUserAsync(app);
         Assert.NotEqual(old, replaced.PasswordHash);
         Assert.Equal(0, replaced.AccessFailedCount);
 
-        // And the new one is the password's.
+        // And the new one is the password's, of today's kind: it is kept.
         Assert.Equal(HttpStatusCode.OK, await browser.LoginAsync("first@example.org", TestApp.Password).StatusAsync());
-        Assert.Equal(replaced.PasswordHash, (await OnlyUserAsync(app)).PasswordHash);
+        Assert.Equal((replaced.PasswordHash, 2), ((await OnlyUserAsync(app)).PasswordHash, hasher.Hashed));
     }
 
     [Fact]
@@ -754,14 +781,21 @@ public sealed class AccountsTests
     }
 
     /// <summary>The real hasher, which a test stops while it verifies: each verification says it began,
-    /// then waits to be let go.</summary>
+    /// then waits to be let go. And for which one hash may be of an older kind: right, and to be replaced.</summary>
     private sealed class HeldHasher : IPasswordHasher<AppUser>, IDisposable
     {
         private readonly Argon2PasswordHasher _hasher = new();
 
         private readonly ManualResetEventSlim _free = new(initialState: true);
 
+        private int _hashed;
+
         public SemaphoreSlim Verifying { get; } = new(0);
+
+        public string? Old { get; set; }
+
+        /// <summary>How many passwords were hashed since <see cref="Old"/> was said.</summary>
+        public int Hashed => _hashed;
 
         public void Hold() => _free.Reset();
 
@@ -773,7 +807,15 @@ public sealed class AccountsTests
             Verifying.Dispose();
         }
 
-        public string HashPassword(AppUser user, string password) => _hasher.HashPassword(user, password);
+        public string HashPassword(AppUser user, string password)
+        {
+            if (Old is not null)
+            {
+                Interlocked.Increment(ref _hashed);
+            }
+
+            return _hasher.HashPassword(user, password);
+        }
 
         public PasswordVerificationResult VerifyHashedPassword(AppUser user, string hashedPassword, string providedPassword)
         {
@@ -783,21 +825,6 @@ public sealed class AccountsTests
                 Assert.True(_free.Wait(TimeSpan.FromSeconds(60)), "the verification was never let go");
             }
 
-            return _hasher.VerifyHashedPassword(user, hashedPassword, providedPassword);
-        }
-    }
-
-    /// <summary>The real hasher, for which one hash is of an older kind: right, and to be replaced.</summary>
-    private sealed class AgeingHasher : IPasswordHasher<AppUser>
-    {
-        private readonly Argon2PasswordHasher _hasher = new();
-
-        public string? Old { get; set; }
-
-        public string HashPassword(AppUser user, string password) => _hasher.HashPassword(user, password);
-
-        public PasswordVerificationResult VerifyHashedPassword(AppUser user, string hashedPassword, string providedPassword)
-        {
             var result = _hasher.VerifyHashedPassword(user, hashedPassword, providedPassword);
             return result == PasswordVerificationResult.Success && hashedPassword == Old
                 ? PasswordVerificationResult.SuccessRehashNeeded

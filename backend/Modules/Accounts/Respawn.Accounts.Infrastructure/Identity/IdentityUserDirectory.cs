@@ -91,24 +91,26 @@ internal sealed class IdentityUserDirectory(
                 if (user?.PasswordHash is not { } kept)
                 {
                     _ = hasher.VerifyHashedPassword(user!, Argon2PasswordHasher.DummyHash, password);
-                    return Task.FromResult(new PasswordCheck(accountId: null, against: null, valid: false, rehashed: null));
+                    return Task.FromResult(new PasswordCheck(accountId: null, stamp: null, valid: false, rehashed: null));
                 }
 
                 // A hash of an older kind is replaced once the password is known to be the right one:
-                // hashed here, in the same turn, and kept by the sign-in's transaction.
+                // hashed here, in the same turn, and kept by the sign-in's transaction. Not for an
+                // account that is locked: it is refused whatever the password, and must be refused
+                // in the same time whether the password was right or wrong.
                 var result = hasher.VerifyHashedPassword(user, kept, password);
-                var rehashed = result == PasswordVerificationResult.SuccessRehashNeeded ? hasher.HashPassword(user, password) : null;
-                return Task.FromResult(new PasswordCheck(user.Id, kept, result != PasswordVerificationResult.Failed, rehashed));
+                var locked = user.LockoutEnd is { } until && until > clock.GetUtcNow();
+                var rehashed = result == PasswordVerificationResult.SuccessRehashNeeded && !locked ? hasher.HashPassword(user, password) : null;
+                return Task.FromResult(new PasswordCheck(user.Id, user.SecurityStamp, result != PasswordVerificationResult.Failed, rehashed));
             },
             ct);
     }
 
     public async Task<Account?> AuthenticateAsync(PasswordCheck check, CancellationToken ct)
     {
-        if (check.AccountId is not { } id)
-        {
-            return null;
-        }
+        // No account, or none with a password: the same question is still asked of the database, of an
+        // id that is nobody's, so that an e-mail nobody has is refused as an account's is.
+        var id = check.AccountId ?? Guid.Empty;
 
         // The row is locked until the transaction ends: sign-ins to one account are counted one by one,
         // so parallel attempts cannot all be judged against the same failed-attempt count. Locked as an
@@ -121,8 +123,10 @@ internal sealed class IdentityUserDirectory(
         var user = matches.FirstOrDefault();
 
         // The password changed, or the account went, since it was verified: what was verified says
-        // nothing of what the account keeps now. Refused, and not counted as a failed attempt.
-        if (user is null || user.PasswordHash != check.Against)
+        // nothing of what the account keeps now. Refused, and not counted as a failed attempt. Told by
+        // the stamp, which Identity changes with the password, and not by the hash: a hash of an
+        // older kind replaced by another sign-in meanwhile is still the same password's.
+        if (user is null || check.AccountId is null || user.SecurityStamp != check.Stamp)
         {
             return null;
         }
@@ -140,6 +144,8 @@ internal sealed class IdentityUserDirectory(
             return null;
         }
 
+        // The password is the same, so the stamp is left as it is, where Identity's own sign-in would
+        // have changed it: nothing that was true of the account is less so.
         if (check.Rehashed is not null)
         {
             user.PasswordHash = check.Rehashed;

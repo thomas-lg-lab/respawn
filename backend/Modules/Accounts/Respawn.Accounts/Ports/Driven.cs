@@ -17,13 +17,13 @@ public interface IUnitOfWork
 /// <summary>What verifying a sign-in's password said, before the sign-in's transaction. The use case
 /// only carries it from <see cref="IUserDirectory.CheckPasswordAsync"/> to
 /// <see cref="IUserDirectory.AuthenticateAsync"/>: what it holds is the directory's.</summary>
-public sealed class PasswordCheck(Guid? accountId, string? against, bool valid, string? rehashed)
+public sealed class PasswordCheck(Guid? accountId, string? stamp, bool valid, string? rehashed)
 {
     /// <summary>The account the e-mail is the one of, when it has a password; null otherwise.</summary>
     public Guid? AccountId { get; } = accountId;
 
-    /// <summary>The hash the password was verified against: the one the account kept then.</summary>
-    public string? Against { get; } = against;
+    /// <summary>The stamp the account carried when its password was read: it changes with the password.</summary>
+    public string? Stamp { get; } = stamp;
 
     public bool Valid { get; } = valid;
 
@@ -31,7 +31,8 @@ public sealed class PasswordCheck(Guid? accountId, string? against, bool valid, 
     public string? Rehashed { get; } = rehashed;
 }
 
-/// <summary>A password hashed for an account about to be created, before its transaction.</summary>
+/// <summary>A password hashed for an account about to be created, before its transaction. Made by
+/// <see cref="IUserDirectory.HashPasswordAsync"/> and by nothing else: what it holds is kept as it is.</summary>
 public sealed class HashedPassword(string hash)
 {
     public string Hash { get; } = hash;
@@ -66,7 +67,7 @@ public interface IUserDirectory
 
     /// <summary>The account a verified password signs in, or null, inside the sign-in's transaction:
     /// the failed attempts of one account are counted one by one. A locked account is refused like a
-    /// wrong password, and so is a password verified against a hash the account no longer keeps.</summary>
+    /// wrong password, and so is a password verified before the account's password changed.</summary>
     Task<Account?> AuthenticateAsync(PasswordCheck check, CancellationToken ct);
 
     Task LinkExternalIdentityAsync(Guid accountId, string issuer, string subject, CancellationToken ct);
