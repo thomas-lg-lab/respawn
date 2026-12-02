@@ -179,6 +179,43 @@ public sealed class LibraryService(
             ]);
     }
 
+    public async Task<NextGamesPage> GetNextGamesAsync(Guid ownerId, int offset, int limit, CancellationToken ct)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(offset);
+        ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(limit, Limits.NextGamesPage);
+
+        // The taste is the whole library's: everything it is made of is read for every game.
+        var games = await GamesAsync(ownerId, ct);
+        Guid[] ids = [.. games.Select(game => game.GameId)];
+        var facts = await catalogue.FindGameFactsAsync(ids, ct);
+        var weights = await catalogue.FindStoreTagWeightsAsync(ids, ct);
+        var tags = await catalogue.FindStoreTagsAsync(ids, ct);
+        // A tag and a genre or theme of the game database are told the same by their English names.
+        var names = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var tag in await catalogue.ListStoreTagNamesAsync(ct))
+        {
+            if (tag.Names.TryGetValue("en", out var english))
+            {
+                names[tag.Key] = english;
+            }
+        }
+
+        List<OwnedGame> owned =
+        [
+            .. games.Select(game => (facts.GetValueOrDefault(game.GameId) is { } said
+                ? game with { Genres = said.Genres, Themes = said.Themes, NormallySeconds = said.TimeToBeat?.Normally }
+                : game with { Genres = [], Themes = [] }) with { StoreTags = tags.GetValueOrDefault(game.GameId) ?? [] }),
+        ];
+
+        var inLibrary = ids.ToHashSet();
+        var setAside = (await library.ListSetAsideAsync(ownerId, clock.GetUtcNow() - NextGames.SetAsideFor, ct))
+            .Where(inLibrary.Contains)
+            .ToHashSet();
+        var ranked = NextGames.Rank(owned, weights, names, setAside);
+        return new NextGamesPage(ranked.Count, setAside.Count, [.. ranked.Skip(offset).Take(limit)]);
+    }
+
     public async Task<IReadOnlyList<OwnedGame>> GetMaybeFinishedAsync(Guid ownerId, CancellationToken ct)
     {
         var games = await GamesAsync(ownerId, ct);

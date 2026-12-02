@@ -17,7 +17,7 @@ partial class GamesDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261202100043_Favourites";
+    public override string LastMigrationId => "20261202153007_SetAside";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -592,6 +592,29 @@ partial class GamesDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("raw_snapshots", "games");
             });
 
+        modelBuilder.Entity("Respawn.Games.Infrastructure.Persistence.SetAsideRow", b =>
+            {
+                b.Property<Guid>("OwnerId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("owner_id");
+
+                b.Property<Guid>("GameId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("game_id");
+
+                b.Property<DateTimeOffset>("SetAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("set_at");
+
+                b.HasKey("OwnerId", "GameId")
+                    .HasName("pk_set_aside");
+
+                b.HasIndex("GameId")
+                    .HasDatabaseName("ix_set_aside_game_id");
+
+                b.ToTable("set_aside", "games");
+            });
+
         modelBuilder.Entity("Respawn.Games.Infrastructure.Persistence.StatusRow", b =>
             {
                 b.Property<Guid>("OwnerId")
@@ -1013,6 +1036,16 @@ partial class GamesDbContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("LinkedAccountId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .HasConstraintName("fk_raw_snapshots_linked_accounts_linked_account_id");
+            });
+
+        modelBuilder.Entity("Respawn.Games.Infrastructure.Persistence.SetAsideRow", b =>
+            {
+                b.HasOne("Respawn.Games.Infrastructure.Persistence.GameRow", null)
+                    .WithMany()
+                    .HasForeignKey("GameId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_set_aside_games_game_id");
             });
 
         modelBuilder.Entity("Respawn.Games.Infrastructure.Persistence.StatusRow", b =>

@@ -47,6 +47,8 @@ public sealed class GamesDbContext(DbContextOptions<GamesDbContext> options) : D
 
     public DbSet<NotFinishedRow> NotFinished => Set<NotFinishedRow>();
 
+    public DbSet<SetAsideRow> SetAside => Set<SetAsideRow>();
+
     public DbSet<StoreTagNameRow> StoreTagNames => Set<StoreTagNameRow>();
 
     public DbSet<StoreEntryTagRow> StoreEntryTags => Set<StoreEntryTagRow>();
@@ -295,6 +297,14 @@ public sealed class GamesDbContext(DbContextOptions<GamesDbContext> options) : D
             favourite.HasKey(f => new { f.OwnerId, f.GameId });
             favourite.HasIndex(f => f.GameId);
             favourite.HasOne<GameRow>().WithMany().HasForeignKey(f => f.GameId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<SetAsideRow>(aside =>
+        {
+            aside.ToTable("set_aside");
+            aside.HasKey(s => new { s.OwnerId, s.GameId });
+            aside.HasIndex(s => s.GameId);
+            aside.HasOne<GameRow>().WithMany().HasForeignKey(s => s.GameId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<NotFinishedRow>(answer =>

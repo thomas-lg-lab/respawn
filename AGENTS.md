@@ -52,7 +52,8 @@
   game and not by store entry (a status set by hand, whether it has no end, and its last "not finished" with the
   time played then: `GameStanding`; while none is set, a game of the library is playing or paused from its
   sessions, worked out at each read by `StatusFromPlay` and never kept; the games that may be finished are
-  worked out at each read too, by `MaybeFinished`), and what is read
+  worked out at each read too, by `MaybeFinished`; and so are the games to play next, scored against a taste
+  drawn from the whole library by `NextGames`, nothing kept of them but the games set aside), and what is read
   back of it all: one game as an owner sees it (`GameService`), and the time played by year, by month of a game and by game of a month, counted by one
   rule (`PlaytimeService`); and its connectors, one
   project per outside source behind a port of the core (`Respawn.Games.Steam`: the Steam Web API, and

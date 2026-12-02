@@ -1,0 +1,349 @@
+using Respawn.Games.Services;
+
+namespace Respawn.Games;
+
+/// <summary>What a game is made of, for the taste: a tag its store's players gave it, or a genre or a theme the
+/// game database gives it.</summary>
+public enum TasteFeatureKind
+{
+    /// <summary>A store's tag, by its key (<see cref="StoreTagKeys"/>).</summary>
+    StoreTag,
+
+    /// <summary>A genre, in the game database's words (<see cref="GameFacts.Genres"/>).</summary>
+    Genre,
+
+    /// <summary>A theme, likewise (<see cref="GameFacts.Themes"/>).</summary>
+    Theme,
+}
+
+/// <summary>One thing a game is made of: a store's tag by its key, or a genre or a theme by its words. A store's
+/// tag and a genre or a theme of the same name (Steam's "Open World", IGDB's "Open world") are one feature, said
+/// as the tag.</summary>
+public sealed record TasteFeature(TasteFeatureKind Kind, string Key);
+
+/// <summary>A tag a store's players gave a game, with its weight and its place among the game's tags.</summary>
+/// <param name="Key">The store and the tag's id in it (<see cref="StoreTagKeys"/>).</param>
+/// <param name="Weight">How much the store weighs it on the game: what it means is its share of the game's
+/// heaviest tag.</param>
+/// <param name="Rank">Its place among the game's tags, the heaviest at 0.</param>
+public sealed record WeightedStoreTag(string Key, int Weight, int Rank);
+
+/// <summary>Why a game is proposed: what it shares with the taste that weighs most in its score, and the games
+/// played closest to it that weigh most in the taste. Data, never a sentence: the front says it.</summary>
+/// <param name="Features">At most <see cref="NextGames.ReasonFeatures"/>, the heaviest first.</param>
+/// <param name="Like">At most <see cref="NextGames.ReasonGames"/>, the closest first.</param>
+public sealed record NextGameReason(IReadOnlyList<ReasonFeature> Features, IReadOnlyList<LikeGame> Like);
+
+/// <summary>A feature of a reason, and its share of the game's score, between 0 and 1.</summary>
+public sealed record ReasonFeature(TasteFeature Feature, double Share);
+
+/// <summary>A game played that a proposal is close to, with the time it was played.</summary>
+public sealed record LikeGame(Guid GameId, string? Name, TimeSpan? Playtime);
+
+/// <summary>Why a game is a candidate.</summary>
+public enum NextGameKind
+{
+    /// <summary>Never launched, and no status set.</summary>
+    Never,
+
+    /// <summary>Set "to play" by hand, launched or not.</summary>
+    ToPlay,
+
+    /// <summary>Paused, by hand or from its sessions, and played less than its normal duration (or it has none).</summary>
+    Paused,
+}
+
+/// <summary>A game proposed to play next, as in the library, with its score and why.</summary>
+/// <param name="Score">The cosine between the game and the taste, with the touches of <see cref="NextGames"/>:
+/// only the order means something.</param>
+public sealed record NextGame(OwnedGame Game, NextGameKind Kind, double Score, NextGameReason Reason);
+
+/// <summary>The games proposed, in order, and the part of them asked for.</summary>
+/// <param name="Total">How many games are proposed in all.</param>
+/// <param name="SetAside">How many games of the library are set aside today (<see cref="NextGames.SetAsideFor"/>).</param>
+/// <param name="Games">The part asked for.</param>
+public sealed record NextGamesPage(int Total, int SetAside, IReadOnlyList<NextGame> Games);
+
+/// <summary>
+/// The next game, stage 1: a taste worked out from what an owner played and said, and the games of their library
+/// they did not play through, scored against it. Worked out at each read, like <see cref="StatusFromPlay"/>, from
+/// what is kept anyway: nothing of it is stored but the games set aside.
+///
+/// A game is its features: the first tags its store's players gave it (<see cref="TagsKept"/>), each as strong as
+/// its weight against the game's heaviest, and the genres and themes of the game database
+/// (<see cref="GameDataStrength"/>); each feature weighed by how rare it is in the library (the logarithm of the
+/// games over the games that have it), so a tag every game has says little. The taste is the sum of the played
+/// games, each made of length one and weighed by its affinity (<see cref="Affinity"/>). A candidate's score is
+/// the cosine between it and the taste. Measured on a library of 1,309 games (R.0, 2 December 2026): both
+/// sources with the rarity give a top that holds; one source alone, or no rarity, does not.
+/// </summary>
+public static class NextGames
+{
+    /// <summary>The tags of a game kept, by their place: the first 16 (ranks 0 to 15), as measured.</summary>
+    public const int TagsKept = 16;
+
+    /// <summary>How strong a genre or a theme of the game database is, against a game's heaviest tag at 1.</summary>
+    public const double GameDataStrength = 0.6;
+
+    /// <summary>What a game set "to play" by hand gains: its owner said so.</summary>
+    public const double ToPlayBonus = 0.05;
+
+    /// <summary>What a paused game's score is multiplied by: a new game first, at a close score.</summary>
+    public const double PausedFactor = 0.9;
+
+    /// <summary>How many of the first proposals each lead with another feature (their reason's first): the
+    /// first proposals are spread over the sides of the taste, then the score alone orders the rest.</summary>
+    public const int Spread = 6;
+
+    /// <summary>The features a reason gives.</summary>
+    public const int ReasonFeatures = 3;
+
+    /// <summary>The played games a reason gives.</summary>
+    public const int ReasonGames = 2;
+
+    /// <summary>The least affinity a played game needs to be given as a reason: about an hour and a half, or a
+    /// game finished or loved.</summary>
+    public const double LikeAffinity = 0.5;
+
+    /// <summary>How long a game set aside is not proposed. Then it is a candidate again, and comes back only if
+    /// its score still places it.</summary>
+    public static readonly TimeSpan SetAsideFor = TimeSpan.FromDays(30);
+
+    /// <summary>What a game played says of the taste: the hours on a logarithm; under an hour, a little against;
+    /// finished by hand, at least 1 and half as much again; dropped by hand, against; a favourite, at least 1
+    /// and 3 more. A game never played and neither finished nor loved says nothing (0).</summary>
+    public static double Affinity(OwnedGame game)
+    {
+        var standing = game.Standing ?? GameStanding.None;
+        var hand = standing.Status is { Origin: StatusOrigin.Hand } set ? set.Status : (GameStatus?)null;
+        var favourite = standing.FavouriteSince is not null;
+        var hours = (game.Playtime ?? TimeSpan.Zero).TotalHours;
+        if (hours <= 0 && !favourite && hand != GameStatus.Finished)
+        {
+            return 0;
+        }
+
+        var affinity = hours < 1 ? -0.3 : Math.Log(1 + hours);
+        if (hand == GameStatus.Finished)
+        {
+            affinity = Math.Max(affinity, 1) * 1.5;
+        }
+
+        if (hand == GameStatus.Dropped)
+        {
+            affinity = -1;
+        }
+
+        if (favourite)
+        {
+            affinity = Math.Max(affinity, 1) + 3;
+        }
+
+        return affinity;
+    }
+
+    /// <summary>Why a game of the library is a candidate, or null when it is not: finished or dropped by hand,
+    /// said to have no end, being played, paused after its normal duration, missing from every store, or set
+    /// aside.</summary>
+    public static NextGameKind? KindOf(OwnedGame game, bool setAside)
+    {
+        var standing = game.Standing ?? GameStanding.None;
+        if (setAside || standing.EndlessSince is not null || game.Entries.All(entry => entry.MissingSince is not null))
+        {
+            return null;
+        }
+
+        return standing.Status switch
+        {
+            { Status: GameStatus.ToPlay } => NextGameKind.ToPlay,
+            { Status: GameStatus.Paused } when game.NormallySeconds is not > 0
+                || (game.Playtime ?? TimeSpan.Zero) < TimeSpan.FromSeconds(game.NormallySeconds.Value) => NextGameKind.Paused,
+            null when !OwnedGames.Launched(game) => NextGameKind.Never,
+            _ => null,
+        };
+    }
+
+    /// <summary>
+    /// The library's candidates, the best first: the first <see cref="Spread"/> each leading with another
+    /// feature, then by score. A game the taste shares nothing with is left out, and so is one with no feature.
+    /// </summary>
+    /// <param name="games">The library, each game with its genres, themes and normal duration as the game
+    /// database says them.</param>
+    /// <param name="tags">The tags of each game, by game.</param>
+    /// <param name="tagNames">The English name of each tag, by key, to know a tag and a genre or theme of the
+    /// same name as one.</param>
+    /// <param name="setAside">The games set aside today.</param>
+    public static List<NextGame> Rank(
+        IReadOnlyList<OwnedGame> games,
+        IReadOnlyDictionary<Guid, IReadOnlyList<WeightedStoreTag>> tags,
+        IReadOnlyDictionary<string, string> tagNames,
+        IReadOnlySet<Guid> setAside)
+    {
+        var features = games
+            .Select(game => (game, features: Features(game, tags.GetValueOrDefault(game.GameId) ?? [], tagNames)))
+            .Where(item => item.features.Count > 0)
+            .ToDictionary(item => item.game.GameId, item => item.features);
+
+        // The rarity of each feature in the library.
+        var counts = new Dictionary<TasteFeature, int>();
+        foreach (var feature in features.Values.SelectMany(game => game.Keys))
+        {
+            counts[feature] = counts.GetValueOrDefault(feature) + 1;
+        }
+
+        var rarity = counts.ToDictionary(count => count.Key, count => Math.Log((double)features.Count / count.Value));
+        var vectors = features.ToDictionary(
+            game => game.Key,
+            game => game.Value.ToDictionary(feature => feature.Key, feature => feature.Value * rarity[feature.Key]));
+
+        // The taste: each game played made of length one, weighed by what it says.
+        var byId = games.ToDictionary(game => game.GameId);
+        var affinities = games.ToDictionary(game => game.GameId, Affinity);
+        var taste = new Dictionary<TasteFeature, double>();
+        foreach (var (id, affinity) in affinities)
+        {
+            if (affinity == 0 || !vectors.TryGetValue(id, out var vector))
+            {
+                continue;
+            }
+
+            var length = Length(vector);
+            foreach (var (feature, value) in vector)
+            {
+                taste[feature] = taste.GetValueOrDefault(feature) + (affinity * value / length);
+            }
+        }
+
+        var tasteLength = Length(taste);
+        if (tasteLength == 0)
+        {
+            return [];
+        }
+
+        // The games a reason may give: played enough to say something, in the order of the library.
+        var liked = affinities.Where(game => game.Value > LikeAffinity && vectors.ContainsKey(game.Key)).Select(game => game.Key).ToList();
+
+        var scored = new List<(NextGame Next, TasteFeature Lead)>();
+        foreach (var game in games)
+        {
+            if (!vectors.TryGetValue(game.GameId, out var vector) || KindOf(game, setAside.Contains(game.GameId)) is not { } kind)
+            {
+                continue;
+            }
+
+            var shares = vector
+                .Select(feature => (feature.Key, Part: feature.Value * taste.GetValueOrDefault(feature.Key)))
+                .Where(feature => feature.Part > 0)
+                .OrderByDescending(feature => feature.Part)
+                .ThenBy(feature => feature.Key.Key, StringComparer.Ordinal)
+                .ToList();
+            if (shares.Count == 0)
+            {
+                continue;
+            }
+
+            var length = Length(vector);
+            var score = vector.Sum(feature => feature.Value * taste.GetValueOrDefault(feature.Key)) / (length * tasteLength);
+            score = kind switch
+            {
+                NextGameKind.ToPlay => score + ToPlayBonus,
+                NextGameKind.Paused => score * PausedFactor,
+                _ => score,
+            };
+
+            var total = shares.Sum(feature => feature.Part);
+            var like = liked
+                .Where(id => id != game.GameId)
+                .Select(id => (id, Closeness: Cosine(vector, length, vectors[id]) * affinities[id]))
+                .Where(other => other.Closeness > 0)
+                .OrderByDescending(other => other.Closeness)
+                .ThenBy(other => other.id)
+                .Take(ReasonGames)
+                .Select(other => new LikeGame(other.id, byId[other.id].Name, byId[other.id].Playtime))
+                .ToList();
+            var reason = new NextGameReason(
+                [.. shares.Take(ReasonFeatures).Select(feature => new ReasonFeature(feature.Key, feature.Part / total))],
+                like);
+            scored.Add((new NextGame(game, kind, score, reason), shares[0].Key));
+        }
+
+        // The best first; two games of the same score by name, then by id: an order that never depends on chance.
+        scored.Sort((a, b) =>
+        {
+            var order = b.Next.Score.CompareTo(a.Next.Score);
+            if (order != 0)
+            {
+                return order;
+            }
+
+            order = StringComparer.InvariantCultureIgnoreCase.Compare(a.Next.Game.Name, b.Next.Game.Name);
+            return order != 0 ? order : a.Next.Game.GameId.CompareTo(b.Next.Game.GameId);
+        });
+
+        // The first proposals spread: one whose lead is already the lead of one chosen waits its turn.
+        var first = new List<NextGame>();
+        var leads = new HashSet<TasteFeature>();
+        foreach (var (next, lead) in scored)
+        {
+            if (first.Count == Spread)
+            {
+                break;
+            }
+
+            if (leads.Add(lead))
+            {
+                first.Add(next);
+            }
+        }
+
+        var taken = first.Select(next => next.Game.GameId).ToHashSet();
+        return [.. first, .. scored.Select(item => item.Next).Where(next => !taken.Contains(next.Game.GameId))];
+    }
+
+    /// <summary>A game's features and their strength. A tag and a genre or theme of the same name are one, said
+    /// as the tag, as strong as the stronger.</summary>
+    private static Dictionary<TasteFeature, double> Features(
+        OwnedGame game, IReadOnlyList<WeightedStoreTag> tags, IReadOnlyDictionary<string, string> tagNames)
+    {
+        var strengths = new Dictionary<TasteFeature, double>();
+        var named = new Dictionary<string, TasteFeature>(StringComparer.OrdinalIgnoreCase);
+        var heaviest = tags.Count > 0 ? tags.Max(tag => tag.Weight) : 0;
+        if (heaviest > 0)
+        {
+            foreach (var tag in tags.Where(tag => tag.Rank < TagsKept && tag.Weight > 0))
+            {
+                var feature = new TasteFeature(TasteFeatureKind.StoreTag, tag.Key);
+                strengths[feature] = Math.Max(strengths.GetValueOrDefault(feature), (double)tag.Weight / heaviest);
+                if (tagNames.TryGetValue(tag.Key, out var name))
+                {
+                    named.TryAdd(name.Trim(), feature);
+                }
+            }
+        }
+
+        void Add(TasteFeatureKind kind, IReadOnlyList<string>? words)
+        {
+            foreach (var word in words ?? [])
+            {
+                var feature = named.TryGetValue(word.Trim(), out var tag) ? tag : new TasteFeature(kind, word);
+                strengths[feature] = Math.Max(strengths.GetValueOrDefault(feature), GameDataStrength);
+            }
+        }
+
+        Add(TasteFeatureKind.Genre, game.Genres);
+        Add(TasteFeatureKind.Theme, game.Themes);
+        return strengths;
+    }
+
+    private static double Length<TKey>(IReadOnlyDictionary<TKey, double> vector)
+        where TKey : notnull =>
+        Math.Sqrt(vector.Values.Sum(value => value * value));
+
+    private static double Cosine(IReadOnlyDictionary<TasteFeature, double> a, double aLength, IReadOnlyDictionary<TasteFeature, double> b)
+    {
+        var bLength = Length(b);
+        return aLength == 0 || bLength == 0
+            ? 0
+            : a.Sum(feature => feature.Value * b.GetValueOrDefault(feature.Key)) / (aLength * bLength);
+    }
+}

@@ -20,6 +20,9 @@ public sealed class LibraryController(ILibraryService library, IPlaytimeService 
     /// <summary>The games one answer holds when the request names no limit.</summary>
     private const int DefaultLimit = 100;
 
+    /// <summary>The proposals one answer holds when the request names no limit.</summary>
+    private const int NextGamesLimit = 10;
+
     [HttpGet("library")]
     [Authorize]
     [EndpointSummary("The games the signed-in account owns")]
@@ -54,6 +57,31 @@ public sealed class LibraryController(ILibraryService library, IPlaytimeService 
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
     public async Task<MaybeFinishedResponse> MaybeFinished(CancellationToken ct) =>
         new([.. (await library.GetMaybeFinishedAsync(Caller.Id(User), ct)).Select(LibraryGameResponse.From)]);
+
+    [HttpGet("library/next-games")]
+    [Authorize]
+    [EndpointSummary("The games proposed to the signed-in account to play next")]
+    [EndpointDescription(
+        "The games of the library it has not played through, the closest to its taste first, each as in the "
+        + "library with why it is proposed. The taste is worked out at each request from what it played (the "
+        + "hours, on a logarithm), finished, dropped and loved, over the tags of the stores' players and IGDB's "
+        + "genres and themes. Proposed: a game never launched, one set to play by hand, and one paused before its "
+        + "normal duration. Left out: a game being played, finished or dropped by hand, said to have no end, no "
+        + "longer listed by any store, or set aside in the last 30 days. The first six each lead with another "
+        + "feature, so they do not all look alike. Read it in parts with offset and limit.")]
+    [ProducesResponseType<NextGamesResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<NextGamesResponse> Next(
+        [FromQuery, Range(0, int.MaxValue), Description("How many proposals to skip.")]
+        int offset = 0,
+        [FromQuery, Range(1, Limits.NextGamesPage), Description("The most proposals to answer with.")]
+        int limit = NextGamesLimit,
+        CancellationToken ct = default)
+    {
+        var page = await library.GetNextGamesAsync(Caller.Id(User), offset, limit, ct);
+        return new NextGamesResponse(page.Total, offset, limit, page.SetAside, [.. page.Games.Select(NextGameResponse.From)]);
+    }
 
     [HttpGet("library/stats")]
     [Authorize]

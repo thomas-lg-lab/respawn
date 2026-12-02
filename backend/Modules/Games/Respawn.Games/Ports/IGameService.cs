@@ -24,6 +24,12 @@ public interface IGameService
     /// <exception cref="GamesException"><see cref="GamesError.UnknownGame"/>.</exception>
     Task<GameStanding> SetFavouriteAsync(Guid ownerId, Guid gameId, bool favourite, DateTimeOffset? since, CancellationToken ct);
 
+    /// <summary>Sets a game aside from the next games for the owner, from now for
+    /// <see cref="NextGames.SetAsideFor"/>, or takes that back (an undo). Set aside again, its time starts
+    /// again. Then the game is a candidate like any other.</summary>
+    /// <exception cref="GamesException"><see cref="GamesError.UnknownGame"/>.</exception>
+    Task SetAsideAsync(Guid ownerId, Guid gameId, bool setAside, CancellationToken ct);
+
     /// <summary>Answers that a game offered as maybe finished is not (<see cref="MaybeFinished"/>), for the
     /// owner alone, with the time they played it so far: it is not offered again until played half as long
     /// again. Said again, the answer takes the time of now. False takes the answer back, and the game is

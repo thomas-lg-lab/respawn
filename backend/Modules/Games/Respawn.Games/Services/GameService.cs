@@ -72,6 +72,12 @@ public sealed class GameService(
         return await StandingAsync(ownerId, gameId, ct);
     }
 
+    public async Task SetAsideAsync(Guid ownerId, Guid gameId, bool setAside, CancellationToken ct)
+    {
+        _ = await catalogue.FindGameAsync(gameId, ct) ?? throw new GamesException(GamesError.UnknownGame);
+        await library.SetAsideAsync(ownerId, gameId, setAside, clock.GetUtcNow(), ct);
+    }
+
     public async Task<GameStanding> SetNotFinishedAsync(Guid ownerId, Guid gameId, bool notFinished, CancellationToken ct)
     {
         _ = await catalogue.FindGameAsync(gameId, ct) ?? throw new GamesException(GamesError.UnknownGame);

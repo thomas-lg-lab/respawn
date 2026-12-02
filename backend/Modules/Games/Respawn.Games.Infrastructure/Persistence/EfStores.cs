@@ -702,6 +702,33 @@ internal sealed class EfCatalogue(GamesDbContext db) : ICatalogue
                 ]);
     }
 
+    public async Task<IReadOnlyDictionary<Guid, IReadOnlyList<WeightedStoreTag>>> FindStoreTagWeightsAsync(
+        IReadOnlyCollection<Guid> gameIds, CancellationToken ct)
+    {
+        Guid[] ids = [.. gameIds];
+        var rows = await (
+            from e in db.StoreEntries.AsNoTracking().Where(e => ids.Contains(e.GameId))
+            join t in db.StoreEntryTags.AsNoTracking() on e.Id equals t.StoreEntryId
+            select new { e.GameId, e.Source, EntryId = e.Id, t.TagId, t.Weight, t.Rank })
+            .ToListAsync(ct);
+
+        // One entry's tags whole, the first in the order the game's facts are read.
+        return rows
+            .GroupBy(row => row.GameId)
+            .ToDictionary(
+                game => game.Key,
+                game =>
+                {
+                    var first = game.OrderBy(row => row.Source, StringComparer.Ordinal).ThenBy(row => row.EntryId).First().EntryId;
+                    return (IReadOnlyList<WeightedStoreTag>)
+                    [
+                        .. game.Where(row => row.EntryId == first)
+                            .OrderBy(row => row.Rank)
+                            .Select(row => new WeightedStoreTag(StoreTagKeys.Of(row.Source, row.TagId), row.Weight, row.Rank)),
+                    ];
+                });
+    }
+
     public async Task<DateTimeOffset?> FindStoreTagNamesReadAtAsync(string store, CancellationToken ct) =>
         await db.StoreTagNames.AsNoTracking().Where(n => n.Source == store).MaxAsync(n => (DateTimeOffset?)n.ReadAt, ct);
 
@@ -1096,6 +1123,25 @@ internal sealed class EfLibraryStore(GamesDbContext db) : ILibraryStore
             """,
             ct);
     }
+
+    public async Task SetAsideAsync(Guid ownerId, Guid gameId, bool setAside, DateTimeOffset at, CancellationToken ct)
+    {
+        if (!setAside)
+        {
+            await db.SetAside.Where(s => s.OwnerId == ownerId && s.GameId == gameId).ExecuteDeleteAsync(ct);
+            return;
+        }
+
+        await db.Database.ExecuteSqlAsync(
+            $"""
+            INSERT INTO games.set_aside (owner_id, game_id, set_at) VALUES ({ownerId}, {gameId}, {at})
+            ON CONFLICT (owner_id, game_id) DO UPDATE SET set_at = excluded.set_at
+            """,
+            ct);
+    }
+
+    public async Task<IReadOnlyList<Guid>> ListSetAsideAsync(Guid ownerId, DateTimeOffset since, CancellationToken ct) =>
+        await db.SetAside.AsNoTracking().Where(s => s.OwnerId == ownerId && s.SetAt > since).Select(s => s.GameId).ToListAsync(ct);
 
     public async Task SetNotFinishedAsync(Guid ownerId, Guid gameId, TimeSpan? playtime, DateTimeOffset at, CancellationToken ct)
     {

@@ -171,6 +171,11 @@ public interface ICatalogue
     /// entries, each once, the heaviest on its entry first. A game with none is left out.</summary>
     Task<IReadOnlyDictionary<Guid, IReadOnlyList<string>>> FindStoreTagsAsync(IReadOnlyCollection<Guid> gameIds, CancellationToken ct);
 
+    /// <summary>The tags of each of these games with their weight and place, as one of its store entries has
+    /// them: the first that has any, by store then entry, never tags mixed from two. A game with none is left
+    /// out.</summary>
+    Task<IReadOnlyDictionary<Guid, IReadOnlyList<WeightedStoreTag>>> FindStoreTagWeightsAsync(IReadOnlyCollection<Guid> gameIds, CancellationToken ct);
+
     /// <summary>Every tag the catalogue holds a name of, with its names, in no order.</summary>
     Task<IReadOnlyList<NamedStoreTag>> ListStoreTagNamesAsync(CancellationToken ct);
 
@@ -260,6 +265,13 @@ public interface ILibraryStore
     /// <summary>Notes that the owner says a game is a favourite, at that moment, or forgets it. Said again,
     /// it keeps its first date.</summary>
     Task SetFavouriteAsync(Guid ownerId, Guid gameId, bool favourite, DateTimeOffset at, CancellationToken ct);
+
+    /// <summary>Notes that the owner set a game aside at that moment, in the place of the time they did
+    /// before, or forgets it.</summary>
+    Task SetAsideAsync(Guid ownerId, Guid gameId, bool setAside, DateTimeOffset at, CancellationToken ct);
+
+    /// <summary>The games the owner set aside since that moment, in no order.</summary>
+    Task<IReadOnlyList<Guid>> ListSetAsideAsync(Guid ownerId, DateTimeOffset since, CancellationToken ct);
 
     /// <summary>Keeps the owner's answer that a game is not finished, with the time played when it was
     /// given and at that moment, in the place of the one they gave before; null forgets it.</summary>
