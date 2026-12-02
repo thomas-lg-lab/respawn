@@ -96,6 +96,33 @@ describe('Library', () => {
     );
   });
 
+  it('says under a cover only the status the account gave, after the playtime', async () => {
+    const said = (value: StatusValue, setBy: 'hand' | 'play') => ({
+      value,
+      set_by: setBy,
+      since: '2026-12-01T10:00:00Z',
+    });
+    const [celeste, hades, pokemon, portal] = library();
+    const { screen } = await open([
+      { ...celeste!, status: said('to_play', 'hand') },
+      { ...hades!, status: said('finished', 'hand') },
+      { ...pokemon!, status: said('dropped', 'hand') },
+      { ...portal!, status: said('playing', 'play') },
+    ]);
+
+    const finished = row(screen, 'Hades');
+    expect(text(finished, '[data-playtime]')).toBe('100 h');
+    expect(text(finished, '[data-said]')).toBe('Fini');
+    expect(finished.querySelector('[data-said]')!.hasAttribute('data-after-playtime')).toBe(true);
+    expect(text(row(screen, 'Celeste'), '[data-said]')).toBe('À jouer');
+    // Alone when no store said a playtime.
+    const dropped = row(screen, 'Pokémon');
+    expect(text(dropped, '[data-said]')).toBe('Abandonné');
+    expect(dropped.querySelector('[data-said]')!.hasAttribute('data-after-playtime')).toBe(false);
+    // Worked out from the sessions: nothing said, the playtime and the home say it already.
+    expect(row(screen, 'Portal 2').querySelector('[data-said]')).toBeNull();
+  });
+
   it('shows the same games as a list on request, and this browser remembers it', async () => {
     const { harness, screen } = await open();
 
