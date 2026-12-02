@@ -12,8 +12,8 @@
       rsButton
       type="button"
       data-sync-now
-      [disabled]="syncing() || unlinking()"
-      (click)="syncNow.emit()"
+      [attr.aria-disabled]="syncing() || unlinking() || null"
+      (click)="askSync()"
     >
       <svg lucideRefreshCw class="size-icon"></svg>
       {{ t('account.sync.now') }}

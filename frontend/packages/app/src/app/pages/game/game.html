@@ -224,6 +224,8 @@
   } @else if (game.isError()) {
     <rs-query-failure data-game-refused [error]="game.error()" (retry)="game.refetch()" />
   } @else {
+    <!-- The game's name is the page's heading once it is read: until then, heard and not drawn. -->
+    <h1 class="sr-only">{{ t('game.title') }}</h1>
     <rs-placeholder class="flex flex-col gap-5" [label]="t('game.loading')">
       <rs-skeleton class="h-40 wide:h-61" />
       <rs-skeleton class="h-27" />

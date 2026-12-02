@@ -1,10 +1,16 @@
 <div class="flex min-h-dvh flex-col wide:flex-row" *transloco="let t">
   <rs-sign-in-art class="wide:flex-1" [tagline]="t('signIn.tagline')" />
 
-  <main class="flex flex-1 items-center justify-center px-4 py-10 wide:px-8">
+  <!-- Focused once this screen is shown after another: the root puts it here, never the keyboard. -->
+  <main
+    class="flex flex-1 items-center justify-center px-4 py-10 outline-none wide:px-8"
+    tabindex="-1"
+  >
     <div class="flex w-full max-w-95 flex-col gap-5">
       @switch (view()) {
         @case ('loading') {
+          <!-- Heard and not drawn: the form's own heading comes with a line above it. -->
+          <h1 class="sr-only">{{ t('signIn.title') }}</h1>
           <p class="text-muted" role="status">{{ t('signIn.loading') }}</p>
         }
         @case ('unavailable') {

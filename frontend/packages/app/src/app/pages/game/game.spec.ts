@@ -161,6 +161,21 @@ describe('Game', () => {
     return { harness, server, screen: harness.fixture.nativeElement as HTMLElement };
   }
 
+  it('heads the page while the game is on its way, and names the document after it once read', async () => {
+    // The document as it is served, before the app names it.
+    document.title = 'respawn';
+    const { harness, server, screen } = await open(null);
+    try {
+      // Not `whenStable`: the screen is not at rest while the game is on its way.
+      await vi.waitFor(() => expect(text(screen, 'h1')).toBe('Jeu'));
+    } finally {
+      await answerAll(server, eldenRing());
+      await harness.fixture.whenStable();
+    }
+    expect(text(screen, 'h1')).toBe('Elden Ring');
+    expect(document.title).toBe('Elden Ring · respawn');
+  });
+
   /** Everything the page shows, asked again after a change: the game, its months, the library's. */
   async function answerAll(server: ReturnType<typeof api>, game: Game, played = months()) {
     await server.answer(`/games/${ID}`, game);
@@ -191,6 +206,18 @@ describe('Game', () => {
 
   beforeEach(() => localStorage.clear());
   afterEach(() => api().http.verify());
+
+  it('says a month pressed by its name, its time and its place, not by the list of its games', async () => {
+    const { screen } = await open();
+    expect(screen.querySelector('[data-month-games]')).not.toBeNull();
+
+    const live = [...screen.querySelectorAll('[aria-live]')].filter((each) =>
+      each.closest('[data-month-detail]'),
+    );
+    expect(live).toHaveLength(1);
+    expect(live[0]!.querySelector('[data-month-name]')).not.toBeNull();
+    expect(live[0]!.querySelector('[data-month-games]')).toBeNull();
+  });
 
   it('says the game, where it stands, and the way to it on Steam', async () => {
     const { screen } = await open();

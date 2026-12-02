@@ -2,6 +2,8 @@ import {
   type AnimationCallbackEvent,
   Component,
   ElementRef,
+  Injector,
+  afterNextRender,
   computed,
   inject,
   signal,
@@ -69,6 +71,7 @@ export class MaybeFinished {
   private readonly gameQueries = inject(GameQueries);
   private readonly language = inject(LanguageSetting);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
 
   protected readonly currentLanguage = this.language.current;
 
@@ -144,6 +147,7 @@ export class MaybeFinished {
     this.promoted = this.lean();
     this.lean.set(0);
     this.given.update((given) => [...given, said]);
+    if (!this.current()) this.reachEnd();
     void this.sent(this.send(game, answer, true)).then(
       () => this.settled(),
       () => {
@@ -152,6 +156,17 @@ export class MaybeFinished {
         this.refused.set('answer');
         this.settled();
       },
+    );
+  }
+
+  /**
+   * The last card was answered: the buttons that answered it are gone, and the card that says
+   * the deck is done takes the focus, by its heading, so the end is heard.
+   */
+  private reachEnd(): void {
+    afterNextRender(
+      () => this.host.nativeElement.querySelector<HTMLElement>('[data-deck-done] h2')?.focus(),
+      { injector: this.injector },
     );
   }
 

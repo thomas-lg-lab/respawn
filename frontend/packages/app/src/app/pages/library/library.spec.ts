@@ -938,6 +938,88 @@ describe('Library', () => {
     expect(names(screen)).toHaveLength(4);
   });
 
+  describe('the focus, when what was pressed leaves', () => {
+    const menu = (screen: HTMLElement, kind: string) =>
+      screen.querySelector<HTMLButtonElement>(`[data-filter-menu="${kind}"]`)!;
+    const panel = (screen: HTMLElement, kind: string) =>
+      screen.querySelector<HTMLElement>(`[data-filter-panel="${kind}"]`)!;
+    const choices = (screen: HTMLElement, kind: string) =>
+      [...panel(screen, kind).querySelectorAll('[data-choice]')].map((each) =>
+        [...each.querySelectorAll('span')].map((part) => part.textContent?.trim()).join(' '),
+      );
+    const press = (button: HTMLElement) => {
+      button.focus();
+      button.click();
+    };
+
+    it('goes from a chip pressed to the one that takes its place, then to the first menu', async () => {
+      const { harness, screen } = await open(
+        library(),
+        'fr',
+        '/library?genre=Indie&genre=Platform&sort=name',
+      );
+
+      press(screen.querySelector<HTMLButtonElement>('[data-chip="tag:Indie"]')!);
+      await harness.fixture.whenStable();
+      expect(screen.querySelector('[data-chip="tag:Indie"]')).toBeNull();
+      expect(document.activeElement).toBe(screen.querySelector('[data-chip="tag:Platform"]'));
+
+      press(screen.querySelector<HTMLButtonElement>('[data-chip="tag:Platform"]')!);
+      await harness.fixture.whenStable();
+      expect(screen.querySelector('[data-chip]')).toBeNull();
+      expect(document.activeElement).toBe(menu(screen, 'genres'));
+    });
+
+    it('goes from "clear the search" to the first menu', async () => {
+      const { harness, screen } = await open(library(), 'fr', '/library?q=po');
+
+      press(screen.querySelector<HTMLButtonElement>('[data-search-clear]')!);
+      await harness.fixture.whenStable();
+      expect(screen.querySelector('[data-search-clear]')).toBeNull();
+      expect(document.activeElement).toBe(menu(screen, 'genres'));
+    });
+
+    it('stays on the "clear" of a menu once nothing is left to clear', async () => {
+      const { harness, screen } = await open(library(), 'fr', '/library?genre=Indie');
+      menu(screen, 'genres').click();
+      await harness.fixture.whenStable();
+      const clear = panel(screen, 'genres').querySelector<HTMLButtonElement>(
+        '[data-filter-clear]',
+      )!;
+
+      press(clear);
+      await harness.fixture.whenStable();
+      expect(screen.querySelector('[data-chip]')).toBeNull();
+      expect(clear.getAttribute('aria-disabled')).toBe('true');
+      expect(document.activeElement).toBe(clear);
+      // Pressed again, it asks nothing.
+      clear.click();
+      await harness.fixture.whenStable();
+      expect(TestBed.inject(Location).path()).toBe('/library');
+    });
+
+    it('keeps the rows of a menu in their places while it is open', async () => {
+      const { harness, screen } = await open(library(), 'fr', '/library?sort=name');
+      menu(screen, 'genres').click();
+      await harness.fixture.whenStable();
+      expect(choices(screen, 'genres')).toEqual(['Indie 2', 'Platform 1', 'Role-playing (RPG) 1']);
+
+      panel(screen, 'genres')
+        .querySelector<HTMLInputElement>('[data-choice="Role-playing (RPG)"] input')!
+        .click();
+      await harness.fixture.whenStable();
+      // The row ticked stays where it was; a genre no game left bears is no longer offered.
+      expect(choices(screen, 'genres')).toEqual(['Indie 1', 'Role-playing (RPG) 1']);
+
+      // Opened again, the ticked ones come first.
+      menu(screen, 'genres').click();
+      await harness.fixture.whenStable();
+      menu(screen, 'genres').click();
+      await harness.fixture.whenStable();
+      expect(choices(screen, 'genres')).toEqual(['Role-playing (RPG) 1', 'Indie 1']);
+    });
+  });
+
   it('speaks English too', async () => {
     asList();
     const { screen } = await open(library(), 'en');

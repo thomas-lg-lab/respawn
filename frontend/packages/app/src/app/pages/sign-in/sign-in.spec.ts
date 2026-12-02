@@ -238,6 +238,20 @@ describe('SignIn', () => {
     );
   });
 
+  it('heads the screen while it asks what the instance offers', async () => {
+    configureApp('fr');
+    const fixture = TestBed.createComponent(SignIn);
+    const screen = fixture.nativeElement as HTMLElement;
+    const sent = await api().request('/config');
+
+    try {
+      await vi.waitFor(() => expect(title(screen)).toBe('Connexion'));
+    } finally {
+      sent.flush(SIGN_IN_OPTIONS);
+      await fixture.whenStable();
+    }
+  });
+
   it('says that the instance cannot answer, and tries again when asked', async () => {
     configureApp('fr');
     const fixture = TestBed.createComponent(SignIn);

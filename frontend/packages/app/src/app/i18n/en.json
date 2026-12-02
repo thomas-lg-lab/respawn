@@ -1,6 +1,7 @@
 {
   "app": {
     "loading": "Loading…",
+    "title": "{{ screen }} · {{ app }}",
     "retry": "Try again",
     "unknown": "—"
   },
@@ -418,6 +419,14 @@
       "3": "The last year",
       "4": "Older"
     },
+    "tile": "{{ name }}, {{ time }}, {{ recency }}",
+    "recency": {
+      "1": "last session in the last two weeks",
+      "2": "last session in the last three months",
+      "3": "last session in the last year",
+      "4": "last session longer ago"
+    },
+    "band": "{{ others }}, {{ time }}",
     "othersBand": "+ {{ others }}",
     "othersCaption": "The other games are together under the map, not to scale.",
     "othersLink": "Browse them in the library",
@@ -440,6 +449,7 @@
   },
   "game": {
     "unnamed": "Unnamed game",
+    "title": "Game",
     "othersOne": "{{ count }} other game",
     "othersMany": "{{ count }} other games",
     "noCover": "No cover",

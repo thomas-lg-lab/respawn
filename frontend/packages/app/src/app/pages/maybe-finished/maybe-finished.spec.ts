@@ -113,6 +113,35 @@ describe('Maybe finished', () => {
     ]);
   });
 
+  it('says the last answer alone, and gives the focus to the end of the deck once the buttons go', async () => {
+    const [hades, celeste] = offered();
+    const { harness, server, screen } = await open([hades!, celeste!]);
+
+    answer(screen, 'finished').click();
+    (await server.request(`/games/${hades!.game_id}/status`)).flush(
+      standing({ status: { value: 'finished', set_by: 'hand', since: SINCE } }),
+    );
+    await harness.fixture.whenStable();
+    // The sentence is the live region, not the buttons beside it.
+    const live = [
+      ...screen.querySelectorAll(
+        '[data-last-answer] [role="status"], [data-last-answer][role="status"]',
+      ),
+    ];
+    expect(live.map((each) => each.textContent.trim())).toEqual(['Hades : fini.']);
+
+    const last = answer(screen, 'not_finished');
+    last.focus();
+    last.click();
+    (await server.request(`/games/${celeste!.game_id}/not-finished`)).flush(
+      standing({ not_finished: { playtime_seconds: 19 * HOUR, at: SINCE } }),
+    );
+    await harness.fixture.whenStable();
+
+    expect(screen.querySelector('[data-answers]')).toBeNull();
+    expect(document.activeElement).toBe(screen.querySelector('[data-deck-done] h2'));
+  });
+
   it('answers each game with a button, then counts what was said', async () => {
     const [hades, celeste, factorio] = offered();
     const { harness, server, screen } = await open([hades!, celeste!, factorio!]);

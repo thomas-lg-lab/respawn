@@ -411,11 +411,30 @@ describe('Home', () => {
     expect(text(screen, '[data-figure="total"] .figure')).toBe('612 h');
   });
 
+  it('heads the screen while the accounts are on their way', async () => {
+    const { harness, server, arrived, screen } = await start('/');
+    await server.answer('/me', ACCOUNT);
+    await arrived;
+    try {
+      // Not `whenStable`: the screen is not at rest while the accounts are on their way.
+      await vi.waitFor(() => expect(text(screen, 'h1')).toBe('Accueil'));
+    } finally {
+      await server.home([]);
+      await harness.fixture.whenStable();
+    }
+  });
+
   it('says that a sync is running, and offers no second one', async () => {
-    const { screen } = await open([linkedAccount({ running: true })]);
+    const { server, screen } = await open([linkedAccount({ running: true })]);
 
     expect(text(screen, '[data-sync-notice="running"]')).toContain('Synchronisation avec Steam');
-    expect(screen.querySelector<HTMLButtonElement>('[data-sync-now]')?.disabled).toBe(true);
+    const syncNow = screen.querySelector<HTMLButtonElement>('[data-sync-now]')!;
+    // Unavailable, and still focusable: pressed, it asks nothing (`verify` fails on a request).
+    expect(syncNow.getAttribute('aria-disabled')).toBe('true');
+    expect(syncNow.disabled).toBe(false);
+    syncNow.click();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(server.http.match(`/api/v1${SYNC}`)).toEqual([]);
   });
 
   it('points out a last success that is old, until it is put away', async () => {
@@ -460,6 +479,24 @@ describe('Home', () => {
     await settled(harness, server, [linked]);
 
     expect(text(screen, '[data-sync-refused]')).toBe('Une synchronisation est déjà en cours.');
+  });
+
+  it('gives the focus back to what asked for the sync once its refusal is put away', async () => {
+    const linked = linkedAccount();
+    const { harness, server, screen } = await open([linked]);
+    const syncNow = screen.querySelector<HTMLButtonElement>('[data-sync-now]')!;
+    syncNow.focus();
+    syncNow.click();
+    await server.refuse(SYNC, 429, 'too_many_requests');
+    await settled(harness, server, [linked]);
+
+    const dismiss = screen.querySelector<HTMLButtonElement>('[data-refusal-dismiss]')!;
+    dismiss.focus();
+    dismiss.click();
+    await harness.fixture.whenStable();
+
+    expect(screen.querySelector('[data-sync-refused]')).toBeNull();
+    expect(document.activeElement).toBe(screen.querySelector('[data-sync-now]'));
   });
 
   it('stops saying a sync was refused once a sync ended, or when it is put away', async () => {

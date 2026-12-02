@@ -59,6 +59,11 @@ export class LinkedAccount {
   /** The visitor asked to unlink, and has not confirmed yet. */
   protected readonly confirming = signal(false);
 
+  /** Nothing is asked while a sync runs, nor of an account that is being unlinked. */
+  protected askSync(): void {
+    if (!this.syncing() && !this.unlinking()) this.syncNow.emit();
+  }
+
   /**
    * Asking and taking it back each replace the button pressed by another: the focus goes to
    * the one that took its place (cancel when asking: the harmless one) rather than falling to

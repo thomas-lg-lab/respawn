@@ -89,8 +89,8 @@
         type="button"
         class="w-auto"
         data-filter-clear
-        [disabled]="!picked()"
-        (click)="cleared.emit()"
+        [attr.aria-disabled]="!picked() || null"
+        (click)="clear()"
       >
         {{ t('clear') }}
       </button>

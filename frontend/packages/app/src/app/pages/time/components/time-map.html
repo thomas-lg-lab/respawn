@@ -33,7 +33,9 @@
         [style.height.%]="tile.height"
         [style.transform-origin]="tile.origin"
         [attr.aria-pressed]="tile.item.id === selected()"
-        [attr.aria-label]="name + ', ' + time"
+        [attr.aria-label]="
+          t('time.tile', { name, time, recency: t('time.recency.' + tile.item.recency) })
+        "
         [attr.data-tile]="tile.item.id"
         [attr.data-recency]="tile.item.recency"
         (click)="picked.emit(tile.item.id)"
@@ -98,7 +100,7 @@
         type="button"
         class="flex h-11 shrink-0 items-center rounded-b-card justify-between gap-3 bg-surface-2 px-3 text-left text-text hover:brightness-110 focus-visible:-outline-offset-6 aria-pressed:inset-ring-2 aria-pressed:inset-ring-text"
         [attr.aria-pressed]="rest.id === selected()"
-        [attr.aria-label]="name + ', ' + time"
+        [attr.aria-label]="t('time.band', { others: name, time })"
         data-tile="others"
         (click)="picked.emit(rest.id)"
       >
