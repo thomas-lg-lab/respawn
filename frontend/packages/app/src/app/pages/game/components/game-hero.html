@@ -16,40 +16,59 @@
     class="relative grid grid-cols-[auto_minmax(0,1fr)] grid-rows-[1fr_auto] items-end gap-x-7 gap-y-2 p-4 group-data-banded/hero:-mt-11 group-data-banded/hero:pt-0 wide:grid-cols-[auto_minmax(0,1fr)_auto] wide:px-7 wide:py-6 wide:group-data-tagged/hero:grid-rows-[1fr_auto_auto] wide:group-data-banded/hero:-mt-18 wide:group-data-banded/hero:pt-0"
   >
     <!-- Decoration: the title is written beside it. With more than one source of a cover, the cover
-       is the way to choose among them, and stays one when it could not be shown. -->
-    @if (choosable()) {
-      <rs-cover-choice
-        class="row-span-2 group-data-banded/hero:self-start w-22 shrink-0 wide:w-37 wide:group-data-tagged/hero:row-span-3"
-        [gameId]="game().game_id"
-        [hue]="hue()"
-        [covers]="game().covers"
-        [pending]="choosing()"
-        [broken]="noCover()"
-        [initial]="initial()"
-        (picked)="coverPicked.emit($event)"
-        (failed)="noCover.set(true)"
-        (opened)="coverOpened.emit()"
-      />
-    } @else if (noCover()) {
-      <div
-        class="row-span-2 group-data-banded/hero:self-start flex aspect-[2/3] w-22 wide:group-data-tagged/hero:row-span-3 shrink-0 flex-col items-center justify-center gap-1 rounded-field border-2 border-dashed border-control-line p-2 text-center text-muted wide:w-37"
-        aria-hidden="true"
-        data-no-cover
+       is the way to choose among them, and stays one when it could not be shown. The ribbon on its
+       corner says the game is a favourite, and makes it one or not in one press. -->
+    <div
+      class="relative row-span-2 w-22 shrink-0 group-data-banded/hero:self-start wide:w-37 wide:group-data-tagged/hero:row-span-3"
+    >
+      @if (choosable()) {
+        <rs-cover-choice
+          class="block w-full"
+          [gameId]="game().game_id"
+          [hue]="hue()"
+          [covers]="game().covers"
+          [pending]="choosing()"
+          [broken]="noCover()"
+          [initial]="initial()"
+          (picked)="coverPicked.emit($event)"
+          (failed)="noCover.set(true)"
+          (opened)="coverOpened.emit()"
+        />
+      } @else if (noCover()) {
+        <div
+          class="flex aspect-[2/3] w-full flex-col items-center justify-center gap-1 rounded-field border-2 border-dashed border-control-line p-2 text-center text-muted"
+          aria-hidden="true"
+          data-no-cover
+        >
+          <span class="type-page-title">{{ initial() }}</span>
+          <span class="type-caption">{{ t('noCover') }}</span>
+        </div>
+      } @else {
+        <rs-cover
+          class="w-full shadow-raised"
+          aria-hidden="true"
+          data-cover
+          eager
+          [hue]="hue()"
+          [src]="cover()"
+          (failed)="noCover.set(true)"
+        />
+      }
+      <!-- The ribbon is the button, on the cover's top edge; the button is wider and taller than
+           the ribbon, for a finger. -->
+      <button
+        type="button"
+        class="group absolute end-0 top-0 h-11 w-10 rounded-field focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus aria-disabled:opacity-60"
+        data-favourite
+        [attr.aria-pressed]="favourite()"
+        [attr.aria-label]="t('favourite.label')"
+        [attr.aria-disabled]="standing() || null"
+        [attr.title]="t('favourite.label')"
+        (click)="toggleFavourite()"
       >
-        <span class="type-page-title">{{ initial() }}</span>
-        <span class="type-caption">{{ t('noCover') }}</span>
-      </div>
-    } @else {
-      <rs-cover
-        class="row-span-2 group-data-banded/hero:self-start w-22 shrink-0 shadow-raised wide:w-37 wide:group-data-tagged/hero:row-span-3"
-        aria-hidden="true"
-        data-cover
-        eager
-        [hue]="hue()"
-        [src]="cover()"
-        (failed)="noCover.set(true)"
-      />
-    }
+        <rs-ribbon [filled]="favourite()" />
+      </button>
+    </div>
 
     <!-- Cut after two lines on a wide screen, three on a phone: the whole title is the page's name.
        Drawn back by its first letter's side bearing, so that it lines up with the lines under it.

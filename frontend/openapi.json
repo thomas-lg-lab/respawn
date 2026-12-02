@@ -403,7 +403,7 @@
           "Games"
         ],
         "summary": "One game, as the signed-in account sees it",
-        "description": "The catalogue's record with what the account owns of it: the entries it is owned through, as in the library, each with its playtime and missing_since, their total, and its rank among the games launched. Any game of the catalogue is answered: one that is not in the library has no entry and no rank, and one the account took out of it says so in removed. Its status and endless_since are what the account says of it, in its library or not. What was played of it over time is its months.",
+        "description": "The catalogue's record with what the account owns of it: the entries it is owned through, as in the library, each with its playtime and missing_since, their total, and its rank among the games launched. Any game of the catalogue is answered: one that is not in the library has no entry and no rank, and one the account took out of it says so in removed. Its status, endless_since and favourite_since are what the account says of it, in its library or not. What was played of it over time is its months.",
         "parameters": [
           {
             "name": "id",
@@ -835,6 +835,130 @@
           "Games"
         ],
         "summary": "Take back that a game has no end",
+        "description": "Taking back what was not said changes nothing.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The game, by its id in the catalogue.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GameStandingResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/games/{id}/favourite": {
+      "put": {
+        "tags": [
+          "Games"
+        ],
+        "summary": "Say a game is a favourite",
+        "description": "For the signed-in account alone, whether the game is in its library or not and whatever its status: a game it loved, its coup de cœur. Saying it again keeps its date.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The game, by its id in the catalogue.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GameStandingResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Games"
+        ],
+        "summary": "Take back that a game is a favourite",
         "description": "Taking back what was not said changes nothing.",
         "parameters": [
           {
@@ -2540,7 +2664,8 @@
           "has_hero",
           "status",
           "endless_since",
-          "not_finished"
+          "not_finished",
+          "favourite_since"
         ],
         "type": "object",
         "properties": {
@@ -2649,6 +2774,13 @@
                 "$ref": "#/components/schemas/NotFinishedResponse"
               }
             ]
+          },
+          "favourite_since": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -2656,7 +2788,8 @@
         "required": [
           "status",
           "endless_since",
-          "not_finished"
+          "not_finished",
+          "favourite_since"
         ],
         "type": "object",
         "properties": {
@@ -2686,6 +2819,13 @@
                 "$ref": "#/components/schemas/NotFinishedResponse"
               }
             ]
+          },
+          "favourite_since": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -2858,7 +2998,8 @@
           "store_tags",
           "status",
           "endless_since",
-          "not_finished"
+          "not_finished",
+          "favourite_since"
         ],
         "type": "object",
         "properties": {
@@ -2956,6 +3097,13 @@
                 "$ref": "#/components/schemas/NotFinishedResponse"
               }
             ]
+          },
+          "favourite_since": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },

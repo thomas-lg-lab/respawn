@@ -9,7 +9,8 @@ using static Respawn.Games.Tests.Support.Fixtures;
 
 namespace Respawn.Games.Tests;
 
-/// <summary>What an account says of a game: a status set by hand, and that the game has no end. Its own,
+/// <summary>What an account says of a game: a status set by hand, that the game has no end, and that it is a
+/// favourite. Its own,
 /// on the game's page and in its library, every other account seeing nothing of it. While it set no
 /// status, the game's sessions give one: playing, then paused 30 days after the last.</summary>
 public sealed class StatusTests
@@ -180,6 +181,40 @@ public sealed class StatusTests
     }
 
     [Fact]
+    public async Task A_game_is_a_favourite_whatever_its_status()
+    {
+        await using var app = await StartAsync(new TestClock { Now = Now });
+        using var browser = app.Browser();
+        // Portal, never launched: no session gives it a status.
+        var portal = (await ReadAsync(app, browser))["Portal"];
+        Assert.Equal(JsonValueKind.Null, (await GameAsync(browser, portal)).GetProperty("favourite_since").ValueKind);
+
+        var loved = await browser.PutAsync($"/api/v1/games/{portal}/favourite", null).JsonAsync();
+        var since = loved.GetProperty("favourite_since").GetDateTimeOffset();
+        Assert.Equal(Now, since);
+        Assert.Equal((null, null, null), Status(loved));
+
+        // Said again, it keeps its date; a status and an endless mark set meanwhile leave it as it is.
+        Assert.Equal(since, (await browser.PutAsync($"/api/v1/games/{portal}/favourite", null).JsonAsync()).GetProperty("favourite_since").GetDateTimeOffset());
+        await browser.PutAsync($"/api/v1/games/{portal}/endless", null);
+        var dropped = await browser.PutAsJsonAsync($"/api/v1/games/{portal}/status", new { status = "dropped" }).JsonAsync();
+        Assert.Equal(since, dropped.GetProperty("favourite_since").GetDateTimeOffset());
+        Assert.Equal(since, (await GameAsync(browser, portal)).GetProperty("favourite_since").GetDateTimeOffset());
+        Assert.Equal(since, (await LibraryGameAsync(browser, portal)).GetProperty("favourite_since").GetDateTimeOffset());
+
+        // Taken back, twice; the status and the mark stay.
+        foreach (var _ in new[] { 1, 2 })
+        {
+            var back = await browser.DeleteAsync($"/api/v1/games/{portal}/favourite").JsonAsync();
+            Assert.Equal(JsonValueKind.Null, back.GetProperty("favourite_since").ValueKind);
+            Assert.Equal("dropped", Status(back).Value);
+            Assert.Equal(JsonValueKind.String, back.GetProperty("endless_since").ValueKind);
+        }
+
+        Assert.Equal(JsonValueKind.Null, (await LibraryGameAsync(browser, portal)).GetProperty("favourite_since").ValueKind);
+    }
+
+    [Fact]
     public async Task A_game_out_of_the_library_has_a_status_too()
     {
         await using var app = await StartAsync(new TestClock { Now = Now });
@@ -193,10 +228,14 @@ public sealed class StatusTests
         await other.RegisterAsync("second@example.org");
         await other.PutAsJsonAsync($"/api/v1/games/{portal}/status", new { status = "to_play" });
         await other.PutAsync($"/api/v1/games/{portal}/endless", null);
+        await other.PutAsync($"/api/v1/games/{portal}/favourite", null);
         var game = await GameAsync(other, portal);
         Assert.Equal("to_play", Status(game).Value);
         Assert.Equal(JsonValueKind.String, game.GetProperty("endless_since").ValueKind);
-        Assert.Equal((null, null, null), Status(await GameAsync(browser, portal)));
+        Assert.Equal(JsonValueKind.String, game.GetProperty("favourite_since").ValueKind);
+        var mine = await GameAsync(browser, portal);
+        Assert.Equal((null, null, null), Status(mine));
+        Assert.Equal(JsonValueKind.Null, mine.GetProperty("favourite_since").ValueKind);
     }
 
     [Fact]
@@ -213,6 +252,8 @@ public sealed class StatusTests
         Assert.Equal((HttpStatusCode.NotFound, "unknown_game"), await browser.DeleteAsync($"/api/v1/games/{unknown}/status").RefusalAsync());
         Assert.Equal((HttpStatusCode.NotFound, "unknown_game"), await browser.PutAsync($"/api/v1/games/{unknown}/endless", null).RefusalAsync());
         Assert.Equal((HttpStatusCode.NotFound, "unknown_game"), await browser.DeleteAsync($"/api/v1/games/{unknown}/endless").RefusalAsync());
+        Assert.Equal((HttpStatusCode.NotFound, "unknown_game"), await browser.PutAsync($"/api/v1/games/{unknown}/favourite", null).RefusalAsync());
+        Assert.Equal((HttpStatusCode.NotFound, "unknown_game"), await browser.DeleteAsync($"/api/v1/games/{unknown}/favourite").RefusalAsync());
 
         using var stranger = app.Browser();
         Assert.Equal(
@@ -221,6 +262,8 @@ public sealed class StatusTests
         Assert.Equal(HttpStatusCode.Unauthorized, await stranger.DeleteAsync($"/api/v1/games/{portal2}/status").StatusAsync());
         Assert.Equal(HttpStatusCode.Unauthorized, await stranger.PutAsync($"/api/v1/games/{portal2}/endless", null).StatusAsync());
         Assert.Equal(HttpStatusCode.Unauthorized, await stranger.DeleteAsync($"/api/v1/games/{portal2}/endless").StatusAsync());
+        Assert.Equal(HttpStatusCode.Unauthorized, await stranger.PutAsync($"/api/v1/games/{portal2}/favourite", null).StatusAsync());
+        Assert.Equal(HttpStatusCode.Unauthorized, await stranger.DeleteAsync($"/api/v1/games/{portal2}/favourite").StatusAsync());
     }
 
     [Fact]
@@ -236,11 +279,13 @@ public sealed class StatusTests
         Assert.Equal(["200", "401", "403", "404"], StatusesOf("/api/v1/games/{id}/status", "delete"));
         Assert.Equal(["200", "401", "403", "404"], StatusesOf("/api/v1/games/{id}/endless", "put"));
         Assert.Equal(["200", "401", "403", "404"], StatusesOf("/api/v1/games/{id}/endless", "delete"));
+        Assert.Equal(["200", "401", "403", "404"], StatusesOf("/api/v1/games/{id}/favourite", "put"));
+        Assert.Equal(["200", "401", "403", "404"], StatusesOf("/api/v1/games/{id}/favourite", "delete"));
 
         var schemas = document.GetProperty("components").GetProperty("schemas");
         string[] Fields(string schema) =>
             [.. schemas.GetProperty(schema).GetProperty("properties").EnumerateObject().Select(field => field.Name)];
-        Assert.Equal(["status", "endless_since", "not_finished"], Fields("GameStandingResponse"));
+        Assert.Equal(["status", "endless_since", "not_finished", "favourite_since"], Fields("GameStandingResponse"));
         Assert.Equal(["value", "set_by", "since"], Fields("GameStatusResponse"));
         Assert.Equal(["status", "since"], Fields("StatusRequest"));
 

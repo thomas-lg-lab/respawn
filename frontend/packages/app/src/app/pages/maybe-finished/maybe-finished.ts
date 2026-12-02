@@ -10,7 +10,7 @@ import { RouterLink } from '@angular/router';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { LucideChevronLeft, LucideChevronRight, LucideInfinity } from '@lucide/angular';
 import { GameQueries, type LibraryGame, LibraryQueries } from '@respawn/data';
-import { BackLink, Banner, Button, Card, Placeholder, Skeleton } from '@respawn/ui';
+import { BackLink, Banner, Button, Card, Heart, Placeholder, Skeleton } from '@respawn/ui';
 import { QueryFailure } from '@app/components/query-failure/query-failure';
 import { injectMutation, injectQuery } from '@tanstack/angular-query';
 import { LanguageSetting } from '@app/i18n/language';
@@ -24,8 +24,9 @@ const APPLE = /Mac|iPhone|iPad/.test(navigator.platform);
 /**
  * The games that may be finished, one card at a time: their time reached the length IGDB's
  * players give them, and only the owner says whether they are finished. A card is swiped or
- * answered with a button: finished, not finished, or no end to reach. The last answer can be
- * taken back; once none is left, what was said is counted.
+ * answered with a button: finished, not finished, or no end to reach. A game said finished may be
+ * made a favourite from the line that says it, while the deck goes on. The last answer can be
+ * taken back, a heart given with it too; once none is left, what was said is counted.
  *
  * An answer takes its card off at once, the API keeping it meanwhile: the next card does not wait
  * for it. Refused, the card comes back on top, to be answered again. Taking an answer back waits
@@ -47,6 +48,7 @@ const APPLE = /Mac|iPhone|iPad/.test(navigator.platform);
     Banner,
     Button,
     Card,
+    Heart,
     Placeholder,
     QueryFailure,
     Skeleton,
@@ -112,6 +114,12 @@ export class MaybeFinished {
   private readonly status = injectMutation(() => this.gameQueries.setStatus());
   private readonly notFinished = injectMutation(() => this.gameQueries.setNotFinished());
   private readonly endless = injectMutation(() => this.gameQueries.setEndless());
+  private readonly favourite = injectMutation(() => this.gameQueries.setFavourite());
+  /**
+   * The favourites said or taken back on this visit, by game, as last asked: a game not in it is
+   * what the deck read.
+   */
+  private readonly hearts = signal<ReadonlyMap<string, boolean>>(new Map());
   /** How many answers, or takings back, the API has not answered yet. */
   private readonly sending = signal(0);
   /** Whether an answer is being taken back: asked, waiting for the answers on their way, or sent. */
@@ -119,8 +127,8 @@ export class MaybeFinished {
   /** The answer to take back once every answer on its way is answered. */
   private queuedUndo: Given | null = null;
 
-  /** An answer, or its taking back, the API refused: said until the next one is tried. */
-  protected readonly refused = signal<'answer' | 'undo' | null>(null);
+  /** An answer, its taking back, or a heart, the API refused: said until the next one is tried. */
+  protected readonly refused = signal<'answer' | 'undo' | 'favourite' | null>(null);
 
   /** A card coming back, refused or taken back: it comes from the side it left by. */
   private back: Given | null = null;
@@ -183,6 +191,34 @@ export class MaybeFinished {
         () => this.refused.set('undo'),
       )
       .finally(() => this.undoing.set(false));
+  }
+
+  /** Whether the game is a favourite, as last asked on this visit, or as the deck read it. */
+  protected loved(game: LibraryGame): boolean {
+    return this.hearts().get(game.game_id) ?? game.favourite_since !== null;
+  }
+
+  /**
+   * Makes the game just said finished a favourite, or no longer one: shown at once, put back as it
+   * was when refused.
+   */
+  protected toggleFavourite(game: LibraryGame): void {
+    const id = game.game_id;
+    const was = this.loved(game);
+    this.refused.set(null);
+    this.setHeart(id, !was);
+    void this.sent(this.favourite.mutateAsync({ id, favourite: !was })).then(
+      () => this.settled(),
+      () => {
+        this.setHeart(id, was);
+        this.refused.set('favourite');
+        this.settled();
+      },
+    );
+  }
+
+  private setHeart(id: string, favourite: boolean): void {
+    this.hearts.update((hearts) => new Map(hearts).set(id, favourite));
   }
 
   /** Undo's shortcut as this system writes it. */
@@ -258,11 +294,22 @@ export class MaybeFinished {
       case 'finished': {
         if (said) return this.status.mutateAsync({ id, status: 'finished' });
         const before = statusBefore(game);
-        return this.status.mutateAsync({
+        const status = this.status.mutateAsync({
           id,
           status: before?.value ?? null,
           since: before?.since,
         });
+        // A heart given with the answer goes with it: the game is put back as the deck read it.
+        const was = game.favourite_since !== null;
+        if (this.loved(game) === was) return status;
+        const heart = this.favourite.mutateAsync({ id, favourite: was }).then(() => {
+          this.hearts.update((hearts) => {
+            const kept = new Map(hearts);
+            kept.delete(id);
+            return kept;
+          });
+        });
+        return Promise.all([status, heart]);
       }
       case 'not_finished':
         return this.notFinished.mutateAsync({

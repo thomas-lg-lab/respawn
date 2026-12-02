@@ -13,7 +13,13 @@ const HOUR = 3600;
 
 /** What the API answers once an answer about a game was kept. */
 function standing(values: Partial<GameStanding> = {}): GameStanding {
-  return { status: null, endless_since: null, not_finished: null, ...values };
+  return {
+    status: null,
+    endless_since: null,
+    not_finished: null,
+    favourite_since: null,
+    ...values,
+  };
 }
 
 /** Three games that may be finished, the last played first, as the API lists them. */
@@ -521,6 +527,93 @@ describe('Maybe finished', () => {
     await harness.fixture.whenStable();
 
     expect(text(screen, '[data-deck-card] [data-name]')).toBe('Celeste');
+  });
+
+  it('offers a game said finished as a favourite, the deck going on, and takes it back', async () => {
+    const [hades, celeste, factorio] = offered();
+    const { harness, server, screen } = await open([hades!, celeste!, factorio!]);
+    const heart = () =>
+      screen.querySelector<HTMLButtonElement>('[data-last-answer] [data-favourite]');
+
+    answer(screen, 'not_finished').click();
+    (await server.request(`/games/${hades!.game_id}/not-finished`)).flush(
+      standing({ not_finished: { playtime_seconds: 46 * HOUR, at: SINCE } }),
+    );
+    await harness.fixture.whenStable();
+    // Only a game said finished.
+    expect(heart()).toBeNull();
+
+    answer(screen, 'finished').click();
+    (await server.request(`/games/${celeste!.game_id}/status`)).flush(
+      standing({ status: { value: 'finished', set_by: 'hand', since: SINCE } }),
+    );
+    await harness.fixture.whenStable();
+    expect(heart()!.textContent.trim()).toBe('Coup de cœur');
+    expect(heart()!.getAttribute('aria-pressed')).toBe('false');
+    // The next card is already there.
+    expect(text(screen, '[data-deck-card] [data-name]')).toBe('Factorio');
+
+    heart()!.click();
+    const loved = await server.request(`/games/${celeste!.game_id}/favourite`);
+    expect(loved.request.method).toBe('PUT');
+    loved.flush(standing({ favourite_since: SINCE }));
+    await harness.fixture.whenStable();
+    expect(heart()!.getAttribute('aria-pressed')).toBe('true');
+
+    heart()!.click();
+    const unloved = await server.request(`/games/${celeste!.game_id}/favourite`);
+    expect(unloved.request.method).toBe('DELETE');
+    unloved.flush(standing());
+    await harness.fixture.whenStable();
+    expect(heart()!.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('takes a heart given with a finished back with it', async () => {
+    const [hades, , factorio] = offered();
+    const { harness, server, screen } = await open([hades!, factorio!]);
+
+    answer(screen, 'finished').click();
+    (await server.request(`/games/${hades!.game_id}/status`)).flush(
+      standing({ status: { value: 'finished', set_by: 'hand', since: SINCE } }),
+    );
+    await harness.fixture.whenStable();
+    screen.querySelector<HTMLButtonElement>('[data-last-answer] [data-favourite]')!.click();
+    (await server.request(`/games/${hades!.game_id}/favourite`)).flush(
+      standing({ favourite_since: SINCE }),
+    );
+    await harness.fixture.whenStable();
+
+    button(screen, 'Annuler').click();
+    const status = await server.request(`/games/${hades!.game_id}/status`);
+    expect(status.request.method).toBe('DELETE');
+    status.flush(standing({ favourite_since: SINCE }));
+    const heart = await server.request(`/games/${hades!.game_id}/favourite`);
+    expect(heart.request.method).toBe('DELETE');
+    heart.flush(standing());
+    await harness.fixture.whenStable();
+
+    expect(text(screen, '[data-deck-card] [data-name]')).toBe('Hades');
+    expect(screen.querySelector('[data-last-answer]')).toBeNull();
+  });
+
+  it('says a heart was not kept, and shows it as it was', async () => {
+    const [hades] = offered();
+    const { harness, server, screen } = await open([hades!]);
+
+    answer(screen, 'finished').click();
+    (await server.request(`/games/${hades!.game_id}/status`)).flush(
+      standing({ status: { value: 'finished', set_by: 'hand', since: SINCE } }),
+    );
+    await harness.fixture.whenStable();
+    const heart = screen.querySelector<HTMLButtonElement>('[data-last-answer] [data-favourite]')!;
+    heart.click();
+    await server.refuse(`/games/${hades!.game_id}/favourite`, 503, 'database_unavailable');
+    await harness.fixture.whenStable();
+
+    expect(text(screen, '[data-refused]')).toBe(
+      'Le coup de cœur n’a pas pu être changé. Réessayez.',
+    );
+    expect(heart.getAttribute('aria-pressed')).toBe('false');
   });
 
   it('says an answer was not kept, and leaves the card to answer again', async () => {

@@ -27,6 +27,11 @@
         t('game.standing.failed')
       }}</rs-banner>
     }
+    @if (favouriteRefused()) {
+      <rs-banner tone="warn" role="alert" data-favourite-refused>{{
+        t('game.favourite.failed')
+      }}</rs-banner>
+    }
     <rs-game-hero
       [game]="known"
       [language]="currentLanguage()"
@@ -38,6 +43,7 @@
       (statusPicked)="setStatus($event)"
       (endlessPicked)="setEndless($event)"
       (standingOpened)="settingStatus.reset(); settingEndless.reset()"
+      (favouritePicked)="setFavourite($event)"
     />
 
     @if (!neverLaunched()) {

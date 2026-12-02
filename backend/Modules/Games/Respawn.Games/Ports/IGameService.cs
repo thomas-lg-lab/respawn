@@ -17,6 +17,11 @@ public interface IGameService
     /// <exception cref="GamesException"><see cref="GamesError.UnknownGame"/>.</exception>
     Task<GameStanding> SetEndlessAsync(Guid ownerId, Guid gameId, bool endless, CancellationToken ct);
 
+    /// <summary>Says a game is a favourite (a "coup de cœur"), for the owner alone, whether it is in their
+    /// library or not and whatever its status, or takes that back. Said again, it keeps its date.</summary>
+    /// <exception cref="GamesException"><see cref="GamesError.UnknownGame"/>.</exception>
+    Task<GameStanding> SetFavouriteAsync(Guid ownerId, Guid gameId, bool favourite, CancellationToken ct);
+
     /// <summary>Answers that a game offered as maybe finished is not (<see cref="MaybeFinished"/>), for the
     /// owner alone, with the time they played it so far: it is not offered again until played half as long
     /// again. Said again, the answer takes the time of now. False takes the answer back, and the game is

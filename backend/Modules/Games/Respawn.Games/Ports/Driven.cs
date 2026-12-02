@@ -244,8 +244,8 @@ public interface ILibraryStore
     /// one they made before; null forgets it.</summary>
     Task SetCoverChoiceAsync(Guid ownerId, Guid gameId, string? source, DateTimeOffset at, CancellationToken ct);
 
-    /// <summary>What the owner says of a game: its status, whether it has no end, and whether it is not
-    /// finished;
+    /// <summary>What the owner says of a game: its status, whether it has no end, whether it is not
+    /// finished, and whether it is a favourite;
     /// <see cref="GameStanding.None"/> while they said nothing.</summary>
     Task<GameStanding> FindStandingAsync(Guid ownerId, Guid gameId, CancellationToken ct);
 
@@ -256,6 +256,10 @@ public interface ILibraryStore
     /// <summary>Notes that the owner says a game has no end, at that moment, or forgets it. Said again, it
     /// keeps its first date.</summary>
     Task SetEndlessAsync(Guid ownerId, Guid gameId, bool endless, DateTimeOffset at, CancellationToken ct);
+
+    /// <summary>Notes that the owner says a game is a favourite, at that moment, or forgets it. Said again,
+    /// it keeps its first date.</summary>
+    Task SetFavouriteAsync(Guid ownerId, Guid gameId, bool favourite, DateTimeOffset at, CancellationToken ct);
 
     /// <summary>Keeps the owner's answer that a game is not finished, with the time played when it was
     /// given and at that moment, in the place of the one they gave before; null forgets it.</summary>

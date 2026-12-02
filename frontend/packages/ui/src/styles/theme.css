@@ -23,6 +23,7 @@
   --color-warn: var(--rs-warn);
   --color-warn-bg: var(--rs-warn-bg);
   --color-warn-line: var(--rs-warn-line);
+  --color-heart: var(--rs-heart);
   --color-scrim: var(--rs-scrim);
   --color-on-scrim: var(--rs-on-scrim);
   --color-recency-1: var(--rs-recency-1);

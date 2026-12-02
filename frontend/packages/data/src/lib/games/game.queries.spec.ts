@@ -1,7 +1,7 @@
 import type { HttpTestingController } from '@angular/common/http/testing';
 import { MutationObserver, type QueryClient } from '@tanstack/angular-query';
 import { libraryKeys } from '../library/library.queries';
-import type { Game, GameCovers, GameStanding } from '../models/models';
+import type { Game, GameCovers, GameStanding, LibraryGame } from '../models/models';
 import { TEST_LIBRARY_STATS } from '../testing/fixtures';
 import { type QueriesSetUp, setUpQueries } from '../testing/queries';
 import { GameQueries, gameKeys } from './game.queries';
@@ -71,6 +71,7 @@ describe('GameQueries', () => {
     const standing: GameStanding = {
       status: { value: 'finished', set_by: 'hand', since: '2026-12-01T10:00:00Z' },
       endless_since: null,
+      favourite_since: null,
       not_finished: null,
     };
     client.setQueryData(gameKeys.one(ID), GAME);
@@ -104,7 +105,7 @@ describe('GameQueries', () => {
     const sent = await request(`/api/v1/games/${ID}/not-finished`);
     expect(sent.request.method).toBe('PUT');
     expect(sent.request.body).toEqual(earlier);
-    sent.flush({ status: null, endless_since: null, not_finished: earlier });
+    sent.flush({ status: null, endless_since: null, not_finished: earlier, favourite_since: null });
     await back;
 
     const since = '2026-10-01T10:00:00Z';
@@ -118,6 +119,7 @@ describe('GameQueries', () => {
     put.flush({
       status: { value: 'to_play', set_by: 'hand', since },
       endless_since: null,
+      favourite_since: null,
       not_finished: null,
     });
     await status;
@@ -138,7 +140,12 @@ describe('GameQueries', () => {
       });
       const sent = await request(`/api/v1/games/${ID}/not-finished`);
       expect(sent.request.method).toBe(method);
-      sent.flush({ status: null, endless_since: null, not_finished: answer });
+      sent.flush({
+        status: null,
+        endless_since: null,
+        not_finished: answer,
+        favourite_since: null,
+      });
       await done;
 
       expect(client.getQueryData<Game>(gameKeys.one(ID))?.not_finished).toEqual(answer);
@@ -152,7 +159,7 @@ describe('GameQueries', () => {
     const done = set.mutate({ id: ID, status: null });
     const sent = await request(`/api/v1/games/${ID}/status`);
     expect(sent.request.method).toBe('DELETE');
-    sent.flush({ status: null, endless_since: null, not_finished: null });
+    sent.flush({ status: null, endless_since: null, not_finished: null, favourite_since: null });
     await done;
   });
 
@@ -167,10 +174,48 @@ describe('GameQueries', () => {
       const done = new MutationObserver(client, queries.setEndless()).mutate({ id: ID, endless });
       const sent = await request(`/api/v1/games/${ID}/endless`);
       expect(sent.request.method).toBe(method);
-      sent.flush({ status: null, endless_since: endlessSince, not_finished: null });
+      sent.flush({
+        status: null,
+        endless_since: endlessSince,
+        not_finished: null,
+        favourite_since: null,
+      });
       await done;
 
       expect(client.getQueryData<Game>(gameKeys.one(ID))?.endless_since).toBe(endlessSince);
+    }
+  });
+
+  it('says a game is a favourite, and takes it back: written into the game and the library, nothing asked again', async () => {
+    for (const [favourite, method] of [
+      [true, 'PUT'],
+      [false, 'DELETE'],
+    ] as const) {
+      client.setQueryData(gameKeys.one(ID), GAME);
+      client.setQueryData(libraryKeys.games, [
+        { game_id: ID, favourite_since: null } as LibraryGame,
+        { game_id: 'another', favourite_since: null } as LibraryGame,
+      ]);
+      const favouriteSince = favourite ? '2026-12-02T10:00:00Z' : null;
+
+      const done = new MutationObserver(client, queries.setFavourite()).mutate({
+        id: ID,
+        favourite,
+      });
+      const sent = await request(`/api/v1/games/${ID}/favourite`);
+      expect(sent.request.method).toBe(method);
+      sent.flush({
+        status: null,
+        endless_since: null,
+        not_finished: null,
+        favourite_since: favouriteSince,
+      });
+      await done;
+
+      expect(client.getQueryData<Game>(gameKeys.one(ID))?.favourite_since).toBe(favouriteSince);
+      const games = client.getQueryData<LibraryGame[]>(libraryKeys.games)!;
+      expect(games.map((game) => game.favourite_since)).toEqual([favouriteSince, null]);
+      expect(client.getQueryState(libraryKeys.games)?.isInvalidated).toBe(false);
     }
   });
 

@@ -499,7 +499,7 @@ export interface paths {
         };
         /**
          * One game, as the signed-in account sees it
-         * @description The catalogue's record with what the account owns of it: the entries it is owned through, as in the library, each with its playtime and missing_since, their total, and its rank among the games launched. Any game of the catalogue is answered: one that is not in the library has no entry and no rank, and one the account took out of it says so in removed. Its status and endless_since are what the account says of it, in its library or not. What was played of it over time is its months.
+         * @description The catalogue's record with what the account owns of it: the entries it is owned through, as in the library, each with its playtime and missing_since, their total, and its rank among the games launched. Any game of the catalogue is answered: one that is not in the library has no entry and no rank, and one the account took out of it says so in removed. Its status, endless_since and favourite_since are what the account says of it, in its library or not. What was played of it over time is its months.
          */
         get: {
             parameters: {
@@ -898,6 +898,128 @@ export interface paths {
         post?: never;
         /**
          * Take back that a game has no end
+         * @description Taking back what was not said changes nothing.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description The game, by its id in the catalogue. */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GameStandingResponse"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/games/{id}/favourite": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Say a game is a favourite
+         * @description For the signed-in account alone, whether the game is in its library or not and whatever its status: a game it loved, its coup de cœur. Saying it again keeps its date.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description The game, by its id in the catalogue. */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GameStandingResponse"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /**
+         * Take back that a game is a favourite
          * @description Taking back what was not said changes nothing.
          */
         delete: {
@@ -2520,12 +2642,16 @@ export interface components {
             /** Format: date-time */
             endless_since: null | string;
             not_finished: null | components["schemas"]["NotFinishedResponse"];
+            /** Format: date-time */
+            favourite_since: null | string;
         };
         GameStandingResponse: {
             status: null | components["schemas"]["GameStatusResponse"];
             /** Format: date-time */
             endless_since: null | string;
             not_finished: null | components["schemas"]["NotFinishedResponse"];
+            /** Format: date-time */
+            favourite_since: null | string;
         };
         GameStatusResponse: {
             /** @enum {string} */
@@ -2593,6 +2719,8 @@ export interface components {
             /** Format: date-time */
             endless_since: null | string;
             not_finished: null | components["schemas"]["NotFinishedResponse"];
+            /** Format: date-time */
+            favourite_since: null | string;
         };
         LibraryHistoryResponse: {
             /** Format: date-time */

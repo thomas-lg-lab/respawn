@@ -77,6 +77,7 @@ describe('the time map', () => {
       store_tags: [],
       status: null,
       endless_since: null,
+      favourite_since: null,
       not_finished: null,
       ...values,
     });

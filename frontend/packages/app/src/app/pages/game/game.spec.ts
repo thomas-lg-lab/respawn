@@ -85,6 +85,7 @@ function eldenRing(values: Partial<Game> = {}): Game {
     has_hero: true,
     status: null,
     endless_since: null,
+    favourite_since: null,
     not_finished: null,
     ...values,
   };
@@ -617,6 +618,7 @@ describe('Game', () => {
     const standing = (values: Partial<Game> = {}) => ({
       status: null,
       endless_since: null,
+      favourite_since: null,
       not_finished: null,
       ...values,
     });
@@ -771,6 +773,44 @@ describe('Game', () => {
       label(screen).click();
       await harness.fixture.whenStable();
       expect(screen.querySelector('[data-standing-refused]')).toBeNull();
+    });
+
+    it('makes the game a favourite from the heart on its cover, and no longer one', async () => {
+      const { harness, server, screen } = await open();
+      const heart = () => screen.querySelector<HTMLButtonElement>('[data-favourite]')!;
+
+      expect(heart().getAttribute('aria-label')).toBe('Coup de cœur');
+      expect(heart().getAttribute('aria-pressed')).toBe('false');
+      expect(heart().querySelector('rs-heart')!.hasAttribute('data-filled')).toBe(false);
+
+      heart().click();
+      const loved = await server.request(`/games/${ID}/favourite`);
+      expect(loved.request.method).toBe('PUT');
+      loved.flush(standing({ favourite_since: SINCE }));
+      await harness.fixture.whenStable();
+      expect(heart().getAttribute('aria-pressed')).toBe('true');
+      expect(heart().querySelector('rs-heart')!.hasAttribute('data-filled')).toBe(true);
+
+      heart().click();
+      const unloved = await server.request(`/games/${ID}/favourite`);
+      expect(unloved.request.method).toBe('DELETE');
+      unloved.flush(standing());
+      await harness.fixture.whenStable();
+      expect(heart().getAttribute('aria-pressed')).toBe('false');
+    });
+
+    it('says a heart could not be given, and keeps it as it was', async () => {
+      const { harness, server, screen } = await open();
+
+      screen.querySelector<HTMLButtonElement>('[data-favourite]')!.click();
+      await server.refuse(`/games/${ID}/favourite`, 404, 'unknown_game');
+      await harness.fixture.whenStable();
+      expect(text(screen, '[data-favourite-refused]')).toBe(
+        'Le coup de cœur n’a pas pu être changé. Réessayez.',
+      );
+      expect(
+        screen.querySelector<HTMLButtonElement>('[data-favourite]')!.getAttribute('aria-pressed'),
+      ).toBe('false');
     });
 
     it('says "no end" could not be said, until the statuses are opened again', async () => {

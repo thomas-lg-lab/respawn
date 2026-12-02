@@ -9,7 +9,13 @@
 
   @if (refused(); as what) {
     <rs-banner tone="warn" role="alert" [attr.data-refused]="what">{{
-      t(what === 'answer' ? 'deck.refused' : 'deck.undoRefused')
+      t(
+        what === 'answer'
+          ? 'deck.refused'
+          : what === 'favourite'
+            ? 'game.favourite.failed'
+            : 'deck.undoRefused'
+      )
     }}</rs-banner>
   }
 
@@ -113,7 +119,8 @@
       </rs-card>
     }
 
-    <!-- The last answer, said, and the way to take it back. -->
+    <!-- The last answer, said, and the way to take it back; a game said finished may be made a
+         favourite there too, the deck going on meanwhile. -->
     @if (last(); as said) {
       <div
         class="flex items-center justify-between gap-3 type-caption text-muted"
@@ -123,15 +130,30 @@
         <span>{{
           t('deck.said.' + said.answer, { name: said.game.name ?? t('game.unnamed') })
         }}</span>
-        <button
-          type="button"
-          class="min-h-touch shrink-0 font-semibold text-accent-text hover:underline disabled:opacity-60"
-          data-undo
-          [disabled]="undoing()"
-          (click)="undo()"
-        >
-          {{ t('deck.undo') }}
-        </button>
+        <span class="flex shrink-0 items-center gap-4">
+          @if (said.answer === 'finished') {
+            <button
+              type="button"
+              class="inline-flex min-h-touch items-center gap-1.5 font-semibold text-text hover:underline disabled:opacity-60"
+              data-favourite
+              [attr.aria-pressed]="loved(said.game)"
+              [disabled]="undoing()"
+              (click)="toggleFavourite(said.game)"
+            >
+              <rs-heart class="w-4" [filled]="loved(said.game)" />
+              {{ t('deck.favourite') }}
+            </button>
+          }
+          <button
+            type="button"
+            class="min-h-touch font-semibold text-accent-text hover:underline disabled:opacity-60"
+            data-undo
+            [disabled]="undoing()"
+            (click)="undo()"
+          >
+            {{ t('deck.undo') }}
+          </button>
+        </span>
       </div>
     }
   } @else if (offered.isError()) {

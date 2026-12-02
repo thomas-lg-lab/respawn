@@ -17,7 +17,7 @@ partial class GamesDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261201125322_NotFinished";
+    public override string LastMigrationId => "20261202100043_Favourites";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -79,6 +79,29 @@ partial class GamesDbContextModelSnapshot : ModelSnapshot
                     .HasDatabaseName("ix_endless_marks_game_id");
 
                 b.ToTable("endless_marks", "games");
+            });
+
+        modelBuilder.Entity("Respawn.Games.Infrastructure.Persistence.FavouriteRow", b =>
+            {
+                b.Property<Guid>("OwnerId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("owner_id");
+
+                b.Property<Guid>("GameId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("game_id");
+
+                b.Property<DateTimeOffset>("MarkedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("marked_at");
+
+                b.HasKey("OwnerId", "GameId")
+                    .HasName("pk_favourites");
+
+                b.HasIndex("GameId")
+                    .HasDatabaseName("ix_favourites_game_id");
+
+                b.ToTable("favourites", "games");
             });
 
         modelBuilder.Entity("Respawn.Games.Infrastructure.Persistence.GameRow", b =>
@@ -862,6 +885,16 @@ partial class GamesDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired()
                     .HasConstraintName("fk_endless_marks_games_game_id");
+            });
+
+        modelBuilder.Entity("Respawn.Games.Infrastructure.Persistence.FavouriteRow", b =>
+            {
+                b.HasOne("Respawn.Games.Infrastructure.Persistence.GameRow", null)
+                    .WithMany()
+                    .HasForeignKey("GameId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_favourites_games_game_id");
             });
 
         modelBuilder.Entity("Respawn.Games.Infrastructure.Persistence.ImageRow", b =>

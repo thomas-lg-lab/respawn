@@ -37,6 +37,11 @@
   --rs-warn-bg: light-dark(#fff1dc, #2b2113);
   --rs-warn-line: light-dark(#ebcb96, #5a4320);
 
+  /* Colour: the favourite's heart, as a sign on a surface, and its ribbon over a cover, with
+     the heart drawn on it. */
+  --rs-heart: light-dark(#c8234f, #ff5d80);
+  --rs-on-heart: light-dark(#ffffff, #141a05);
+
   /* Colour: the pressed pill. */
   --rs-inverse: var(--rs-text);
   --rs-on-inverse: var(--rs-bg);

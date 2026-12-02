@@ -2,7 +2,7 @@ import { Component, computed, input, output } from '@angular/core';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { LucideX } from '@lucide/angular';
 import type { StatusValue } from '@respawn/data';
-import { Button, Pill, PillGroup, Select } from '@respawn/ui';
+import { Button, Heart, Pill, PillGroup, Select } from '@respawn/ui';
 import { formatCount } from '@app/format/format';
 import {
   FILTERS,
@@ -48,7 +48,7 @@ const SPANS: Record<string, string> = {
  */
 @Component({
   selector: 'rs-library-toolbar',
-  imports: [TranslocoDirective, Button, Pill, PillGroup, Select, FilterMenu, LucideX],
+  imports: [TranslocoDirective, Button, Heart, Pill, PillGroup, Select, FilterMenu, LucideX],
   templateUrl: './library-toolbar.html',
 })
 export class LibraryToolbar {
@@ -60,6 +60,10 @@ export class LibraryToolbar {
   readonly lengths = input<readonly LibraryLength[]>([]);
   /** The statuses the library is narrowed to: the games with any of them. */
   readonly statuses = input<readonly StatusValue[]>([]);
+  /** Whether the list is narrowed to the favourites. */
+  readonly favourites = input(false);
+  /** How many favourites the other filters keep, in the reader's language. */
+  readonly favouritesCount = input('0');
   /** The stores' tags the library is narrowed to, each with its name: the games that bear them all. */
   readonly storeTags = input<readonly { key: string; label: string }[]>([]);
   readonly genreChoices = input<readonly FilterChoice[]>([]);
@@ -90,6 +94,8 @@ export class LibraryToolbar {
   readonly lengthsDropped = output<readonly LibraryLength[]>();
   readonly statusToggled = output<string>();
   readonly statusesDropped = output<readonly StatusValue[]>();
+  /** The favourites alone were asked for, or every game again. */
+  readonly favouritesToggled = output<void>();
   readonly filterPicked = output<LibraryFilter>();
   readonly sortPicked = output<LibrarySort>();
   readonly viewPicked = output<LibraryView>();

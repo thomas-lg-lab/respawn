@@ -123,6 +123,76 @@ describe('Library', () => {
     expect(row(screen, 'Portal 2').querySelector('[data-said]')).toBeNull();
   });
 
+  it('makes a game a favourite from the ribbon on its cover, never opening the game', async () => {
+    const SINCE = '2026-12-02T10:00:00Z';
+    const [celeste, hades] = library();
+    const { harness, server, screen } = await open([
+      { ...celeste!, favourite_since: SINCE },
+      hades!,
+    ]);
+    const ribbon = (name: string) =>
+      row(screen, name).querySelector<HTMLButtonElement>('[data-favourite]')!;
+
+    // A favourite's ribbon is a button, named with its game.
+    expect(ribbon('Celeste').getAttribute('aria-pressed')).toBe('true');
+    expect(ribbon('Celeste').getAttribute('aria-label')).toBe('Coup de cœur : Celeste');
+    expect(ribbon('Celeste').hasAttribute('aria-hidden')).toBe(false);
+    // Another's is for the mouse alone: unheard, and no stop for the keyboard.
+    expect(ribbon('Hades').getAttribute('aria-pressed')).toBe('false');
+    expect(ribbon('Hades').getAttribute('aria-hidden')).toBe('true');
+    expect(ribbon('Hades').getAttribute('tabindex')).toBe('-1');
+
+    ribbon('Hades').click();
+    const loved = await server.request(`/games/${hades!.game_id}/favourite`);
+    expect(loved.request.method).toBe('PUT');
+    loved.flush({ status: null, endless_since: null, not_finished: null, favourite_since: SINCE });
+    await harness.fixture.whenStable();
+
+    expect(TestBed.inject(Location).path()).toBe('/library');
+    expect(ribbon('Hades').getAttribute('aria-pressed')).toBe('true');
+    expect(text(screen, '[data-favourites]')).toContain('2');
+
+    ribbon('Celeste').click();
+    await server.refuse(`/games/${celeste!.game_id}/favourite`, 503, 'database_unavailable');
+    await harness.fixture.whenStable();
+    expect(text(screen, '[data-favourite-refused]')).toBe(
+      'Le coup de cœur n’a pas pu être changé. Réessayez.',
+    );
+    expect(ribbon('Celeste').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('keeps the favourites alone on request, on its address, counting those the other filters keep', async () => {
+    const SINCE = '2026-12-02T10:00:00Z';
+    const [celeste, hades, pokemon, portal] = library();
+    const { harness, screen } = await open(
+      [
+        { ...celeste!, favourite_since: SINCE },
+        { ...hades!, favourite_since: SINCE },
+        pokemon!,
+        portal!,
+      ],
+      'fr',
+      '/library?sort=name',
+    );
+    const toggle = () => screen.querySelector<HTMLButtonElement>('[data-favourites]')!;
+
+    expect(toggle().textContent.replace(/\s+/g, ' ').trim()).toBe('Coups de cœur 2');
+    expect(toggle().getAttribute('aria-pressed')).toBe('false');
+
+    toggle().click();
+    await harness.fixture.whenStable();
+    expect(names(screen)).toEqual(['Celeste', 'Hades']);
+    expect(toggle().getAttribute('aria-pressed')).toBe('true');
+    expect(TestBed.inject(Location).path()).toBe('/library?sort=name&favourites=1');
+    // The filters count among the favourites.
+    expect(text(screen, '[data-filter="all"]')).toBe('Tous 2');
+
+    toggle().click();
+    await harness.fixture.whenStable();
+    expect(names(screen)).toEqual(['Celeste', 'Hades', 'Pokémon', 'Portal 2']);
+    expect(TestBed.inject(Location).path()).toBe('/library?sort=name');
+  });
+
   it('shows the same games as a list on request, and this browser remembers it', async () => {
     const { harness, screen } = await open();
 

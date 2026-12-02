@@ -19,6 +19,8 @@
         [tags]="tags()"
         [lengths]="lengths()"
         [statuses]="statuses()"
+        [favourites]="favourites()"
+        [favouritesCount]="favouritesCount()"
         [storeTags]="storeTagLabels()"
         [genreChoices]="genreChoices()"
         [themeChoices]="themeChoices()"
@@ -42,14 +44,25 @@
         (lengthsDropped)="dropLengths($event)"
         (statusToggled)="toggleStatus($event)"
         (statusesDropped)="dropStatuses($event)"
+        (favouritesToggled)="toggleFavourites()"
         (filterPicked)="pickFilter($event)"
         (sortPicked)="pickSort($event)"
         (viewPicked)="pickView($event)"
       />
 
+      @if (settingFavourite.isError()) {
+        <rs-banner tone="warn" role="alert" data-favourite-refused>{{
+          t('game.favourite.failed')
+        }}</rs-banner>
+      }
       @if (shown().length) {
         @if (view() === 'covers') {
-          <rs-game-grid [games]="shown()" [language]="currentLanguage()" />
+          <rs-game-grid
+            [games]="shown()"
+            [language]="currentLanguage()"
+            [pending]="favouritePending()"
+            (favouritePicked)="setFavourite($event)"
+          />
         } @else {
           <rs-game-table
             [games]="shown()"
