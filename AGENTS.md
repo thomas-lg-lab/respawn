@@ -68,7 +68,8 @@
   PostgreSQL schema and its migrations; no empty project. `ArchitectureTests` fails otherwise; CONTRIBUTING.md
   says how to add a module.
 - **The public API is a contract.** Routes live under `/api/v1`; a breaking change means a new version. The front
-  uses only these routes. Errors are always `{"error": {"code", "message"}}`.
+  uses only these routes. Errors are always `{"error": {"code", "message"}}`. A route asks for a session unless it is
+  marked `[AllowAnonymous]` and listed as open in `ContractTests`.
 - **Runtime rules.** The app starts and `/healthz` answers with no database and no secret; nothing is written
   outside `/tmp` and the data directory when one is given (`RESPAWN_DATA_DIR`); logs go to stdout. Keep it that way: the image is tested like this in CI. What runs in the
   background (the sync's schedule) never stops the app, and says a trouble that lasts once, not at every turn.

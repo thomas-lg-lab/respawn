@@ -22,6 +22,10 @@ public sealed partial class AccountService(
 
     private const string DefaultGroupName = "Everyone";
 
+    /// <summary>How many times a sign-in verifies its password at most: again when the account's
+    /// password was written between the verification and the transaction.</summary>
+    private const int VerificationsAtMost = 3;
+
     public async Task<SignInOptions> GetSignInOptionsAsync(CancellationToken ct)
     {
         var firstAccount = await IsFirstAccountAsync(ct);
@@ -46,21 +50,19 @@ public sealed partial class AccountService(
             throw new AccountException(AccountError.WeakPassword);
         }
 
+        // What needs no hash is refused before one is asked for, and so waits for no turn to hash. The
+        // password is hashed before the transaction: a registration that waits for its turn holds
+        // neither a connection nor the lock every registration takes.
+        await RefuseRegistrationAsync(address, ct);
+        var hashed = await users.HashPasswordAsync(address, displayName.Trim(), password, ct);
+
         return await unitOfWork.RunAsync(
             serialiseRegistrations: true,
             async () =>
             {
-                if (!await settings.GetFlagAsync(InstanceFlags.LocalSignIn, true, ct) || !await RegistrationAllowedAsync(ct))
-                {
-                    throw new AccountException(AccountError.RegistrationClosed);
-                }
-
-                if (await users.FindByEmailAsync(address, ct) is not null)
-                {
-                    throw new AccountException(AccountError.AccountExists);
-                }
-
-                var account = await CreateAccountAsync(address, displayName.Trim(), password, ct);
+                // Asked again where registrations go one at a time: only there is the answer the last word.
+                await RefuseRegistrationAsync(address, ct);
+                var account = await CreateAccountAsync(address, displayName.Trim(), hashed, ct);
                 return await OpenSessionAsync(account, ct);
             },
             ct);
@@ -68,21 +70,40 @@ public sealed partial class AccountService(
 
     public async Task<SignedIn> LoginAsync(string email, string password, CancellationToken ct)
     {
-        var signedIn = await unitOfWork.RunAsync(
-            serialiseRegistrations: false,
-            async () =>
-            {
-                if (!await settings.GetFlagAsync(InstanceFlags.LocalSignIn, true, ct))
-                {
-                    throw new AccountException(AccountError.LocalSignInDisabled);
-                }
+        if (!await settings.GetFlagAsync(InstanceFlags.LocalSignIn, true, ct))
+        {
+            throw new AccountException(AccountError.LocalSignInDisabled);
+        }
 
-                // A refusal returns instead of throwing, so that the failed-attempt count is committed.
-                var account = await users.AuthenticateAsync(NormaliseEmail(email), password, ct);
-                return account is null ? null : await OpenSessionAsync(account, ct);
-            },
-            ct);
-        return signedIn ?? throw new AccountException(AccountError.InvalidCredentials);
+        // The password is verified before the transaction, never inside it: a sign-in that waits for
+        // its turn to verify, or that verifies, holds no connection and no lock on the account. So
+        // however many are sent together, to one account or to many, they leave the database to the
+        // other requests, and none keeps a turn while it waits for another's transaction.
+        var address = NormaliseEmail(email);
+        for (var verification = 1; ; verification++)
+        {
+            var check = await users.CheckPasswordAsync(address, password, ct);
+            var (signedIn, verifyAgain) = await unitOfWork.RunAsync<(SignedIn? SignedIn, bool VerifyAgain)>(
+                serialiseRegistrations: false,
+                async () =>
+                {
+                    // A refusal returns instead of throwing, so that the failed-attempt count is committed.
+                    var answer = await users.AuthenticateAsync(check, ct);
+                    return (answer.Account is null ? null : await OpenSessionAsync(answer.Account, ct), answer.VerifyAgain);
+                },
+                ct);
+            if (signedIn is not null)
+            {
+                return signedIn;
+            }
+
+            // The account's password was written while this one was verified against the one before:
+            // verified again, against what the account keeps now. A few times, then refused.
+            if (!verifyAgain || verification == VerificationsAtMost)
+            {
+                throw new AccountException(AccountError.InvalidCredentials);
+            }
+        }
     }
 
     public Task<SignedIn> SignInWithProviderAsync(OidcProvider provider, ExternalIdentity identity, CancellationToken ct) =>
@@ -185,7 +206,7 @@ public sealed partial class AccountService(
 
     /// <summary>Every account is created here, inside the caller's transaction: it is in the default
     /// group as soon as it exists, whether or not a sign-in follows.</summary>
-    private async Task<Account> CreateAccountAsync(string? email, string displayName, string? password, CancellationToken ct)
+    private async Task<Account> CreateAccountAsync(string? email, string displayName, HashedPassword? password, CancellationToken ct)
     {
         var account = await users.CreateAsync(email, displayName, password, await IsFirstAccountAsync(ct), ct);
         await groups.EnsureEveryoneInDefaultGroupAsync(DefaultGroupName, ct);
@@ -201,6 +222,21 @@ public sealed partial class AccountService(
         await groups.EnsureEveryoneInDefaultGroupAsync(DefaultGroupName, ct);
         var token = await sessions.OpenAsync(account.Id, clock.GetUtcNow().AddDays(options.SessionDays), ct);
         return new SignedIn(account, token);
+    }
+
+    /// <summary>Refuses a registration with a password where there is none to make: sign-in with a
+    /// password turned off, registration closed, or the e-mail already an account's.</summary>
+    private async Task RefuseRegistrationAsync(string address, CancellationToken ct)
+    {
+        if (!await settings.GetFlagAsync(InstanceFlags.LocalSignIn, true, ct) || !await RegistrationAllowedAsync(ct))
+        {
+            throw new AccountException(AccountError.RegistrationClosed);
+        }
+
+        if (await users.FindByEmailAsync(address, ct) is not null)
+        {
+            throw new AccountException(AccountError.AccountExists);
+        }
     }
 
     /// <summary>The first account is always allowed and becomes the administrator; after it,
