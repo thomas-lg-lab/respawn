@@ -27,10 +27,23 @@
           from="library"
           >{{ tile.name ?? t('game.unnamed') }}</a
         >
-        @if (tile.total; as total) {
-          <span class="type-caption text-muted tabular-nums" data-playtime>{{
-            total === 'never' ? t('library.never') : t(total.key, { count: total.count })
-          }}</span>
+        @if (tile.total || tile.said) {
+          <span class="flex min-w-0 flex-wrap gap-x-1 type-caption text-muted">
+            @if (tile.total; as total) {
+              <span class="tabular-nums" data-playtime>{{
+                total === 'never' ? t('library.never') : t(total.key, { count: total.count })
+              }}</span>
+            }
+            @if (tile.said; as said) {
+              <!-- After the playtime, a dot parts them. -->
+              <span
+                class="font-medium text-text data-after-playtime:before:me-1 data-after-playtime:before:font-normal data-after-playtime:before:text-muted data-after-playtime:before:content-['·']"
+                data-said
+                [attr.data-after-playtime]="tile.total !== null ? '' : null"
+                >{{ t('library.filters.status.' + said) }}</span
+              >
+            }
+          </span>
         }
         @if (tile.missing) {
           <span class="type-caption text-muted" data-missing>{{ t('library.missing') }}</span>
