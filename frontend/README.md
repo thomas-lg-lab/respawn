@@ -72,7 +72,8 @@ checks what can be checked in the browser and hands the values over; the screen 
 
 ## Content security policy
 
-Every answer of the app carries `default-src 'self'; frame-ancestors 'none'`. The document carries one thing
+Every answer of the app carries `default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`
+(`default-src` covers neither a `<base>` element nor a form's target). The document carries one thing
 more, `style-src 'self' 'nonce-…'`: Angular inserts the styles of a component as a `<style>` element when the
 component is first drawn, and the policy lets through only the ones that carry the nonce of the response.
 

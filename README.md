@@ -156,13 +156,13 @@ Everything is read from the environment. Nothing is required to start.
 | `RESPAWN_ENCRYPTION_KEY_FILE` | `/secrets/encryption-key` | File holding the encryption key, read when the variable is not set, and read again each time it is needed |
 | `RESPAWN_COOKIE_SECURE` | `true` | Session cookie sent over HTTPS only, under the name `__Host-respawn_session`, which a browser takes from this host alone and not from a neighbouring subdomain (the cookies of a sign-in through a provider carry the same prefix); `false` for plain HTTP on localhost, where it is `respawn_session` |
 | `RESPAWN_SESSION_DAYS` | `30` | Lifetime of a sign-in |
-| `RESPAWN_PASSWORD_MIN_LENGTH` | `12` | Minimum length of a local password |
+| `RESPAWN_PASSWORD_MIN_LENGTH` | `12` | Minimum length of a local password, 256 at most: a request carries no longer one |
 | `RESPAWN_LOCKOUT_THRESHOLD`, `RESPAWN_LOCKOUT_MINUTES` | `5`, `15` | Failed sign-ins before an account is locked, and for how long |
 | `RESPAWN_AUTH_RATE_LIMIT` | `10/minute` | Requests per client on the sign-in routes, and apart on the returns from a sign-in provider, on the returns from Steam when an account is linked, and on the routes that give or take away a user's own Steam key (`second`, `minute` or `hour`). A client is an IPv4 address or an IPv6 /64 |
 | `RESPAWN_OIDC_PROVIDERS` | none | JSON list of `{"name", "issuer", "client_id"}`, with an optional `"label"` (what the sign-in page shows, 40 characters at most) and `"create_accounts": true` (someone the provider proves gets a member account even while registration is closed): OpenID Connect providers to sign in with, the instance being a public client of each (no secret). A name is lower case letters, digits and dashes (32 at most), once per list; an issuer is an `https` URL. Each provider sends the browser back to `<public address>/api/v1/auth/oidc/<name>/callback`, the address to register with it |
 | `RESPAWN_TRUSTED_PROXIES` | `127.0.0.1,::1` | Comma-separated addresses or networks (`192.0.2.10`, `198.51.100.0/24`) of the reverse proxies whose `X-Forwarded-For` is trusted. Set it behind a reverse proxy |
 
-Numbers are whole numbers from 1 to 1,000,000. `RESPAWN_COOKIE_SECURE` is `true` or `false` (`1`, `yes`, `on` and
+Numbers are whole numbers from 1 to 1,000,000 (`RESPAWN_PASSWORD_MIN_LENGTH` to 256). `RESPAWN_COOKIE_SECURE` is `true` or `false` (`1`, `yes`, `on` and
 `0`, `no`, `off` are read too). A value that cannot be read is refused by name, not replaced by its default: the app does not start, and its log says which.
 
 A URI connection string accepts the options `sslmode`, `sslrootcert`, `connect_timeout` and `application_name`;
@@ -234,6 +234,10 @@ Three things depend on where the app stands behind the proxy, and none is guesse
   through that address: started from another one (the proxy bypassed on the local network), it fails. A
   link in progress does not survive a restart of the app, and is simply started again; for the same reason
   the app runs as one replica.
+
+HTTPS is the proxy's: it holds the certificate, and it is the one to send `Strict-Transport-Security` if you
+want browsers to keep to HTTPS. The app does not send it: it often sees only the proxy's plain HTTP, and the
+header binds every port of the host name for as long as it says, which only you know is safe.
 
 A header such as `Remote-User` never identifies anyone: who is asking comes from the session cookie only, even
 behind a proxy that signs users in.
@@ -328,18 +332,20 @@ Errors always have the same shape, whatever answered:
 
 | Status | Codes |
 | --- | --- |
-| 400 | `invalid_key` |
+| 400 | `invalid_key`, `http_error` |
 | 401 | `not_signed_in`, `invalid_credentials` |
 | 403 | `registration_closed`, `local_sign_in_disabled`, `cross_site_request`, `forbidden` |
 | 404 | `unknown_linked_account`, `unknown_game`, `no_cover`, `not_in_library`, `not_removed`, `http_error` |
+| 405, 408 | `http_error` |
 | 409 | `account_exists`, `sync_in_progress`, `still_listed`, `not_back`, `no_such_cover` |
+| 413 | `http_error` |
 | 422 | `invalid_request`, `invalid_email`, `weak_password` |
 | 429 | `too_many_requests` |
 | 500 | `internal_error` |
 | 503 | `database_unavailable`, `keys_unavailable`, `cover_unavailable` |
 
-`http_error` is the code of any status answered without a body of its own: an unknown route (404), and also a
-method a route does not allow (405).
+`http_error` is the code of any status answered without a body of its own: an unknown route (404), a method a
+route does not allow (405), and a request the server could not read (400, 408, or 413 for a body over its limit).
 
 ### The sync
 

@@ -38,21 +38,23 @@ public static class Navigation
     }
 
     /// <summary>An address of the app to send the browser back to: a path of this origin, in the
-    /// characters an address is written in, and never the API's. Anything else gives the home, so
-    /// the parameter cannot send elsewhere, nor break the answer that carries it.</summary>
+    /// characters an address is written in, and a screen of the front, never one the server answers
+    /// itself (<see cref="ServerPaths"/>). Anything else gives the home, so the parameter cannot send
+    /// elsewhere, nor break the answer that carries it, nor end the navigation on JSON.</summary>
     public static string ReturnPath(string? asked) =>
         asked is { Length: > 0 and <= MaxReturnPath }
         && asked[0] == '/'
         && (asked.Length == 1 || asked[1] is not ('/' or '\\'))
         && asked.All(c => c is > ' ' and <= '~' and not '\\')
-        && Plain(asked.AsSpan(0, asked.AsSpan().IndexOfAny('?', '#') is >= 0 and var end ? end : asked.Length))
-        && !asked.StartsWith("/api/", StringComparison.OrdinalIgnoreCase)
+        && asked.AsSpan(0, asked.AsSpan().IndexOfAny('?', '#') is >= 0 and var end ? end : asked.Length) is var path
+        && Plain(path)
+        && !ServerPaths.Covers(path)
             ? asked
             : "/";
 
     /// <summary>Whether a path is read as it is written: a browser resolves "." and ".." and decodes
-    /// "%61", so "/./api/..." or "/%61pi/..." would lead to the API past the check that refuses it.
-    /// No screen of the app has such an address.</summary>
+    /// "%61", so "/./api/..." or "/%61pi/..." would lead to the server's own addresses past the check
+    /// that refuses them. No screen of the app has such an address.</summary>
     private static bool Plain(ReadOnlySpan<char> path)
     {
         if (path.Contains('%'))

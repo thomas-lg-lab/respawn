@@ -2,8 +2,12 @@ using System.Net;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using Respawn.Host.Http;
 using Respawn.SharedKernel;
 using Respawn.Testing;
 
@@ -19,6 +23,24 @@ public sealed class ContractTests
         using var client = app.Browser();
         var body = await client.GetAsync("/healthz").JsonAsync();
         Assert.Equal("ok", body.GetProperty("status").GetString());
+    }
+
+    // What protects the state of a navigation through another site (a Steam link, a sign-in through a
+    // provider) is kept in memory: the default key ring would write its keys under the user's home,
+    // outside /tmp and the data directory, wherever the app runs with a home it can write.
+    [Fact]
+    public async Task The_keys_of_a_navigation_stay_in_memory()
+    {
+        await using var app = TestApp.Offline();
+        using var client = app.Browser();
+        Assert.Equal(HttpStatusCode.OK, await client.GetAsync("/healthz").StatusAsync());
+
+        var repository = Assert.IsType<KeysInMemory.MemoryXmlRepository>(
+            app.Services.GetRequiredService<IOptions<KeyManagementOptions>>().Value.XmlRepository);
+        var protector = app.Services.GetRequiredService<IDataProtectionProvider>().CreateProtector("a navigation");
+        Assert.Equal("state", protector.Unprotect(protector.Protect("state")));
+        // The key that protected it is the one kept in memory, not one written anywhere else.
+        Assert.Contains(repository.GetAllElements(), element => element.Name.LocalName == "key");
     }
 
     [Fact]
@@ -114,7 +136,7 @@ public sealed class ContractTests
         var policy = response.Headers.GetValues("Content-Security-Policy").Single();
         var nonce = Regex.Match(policy, "'nonce-([A-Za-z0-9+/=]+)'").Groups[1].Value;
 
-        Assert.Equal($"default-src 'self'; style-src 'self' 'nonce-{nonce}'; frame-ancestors 'none'", policy);
+        Assert.Equal($"default-src 'self'; style-src 'self' 'nonce-{nonce}'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'", policy);
         Assert.Equal(16, Convert.FromBase64String(nonce).Length);
         var document = await response.Content.ReadAsStringAsync();
         Assert.Contains($"ngCspNonce=\"{nonce}\"", document, StringComparison.Ordinal);
@@ -166,7 +188,7 @@ public sealed class ContractTests
 
         var response = await client.GetAsync(path);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal("default-src 'self'; frame-ancestors 'none'", response.Headers.GetValues("Content-Security-Policy").Single());
+        Assert.Equal("default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'", response.Headers.GetValues("Content-Security-Policy").Single());
     }
 
     [Theory]
@@ -201,7 +223,7 @@ public sealed class ContractTests
         Assert.Equal("text/html", response.Content.Headers.ContentType?.MediaType);
         Assert.Contains("swagger-ui", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
         Assert.Equal(
-            "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'",
+            "default-src 'self'; img-src 'self' data:; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
             response.Headers.GetValues("Content-Security-Policy").Single());
     }
 

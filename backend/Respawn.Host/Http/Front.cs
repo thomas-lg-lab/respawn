@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Net.Http.Headers;
+using Respawn.SharedKernel;
 
 namespace Respawn.Host.Http;
 
@@ -20,9 +21,6 @@ internal static partial class Front
 
     /// <summary>What the front's build leaves in the document where the nonce of a response goes.</summary>
     internal const string NoncePlaceholder = "RESPAWN_CSP_NONCE";
-
-    /// <summary>The addresses that are never the front's, whatever they are followed by.</summary>
-    private static readonly string[] Reserved = ["api", "healthz", "docs"];
 
     /// <summary>Where the front's build puts the fonts its style sheet names.</summary>
     private const string BuildMedia = "/media";
@@ -71,6 +69,14 @@ internal static partial class Front
     }
 
     /// <summary>
+    /// What every policy says beside what may be loaded, which <c>default-src</c> does not cover: a
+    /// base address and a form's target stay on this origin (the front's document names its base,
+    /// "/"), and no other site may frame a page. So an element written into a page by mistake could
+    /// neither send a form to another site nor turn its relative addresses there.
+    /// </summary>
+    internal const string Navigations = "base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
+
+    /// <summary>
     /// The content security policy of a response. Everything comes from this origin and from nowhere
     /// else, with no inline script. The document alone also allows the style elements that carry its
     /// nonce: the front's components bring their styles that way. The page of the API's description
@@ -80,10 +86,10 @@ internal static partial class Front
     {
         if (context.Items.TryGetValue(NonceKey, out var nonce))
         {
-            return $"default-src 'self'; style-src 'self' 'nonce-{nonce}'; frame-ancestors 'none'";
+            return $"default-src 'self'; style-src 'self' 'nonce-{nonce}'; {Navigations}";
         }
 
-        return ApiDocs.Covers(context.Request.Path) ? ApiDocs.ContentSecurityPolicy : "default-src 'self'; frame-ancestors 'none'";
+        return ApiDocs.Covers(context.Request.Path) ? ApiDocs.ContentSecurityPolicy : $"default-src 'self'; {Navigations}";
     }
 
     /// <summary>
@@ -99,7 +105,7 @@ internal static partial class Front
     private static bool IsDocument(HttpContext context)
     {
         var path = context.Request.Path;
-        if (IsReserved(path))
+        if (ServerPaths.Covers(path.Value))
         {
             return false;
         }
@@ -111,12 +117,6 @@ internal static partial class Front
 
         var files = context.RequestServices.GetRequiredService<IWebHostEnvironment>().WebRootFileProvider;
         return !files.GetFileInfo(path.Value ?? "").Exists && !IsTheBuildsOwn(path);
-    }
-
-    private static bool IsReserved(PathString path)
-    {
-        var first = (path.Value ?? "").TrimStart('/').Split('/', 2)[0];
-        return Reserved.Contains(first, StringComparer.OrdinalIgnoreCase);
     }
 
     /// <summary>Whether only the build puts files at an address: under its media folder, or under a
