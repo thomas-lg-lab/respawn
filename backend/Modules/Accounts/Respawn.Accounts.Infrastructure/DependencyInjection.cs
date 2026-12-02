@@ -39,6 +39,7 @@ public static class DependencyInjection
             identity.User.RequireUniqueEmail = false;
         });
 
+        services.AddSingleton<IPasswordTurns, PasswordTurns>();
         services.AddScoped<IUnitOfWork, EfUnitOfWork>();
         services.AddScoped<IUserDirectory, IdentityUserDirectory>();
         services.AddScoped<IGroupDirectory, EfGroupDirectory>();

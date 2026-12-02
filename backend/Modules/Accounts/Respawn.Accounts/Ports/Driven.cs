@@ -14,6 +14,26 @@ public interface IUnitOfWork
     Task<T> RunAsync<T>(bool serialiseRegistrations, Func<Task<T>> work, CancellationToken ct);
 }
 
+/// <summary>What verifying a sign-in's password said, before the sign-in's transaction. The use case
+/// only carries it from <see cref="IUserDirectory.CheckPasswordAsync"/> to
+/// <see cref="IUserDirectory.AuthenticateAsync"/>: it says nothing here, the directory makes it and
+/// takes back none but its own, so nothing else can say that a password was the right one.</summary>
+public abstract class PasswordCheck
+{
+}
+
+/// <summary>A password hashed for an account about to be created, before its transaction. Made by
+/// <see cref="IUserDirectory.HashPasswordAsync"/>, and <see cref="IUserDirectory.CreateAsync"/> takes
+/// none but the directory's own: nothing else can have a text kept as a hash.</summary>
+public abstract class HashedPassword
+{
+}
+
+/// <summary>What a sign-in's transaction answered: the account signed in, or none. And whether the
+/// password is to be verified again: the account keeps another hash than the one it was verified
+/// against, and nothing was counted.</summary>
+public readonly record struct Authentication(Account? Account, bool VerifyAgain);
+
 public interface IUserDirectory
 {
     Task<bool> AnyAsync(CancellationToken ct);
@@ -25,12 +45,28 @@ public interface IUserDirectory
     /// <summary>Creates the account; without a password it only signs in through a provider. It is in
     /// no group yet: the caller restores the rule of <see cref="IGroupDirectory"/> in the same
     /// transaction.</summary>
-    /// <exception cref="AccountException">The e-mail is already used, or the password is refused.</exception>
-    Task<Account> CreateAsync(string? email, string displayName, string? password, bool isAdmin, CancellationToken ct);
+    /// <exception cref="AccountException">The e-mail is already used.</exception>
+    Task<Account> CreateAsync(string? email, string displayName, HashedPassword? password, bool isAdmin, CancellationToken ct);
 
-    /// <summary>The account for these credentials, or null. A locked account is refused like a wrong
-    /// password, and no faster.</summary>
-    Task<Account?> AuthenticateAsync(string email, string password, CancellationToken ct);
+    /// <summary>Hashes the password of an account to create, once the rules for a password accept it
+    /// for an account of this e-mail and name. Passwords are hashed and verified a few
+    /// at a time, each taking tens of megabytes on purpose, and the others wait their turn: so this
+    /// is asked before the transaction and refused inside one. What waits holds no transaction, no
+    /// database connection and no lock, however many wait.</summary>
+    /// <exception cref="AccountException">The password is refused.</exception>
+    Task<HashedPassword> HashPasswordAsync(string email, string displayName, string password, CancellationToken ct);
+
+    /// <summary>Verifies the password of a sign-in against what the account of this e-mail keeps, and
+    /// against a hash of a password nobody knows when there is no such account or it has no password:
+    /// a wrong e-mail costs what a wrong password costs. Asked before the transaction and refused
+    /// inside one, like <see cref="HashPasswordAsync"/>.</summary>
+    Task<PasswordCheck> CheckPasswordAsync(string email, string password, CancellationToken ct);
+
+    /// <summary>The account a verified password signs in, or none, inside the sign-in's transaction:
+    /// the failed attempts of one account are counted one by one. A locked account is refused like a
+    /// wrong password. A password verified against a hash the account no longer keeps says nothing:
+    /// it is to be verified again, before another transaction.</summary>
+    Task<Authentication> AuthenticateAsync(PasswordCheck check, CancellationToken ct);
 
     Task LinkExternalIdentityAsync(Guid accountId, string issuer, string subject, CancellationToken ct);
 
