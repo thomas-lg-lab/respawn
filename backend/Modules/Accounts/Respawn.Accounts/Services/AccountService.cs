@@ -22,6 +22,10 @@ public sealed partial class AccountService(
 
     private const string DefaultGroupName = "Everyone";
 
+    /// <summary>How many times a sign-in verifies its password at most: again when the account's
+    /// password was written between the verification and the transaction.</summary>
+    private const int VerificationsAtMost = 3;
+
     public async Task<SignInOptions> GetSignInOptionsAsync(CancellationToken ct)
     {
         var firstAccount = await IsFirstAccountAsync(ct);
@@ -75,17 +79,31 @@ public sealed partial class AccountService(
         // its turn to verify, or that verifies, holds no connection and no lock on the account. So
         // however many are sent together, to one account or to many, they leave the database to the
         // other requests, and none keeps a turn while it waits for another's transaction.
-        var check = await users.CheckPasswordAsync(NormaliseEmail(email), password, ct);
-        var signedIn = await unitOfWork.RunAsync(
-            serialiseRegistrations: false,
-            async () =>
+        var address = NormaliseEmail(email);
+        for (var verification = 1; ; verification++)
+        {
+            var check = await users.CheckPasswordAsync(address, password, ct);
+            var (signedIn, verifyAgain) = await unitOfWork.RunAsync<(SignedIn? SignedIn, bool VerifyAgain)>(
+                serialiseRegistrations: false,
+                async () =>
+                {
+                    // A refusal returns instead of throwing, so that the failed-attempt count is committed.
+                    var answer = await users.AuthenticateAsync(check, ct);
+                    return (answer.Account is null ? null : await OpenSessionAsync(answer.Account, ct), answer.VerifyAgain);
+                },
+                ct);
+            if (signedIn is not null)
             {
-                // A refusal returns instead of throwing, so that the failed-attempt count is committed.
-                var account = await users.AuthenticateAsync(check, ct);
-                return account is null ? null : await OpenSessionAsync(account, ct);
-            },
-            ct);
-        return signedIn ?? throw new AccountException(AccountError.InvalidCredentials);
+                return signedIn;
+            }
+
+            // The account's password was written while this one was verified against the one before:
+            // verified again, against what the account keeps now. A few times, then refused.
+            if (!verifyAgain || verification == VerificationsAtMost)
+            {
+                throw new AccountException(AccountError.InvalidCredentials);
+            }
+        }
     }
 
     public Task<SignedIn> SignInWithProviderAsync(OidcProvider provider, ExternalIdentity identity, CancellationToken ct) =>

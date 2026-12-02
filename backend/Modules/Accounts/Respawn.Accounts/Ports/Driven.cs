@@ -29,6 +29,11 @@ public abstract class HashedPassword
 {
 }
 
+/// <summary>What a sign-in's transaction answered: the account signed in, or none. And whether the
+/// password is to be verified again: the account keeps another hash than the one it was verified
+/// against, and nothing was counted.</summary>
+public readonly record struct Authentication(Account? Account, bool VerifyAgain);
+
 public interface IUserDirectory
 {
     Task<bool> AnyAsync(CancellationToken ct);
@@ -57,10 +62,11 @@ public interface IUserDirectory
     /// inside one, like <see cref="HashPasswordAsync"/>.</summary>
     Task<PasswordCheck> CheckPasswordAsync(string email, string password, CancellationToken ct);
 
-    /// <summary>The account a verified password signs in, or null, inside the sign-in's transaction:
+    /// <summary>The account a verified password signs in, or none, inside the sign-in's transaction:
     /// the failed attempts of one account are counted one by one. A locked account is refused like a
-    /// wrong password, and so is a password verified before the account's password changed.</summary>
-    Task<Account?> AuthenticateAsync(PasswordCheck check, CancellationToken ct);
+    /// wrong password. A password verified against a hash the account no longer keeps says nothing:
+    /// it is to be verified again, before another transaction.</summary>
+    Task<Authentication> AuthenticateAsync(PasswordCheck check, CancellationToken ct);
 
     Task LinkExternalIdentityAsync(Guid accountId, string issuer, string subject, CancellationToken ct);
 

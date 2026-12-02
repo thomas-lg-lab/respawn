@@ -49,10 +49,12 @@ internal interface IPasswordTurns
 /// Argon2id takes tens of megabytes for each, on purpose: with no bound, a handful of sign-ins sent
 /// together would ask for more memory than the app is given, and the app would be stopped. The others
 /// wait their turn, and the directory waits it outside any transaction: what waits holds no connection.</summary>
-internal sealed class PasswordTurns : IPasswordTurns, IDisposable
+internal sealed class PasswordTurns : IPasswordTurns
 {
     public const int AtOnce = 2;
 
+    // Never disposed, on purpose: it holds nothing to free while no wait handle is asked of it, and
+    // a sign-in that hashes while the app stops must still be able to give its turn back.
     private readonly SemaphoreSlim _turns = new(AtOnce, AtOnce);
 
     public async Task<T> RunAsync<T>(Func<Task<T>> work, CancellationToken ct)
@@ -67,8 +69,6 @@ internal sealed class PasswordTurns : IPasswordTurns, IDisposable
             _turns.Release();
         }
     }
-
-    public void Dispose() => _turns.Dispose();
 }
 
 /// <summary>Opaque tokens: random bytes for the browser, their SHA-256 for the database.</summary>

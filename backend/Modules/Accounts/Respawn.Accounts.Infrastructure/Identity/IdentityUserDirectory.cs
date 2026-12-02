@@ -85,31 +85,33 @@ internal sealed class IdentityUserDirectory(
         var normalized = users.NormalizeEmail(email);
         var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.NormalizedEmail == normalized, ct);
 
+        // Locked as it was read, by Identity's own rule, which reads what was read and nothing else.
+        var locked = user is not null && await users.IsLockedOutAsync(user);
+
         return await turns.RunAsync(
             () =>
             {
                 if (user?.PasswordHash is not { } kept)
                 {
                     _ = hasher.VerifyHashedPassword(user!, Argon2PasswordHasher.DummyHash, password);
-                    return Task.FromResult<PasswordCheck>(new Verified(accountId: null, stamp: null, hash: null, valid: false, rehashed: null));
+                    return Task.FromResult<PasswordCheck>(new Verified(accountId: null, hash: null, valid: false, rehashed: null));
                 }
 
                 // A hash of an older kind is replaced once the password is known to be the right one:
                 // hashed here, in the same turn, and kept by the sign-in's transaction. Not for an
-                // account that is locked, by the rule Identity locks by: it is refused whatever the
-                // password, and must be refused in the same time whether the password was right or
-                // wrong. Locked as it was read: an account that the attempts sent with this one lock
-                // meanwhile still has its password hashed again here, once, for who knew it.
+                // account that is locked: it is refused whatever the password, and must be refused in
+                // the same time whether the password was right or wrong. An account that the attempts
+                // sent with this one lock meanwhile still has its password hashed again here, once,
+                // for who knew it.
                 var result = hasher.VerifyHashedPassword(user, kept, password);
-                var locked = user.LockoutEnabled && user.LockoutEnd is { } until && until > clock.GetUtcNow();
                 var rehashed = result == PasswordVerificationResult.SuccessRehashNeeded && !locked ? hasher.HashPassword(user, password) : null;
                 return Task.FromResult<PasswordCheck>(
-                    new Verified(user.Id, user.SecurityStamp, kept, result != PasswordVerificationResult.Failed, rehashed));
+                    new Verified(user.Id, kept, result != PasswordVerificationResult.Failed, rehashed));
             },
             ct);
     }
 
-    public async Task<Account?> AuthenticateAsync(PasswordCheck check, CancellationToken ct)
+    public async Task<Authentication> AuthenticateAsync(PasswordCheck check, CancellationToken ct)
     {
         var verified = check as Verified
             ?? throw new ArgumentException("a password is verified by this directory, and by nothing else", nameof(check));
@@ -128,32 +130,36 @@ internal sealed class IdentityUserDirectory(
             .ToListAsync(ct);
         var user = matches.FirstOrDefault();
 
-        // The password changed, or the account went, since it was verified: what was verified says
-        // nothing of what the account keeps now. Refused, and not counted as a failed attempt. Told by
-        // the stamp, which Identity changes with the password, and not by the hash: a hash of an
-        // older kind replaced by another sign-in meanwhile is still the same password's.
-        if (user is null || verified.AccountId is null || user.SecurityStamp != verified.Stamp)
+        if (user is null || verified.AccountId is null)
         {
-            return null;
+            return default;
+        }
+
+        // The account keeps another hash than the one the password was verified against: its password
+        // was changed or taken away meanwhile, or a hash of an older kind replaced by another sign-in.
+        // What was verified says nothing of what is kept now, right or wrong: nothing is counted, and
+        // the password is to be verified again.
+        if (user.PasswordHash != verified.Hash)
+        {
+            return new Authentication(Account: null, VerifyAgain: true);
         }
 
         // The password was verified even if the account is locked, so a locked account is refused no
         // faster than a wrong password.
         if (await users.IsLockedOutAsync(user))
         {
-            return null;
+            return default;
         }
 
         if (!verified.Valid)
         {
             await users.AccessFailedAsync(user);
-            return null;
+            return default;
         }
 
         // The password is the same, so the stamp is left as it is, where Identity's own sign-in would
-        // have changed it: nothing that was true of the account is less so. Only while the hash kept
-        // is still the one verified: another sign-in sent with this one may have replaced it already.
-        if (verified.Rehashed is not null && user.PasswordHash == verified.Hash)
+        // have changed it: nothing that was true of the account is less so.
+        if (verified.Rehashed is not null)
         {
             user.PasswordHash = verified.Rehashed;
             var kept = await users.UpdateAsync(user);
@@ -168,7 +174,7 @@ internal sealed class IdentityUserDirectory(
             await users.ResetAccessFailedCountAsync(user);
         }
 
-        return ToAccount(user);
+        return new Authentication(ToAccount(user), VerifyAgain: false);
     }
 
     private static Hashed Own(HashedPassword password) =>
@@ -226,13 +232,11 @@ internal sealed class IdentityUserDirectory(
     private static Account? ToAccount(AppUser? user) => user?.ToAccount();
 
     /// <summary>What verifying said: the account the e-mail is the one of when it has a password, the
-    /// stamp it carried and the hash it kept when its password was read, whether the password was the
-    /// right one, and the password hashed as passwords are today when the hash kept is of an older kind.</summary>
-    private sealed class Verified(Guid? accountId, string? stamp, string? hash, bool valid, string? rehashed) : PasswordCheck
+    /// hash it kept when its password was read, whether the password was the right one, and the
+    /// password hashed as passwords are today when the hash kept is of an older kind.</summary>
+    private sealed class Verified(Guid? accountId, string? hash, bool valid, string? rehashed) : PasswordCheck
     {
         public Guid? AccountId { get; } = accountId;
-
-        public string? Stamp { get; } = stamp;
 
         public string? Hash { get; } = hash;
 
