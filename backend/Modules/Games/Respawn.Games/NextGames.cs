@@ -59,8 +59,29 @@ public enum NextGameKind
 /// only the order means something.</param>
 public sealed record NextGame(OwnedGame Game, NextGameKind Kind, double Score, NextGameReason Reason);
 
+/// <summary>Which proposals to keep, the order left as it is. An empty set keeps every one.</summary>
+/// <param name="Lengths">The games of these lengths (<see cref="GameLengths"/>).</param>
+/// <param name="Kinds">The games proposed for these reasons.</param>
+public sealed record NextGamesFilter(IReadOnlySet<GameLength> Lengths, IReadOnlySet<NextGameKind> Kinds)
+{
+    /// <summary>Every proposal.</summary>
+    public static readonly NextGamesFilter All = new(new HashSet<GameLength>(), new HashSet<NextGameKind>());
+
+    public bool Keeps(NextGame next) =>
+        (Lengths.Count == 0 || Lengths.Contains(GameLengths.Of(next.Game.NormallySeconds)))
+        && (Kinds.Count == 0 || Kinds.Contains(next.Kind));
+}
+
+/// <summary>When an owner set a game aside from the next games.</summary>
+public sealed record SetAsideMark(Guid GameId, DateTimeOffset At);
+
+/// <summary>A game of the library set aside from the next games, as in the library.</summary>
+/// <param name="At">When it was set aside.</param>
+/// <param name="Until">When it is a candidate again (<see cref="NextGames.SetAsideFor"/>).</param>
+public sealed record SetAsideGame(OwnedGame Game, DateTimeOffset At, DateTimeOffset Until);
+
 /// <summary>The games proposed, in order, and the part of them asked for.</summary>
-/// <param name="Total">How many games are proposed in all.</param>
+/// <param name="Total">How many games are proposed in all, once filtered.</param>
 /// <param name="SetAside">How many games of the library are set aside today (<see cref="NextGames.SetAsideFor"/>).</param>
 /// <param name="Games">The part asked for.</param>
 public sealed record NextGamesPage(int Total, int SetAside, IReadOnlyList<NextGame> Games);

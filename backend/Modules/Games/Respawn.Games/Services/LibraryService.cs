@@ -179,7 +179,7 @@ public sealed class LibraryService(
             ]);
     }
 
-    public async Task<NextGamesPage> GetNextGamesAsync(Guid ownerId, int offset, int limit, CancellationToken ct)
+    public async Task<NextGamesPage> GetNextGamesAsync(Guid ownerId, NextGamesFilter filter, int offset, int limit, CancellationToken ct)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(offset);
         ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
@@ -201,20 +201,42 @@ public sealed class LibraryService(
             }
         }
 
-        List<OwnedGame> owned =
-        [
-            .. games.Select(game => (facts.GetValueOrDefault(game.GameId) is { } said
-                ? game with { Genres = said.Genres, Themes = said.Themes, NormallySeconds = said.TimeToBeat?.Normally }
-                : game with { Genres = [], Themes = [] }) with { StoreTags = tags.GetValueOrDefault(game.GameId) ?? [] }),
-        ];
+        List<OwnedGame> owned = [.. games.Select(game => Described(game, facts, tags))];
 
         var inLibrary = ids.ToHashSet();
         var setAside = (await library.ListSetAsideAsync(ownerId, clock.GetUtcNow() - NextGames.SetAsideFor, ct))
+            .Select(mark => mark.GameId)
             .Where(inLibrary.Contains)
             .ToHashSet();
-        var ranked = NextGames.Rank(owned, weights, names, setAside);
-        return new NextGamesPage(ranked.Count, setAside.Count, [.. ranked.Skip(offset).Take(limit)]);
+        List<NextGame> kept = [.. NextGames.Rank(owned, weights, names, setAside).Where(filter.Keeps)];
+        return new NextGamesPage(kept.Count, setAside.Count, [.. kept.Skip(offset).Take(limit)]);
     }
+
+    public async Task<IReadOnlyList<SetAsideGame>> GetSetAsideAsync(Guid ownerId, CancellationToken ct)
+    {
+        var marks = (await library.ListSetAsideAsync(ownerId, clock.GetUtcNow() - NextGames.SetAsideFor, ct))
+            .ToDictionary(mark => mark.GameId, mark => mark.At);
+        var games = (await GamesAsync(ownerId, ct)).Where(game => marks.ContainsKey(game.GameId)).ToList();
+        Guid[] ids = [.. games.Select(game => game.GameId)];
+        var facts = await catalogue.FindGameFactsAsync(ids, ct);
+        var tags = await catalogue.FindStoreTagsAsync(ids, ct);
+        return
+        [
+            .. games
+                .Select(game => new SetAsideGame(Described(game, facts, tags), marks[game.GameId], marks[game.GameId] + NextGames.SetAsideFor))
+                .OrderByDescending(aside => aside.At)
+                .ThenBy(aside => aside.Game, Comparer<OwnedGame>.Create(OwnedGames.ByName)),
+        ];
+    }
+
+    /// <summary>A game with what the game database says of it and the tags its stores' players gave, as the
+    /// library answers it.</summary>
+    private static OwnedGame Described(
+        OwnedGame game, IReadOnlyDictionary<Guid, GameFacts> facts, IReadOnlyDictionary<Guid, IReadOnlyList<string>> tags) =>
+        (facts.GetValueOrDefault(game.GameId) is { } said
+            ? game with { Genres = said.Genres, Themes = said.Themes, NormallySeconds = said.TimeToBeat?.Normally }
+            : game with { Genres = [], Themes = [] }) with
+        { StoreTags = tags.GetValueOrDefault(game.GameId) ?? [] };
 
     public async Task<IReadOnlyList<OwnedGame>> GetMaybeFinishedAsync(Guid ownerId, CancellationToken ct)
     {

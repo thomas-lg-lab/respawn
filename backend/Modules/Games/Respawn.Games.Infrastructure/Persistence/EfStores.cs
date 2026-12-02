@@ -1140,8 +1140,11 @@ internal sealed class EfLibraryStore(GamesDbContext db) : ILibraryStore
             ct);
     }
 
-    public async Task<IReadOnlyList<Guid>> ListSetAsideAsync(Guid ownerId, DateTimeOffset since, CancellationToken ct) =>
-        await db.SetAside.AsNoTracking().Where(s => s.OwnerId == ownerId && s.SetAt > since).Select(s => s.GameId).ToListAsync(ct);
+    public async Task<IReadOnlyList<SetAsideMark>> ListSetAsideAsync(Guid ownerId, DateTimeOffset since, CancellationToken ct) =>
+        await db.SetAside.AsNoTracking()
+            .Where(s => s.OwnerId == ownerId && s.SetAt > since)
+            .Select(s => new SetAsideMark(s.GameId, s.SetAt))
+            .ToListAsync(ct);
 
     public async Task SetNotFinishedAsync(Guid ownerId, Guid gameId, TimeSpan? playtime, DateTimeOffset at, CancellationToken ct)
     {

@@ -977,8 +977,8 @@ public sealed class LibraryTests
         public Task SetAsideAsync(Guid ownerId, Guid gameId, bool setAside, DateTimeOffset at, CancellationToken ct) =>
             throw new InvalidOperationException("the library cannot be written");
 
-        public Task<IReadOnlyList<Guid>> ListSetAsideAsync(Guid ownerId, DateTimeOffset since, CancellationToken ct) =>
-            Task.FromResult<IReadOnlyList<Guid>>([]);
+        public Task<IReadOnlyList<SetAsideMark>> ListSetAsideAsync(Guid ownerId, DateTimeOffset since, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<SetAsideMark>>([]);
 
         public Task SetNotFinishedAsync(Guid ownerId, Guid gameId, TimeSpan? playtime, DateTimeOffset at, CancellationToken ct) =>
             throw new InvalidOperationException("the library cannot be written");

@@ -270,8 +270,8 @@ public interface ILibraryStore
     /// before, or forgets it.</summary>
     Task SetAsideAsync(Guid ownerId, Guid gameId, bool setAside, DateTimeOffset at, CancellationToken ct);
 
-    /// <summary>The games the owner set aside since that moment, in no order.</summary>
-    Task<IReadOnlyList<Guid>> ListSetAsideAsync(Guid ownerId, DateTimeOffset since, CancellationToken ct);
+    /// <summary>The games the owner set aside since that moment, each with when, in no order.</summary>
+    Task<IReadOnlyList<SetAsideMark>> ListSetAsideAsync(Guid ownerId, DateTimeOffset since, CancellationToken ct);
 
     /// <summary>Keeps the owner's answer that a game is not finished, with the time played when it was
     /// given and at that moment, in the place of the one they gave before; null forgets it.</summary>

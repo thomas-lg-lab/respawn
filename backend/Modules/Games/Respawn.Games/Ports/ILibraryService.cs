@@ -64,11 +64,16 @@ public interface ILibraryService
 
     /// <summary>The games of an owner's library proposed to play next, the best first
     /// (<see cref="NextGames.Rank"/>), each with its genres, themes, normal duration and tags as the library
-    /// gives them, and the part of them from <paramref name="offset"/> on. A game set aside less than
-    /// <see cref="NextGames.SetAsideFor"/> ago is left out, and counted.</summary>
+    /// gives them, those the filter keeps, and the part of them from <paramref name="offset"/> on. The order
+    /// is the whole list's: a filter leaves out games, never ranks again. A game set aside less than
+    /// <see cref="NextGames.SetAsideFor"/> ago is left out, and counted whatever the filter.</summary>
     /// <exception cref="ArgumentOutOfRangeException">A negative offset, or a limit outside 1 to
     /// <see cref="Limits.NextGamesPage"/>.</exception>
-    Task<NextGamesPage> GetNextGamesAsync(Guid ownerId, int offset, int limit, CancellationToken ct);
+    Task<NextGamesPage> GetNextGamesAsync(Guid ownerId, NextGamesFilter filter, int offset, int limit, CancellationToken ct);
+
+    /// <summary>The games of an owner's library set aside less than <see cref="NextGames.SetAsideFor"/> ago,
+    /// the last set aside first, each as the library gives it.</summary>
+    Task<IReadOnlyList<SetAsideGame>> GetSetAsideAsync(Guid ownerId, CancellationToken ct);
 
     /// <summary>The games of an owner's library that may be finished (<see cref="MaybeFinished.Offers"/>),
     /// the last played first, each with its normal duration as the game database says it. The owner answers
