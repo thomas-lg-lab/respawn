@@ -74,6 +74,23 @@ internal static class OwnedGames
     /// <summary>Whether a store says the game was played: some playtime, or a last session.</summary>
     public static bool Launched(OwnedGame game) => game.Playtime > TimeSpan.Zero || game.LastPlayedAt is not null;
 
+    /// <summary>By name, a game without one last, then by id. Letters before their case and their
+    /// accents, the same in every language of the interface.</summary>
+    public static int ByName(OwnedGame a, OwnedGame b) => Named((a.Name, a.GameId), (b.Name, b.GameId));
+
+    /// <inheritdoc cref="ByName"/>
+    public static int Named((string? Name, Guid Id) a, (string? Name, Guid Id) b)
+    {
+        var order = (a.Name, b.Name) switch
+        {
+            (null, null) => 0,
+            (null, _) => 1,
+            (_, null) => -1,
+            _ => StringComparer.InvariantCultureIgnoreCase.Compare(a.Name, b.Name),
+        };
+        return order != 0 ? order : a.Id.CompareTo(b.Id);
+    }
+
     /// <summary>The times that were said, added up; null while none was.</summary>
     public static TimeSpan? Sum(IEnumerable<TimeSpan?> times)
     {

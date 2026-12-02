@@ -455,8 +455,8 @@ public sealed record NotFinishedResponse(long PlaytimeSeconds, DateTimeOffset At
 public sealed record NextGamesResponse(int Total, int Offset, int Limit, int SetAside, IReadOnlyList<NextGameResponse> Games);
 
 /// <param name="Game">The game, as in the library.</param>
-/// <param name="Kind">never: never launched. to_play: set to play by hand. paused: paused, and played less than
-/// its normal duration (or IGDB gives none).</param>
+/// <param name="Kind">never: never launched. to_play: set to play by hand. paused: paused, or played with no last
+/// session its store dates, and played less than its normal duration (or IGDB gives none).</param>
 /// <param name="Score">How close the game is to the account's taste, about 0 to 1: only the order means
 /// something, and it changes with the library.</param>
 /// <param name="Reason">Why it is proposed.</param>

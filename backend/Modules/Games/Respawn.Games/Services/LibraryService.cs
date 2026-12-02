@@ -359,7 +359,7 @@ public sealed class LibraryService(
     public async Task<IReadOnlyList<RemovedGame>> GetRemovedAsync(Guid ownerId, CancellationToken ct)
     {
         var games = RemovedGames.Of(await library.ListRemovedAsync(ownerId, gameId: null, ct));
-        games.Sort((a, b) => Named((a.Name, a.GameId), (b.Name, b.GameId)));
+        games.Sort((a, b) => OwnedGames.Named((a.Name, a.GameId), (b.Name, b.GameId)));
         return games;
     }
 
@@ -383,30 +383,14 @@ public sealed class LibraryService(
     /// not tell apart come by name, then by id: a page never depends on chance.</summary>
     private static Comparison<OwnedGame> Order(LibrarySort sort)
     {
-        static int ByName(OwnedGame a, OwnedGame b) => Named((a.Name, a.GameId), (b.Name, b.GameId));
-
-        int Then(int order, OwnedGame a, OwnedGame b) => order != 0 ? order : ByName(a, b);
+        static int Then(int order, OwnedGame a, OwnedGame b) => order != 0 ? order : OwnedGames.ByName(a, b);
 
         return sort switch
         {
             LibrarySort.Playtime => (a, b) => Then(Descending(a.Playtime, b.Playtime), a, b),
             LibrarySort.LastPlayed => (a, b) => Then(Descending(a.LastPlayedAt, b.LastPlayedAt), a, b),
-            _ => ByName,
+            _ => OwnedGames.ByName,
         };
-    }
-
-    /// <summary>By name, a game without one last, then by id. Letters before their case and their
-    /// accents, the same in every language of the interface.</summary>
-    private static int Named((string? Name, Guid Id) a, (string? Name, Guid Id) b)
-    {
-        var order = (a.Name, b.Name) switch
-        {
-            (null, null) => 0,
-            (null, _) => 1,
-            (_, null) => -1,
-            _ => StringComparer.InvariantCultureIgnoreCase.Compare(a.Name, b.Name),
-        };
-        return order != 0 ? order : a.Id.CompareTo(b.Id);
     }
 
     /// <summary>The greatest first, and what is not known last.</summary>

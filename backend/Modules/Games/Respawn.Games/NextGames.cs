@@ -49,7 +49,8 @@ public enum NextGameKind
     /// <summary>Set "to play" by hand, launched or not.</summary>
     ToPlay,
 
-    /// <summary>Paused, by hand or from its sessions, and played less than its normal duration (or it has none).</summary>
+    /// <summary>Paused, by hand or from its sessions, or played with no last session a store dates, and played
+    /// less than its normal duration (or it has none).</summary>
     Paused,
 }
 
@@ -111,14 +112,15 @@ public static class NextGames
 
     /// <summary>What a game played says of the taste: the hours on a logarithm; under an hour, a little against;
     /// finished by hand, at least 1 and half as much again; dropped by hand, against; a favourite, at least 1
-    /// and 3 more. A game never played and neither finished nor loved says nothing (0).</summary>
-    public static double Affinity(OwnedGame game)
+    /// and 3 more. A game never played and neither finished, dropped nor loved says nothing (0). A candidate
+    /// never says against: its few minutes are no reason to propose it less.</summary>
+    public static double Affinity(OwnedGame game, bool candidate)
     {
         var standing = game.Standing ?? GameStanding.None;
         var hand = standing.Status is { Origin: StatusOrigin.Hand } set ? set.Status : (GameStatus?)null;
         var favourite = standing.FavouriteSince is not null;
         var hours = (game.Playtime ?? TimeSpan.Zero).TotalHours;
-        if (hours <= 0 && !favourite && hand != GameStatus.Finished)
+        if (hours <= 0 && !favourite && hand is not (GameStatus.Finished or GameStatus.Dropped))
         {
             return 0;
         }
@@ -139,7 +141,7 @@ public static class NextGames
             affinity = Math.Max(affinity, 1) + 3;
         }
 
-        return affinity;
+        return candidate ? Math.Max(affinity, 0) : affinity;
     }
 
     /// <summary>Why a game of the library is a candidate, or null when it is not: finished or dropped by hand,
@@ -153,12 +155,17 @@ public static class NextGames
             return null;
         }
 
+        var underNormal = game.NormallySeconds is not > 0
+            || (game.Playtime ?? TimeSpan.Zero) < TimeSpan.FromSeconds(game.NormallySeconds.Value);
         return standing.Status switch
         {
             { Status: GameStatus.ToPlay } => NextGameKind.ToPlay,
-            { Status: GameStatus.Paused } when game.NormallySeconds is not > 0
-                || (game.Playtime ?? TimeSpan.Zero) < TimeSpan.FromSeconds(game.NormallySeconds.Value) => NextGameKind.Paused,
+            { Status: GameStatus.Paused } when underNormal => NextGameKind.Paused,
             null when !OwnedGames.Launched(game) => NextGameKind.Never,
+
+            // Played, but the store gives no last session to tell playing from paused: long since, as a store
+            // keeps no date for the oldest sessions.
+            null when underNormal => NextGameKind.Paused,
             _ => null,
         };
     }
@@ -179,8 +186,19 @@ public static class NextGames
         IReadOnlyDictionary<string, string> tagNames,
         IReadOnlySet<Guid> setAside)
     {
+        // A genre or a theme named like a tag of the library is that tag, in every game: the games without the
+        // tag included, or the same feature would be two.
+        var named = new Dictionary<string, TasteFeature>(StringComparer.OrdinalIgnoreCase);
+        foreach (var key in tags.Values.SelectMany(game => game).Select(tag => tag.Key).Distinct().Order(StringComparer.Ordinal))
+        {
+            if (tagNames.TryGetValue(key, out var name))
+            {
+                named.TryAdd(name.Trim(), new TasteFeature(TasteFeatureKind.StoreTag, key));
+            }
+        }
+
         var features = games
-            .Select(game => (game, features: Features(game, tags.GetValueOrDefault(game.GameId) ?? [], tagNames)))
+            .Select(game => (game, features: Features(game, tags.GetValueOrDefault(game.GameId) ?? [], named)))
             .Where(item => item.features.Count > 0)
             .ToDictionary(item => item.game.GameId, item => item.features);
 
@@ -192,13 +210,18 @@ public static class NextGames
         }
 
         var rarity = counts.ToDictionary(count => count.Key, count => Math.Log((double)features.Count / count.Value));
-        var vectors = features.ToDictionary(
-            game => game.Key,
-            game => game.Value.ToDictionary(feature => feature.Key, feature => feature.Value * rarity[feature.Key]));
+        // A game whose features every game has says nothing: it has no length to be made of length one by.
+        var vectors = features
+            .Select(game => (game.Key, Vector: game.Value.ToDictionary(feature => feature.Key, feature => feature.Value * rarity[feature.Key])))
+            .Where(game => Length(game.Vector) > 0)
+            .ToDictionary(game => game.Key, game => game.Vector);
 
         // The taste: each game played made of length one, weighed by what it says.
         var byId = games.ToDictionary(game => game.GameId);
-        var affinities = games.ToDictionary(game => game.GameId, Affinity);
+        var kinds = games.ToDictionary(game => game.GameId, game => KindOf(game, setAside.Contains(game.GameId)));
+        var affinities = games.ToDictionary(
+            game => game.GameId,
+            game => Affinity(game, candidate: KindOf(game, setAside: false) is not null));
         var taste = new Dictionary<TasteFeature, double>();
         foreach (var (id, affinity) in affinities)
         {
@@ -226,7 +249,7 @@ public static class NextGames
         var scored = new List<(NextGame Next, TasteFeature Lead)>();
         foreach (var game in games)
         {
-            if (!vectors.TryGetValue(game.GameId, out var vector) || KindOf(game, setAside.Contains(game.GameId)) is not { } kind)
+            if (!vectors.TryGetValue(game.GameId, out var vector) || kinds[game.GameId] is not { } kind)
             {
                 continue;
             }
@@ -267,17 +290,12 @@ public static class NextGames
             scored.Add((new NextGame(game, kind, score, reason), shares[0].Key));
         }
 
-        // The best first; two games of the same score by name, then by id: an order that never depends on chance.
+        // The best first; two games of the same score as in the library, by name, then by id: an order that
+        // never depends on chance.
         scored.Sort((a, b) =>
         {
             var order = b.Next.Score.CompareTo(a.Next.Score);
-            if (order != 0)
-            {
-                return order;
-            }
-
-            order = StringComparer.InvariantCultureIgnoreCase.Compare(a.Next.Game.Name, b.Next.Game.Name);
-            return order != 0 ? order : a.Next.Game.GameId.CompareTo(b.Next.Game.GameId);
+            return order != 0 ? order : OwnedGames.ByName(a.Next.Game, b.Next.Game);
         });
 
         // The first proposals spread: one whose lead is already the lead of one chosen waits its turn.
@@ -300,13 +318,12 @@ public static class NextGames
         return [.. first, .. scored.Select(item => item.Next).Where(next => !taken.Contains(next.Game.GameId))];
     }
 
-    /// <summary>A game's features and their strength. A tag and a genre or theme of the same name are one, said
-    /// as the tag, as strong as the stronger.</summary>
+    /// <summary>A game's features and their strength. A genre or theme named like a tag of the library
+    /// (<paramref name="named"/>) is that tag, as strong as the stronger when the game has both.</summary>
     private static Dictionary<TasteFeature, double> Features(
-        OwnedGame game, IReadOnlyList<WeightedStoreTag> tags, IReadOnlyDictionary<string, string> tagNames)
+        OwnedGame game, IReadOnlyList<WeightedStoreTag> tags, IReadOnlyDictionary<string, TasteFeature> named)
     {
         var strengths = new Dictionary<TasteFeature, double>();
-        var named = new Dictionary<string, TasteFeature>(StringComparer.OrdinalIgnoreCase);
         var heaviest = tags.Count > 0 ? tags.Max(tag => tag.Weight) : 0;
         if (heaviest > 0)
         {
@@ -314,10 +331,6 @@ public static class NextGames
             {
                 var feature = new TasteFeature(TasteFeatureKind.StoreTag, tag.Key);
                 strengths[feature] = Math.Max(strengths.GetValueOrDefault(feature), (double)tag.Weight / heaviest);
-                if (tagNames.TryGetValue(tag.Key, out var name))
-                {
-                    named.TryAdd(name.Trim(), feature);
-                }
             }
         }
 

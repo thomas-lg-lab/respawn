@@ -36,6 +36,8 @@ public sealed class NextGameTests
         new("Metro New", 0, null, [(Metroidvania, 100)]),
         new("Metro Paused", 120, LongAgo, [(Metroidvania, 100)], NormallyHours: 10),
         new("World To Play", 0, null, [(OpenWorld, 100)], Themes: ["Open world"]),
+        new("World Untagged", 0, null, [], Themes: ["Open world"]),
+        new("Rogue Undated", 20, null, [(Roguelike, 100)]),
         new("Rogue Endless", 0, null, [(Roguelike, 100)]),
         new("Farm New", 0, null, [(Farming, 100)]),
         new("Horror New", 0, null, [(Horror, 100)]),
@@ -61,9 +63,9 @@ public sealed class NextGameTests
         // Left out: what is played through, being played, finished or dropped by hand, endless, what the taste
         // shares nothing with (farming is disliked, horror unknown), and a game with no feature.
         Assert.Equal(
-            ["Metro New", "Metro Paused", "Rogue Metro New", "Rogue New", "World To Play"],
+            ["Metro New", "Metro Paused", "Rogue Metro New", "Rogue New", "Rogue Undated", "World To Play", "World Untagged"],
             proposed.Select(Name).Order(StringComparer.Ordinal));
-        Assert.Equal(5, answer.GetProperty("total").GetInt32());
+        Assert.Equal(7, answer.GetProperty("total").GetInt32());
         Assert.Equal(0, answer.GetProperty("set_aside").GetInt32());
 
         // Each as in the library, with why it is a candidate.
@@ -73,7 +75,15 @@ public sealed class NextGameTests
         Assert.Equal("to_play", proposed.Single(next => Name(next) == "World To Play").GetProperty("kind").GetString());
         Assert.Equal("never", proposed.Single(next => Name(next) == "Rogue New").GetProperty("kind").GetString());
 
-        // The best first, but the first ones each lead with another feature: three leads for five games.
+        // Played with no last session dated (Steam keeps none for the oldest): paused, scored as the same game
+        // never launched, less the factor of a paused game.
+        var undated = proposed.Single(next => Name(next) == "Rogue Undated");
+        Assert.Equal("paused", undated.GetProperty("kind").GetString());
+        Assert.Equal(
+            Math.Round(proposed.Single(next => Name(next) == "Rogue New").GetProperty("score").GetDouble() * 0.9, 3),
+            Math.Round(undated.GetProperty("score").GetDouble(), 3));
+
+        // The best first, but the first ones each lead with another feature: three leads for seven games.
         var scores = proposed.Select(next => next.GetProperty("score").GetDouble()).ToList();
         Assert.Equal(scores.Take(3).OrderDescending(), scores.Take(3));
         Assert.Equal(scores.Skip(3).OrderDescending(), scores.Skip(3));
@@ -91,13 +101,17 @@ public sealed class NextGameTests
         Assert.Equal(600 * 60, like[0].GetProperty("playtime_seconds").GetInt64());
         var world = proposed.Single(next => Name(next) == "World To Play").GetProperty("reason").GetProperty("features");
         Assert.Equal(("store_tag", "steam:" + OpenWorld), Feature(Assert.Single(world.EnumerateArray())));
+
+        // And so it is in a game that has no tag at all: the theme meets the taste the tag fed.
+        var untagged = proposed.Single(next => Name(next) == "World Untagged").GetProperty("reason").GetProperty("features");
+        Assert.Equal(("store_tag", "steam:" + OpenWorld), Feature(Assert.Single(untagged.EnumerateArray())));
         var rogueMetro = proposed.Single(next => Name(next) == "Rogue Metro New").GetProperty("reason").GetProperty("features");
         Assert.Equal(2, rogueMetro.GetArrayLength());
         Assert.Equal(1, Math.Round(rogueMetro.EnumerateArray().Sum(feature => feature.GetProperty("share").GetDouble()), 3));
 
         // In parts.
         var part = await NextAsync(browser, "?offset=1&limit=2");
-        Assert.Equal(5, part.GetProperty("total").GetInt32());
+        Assert.Equal(7, part.GetProperty("total").GetInt32());
         Assert.Equal((1, 2), (part.GetProperty("offset").GetInt32(), part.GetProperty("limit").GetInt32()));
         Assert.Equal(proposed.Skip(1).Take(2).Select(Name), Proposals(part).Select(Name));
         Assert.Equal(10, (await NextAsync(browser)).GetProperty("limit").GetInt32());
@@ -175,6 +189,28 @@ public sealed class NextGameTests
     }
 
     [Fact]
+    public async Task A_game_played_whose_features_every_game_has_says_nothing()
+    {
+        // Every game is a roguelike: the first game played is made of nothing rare and says nothing of the
+        // taste, which the second still makes of the metroidvania.
+        Game[] library =
+        [
+            new("Rogue Played", 600, LongAgo, [(Roguelike, 100)], NormallyHours: 5, Themes: ["Roguelike"]),
+            new("Rogue Metro Played", 600, LongAgo, [(Roguelike, 100), (Metroidvania, 100)], NormallyHours: 5),
+            new("Rogue Metro New", 0, null, [(Roguelike, 100), (Metroidvania, 100)]),
+        ];
+        await using var app = await StartAsync(library);
+        using var browser = app.Browser();
+        await ReadAsync(app, browser, library);
+
+        var answer = await NextAsync(browser);
+        var next = Assert.Single(Proposals(answer));
+        Assert.Equal("Rogue Metro New", Name(next));
+        Assert.True(double.IsFinite(next.GetProperty("score").GetDouble()));
+        Assert.Equal(("store_tag", "steam:" + Metroidvania), Lead(next));
+    }
+
+    [Fact]
     public async Task The_routes_are_described()
     {
         await using var app = await StartAsync();
@@ -207,15 +243,16 @@ public sealed class NextGameTests
         int? NormallyHours = null,
         string[]? Themes = null);
 
-    private static Task<TestApp> StartAsync() => new FakeSteam { Body = OwnedGames() }.StartAppAsync();
+    private static Task<TestApp> StartAsync(Game[]? library = null) =>
+        new FakeSteam { Body = OwnedGames(library ?? Library) }.StartAppAsync();
 
-    private static string OwnedGames() =>
+    private static string OwnedGames(Game[] library) =>
         JsonSerializer.Serialize(new
         {
             response = new
             {
-                game_count = Library.Length,
-                games = Library.Select((game, index) => new
+                game_count = library.Length,
+                games = library.Select((game, index) => new
                 {
                     appid = 1000 + index,
                     name = game.Name,
@@ -239,8 +276,9 @@ public sealed class NextGameTests
 
     /// <summary>The library synced, then what IGDB and the stores' players would say of it, written as their
     /// schedules would have. Returns the games by name.</summary>
-    private static async Task<Dictionary<string, Guid>> ReadAsync(TestApp app, HttpClient browser)
+    private static async Task<Dictionary<string, Guid>> ReadAsync(TestApp app, HttpClient browser, Game[]? library = null)
     {
+        library ??= Library;
         await LinkAsync(app, browser);
         await TurnAsync<SyncScheduler>(app);
 
@@ -252,7 +290,7 @@ public sealed class NextGameTests
             db.StoreTagNames.Add(new StoreTagNameRow { Source = "steam", TagId = id, Language = "en", Name = name, ReadAt = DateTimeOffset.UtcNow });
         }
 
-        foreach (var (game, index) in Library.Select((game, index) => (game, index)))
+        foreach (var (game, index) in library.Select((game, index) => (game, index)))
         {
             var entry = entries[(1000 + index).ToString(System.Globalization.CultureInfo.InvariantCulture)];
             foreach (var (tag, rank) in game.Tags.Select((tag, rank) => (tag, rank)))

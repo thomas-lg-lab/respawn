@@ -65,8 +65,8 @@ public sealed class LibraryController(ILibraryService library, IPlaytimeService 
         "The games of the library it has not played through, the closest to its taste first, each as in the "
         + "library with why it is proposed. The taste is worked out at each request from what it played (the "
         + "hours, on a logarithm), finished, dropped and loved, over the tags of the stores' players and IGDB's "
-        + "genres and themes. Proposed: a game never launched, one set to play by hand, and one paused before its "
-        + "normal duration. Left out: a game being played, finished or dropped by hand, said to have no end, no "
+        + "genres and themes. Proposed: a game never launched, one set to play by hand, and one paused (or played "
+        + "with no last session its store dates) before its normal duration. Left out: a game being played, finished or dropped by hand, said to have no end, no "
         + "longer listed by any store, or set aside in the last 30 days. The first six each lead with another "
         + "feature, so they do not all look alike. Read it in parts with offset and limit.")]
     [ProducesResponseType<NextGamesResponse>(StatusCodes.Status200OK)]
