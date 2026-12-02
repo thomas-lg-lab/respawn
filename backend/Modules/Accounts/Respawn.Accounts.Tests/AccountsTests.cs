@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Respawn.Accounts.Infrastructure.Identity;
 using Respawn.Accounts.Infrastructure.Persistence;
@@ -206,7 +207,7 @@ public sealed class AccountsTests
     public async Task A_locked_account_is_verified_like_any_other()
     {
         // The password is checked even when the account is locked: the answer must not come faster.
-        var verified = new List<string>();
+        var verified = new List<(string Hash, string Password)>();
         await using var app = await TestApp.StartAsync(services: services =>
             services.AddScoped<IPasswordHasher<AppUser>>(_ => new RecordingHasher(verified)));
         using var owner = app.Browser();
@@ -221,7 +222,267 @@ public sealed class AccountsTests
         Assert.Equal(
             (HttpStatusCode.Unauthorized, "invalid_credentials"),
             await browser.LoginAsync("first@example.org", TestApp.Password).RefusalAsync());
-        Assert.Equal([TestApp.Password], verified);
+        Assert.Equal([TestApp.Password], verified.Select(one => one.Password));
+    }
+
+    [Fact]
+    public async Task An_unknown_e_mail_and_an_account_without_a_password_are_verified_too()
+    {
+        // Against a hash of a password nobody knows: the refusal costs what a wrong password costs.
+        var verified = new List<(string Hash, string Password)>();
+        await using var app = await TestApp.StartAsync(services: services =>
+            services.AddScoped<IPasswordHasher<AppUser>>(_ => new RecordingHasher(verified)));
+        using var owner = app.Browser();
+        await owner.RegisterAsync();
+        using var browser = app.Browser();
+
+        verified.Clear();
+        Assert.Equal(
+            (HttpStatusCode.Unauthorized, "invalid_credentials"),
+            await browser.LoginAsync("nobody@example.org", "a password of nobody").RefusalAsync());
+        Assert.Equal([(Argon2PasswordHasher.DummyHash, "a password of nobody")], verified);
+
+        // An account that signs in through a provider only.
+        TestDatabase.Run("UPDATE accounts.users SET password_hash = NULL");
+        verified.Clear();
+        Assert.Equal(
+            (HttpStatusCode.Unauthorized, "invalid_credentials"),
+            await browser.LoginAsync("first@example.org", TestApp.Password).RefusalAsync());
+        Assert.Equal([(Argon2PasswordHasher.DummyHash, TestApp.Password)], verified);
+    }
+
+    [Fact]
+    public async Task Wrong_passwords_sent_together_are_each_counted()
+    {
+        await using var app = await TestApp.StartAsync();
+        using var owner = app.Browser();
+        await owner.RegisterAsync();
+        using var browser = app.Browser();
+
+        // As many as the lockout threshold of the test settings, at once: none is judged against a count
+        // another is about to change, so the account is locked when they are done.
+        var attempts = await Task.WhenAll(
+            Enumerable.Range(0, 3).Select(_ => browser.LoginAsync("first@example.org", "wrong password")));
+
+        Assert.All(attempts, attempt => Assert.Equal(HttpStatusCode.Unauthorized, attempt.StatusCode));
+        Assert.Equal(HttpStatusCode.Unauthorized, await browser.LoginAsync("first@example.org", TestApp.Password).StatusAsync());
+    }
+
+    [Fact]
+    public async Task Sign_ins_waiting_for_their_turn_leave_the_database_to_the_others()
+    {
+        // Two connections for the whole app, and more sign-ins than that sent while every turn to hash
+        // is taken: they wait for a turn before their transaction, holding no connection.
+        const int Connections = 2;
+        using var asked = new SemaphoreSlim(0);
+        var turns = new PasswordTurns();
+        await using var app = await TestApp.StartAsync(
+            new() { ["RESPAWN_DATABASE_URL"] = TestDatabase.UrlWithPoolOf(Connections) },
+            services => services.AddSingleton<IPasswordTurns>(new AnnouncedTurns(asked, turns)));
+        using var browser = app.Browser();
+
+        using var taken = new SemaphoreSlim(0);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var holders = Enumerable.Range(0, PasswordTurns.AtOnce)
+            .Select(_ => turns.RunAsync(
+                async () =>
+                {
+                    taken.Release();
+                    await release.Task;
+                    return true;
+                },
+                CancellationToken.None))
+            .ToArray();
+        Task<HttpResponseMessage>[] signIns;
+        try
+        {
+            for (var turn = 0; turn < PasswordTurns.AtOnce; turn++)
+            {
+                Assert.True(await taken.WaitAsync(TimeSpan.FromSeconds(30), CancellationToken.None));
+            }
+
+            signIns = [.. Enumerable.Range(0, Connections + 2).Select(n => browser.LoginAsync($"nobody{n}@example.org", TestApp.Password))];
+            foreach (var _ in signIns)
+            {
+                Assert.True(await asked.WaitAsync(TimeSpan.FromSeconds(30), CancellationToken.None));
+            }
+
+            // A request that reads the database is answered meanwhile.
+            Assert.Equal(HttpStatusCode.OK, await browser.GetAsync("/api/v1/config").StatusAsync());
+        }
+        finally
+        {
+            release.SetResult();
+            await Task.WhenAll(holders);
+        }
+
+        // Their turn come, each is judged as usual.
+        Assert.All(await Task.WhenAll(signIns), signIn => Assert.Equal(HttpStatusCode.Unauthorized, signIn.StatusCode));
+    }
+
+    [Fact]
+    public async Task Sign_ins_to_one_account_hold_no_connection_while_their_password_is_verified()
+    {
+        // Two connections for the whole app, and as many sign-ins to one account as there are turns,
+        // stopped while they verify: neither holds a connection, nor waits for the other's transaction
+        // with its turn taken.
+        const int Connections = 2;
+        using var hasher = new HeldHasher();
+        await using var app = await TestApp.StartAsync(
+            new() { ["RESPAWN_DATABASE_URL"] = TestDatabase.UrlWithPoolOf(Connections) },
+            services => services.AddSingleton<IPasswordHasher<AppUser>>(hasher));
+        using var owner = app.Browser();
+        await owner.RegisterAsync();
+        using var browser = app.Browser();
+
+        hasher.Hold();
+        Task<HttpResponseMessage>[] signIns;
+        try
+        {
+            signIns = [.. Enumerable.Range(0, PasswordTurns.AtOnce).Select(_ => browser.LoginAsync("first@example.org", "wrong password"))];
+            foreach (var _ in signIns)
+            {
+                Assert.True(await hasher.Verifying.WaitAsync(TimeSpan.FromSeconds(30), CancellationToken.None));
+            }
+
+            // A request that reads the database, and the account itself, is answered meanwhile.
+            Assert.Equal(HttpStatusCode.OK, await owner.GetAsync("/api/v1/me").StatusAsync());
+        }
+        finally
+        {
+            hasher.LetGo();
+        }
+
+        // Verified, each is counted under the account's lock, one after the other.
+        Assert.All(await Task.WhenAll(signIns), signIn => Assert.Equal(HttpStatusCode.Unauthorized, signIn.StatusCode));
+        Assert.Equal(PasswordTurns.AtOnce, (await OnlyUserAsync(app)).AccessFailedCount);
+    }
+
+    [Fact]
+    public async Task A_password_changed_while_it_was_verified_signs_nobody_in()
+    {
+        using var hasher = new HeldHasher();
+        await using var app = await TestApp.StartAsync(services: services =>
+            services.AddSingleton<IPasswordHasher<AppUser>>(hasher));
+        using var owner = app.Browser();
+        await owner.RegisterAsync();
+        using var browser = app.Browser();
+
+        // The right password, verified against the hash the account kept; the account keeps another
+        // one by the time the sign-in reaches its transaction.
+        hasher.Hold();
+        Task<HttpResponseMessage> signIn;
+        try
+        {
+            signIn = browser.LoginAsync("first@example.org", TestApp.Password);
+            Assert.True(await hasher.Verifying.WaitAsync(TimeSpan.FromSeconds(30), CancellationToken.None));
+            var other = new Argon2PasswordHasher().HashPassword(new AppUser(), "another password, set meanwhile");
+            using var scope = app.Services.CreateScope();
+            await scope.ServiceProvider.GetRequiredService<AccountsDbContext>().Users
+                .ExecuteUpdateAsync(set => set.SetProperty(u => u.PasswordHash, other));
+        }
+        finally
+        {
+            hasher.LetGo();
+        }
+
+        // What was verified is let go of, and the password verified again, against what the account
+        // keeps now: a wrong password, counted once.
+        Assert.Equal((HttpStatusCode.Unauthorized, "invalid_credentials"), await signIn.RefusalAsync());
+        Assert.Equal(1, (await OnlyUserAsync(app)).AccessFailedCount);
+        Assert.Equal(2, hasher.Verified);
+        Assert.Equal(HttpStatusCode.OK, await browser.LoginAsync("first@example.org", "another password, set meanwhile").StatusAsync());
+
+        // A password taken away meanwhile signs nobody in either.
+        hasher.Hold();
+        try
+        {
+            signIn = browser.LoginAsync("first@example.org", "another password, set meanwhile");
+            Assert.True(await hasher.Verifying.WaitAsync(TimeSpan.FromSeconds(30), CancellationToken.None));
+            TestDatabase.Run("UPDATE accounts.users SET password_hash = NULL");
+        }
+        finally
+        {
+            hasher.LetGo();
+        }
+
+        Assert.Equal((HttpStatusCode.Unauthorized, "invalid_credentials"), await signIn.RefusalAsync());
+    }
+
+    [Fact]
+    public async Task A_hash_of_an_older_kind_is_replaced_at_the_first_sign_in()
+    {
+        using var hasher = new HeldHasher();
+        await using var app = await TestApp.StartAsync(services: services =>
+            services.AddSingleton<IPasswordHasher<AppUser>>(hasher));
+        using var browser = app.Browser();
+        await browser.RegisterAsync();
+        var old = (await OnlyUserAsync(app)).PasswordHash!;
+
+        // The hash kept is said to be of an older kind: a wrong password leaves it there.
+        hasher.Old = old;
+        Assert.Equal(HttpStatusCode.Unauthorized, await browser.LoginAsync("first@example.org", "wrong password").StatusAsync());
+        Assert.Equal((old, 0), ((await OnlyUserAsync(app)).PasswordHash, hasher.Hashed));
+
+        // So does the right one while the account is locked: refused, and at the cost of a wrong one.
+        TestDatabase.Run("UPDATE accounts.users SET lockout_end = now() + interval '1 hour'");
+        Assert.Equal(HttpStatusCode.Unauthorized, await browser.LoginAsync("first@example.org", TestApp.Password).StatusAsync());
+        Assert.Equal((old, 0), ((await OnlyUserAsync(app)).PasswordHash, hasher.Hashed));
+        TestDatabase.Run("UPDATE accounts.users SET lockout_end = NULL, access_failed_count = 0");
+
+        // Two sign-ins that prove the password, sent together: both verified against the old hash,
+        // one replaces it before the other reaches its transaction, and both are let in. Together
+        // needs a turn for each.
+        Assert.True(PasswordTurns.AtOnce >= 2);
+        using var second = app.Browser();
+        hasher.Hold();
+        Task<HttpResponseMessage>[] signIns;
+        try
+        {
+            signIns = [browser.LoginAsync("first@example.org", TestApp.Password), second.LoginAsync("first@example.org", TestApp.Password)];
+            foreach (var _ in signIns)
+            {
+                Assert.True(await hasher.Verifying.WaitAsync(TimeSpan.FromSeconds(30), CancellationToken.None));
+            }
+        }
+        finally
+        {
+            hasher.LetGo();
+        }
+
+        Assert.All(await Task.WhenAll(signIns), signIn => Assert.Equal(HttpStatusCode.OK, signIn.StatusCode));
+        var replaced = await OnlyUserAsync(app);
+        Assert.NotEqual(old, replaced.PasswordHash);
+        Assert.Equal(0, replaced.AccessFailedCount);
+
+        // And the new one is the password's, of today's kind: it is kept.
+        Assert.Equal(HttpStatusCode.OK, await browser.LoginAsync("first@example.org", TestApp.Password).StatusAsync());
+        Assert.Equal((replaced.PasswordHash, 2), ((await OnlyUserAsync(app)).PasswordHash, hasher.Hashed));
+    }
+
+    [Fact]
+    public async Task A_registration_refused_for_what_needs_no_password_hashes_none()
+    {
+        var hashed = new List<string>();
+        await using var app = await TestApp.StartAsync(services: services =>
+            services.AddScoped<IPasswordHasher<AppUser>>(_ => new RecordingHasher([], hashed)));
+        using var owner = app.Browser();
+        await owner.RegisterAsync();
+        using var browser = app.Browser();
+        hashed.Clear();
+
+        // Closed, then an e-mail that is already an account's: refused before any turn to hash is asked for.
+        Assert.Equal(
+            (HttpStatusCode.Forbidden, "registration_closed"),
+            await browser.RegisterAsync("second@example.org").RefusalAsync());
+        TestDatabase.OpenRegistration();
+        Assert.Equal(
+            (HttpStatusCode.Conflict, "account_exists"),
+            await browser.RegisterAsync("first@example.org").RefusalAsync());
+        Assert.Empty(hashed);
+
+        Assert.Equal(HttpStatusCode.Created, await browser.RegisterAsync("second@example.org").StatusAsync());
+        Assert.Equal([TestApp.Password], hashed);
     }
 
     [Fact]
@@ -363,10 +624,11 @@ public sealed class AccountsTests
         // Each hash takes tens of megabytes: whatever asks, no more than a few run together.
         var running = 0;
         var most = 0;
+        var turns = new PasswordTurns();
         using var entered = new SemaphoreSlim(0);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var work = Enumerable.Range(0, PasswordWork.AtOnce + 3)
-            .Select(_ => PasswordWork.RunAsync(
+        var work = Enumerable.Range(0, PasswordTurns.AtOnce + 3)
+            .Select(_ => turns.RunAsync(
                 async () =>
                 {
                     var now = Interlocked.Increment(ref running);
@@ -383,7 +645,7 @@ public sealed class AccountsTests
                 CancellationToken.None))
             .ToArray();
 
-        for (var turn = 0; turn < PasswordWork.AtOnce; turn++)
+        for (var turn = 0; turn < PasswordTurns.AtOnce; turn++)
         {
             Assert.True(await entered.WaitAsync(TimeSpan.FromSeconds(30), CancellationToken.None));
         }
@@ -391,7 +653,16 @@ public sealed class AccountsTests
         Assert.False(await entered.WaitAsync(TimeSpan.FromMilliseconds(300), CancellationToken.None));
         release.SetResult();
         await Task.WhenAll(work);
-        Assert.Equal(PasswordWork.AtOnce, most);
+        Assert.Equal(PasswordTurns.AtOnce, most);
+
+        // And an app has one set of turns, whatever asks for one.
+        await using var app = await TestApp.StartAsync();
+        using var one = app.Services.CreateScope();
+        using var other = app.Services.CreateScope();
+        Assert.Same(
+            one.ServiceProvider.GetRequiredService<IPasswordTurns>(),
+            other.ServiceProvider.GetRequiredService<IPasswordTurns>());
+        Assert.IsType<PasswordTurns>(one.ServiceProvider.GetRequiredService<IPasswordTurns>());
     }
 
     [Fact]
@@ -518,16 +789,96 @@ public sealed class AccountsTests
         return [.. codes];
     }
 
-    /// <summary>The real hasher, noting each password it is asked to verify.</summary>
-    private sealed class RecordingHasher(List<string> verified) : IPasswordHasher<AppUser>
+    /// <summary>The turns to hash of one app, saying when one is asked for.</summary>
+    private sealed class AnnouncedTurns(SemaphoreSlim asked, PasswordTurns turns) : IPasswordTurns
+    {
+        public Task<T> RunAsync<T>(Func<Task<T>> work, CancellationToken ct)
+        {
+            asked.Release();
+            return turns.RunAsync(work, ct);
+        }
+    }
+
+    /// <summary>The one account of the instance, as the database keeps it now.</summary>
+    private static async Task<AppUser> OnlyUserAsync(TestApp app)
+    {
+        using var scope = app.Services.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<AccountsDbContext>().Users.AsNoTracking().SingleAsync();
+    }
+
+    /// <summary>The real hasher, which a test stops while it verifies: each verification says it began,
+    /// then waits to be let go. And for which one hash may be of an older kind: right, and to be replaced.</summary>
+    private sealed class HeldHasher : IPasswordHasher<AppUser>, IDisposable
     {
         private readonly Argon2PasswordHasher _hasher = new();
 
-        public string HashPassword(AppUser user, string password) => _hasher.HashPassword(user, password);
+        private readonly ManualResetEventSlim _free = new(initialState: true);
+
+        private int _hashed;
+
+        private int _verified;
+
+        public SemaphoreSlim Verifying { get; } = new(0);
+
+        public string? Old { get; set; }
+
+        /// <summary>How many passwords were hashed since <see cref="Old"/> was said.</summary>
+        public int Hashed => _hashed;
+
+        /// <summary>How many passwords were verified.</summary>
+        public int Verified => _verified;
+
+        public void Hold() => _free.Reset();
+
+        public void LetGo() => _free.Set();
+
+        public void Dispose()
+        {
+            _free.Dispose();
+            Verifying.Dispose();
+        }
+
+        public string HashPassword(AppUser user, string password)
+        {
+            if (Old is not null)
+            {
+                Interlocked.Increment(ref _hashed);
+            }
+
+            return _hasher.HashPassword(user, password);
+        }
 
         public PasswordVerificationResult VerifyHashedPassword(AppUser user, string hashedPassword, string providedPassword)
         {
-            verified.Add(providedPassword);
+            Interlocked.Increment(ref _verified);
+            if (!_free.IsSet)
+            {
+                Verifying.Release();
+                Assert.True(_free.Wait(TimeSpan.FromSeconds(60)), "the verification was never let go");
+            }
+
+            var result = _hasher.VerifyHashedPassword(user, hashedPassword, providedPassword);
+            return result == PasswordVerificationResult.Success && hashedPassword == Old
+                ? PasswordVerificationResult.SuccessRehashNeeded
+                : result;
+        }
+    }
+
+    /// <summary>The real hasher, noting each password it is asked to verify, and the hash it is verified
+    /// against, and each password it is asked to hash.</summary>
+    private sealed class RecordingHasher(List<(string Hash, string Password)> verified, List<string>? hashed = null) : IPasswordHasher<AppUser>
+    {
+        private readonly Argon2PasswordHasher _hasher = new();
+
+        public string HashPassword(AppUser user, string password)
+        {
+            hashed?.Add(password);
+            return _hasher.HashPassword(user, password);
+        }
+
+        public PasswordVerificationResult VerifyHashedPassword(AppUser user, string hashedPassword, string providedPassword)
+        {
+            verified.Add((hashedPassword, providedPassword));
             return _hasher.VerifyHashedPassword(user, hashedPassword, providedPassword);
         }
     }

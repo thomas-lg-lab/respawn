@@ -8,10 +8,13 @@ using Respawn.Accounts.Infrastructure.Persistence;
 namespace Respawn.Accounts.Infrastructure.Identity;
 
 /// <summary>Accounts through ASP.NET Core Identity: its UserManager hashes and verifies passwords,
-/// counts failed sign-ins and locks the account. This class only decides in which order to ask.</summary>
+/// counts failed sign-ins and locks the account. This class only decides in which order to ask, and
+/// that a password is hashed or verified in its turn and outside any transaction: with Identity's own
+/// hasher and validators, asked directly where its UserManager would hash with the transaction open.</summary>
 internal sealed class IdentityUserDirectory(
     UserManager<AppUser> users,
     IPasswordHasher<AppUser> hasher,
+    IPasswordTurns turns,
     AccountsDbContext db,
     TimeProvider clock) : IUserDirectory
 {
@@ -24,7 +27,7 @@ internal sealed class IdentityUserDirectory(
         ToAccount(await users.FindByLoginAsync(issuer, subject));
 
     public async Task<Account> CreateAsync(
-        string? email, string displayName, string? password, bool isAdmin, CancellationToken ct)
+        string? email, string displayName, HashedPassword? password, bool isAdmin, CancellationToken ct)
     {
         var id = Guid.CreateVersion7();
         var user = new AppUser
@@ -35,14 +38,13 @@ internal sealed class IdentityUserDirectory(
             DisplayName = displayName,
             IsAdmin = isAdmin,
             CreatedAt = clock.GetUtcNow(),
+            PasswordHash = password is null ? null : Own(password).Hash,
         };
 
         IdentityResult result;
         try
         {
-            result = password is null
-                ? await users.CreateAsync(user)
-                : await PasswordWork.RunAsync(() => users.CreateAsync(user, password), ct);
+            result = await users.CreateAsync(user);
         }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
@@ -51,47 +53,120 @@ internal sealed class IdentityUserDirectory(
 
         if (!result.Succeeded)
         {
-            var refusedPassword = result.Errors.Any(e => e.Code.StartsWith("Password", StringComparison.Ordinal));
-            throw refusedPassword
-                ? new AccountException(AccountError.WeakPassword)
-                : new InvalidOperationException("the account was refused: " + string.Join(", ", result.Errors.Select(e => e.Code)));
+            throw new InvalidOperationException("the account was refused: " + string.Join(", ", result.Errors.Select(e => e.Code)));
         }
 
         return ToAccount(user)!;
     }
 
-    public async Task<Account?> AuthenticateAsync(string email, string password, CancellationToken ct)
+    public async Task<HashedPassword> HashPasswordAsync(string email, string displayName, string password, CancellationToken ct)
     {
+        RequireNoTransaction();
+
+        // What UserManager.CreateAsync(user, password) does before it writes: Identity's validators,
+        // then its hasher, both given the account as it is about to be, which does not exist yet.
+        var account = new AppUser { Email = email, DisplayName = displayName };
+        foreach (var validator in users.PasswordValidators)
+        {
+            if (!(await validator.ValidateAsync(users, account, password)).Succeeded)
+            {
+                throw new AccountException(AccountError.WeakPassword);
+            }
+        }
+
+        return new Hashed(await turns.RunAsync(() => Task.FromResult(hasher.HashPassword(account, password)), ct));
+    }
+
+    public async Task<PasswordCheck> CheckPasswordAsync(string email, string password, CancellationToken ct)
+    {
+        RequireNoTransaction();
+
+        // Read and let go of: nothing of the account is held while its password is verified.
+        var normalized = users.NormalizeEmail(email);
+        var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.NormalizedEmail == normalized, ct);
+
+        // Locked as it was read, by Identity's own rule, which reads what was read and nothing else.
+        var locked = user is not null && await users.IsLockedOutAsync(user);
+
+        return await turns.RunAsync(
+            () =>
+            {
+                if (user?.PasswordHash is not { } kept)
+                {
+                    _ = hasher.VerifyHashedPassword(user!, Argon2PasswordHasher.DummyHash, password);
+                    return Task.FromResult<PasswordCheck>(new Verified(accountId: null, hash: null, valid: false, rehashed: null));
+                }
+
+                // A hash of an older kind is replaced once the password is known to be the right one:
+                // hashed here, in the same turn, and kept by the sign-in's transaction. Not for an
+                // account that is locked: it is refused whatever the password, and must be refused in
+                // the same time whether the password was right or wrong. An account that the attempts
+                // sent with this one lock meanwhile still has its password hashed again here, once,
+                // for who knew it.
+                var result = hasher.VerifyHashedPassword(user, kept, password);
+                var rehashed = result == PasswordVerificationResult.SuccessRehashNeeded && !locked ? hasher.HashPassword(user, password) : null;
+                return Task.FromResult<PasswordCheck>(
+                    new Verified(user.Id, kept, result != PasswordVerificationResult.Failed, rehashed));
+            },
+            ct);
+    }
+
+    public async Task<Authentication> AuthenticateAsync(PasswordCheck check, CancellationToken ct)
+    {
+        var verified = check as Verified
+            ?? throw new ArgumentException("a password is verified by this directory, and by nothing else", nameof(check));
+
+        // No account, or none with a password: the same question is still asked of the database, of an
+        // id that is nobody's, so that an e-mail nobody has is refused as an account's is.
+        var id = verified.AccountId ?? Guid.Empty;
+
         // The row is locked until the transaction ends: sign-ins to one account are counted one by one,
         // so parallel attempts cannot all be judged against the same failed-attempt count. Locked as an
         // update that leaves the key alone, which is what follows: a row that only refers to the account
         // (a group membership) can still be written meanwhile, where FOR UPDATE would make two sign-ins
         // wait for each other.
-        var normalized = users.NormalizeEmail(email);
         var matches = await db.Users
-            .FromSql($"SELECT * FROM accounts.users WHERE normalized_email = {normalized} FOR NO KEY UPDATE")
+            .FromSql($"SELECT * FROM accounts.users WHERE id = {id} FOR NO KEY UPDATE")
             .ToListAsync(ct);
         var user = matches.FirstOrDefault();
 
-        if (user?.PasswordHash is null)
+        if (user is null || verified.AccountId is null)
         {
-            await PasswordWork.RunAsync(
-                () => Task.FromResult(hasher.VerifyHashedPassword(user!, Argon2PasswordHasher.DummyHash, password)), ct);
-            return null;
+            return default;
         }
 
-        // Verified even when the account is locked, so that a locked account is refused no faster than
-        // a wrong password.
-        var valid = await PasswordWork.RunAsync(() => users.CheckPasswordAsync(user, password), ct);
+        // The account keeps another hash than the one the password was verified against: its password
+        // was changed or taken away meanwhile, or a hash of an older kind replaced by another sign-in.
+        // What was verified says nothing of what is kept now, right or wrong: nothing is counted, and
+        // the password is to be verified again.
+        if (user.PasswordHash != verified.Hash)
+        {
+            return new Authentication(Account: null, VerifyAgain: true);
+        }
+
+        // The password was verified even if the account is locked, so a locked account is refused no
+        // faster than a wrong password.
         if (await users.IsLockedOutAsync(user))
         {
-            return null;
+            return default;
         }
 
-        if (!valid)
+        if (!verified.Valid)
         {
             await users.AccessFailedAsync(user);
-            return null;
+            return default;
+        }
+
+        // The password is the same, so the stamp is left as it is, where Identity's own sign-in would
+        // have changed it: nothing that was true of the account is less so.
+        if (verified.Rehashed is not null)
+        {
+            user.PasswordHash = verified.Rehashed;
+            var kept = await users.UpdateAsync(user);
+            if (!kept.Succeeded)
+            {
+                throw new InvalidOperationException("the new hash was refused: " + string.Join(", ", kept.Errors.Select(e => e.Code)));
+            }
         }
 
         if (user.AccessFailedCount != 0)
@@ -99,7 +174,21 @@ internal sealed class IdentityUserDirectory(
             await users.ResetAccessFailedCountAsync(user);
         }
 
-        return ToAccount(user);
+        return new Authentication(ToAccount(user), VerifyAgain: false);
+    }
+
+    private static Hashed Own(HashedPassword password) =>
+        password as Hashed
+            ?? throw new ArgumentException("a password is hashed by this directory, and by nothing else", nameof(password));
+
+    /// <summary>A password is hashed and verified before the transaction, never inside one: its turn
+    /// would be waited for with a connection held, and kept while the transaction waits for a lock.</summary>
+    private void RequireNoTransaction()
+    {
+        if (db.Database.CurrentTransaction is not null)
+        {
+            throw new InvalidOperationException("a password is hashed and verified before the transaction, never inside it");
+        }
     }
 
     public async Task LinkExternalIdentityAsync(Guid accountId, string issuer, string subject, CancellationToken ct)
@@ -141,4 +230,23 @@ internal sealed class IdentityUserDirectory(
     }
 
     private static Account? ToAccount(AppUser? user) => user?.ToAccount();
+
+    /// <summary>What verifying said: the account the e-mail is the one of when it has a password, the
+    /// hash it kept when its password was read, whether the password was the right one, and the
+    /// password hashed as passwords are today when the hash kept is of an older kind.</summary>
+    private sealed class Verified(Guid? accountId, string? hash, bool valid, string? rehashed) : PasswordCheck
+    {
+        public Guid? AccountId { get; } = accountId;
+
+        public string? Hash { get; } = hash;
+
+        public bool Valid { get; } = valid;
+
+        public string? Rehashed { get; } = rehashed;
+    }
+
+    private sealed class Hashed(string hash) : HashedPassword
+    {
+        public string Hash { get; } = hash;
+    }
 }

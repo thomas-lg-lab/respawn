@@ -37,6 +37,15 @@ internal static class TestDatabase
         ?? throw new InvalidOperationException(
             "no test is under way: the database is its class's, and the test project needs [assembly: DatabasePerClass]")) + Suffix);
 
+    /// <summary>The database of the test under way, as a connection string whose pool holds no more
+    /// than this many connections: for a test of what the app does when connections are few.</summary>
+    public static string UrlWithPoolOf(int connections)
+    {
+        var target = ConnectionStrings.Parse(Url);
+        target.MaxPoolSize = connections;
+        return target.ConnectionString;
+    }
+
     public static string Name => ConnectionStrings.Parse(Url).Database!;
 
     public static void EnsureCreated()
