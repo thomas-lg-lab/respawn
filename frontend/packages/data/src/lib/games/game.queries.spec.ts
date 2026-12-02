@@ -219,6 +219,20 @@ describe('GameQueries', () => {
     }
   });
 
+  it('puts a favourite back with the date an earlier read gave it', async () => {
+    const since = '2026-10-01T10:00:00Z';
+    const done = new MutationObserver(client, queries.setFavourite()).mutate({
+      id: ID,
+      favourite: true,
+      since,
+    });
+    const sent = await request(`/api/v1/games/${ID}/favourite`);
+    expect(sent.request.method).toBe('PUT');
+    expect(sent.request.body).toEqual({ since });
+    sent.flush({ status: null, endless_since: null, not_finished: null, favourite_since: since });
+    await done;
+  });
+
   it('takes a game out and puts it back: the whole library is stale each time', async () => {
     for (const [mutation, method] of [
       [queries.takeOut(), 'DELETE'],

@@ -898,7 +898,7 @@
           "Games"
         ],
         "summary": "Say a game is a favourite",
-        "description": "For the signed-in account alone, whether the game is in its library or not and whatever its status: a game it loved, its coup de cœur. Saying it again keeps its date.",
+        "description": "For the signed-in account alone, whether the game is in its library or not and whatever its status: a game it loved, its coup de cœur. Saying it again keeps its date. With a body and its since, the favourite is said with that date: to put back one an earlier read gave, taken back with an answer; a date to come is taken as now, one before 1970 is refused (422).",
         "parameters": [
           {
             "name": "id",
@@ -911,6 +911,46 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/FavouriteRequest"
+                  }
+                ]
+              }
+            },
+            "text/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/FavouriteRequest"
+                  }
+                ]
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/FavouriteRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "OK",
@@ -944,6 +984,16 @@
           },
           "404": {
             "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
             "content": {
               "application/json": {
                 "schema": {
@@ -2507,6 +2557,18 @@
         "properties": {
           "error": {
             "$ref": "#/components/schemas/ErrorBody"
+          }
+        }
+      },
+      "FavouriteRequest": {
+        "required": [
+          "since"
+        ],
+        "type": "object",
+        "properties": {
+          "since": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },

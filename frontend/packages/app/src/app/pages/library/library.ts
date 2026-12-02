@@ -118,15 +118,30 @@ export class Library {
     ...this.queries.storeTags(),
     enabled: (this.games.data() ?? []).some((game) => game.store_tags.length > 0),
   }));
-  /** A heart pressed on a cover: on its way, or refused. */
-  protected readonly settingFavourite = injectMutation(() => this.gameQueries.setFavourite());
-  protected readonly favouritePending = computed(() =>
-    this.settingFavourite.isPending() ? (this.settingFavourite.variables()?.id ?? null) : null,
-  );
+  private readonly settingFavourite = injectMutation(() => this.gameQueries.setFavourite());
+  /** The games whose ribbon was pressed and the API has not answered: each waits for its own. */
+  protected readonly favouritesSent = signal<ReadonlySet<string>>(new Set());
+  /** A ribbon's press the API refused, whichever: said until the next press, filter or view. */
+  protected readonly favouriteRefused = signal(false);
 
-  /** Makes a game a favourite, or no longer one, from its cover. */
+  /**
+   * Makes a game a favourite, or no longer one, from its cover. Pressed again before the API
+   * answered, it waits: two requests on their way could be kept in either order.
+   */
   protected setFavourite(change: { id: string; favourite: boolean }): void {
-    this.settingFavourite.mutate(change);
+    if (this.favouritesSent().has(change.id)) return;
+    this.favouriteRefused.set(false);
+    this.favouritesSent.update((sent) => new Set(sent).add(change.id));
+    void this.settingFavourite
+      .mutateAsync(change)
+      .catch(() => this.favouriteRefused.set(true))
+      .finally(() =>
+        this.favouritesSent.update((sent) => {
+          const left = new Set(sent);
+          left.delete(change.id);
+          return left;
+        }),
+      );
   }
 
   /** "Ago" is counted from the moment the games were read, so it follows each new reading. */
@@ -432,6 +447,7 @@ export class Library {
    * carried for one arrival, which the router still holds: they were said.
    */
   private rewrite(words: Record<string, string | string[] | null>, inPlace = false): void {
+    this.favouriteRefused.set(false);
     const there = this.router.parseUrl(withoutSaidOnce(this.router, this.router.url));
     there.queryParams = Object.fromEntries(
       Object.entries({ ...there.queryParams, ...words }).filter(
@@ -446,6 +462,7 @@ export class Library {
 
   /** Another way to show the same games: the games already shown stay. */
   protected pickView(view: LibraryView): void {
+    this.favouriteRefused.set(false);
     this.view.set(view);
     writeChoice(VIEW_KEY, view);
   }

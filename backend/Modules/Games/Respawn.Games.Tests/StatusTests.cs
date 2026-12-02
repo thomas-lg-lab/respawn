@@ -212,6 +212,17 @@ public sealed class StatusTests
         }
 
         Assert.Equal(JsonValueKind.Null, (await LibraryGameAsync(browser, portal)).GetProperty("favourite_since").ValueKind);
+
+        // Put back as an earlier read gave it, with its date; a date to come is now, one before 1970 refused.
+        var earlier = Now.AddDays(-40);
+        var putBack = await browser.PutAsJsonAsync($"/api/v1/games/{portal}/favourite", new { since = earlier }).JsonAsync();
+        Assert.Equal(earlier, putBack.GetProperty("favourite_since").GetDateTimeOffset());
+        await browser.DeleteAsync($"/api/v1/games/{portal}/favourite");
+        var later = await browser.PutAsJsonAsync($"/api/v1/games/{portal}/favourite", new { since = Now.AddDays(3) }).JsonAsync();
+        Assert.Equal(Now, later.GetProperty("favourite_since").GetDateTimeOffset());
+        Assert.Equal(
+            HttpStatusCode.UnprocessableEntity,
+            await browser.PutAsJsonAsync($"/api/v1/games/{portal}/favourite", new { since = new DateTimeOffset(1969, 12, 31, 0, 0, 0, TimeSpan.Zero) }).StatusAsync());
     }
 
     [Fact]
@@ -279,7 +290,7 @@ public sealed class StatusTests
         Assert.Equal(["200", "401", "403", "404"], StatusesOf("/api/v1/games/{id}/status", "delete"));
         Assert.Equal(["200", "401", "403", "404"], StatusesOf("/api/v1/games/{id}/endless", "put"));
         Assert.Equal(["200", "401", "403", "404"], StatusesOf("/api/v1/games/{id}/endless", "delete"));
-        Assert.Equal(["200", "401", "403", "404"], StatusesOf("/api/v1/games/{id}/favourite", "put"));
+        Assert.Equal(["200", "401", "403", "404", "422"], StatusesOf("/api/v1/games/{id}/favourite", "put"));
         Assert.Equal(["200", "401", "403", "404"], StatusesOf("/api/v1/games/{id}/favourite", "delete"));
 
         var schemas = document.GetProperty("components").GetProperty("schemas");
@@ -288,6 +299,7 @@ public sealed class StatusTests
         Assert.Equal(["status", "endless_since", "not_finished", "favourite_since"], Fields("GameStandingResponse"));
         Assert.Equal(["value", "set_by", "since"], Fields("GameStatusResponse"));
         Assert.Equal(["status", "since"], Fields("StatusRequest"));
+        Assert.Equal(["since"], Fields("FavouriteRequest"));
 
         // The words are listed, so the front's types know them.
         string[] Words(string schema, string field) =>

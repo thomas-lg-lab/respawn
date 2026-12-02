@@ -50,7 +50,7 @@
         (viewPicked)="pickView($event)"
       />
 
-      @if (settingFavourite.isError()) {
+      @if (favouriteRefused()) {
         <rs-banner tone="warn" role="alert" data-favourite-refused>{{
           t('game.favourite.failed')
         }}</rs-banner>
@@ -60,7 +60,7 @@
           <rs-game-grid
             [games]="shown()"
             [language]="currentLanguage()"
-            [pending]="favouritePending()"
+            [pending]="favouritesSent()"
             (favouritePicked)="setFavourite($event)"
           />
         } @else {

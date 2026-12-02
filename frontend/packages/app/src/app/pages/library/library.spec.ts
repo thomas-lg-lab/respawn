@@ -161,6 +161,50 @@ describe('Library', () => {
     expect(ribbon('Celeste').getAttribute('aria-pressed')).toBe('true');
   });
 
+  it('lets each ribbon wait for its own answer, and says a refusal until the next filter', async () => {
+    const SINCE = '2026-12-02T10:00:00Z';
+    const [celeste, hades] = library();
+    const { harness, server, screen } = await open([celeste!, hades!]);
+    const ribbon = (name: string) =>
+      row(screen, name).querySelector<HTMLButtonElement>('[data-favourite]')!;
+    const path = (game: { game_id: string }) => `/api/v1/games/${game.game_id}/favourite`;
+
+    ribbon('Celeste').click();
+    ribbon('Hades').click();
+    // Not whenStable: it waits for the requests on their way.
+    await vi.waitFor(() => {
+      expect(ribbon('Celeste').getAttribute('aria-disabled')).toBe('true');
+      expect(ribbon('Hades').getAttribute('aria-disabled')).toBe('true');
+    });
+    // Pressed again while on its way: nothing more is sent.
+    ribbon('Celeste').click();
+    const celesteSent = await server.request(`/games/${celeste!.game_id}/favourite`);
+    const hadesSent = await server.request(`/games/${hades!.game_id}/favourite`);
+    // Celeste's refused while Hades is still on its way: still said once Hades is kept.
+    celesteSent.flush(
+      { error: { code: 'database_unavailable', message: 'In English, for the log.' } },
+      { status: 503, statusText: '' },
+    );
+    hadesSent.flush({
+      status: null,
+      endless_since: null,
+      not_finished: null,
+      favourite_since: SINCE,
+    });
+    await harness.fixture.whenStable();
+    server.http.expectNone(path(celeste!));
+    expect(text(screen, '[data-favourite-refused]')).toBe(
+      'Le coup de cœur n’a pas pu être changé. Réessayez.',
+    );
+    expect(ribbon('Celeste').getAttribute('aria-pressed')).toBe('false');
+    expect(ribbon('Celeste').hasAttribute('aria-disabled')).toBe(false);
+    expect(ribbon('Hades').getAttribute('aria-pressed')).toBe('true');
+
+    screen.querySelector<HTMLButtonElement>('[data-favourites]')!.click();
+    await harness.fixture.whenStable();
+    expect(screen.querySelector('[data-favourite-refused]')).toBeNull();
+  });
+
   it('keeps the favourites alone on request, on its address, counting those the other filters keep', async () => {
     const SINCE = '2026-12-02T10:00:00Z';
     const [celeste, hades, pokemon, portal] = library();

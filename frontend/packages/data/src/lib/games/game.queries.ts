@@ -154,13 +154,22 @@ export class GameQueries {
    * Says a game is a favourite, its "coup de cœur", or takes it back. It changes nothing else the
    * library says, so the answer is written into the game and into the library's games as it is,
    * and nothing is asked again: a heart pressed on a cover of a long library is shown at once.
+   * With `since`, a favourite an earlier read gave is put back with its date.
    */
   setFavourite() {
     return mutationOptions({
-      mutationFn: ({ id, favourite }: { id: string; favourite: boolean }) => {
+      mutationFn: ({
+        id,
+        favourite,
+        since,
+      }: {
+        id: string;
+        favourite: boolean;
+        since?: string;
+      }) => {
         const path = `/games/${encodeURIComponent(id)}/favourite`;
         return favourite
-          ? this.api.put<GameStanding>(path, null)
+          ? this.api.put<GameStanding>(path, since ? { since } : null)
           : this.api.delete<GameStanding>(path);
       },
       onSuccess: ({ favourite_since }, { id }) => {

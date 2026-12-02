@@ -132,13 +132,19 @@ public sealed class GamesController(ICoverService covers, IGameService games, IP
     [EndpointSummary("Say a game is a favourite")]
     [EndpointDescription(
         "For the signed-in account alone, whether the game is in its library or not and whatever its status: "
-        + "a game it loved, its coup de cœur. Saying it again keeps its date.")]
+        + "a game it loved, its coup de cœur. Saying it again keeps its date. With a body and its since, the "
+        + "favourite is said with that date: to put back one an earlier read gave, taken back with an answer; "
+        + "a date to come is taken as now, one before 1970 is refused (422).")]
     [ProducesResponseType<GameStandingResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status404NotFound)]
-    public async Task<GameStandingResponse> MarkFavourite([Description("The game, by its id in the catalogue.")] Guid id, CancellationToken ct) =>
-        GameStandingResponse.From(await games.SetFavouriteAsync(Caller.Id(User), id, favourite: true, ct));
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<GameStandingResponse> MarkFavourite(
+        [Description("The game, by its id in the catalogue.")] Guid id,
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] FavouriteRequest? request,
+        CancellationToken ct) =>
+        GameStandingResponse.From(await games.SetFavouriteAsync(Caller.Id(User), id, favourite: true, request?.Since, ct));
 
     [HttpDelete("games/{id:guid}/favourite")]
     [Authorize]
@@ -150,7 +156,7 @@ public sealed class GamesController(ICoverService covers, IGameService games, IP
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status404NotFound)]
     public async Task<GameStandingResponse> ForgetFavourite([Description("The game, by its id in the catalogue.")] Guid id, CancellationToken ct) =>
-        GameStandingResponse.From(await games.SetFavouriteAsync(Caller.Id(User), id, favourite: false, ct));
+        GameStandingResponse.From(await games.SetFavouriteAsync(Caller.Id(User), id, favourite: false, since: null, ct));
 
     [HttpPut("games/{id:guid}/not-finished")]
     [Authorize]

@@ -464,6 +464,16 @@ public sealed class StatusRequest : IValidatableObject
         PutBackDates.Check(Since, nameof(Since));
 }
 
+/// <summary>A favourite to put back as an earlier read gave it.</summary>
+/// <param name="Since">When it was said: not before 1970.</param>
+public sealed class FavouriteRequest : IValidatableObject
+{
+    public required DateTimeOffset Since { get; init; }
+
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext) =>
+        PutBackDates.Check(Since, nameof(Since));
+}
+
 /// <summary>An earlier answer that a game is not finished, to put back as an earlier read gave it.</summary>
 /// <param name="PlaytimeSeconds">The time the game had been played when it was given: at most a century.</param>
 /// <param name="At">When it was given, not before 1970.</param>

@@ -965,7 +965,7 @@ export interface paths {
         get?: never;
         /**
          * Say a game is a favourite
-         * @description For the signed-in account alone, whether the game is in its library or not and whatever its status: a game it loved, its coup de cœur. Saying it again keeps its date.
+         * @description For the signed-in account alone, whether the game is in its library or not and whatever its status: a game it loved, its coup de cœur. Saying it again keeps its date. With a body and its since, the favourite is said with that date: to put back one an earlier read gave, taken back with an answer; a date to come is taken as now, one before 1970 is refused (422).
          */
         put: {
             parameters: {
@@ -977,7 +977,13 @@ export interface paths {
                 };
                 cookie?: never;
             };
-            requestBody?: never;
+            requestBody?: {
+                content: {
+                    "application/json": null | components["schemas"]["FavouriteRequest"];
+                    "text/json": null | components["schemas"]["FavouriteRequest"];
+                    "application/*+json": null | components["schemas"]["FavouriteRequest"];
+                };
+            };
             responses: {
                 /** @description OK */
                 200: {
@@ -1008,6 +1014,15 @@ export interface paths {
                 };
                 /** @description Not Found */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unprocessable Entity */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -2589,6 +2604,10 @@ export interface components {
         };
         ErrorResponse: {
             error?: components["schemas"]["ErrorBody"];
+        };
+        FavouriteRequest: {
+            /** Format: date-time */
+            since: string;
         };
         GameCoversResponse: {
             sources: string[];

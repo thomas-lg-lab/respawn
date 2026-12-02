@@ -33,7 +33,7 @@
             [attr.aria-label]="t('game.favourite.of', { name: tile.name ?? t('game.unnamed') })"
             [attr.aria-hidden]="tile.favourite ? null : 'true'"
             [attr.tabindex]="tile.favourite ? null : -1"
-            [attr.aria-disabled]="pending() === tile.id || null"
+            [attr.aria-disabled]="pending().has(tile.id) || null"
             (click)="pick(tile)"
           >
             <rs-ribbon [filled]="tile.favourite" />

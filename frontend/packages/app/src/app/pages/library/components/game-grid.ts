@@ -51,14 +51,14 @@ export class GameGrid {
   readonly language = input.required<string>();
   /** The games are on their way: blocks stand where the tiles will. */
   readonly loading = input(false, { transform: booleanAttribute });
-  /** The game whose favourite is being changed, if any: its ribbon waits. */
-  readonly pending = input<string | null>(null);
+  /** The games whose favourite is being changed: their ribbons wait. */
+  readonly pending = input<ReadonlySet<string>>(new Set());
 
   /** A game was made a favourite, or no longer one. */
   readonly favouritePicked = output<{ id: string; favourite: boolean }>();
 
   protected pick(tile: Tile): void {
-    if (this.pending() === tile.id) return;
+    if (this.pending().has(tile.id)) return;
     this.favouritePicked.emit({ id: tile.id, favourite: !tile.favourite });
   }
 

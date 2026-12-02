@@ -120,6 +120,8 @@ export class MaybeFinished {
    * what the deck read.
    */
   private readonly hearts = signal<ReadonlyMap<string, boolean>>(new Map());
+  /** The games whose heart is on its way: pressed again meanwhile, it waits. */
+  private readonly heartsSent = signal<ReadonlySet<string>>(new Set());
   /** How many answers, or takings back, the API has not answered yet. */
   private readonly sending = signal(0);
   /** Whether an answer is being taken back: asked, waiting for the answers on their way, or sent. */
@@ -198,23 +200,39 @@ export class MaybeFinished {
     return this.hearts().get(game.game_id) ?? game.favourite_since !== null;
   }
 
+  /** Whether the game's heart is on its way to the API. */
+  protected hearting(game: LibraryGame): boolean {
+    return this.heartsSent().has(game.game_id);
+  }
+
   /**
    * Makes the game just said finished a favourite, or no longer one: shown at once, put back as it
-   * was when refused.
+   * was when refused. Pressed again before the API answered, it waits: two requests on their way
+   * could be kept in either order. Only a heart refused before is no longer said.
    */
   protected toggleFavourite(game: LibraryGame): void {
     const id = game.game_id;
+    if (this.hearting(game)) return;
     const was = this.loved(game);
-    this.refused.set(null);
+    if (this.refused() === 'favourite') this.refused.set(null);
     this.setHeart(id, !was);
-    void this.sent(this.favourite.mutateAsync({ id, favourite: !was })).then(
-      () => this.settled(),
-      () => {
-        this.setHeart(id, was);
-        this.refused.set('favourite');
-        this.settled();
-      },
-    );
+    this.heartsSent.update((sent) => new Set(sent).add(id));
+    void this.sent(this.favourite.mutateAsync({ id, favourite: !was }))
+      .finally(() =>
+        this.heartsSent.update((sent) => {
+          const left = new Set(sent);
+          left.delete(id);
+          return left;
+        }),
+      )
+      .then(
+        () => this.settled(),
+        () => {
+          this.setHeart(id, was);
+          this.refused.set('favourite');
+          this.settled();
+        },
+      );
   }
 
   private setHeart(id: string, favourite: boolean): void {
@@ -294,22 +312,26 @@ export class MaybeFinished {
       case 'finished': {
         if (said) return this.status.mutateAsync({ id, status: 'finished' });
         const before = statusBefore(game);
-        const status = this.status.mutateAsync({
-          id,
-          status: before?.value ?? null,
-          since: before?.since,
-        });
-        // A heart given with the answer goes with it: the game is put back as the deck read it.
-        const was = game.favourite_since !== null;
-        if (this.loved(game) === was) return status;
-        const heart = this.favourite.mutateAsync({ id, favourite: was }).then(() => {
-          this.hearts.update((hearts) => {
-            const kept = new Map(hearts);
-            kept.delete(id);
-            return kept;
-          });
-        });
-        return Promise.all([status, heart]);
+        const putBack = () =>
+          this.status.mutateAsync({ id, status: before?.value ?? null, since: before?.since });
+        // A heart given or taken with the answer goes with it, first: the game is put back as the
+        // deck read it, its date with it. Refused, nothing was taken back; the status refused
+        // after it, the heart is back and the answer stays, to take back again.
+        const was = game.favourite_since;
+        if (this.loved(game) === (was !== null)) return putBack();
+        const heart =
+          was === null
+            ? this.favourite.mutateAsync({ id, favourite: false })
+            : this.favourite.mutateAsync({ id, favourite: true, since: was });
+        return heart
+          .then(() =>
+            this.hearts.update((hearts) => {
+              const kept = new Map(hearts);
+              kept.delete(id);
+              return kept;
+            }),
+          )
+          .then(putBack);
       }
       case 'not_finished':
         return this.notFinished.mutateAsync({

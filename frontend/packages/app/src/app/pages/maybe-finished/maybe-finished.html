@@ -134,9 +134,10 @@
           @if (said.answer === 'finished') {
             <button
               type="button"
-              class="inline-flex min-h-touch items-center gap-1.5 font-semibold text-text hover:underline disabled:opacity-60"
+              class="inline-flex min-h-touch items-center gap-1.5 font-semibold text-text hover:underline disabled:opacity-60 aria-disabled:opacity-60"
               data-favourite
               [attr.aria-pressed]="loved(said.game)"
+              [attr.aria-disabled]="hearting(said.game) || null"
               [disabled]="undoing()"
               (click)="toggleFavourite(said.game)"
             >
