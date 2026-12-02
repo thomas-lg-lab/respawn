@@ -173,9 +173,7 @@ public sealed class LibraryService(
         return new LibraryPage(
             games.Count,
             [
-                .. page.Select(game => (facts.GetValueOrDefault(game.GameId) is { } said
-                    ? game with { Genres = said.Genres, Themes = said.Themes, NormallySeconds = said.TimeToBeat?.Normally }
-                    : game with { Genres = [], Themes = [] }) with { StoreTags = tags.GetValueOrDefault(game.GameId) ?? [] }),
+                .. page.Select(game => Described(game, facts, tags)),
             ]);
     }
 
@@ -209,7 +207,11 @@ public sealed class LibraryService(
             .Where(inLibrary.Contains)
             .ToHashSet();
         List<NextGame> kept = [.. NextGames.Rank(owned, weights, names, setAside).Where(filter.Keeps)];
-        return new NextGamesPage(kept.Count, setAside.Count, [.. kept.Skip(offset).Take(limit)]);
+
+        // Counted like the list of them: a game set aside that would no longer be proposed anyway (finished,
+        // dropped, said to have no end since) is not waiting for anything.
+        var waiting = owned.Count(game => setAside.Contains(game.GameId) && NextGames.KindOf(game, setAside: false) is not null);
+        return new NextGamesPage(kept.Count, waiting, [.. kept.Skip(offset).Take(limit)]);
     }
 
     public async Task<IReadOnlyList<SetAsideGame>> GetSetAsideAsync(Guid ownerId, CancellationToken ct)
@@ -223,7 +225,9 @@ public sealed class LibraryService(
         return
         [
             .. games
-                .Select(game => new SetAsideGame(Described(game, facts, tags), marks[game.GameId], marks[game.GameId] + NextGames.SetAsideFor))
+                .Select(game => Described(game, facts, tags))
+                .Where(game => NextGames.KindOf(game, setAside: false) is not null)
+                .Select(game => new SetAsideGame(game, marks[game.GameId], marks[game.GameId] + NextGames.SetAsideFor))
                 .OrderByDescending(aside => aside.At)
                 .ThenBy(aside => aside.Game, Comparer<OwnedGame>.Create(OwnedGames.ByName)),
         ];
@@ -258,12 +262,7 @@ public sealed class LibraryService(
         var tags = await catalogue.FindStoreTagsAsync([.. offered.Select(game => game.GameId)], ct);
         return
         [
-            .. offered.Select(game => game with
-            {
-                Genres = facts[game.GameId].Genres,
-                Themes = facts[game.GameId].Themes,
-                StoreTags = tags.GetValueOrDefault(game.GameId) ?? [],
-            }),
+            .. offered.Select(game => Described(game, facts, tags)),
         ];
     }
 

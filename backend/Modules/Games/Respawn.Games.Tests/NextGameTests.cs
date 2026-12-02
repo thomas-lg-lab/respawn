@@ -161,6 +161,18 @@ public sealed class NextGameTests
         var second = Proposals(aside)[0].GetProperty("game").GetProperty("game_id").GetGuid();
         await browser.PutAsync($"/api/v1/games/{second}/set-aside", null);
         Assert.Equal([second, id], (await SetAsideAsync(browser)).Select(game => game.GetProperty("game").GetProperty("game_id").GetGuid()));
+        Assert.Equal(2, (await NextAsync(browser)).GetProperty("set_aside").GetInt32());
+
+        // One finished, or said to have no end, since: it would not be proposed anyway, so it waits for nothing.
+        await browser.PutAsJsonAsync($"/api/v1/games/{second}/status", new { status = "finished" });
+        Assert.Equal([id], (await SetAsideAsync(browser)).Select(game => game.GetProperty("game").GetProperty("game_id").GetGuid()));
+        Assert.Equal(1, (await NextAsync(browser)).GetProperty("set_aside").GetInt32());
+        await browser.DeleteAsync($"/api/v1/games/{second}/status");
+        await browser.PutAsync($"/api/v1/games/{second}/endless", null);
+        Assert.Equal([id], (await SetAsideAsync(browser)).Select(game => game.GetProperty("game").GetProperty("game_id").GetGuid()));
+        Assert.Equal(1, (await NextAsync(browser)).GetProperty("set_aside").GetInt32());
+        await browser.DeleteAsync($"/api/v1/games/{second}/endless");
+        Assert.Equal(2, (await NextAsync(browser)).GetProperty("set_aside").GetInt32());
         await browser.DeleteAsync($"/api/v1/games/{second}/set-aside");
 
         // Another account's proposals are its own.
@@ -301,6 +313,10 @@ public sealed class NextGameTests
         Assert.Equal(["offset", "limit", "length", "kind"], parameters.Keys);
         Assert.Equal("array", parameters["length"].GetProperty("schema").GetProperty("type").GetString());
         Assert.Equal("array", parameters["kind"].GetProperty("schema").GetProperty("type").GetString());
+        string[] Words(string parameter) =>
+            [.. parameters[parameter].GetProperty("schema").GetProperty("items").GetProperty("enum").EnumerateArray().Select(word => word.GetString() ?? "")];
+        Assert.Equal(["short", "medium", "long", "unknown"], Words("length"));
+        Assert.Equal(["never", "to_play", "paused"], Words("kind"));
 
         var schemas = document.GetProperty("components").GetProperty("schemas");
         string[] Fields(string schema) =>

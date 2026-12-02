@@ -503,7 +503,7 @@ public sealed record LikeGameResponse(Guid GameId, string? Name, long? PlaytimeS
     public static LikeGameResponse From(LikeGame game) => new(game.GameId, game.Name, Seconds.Of(game.Playtime));
 }
 
-/// <param name="Games">The games set aside in the last 30 days, the last set aside first.</param>
+/// <param name="Games">The games set aside in the last 30 days that would be proposed otherwise, the last set aside first.</param>
 public sealed record SetAsideResponse(IReadOnlyList<SetAsideGameResponse> Games);
 
 /// <param name="Game">The game, as in the library.</param>

@@ -69,7 +69,9 @@ public sealed class LibraryController(ILibraryService library, IPlaytimeService 
         + "with no last session its store dates) before its normal duration. Left out: a game being played, finished or dropped by hand, said to have no end, no "
         + "longer listed by any store, or set aside in the last 30 days. The first six each lead with another "
         + "feature, so they do not all look alike. Read it in parts with offset and limit. length and kind keep "
-        + "some of them, in the same order: the order is the whole list's, and total counts what is kept.")]
+        + "some of them, in the same order: the order is the whole list's, so the first six kept may lead with "
+        + "the same feature, and total counts what is kept. set_aside counts the games set aside that would be "
+        + "proposed otherwise, whatever the filter.")]
     [ProducesResponseType<NextGamesResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status422UnprocessableEntity)]
@@ -97,9 +99,10 @@ public sealed class LibraryController(ILibraryService library, IPlaytimeService 
     [Authorize]
     [EndpointSummary("The games the signed-in account set aside from the next games")]
     [EndpointDescription(
-        "The games of the library set aside in the last 30 days, the last set aside first, each as in the library "
-        + "with when it was set aside and when it may be proposed again. Taking one back (DELETE "
-        + "/api/v1/games/{id}/set-aside) makes it a candidate at once.")]
+        "The games of the library set aside in the last 30 days that would be proposed otherwise, the last set "
+        + "aside first, each as in the library with when it was set aside and when it may be proposed again. A game "
+        + "finished or dropped by hand, said to have no end or no longer listed by any store since is not listed. "
+        + "Taking one back (DELETE /api/v1/games/{id}/set-aside) makes it a candidate at once.")]
     [ProducesResponseType<SetAsideResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
     public async Task<SetAsideResponse> SetAside(CancellationToken ct) =>
@@ -246,16 +249,6 @@ internal static class Months
 
     public static DateOnly Parse(string month) =>
         DateOnly.ParseExact(month + "-01", "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
-}
-
-/// <summary>A list of words from the query, each one of these. Absent, it is valid.</summary>
-[AttributeUsage(AttributeTargets.Parameter | AttributeTargets.Property)]
-internal sealed class EachOfAttribute(params string[] words) : ValidationAttribute
-{
-    public override bool IsValid(object? value) =>
-        value is null || (value is IEnumerable<string> said && said.All(word => words.Contains(word, StringComparer.Ordinal)));
-
-    public override string FormatErrorMessage(string name) => $"Each {name} is one of {string.Join(", ", words)}.";
 }
 
 /// <summary>The orders of a library, as the API spells them.</summary>

@@ -82,7 +82,8 @@ public sealed record SetAsideGame(OwnedGame Game, DateTimeOffset At, DateTimeOff
 
 /// <summary>The games proposed, in order, and the part of them asked for.</summary>
 /// <param name="Total">How many games are proposed in all, once filtered.</param>
-/// <param name="SetAside">How many games of the library are set aside today (<see cref="NextGames.SetAsideFor"/>).</param>
+/// <param name="SetAside">How many games of the library are set aside today (<see cref="NextGames.SetAsideFor"/>)
+/// that would be proposed otherwise, whatever the filter.</param>
 /// <param name="Games">The part asked for.</param>
 public sealed record NextGamesPage(int Total, int SetAside, IReadOnlyList<NextGame> Games);
 

@@ -1774,7 +1774,7 @@ export interface paths {
         };
         /**
          * The games proposed to the signed-in account to play next
-         * @description The games of the library it has not played through, the closest to its taste first, each as in the library with why it is proposed. The taste is worked out at each request from what it played (the hours, on a logarithm), finished, dropped and loved, over the tags of the stores' players and IGDB's genres and themes. Proposed: a game never launched, one set to play by hand, and one paused (or played with no last session its store dates) before its normal duration. Left out: a game being played, finished or dropped by hand, said to have no end, no longer listed by any store, or set aside in the last 30 days. The first six each lead with another feature, so they do not all look alike. Read it in parts with offset and limit. length and kind keep some of them, in the same order: the order is the whole list's, and total counts what is kept.
+         * @description The games of the library it has not played through, the closest to its taste first, each as in the library with why it is proposed. The taste is worked out at each request from what it played (the hours, on a logarithm), finished, dropped and loved, over the tags of the stores' players and IGDB's genres and themes. Proposed: a game never launched, one set to play by hand, and one paused (or played with no last session its store dates) before its normal duration. Left out: a game being played, finished or dropped by hand, said to have no end, no longer listed by any store, or set aside in the last 30 days. The first six each lead with another feature, so they do not all look alike. Read it in parts with offset and limit. length and kind keep some of them, in the same order: the order is the whole list's, so the first six kept may lead with the same feature, and total counts what is kept. set_aside counts the games set aside that would be proposed otherwise, whatever the filter.
          */
         get: {
             parameters: {
@@ -1784,9 +1784,9 @@ export interface paths {
                     /** @description The most proposals to answer with. */
                     limit?: number;
                     /** @description Only the games of these lengths at IGDB's normal pace, repeated for several: short (under 10 hours), medium (10 to 30), long (over 30) or unknown (none said, or over 200). Every length when absent. */
-                    length?: string[];
+                    length?: ("short" | "medium" | "long" | "unknown")[];
                     /** @description Only the games proposed for these reasons, repeated for several: never, to_play or paused. Every kind when absent. */
-                    kind?: string[];
+                    kind?: ("never" | "to_play" | "paused")[];
                 };
                 header?: never;
                 path?: never;
@@ -1840,7 +1840,7 @@ export interface paths {
         };
         /**
          * The games the signed-in account set aside from the next games
-         * @description The games of the library set aside in the last 30 days, the last set aside first, each as in the library with when it was set aside and when it may be proposed again. Taking one back (DELETE /api/v1/games/{id}/set-aside) makes it a candidate at once.
+         * @description The games of the library set aside in the last 30 days that would be proposed otherwise, the last set aside first, each as in the library with when it was set aside and when it may be proposed again. A game finished or dropped by hand, said to have no end or no longer listed by any store since is not listed. Taking one back (DELETE /api/v1/games/{id}/set-aside) makes it a candidate at once.
          */
         get: {
             parameters: {
