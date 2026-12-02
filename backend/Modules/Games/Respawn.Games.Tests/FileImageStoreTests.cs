@@ -1,0 +1,99 @@
+using Microsoft.Extensions.Logging;
+using Respawn.Games.Infrastructure.Images;
+using Respawn.Testing;
+using static Respawn.Games.Tests.Support.Fixtures;
+
+namespace Respawn.Games.Tests;
+
+/// <summary>The store of the kept images on its own, on a directory of its own for each test: what it
+/// refuses to name, and how it says that it cannot write. No app, no database.</summary>
+public sealed class FileImageStoreTests : IDisposable
+{
+    private const string Unwritable = "covers cannot be written to the data directory";
+
+    private const string WritableAgain = "covers are written to the data directory again";
+
+    private readonly string _data = Directory.CreateTempSubdirectory("respawn-data-").FullName;
+
+    private readonly LogCollector _logs = new();
+
+    private readonly LoggerFactory _loggers;
+
+    private readonly FileImageStore _store;
+
+    public FileImageStoreTests()
+    {
+        _loggers = new LoggerFactory([_logs]);
+        _store = new FileImageStore(_data, _loggers.CreateLogger<FileImageStore>());
+        _store.Prepare();
+    }
+
+    public void Dispose()
+    {
+        _loggers.Dispose();
+        Directory.Delete(_data, recursive: true);
+    }
+
+    [Fact]
+    public async Task The_folder_writes_go_through_is_no_kind_of_image()
+    {
+        // An image of a kind is written where its name says, and read back.
+        var cover = new ImageName("cover", "steam", "620-0123456789abcdef", "image/jpeg");
+        Assert.True(await _store.WriteAsync(cover, Jpeg, default));
+        Assert.Equal(Jpeg, await BytesAsync(cover));
+
+        // The same name with the kind `tmp` would be a file among the writes under way: never written,
+        // never read, never deleted, even when a file is there.
+        var tmp = cover with { Kind = "tmp" };
+        Assert.False(await _store.WriteAsync(tmp, Jpeg, default));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(Path.Combine(_data, "images", "tmp")));
+        var there = Directory.CreateDirectory(Path.Combine(_data, "images", "tmp", "steam")).FullName;
+        await File.WriteAllBytesAsync(Path.Combine(there, "620-0123456789abcdef.jpg"), Jpeg);
+        Assert.Null(await _store.OpenAsync(tmp, default));
+        _store.Delete(tmp);
+        Assert.True(File.Exists(Path.Combine(there, "620-0123456789abcdef.jpg")));
+    }
+
+    [Fact]
+    public async Task A_write_that_fails_is_said_once_and_said_over_when_one_succeeds()
+    {
+        var cover = new ImageName("cover", "steam", "620-0123456789abcdef", "image/jpeg");
+        var other = cover with { Key = "400-0123456789abcdef" };
+
+        // A file where the kind's folder goes: no image of that kind can be written.
+        var blocking = Path.Combine(_data, "images", "cover");
+        await File.WriteAllBytesAsync(blocking, [0]);
+
+        // Said once, however many covers are asked for meanwhile, and nothing of the writes is left.
+        Assert.False(await _store.WriteAsync(cover, Jpeg, default));
+        Assert.False(await _store.WriteAsync(other, Jpeg, default));
+        Assert.False(await _store.WriteAsync(cover, Jpeg, default));
+        Assert.Equal((1, 0), (_logs.Count(Unwritable), _logs.Count(WritableAgain)));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(Path.Combine(_data, "images", "tmp")));
+
+        // Writable again: said once too, at the first write that succeeds.
+        File.Delete(blocking);
+        Assert.True(await _store.WriteAsync(cover, Jpeg, default));
+        Assert.True(await _store.WriteAsync(other, Jpeg, default));
+        Assert.Equal((1, 1), (_logs.Count(Unwritable), _logs.Count(WritableAgain)));
+        Assert.Equal(Jpeg, await BytesAsync(other));
+
+        // A trouble that comes back is said again.
+        await File.WriteAllBytesAsync(Path.Combine(_data, "images", "hero"), [0]);
+        Assert.False(await _store.WriteAsync(cover with { Kind = "hero" }, Jpeg, default));
+        Assert.Equal((2, 1), (_logs.Count(Unwritable), _logs.Count(WritableAgain)));
+    }
+
+    private async Task<byte[]?> BytesAsync(ImageName image)
+    {
+        await using var stream = await _store.OpenAsync(image, default);
+        if (stream is null)
+        {
+            return null;
+        }
+
+        using var copy = new MemoryStream();
+        await stream.CopyToAsync(copy);
+        return copy.ToArray();
+    }
+}

@@ -26,6 +26,13 @@ import './game';
 const HOUR = 3600;
 const ID = '0198a1b2-0000-7000-8000-000000000001';
 
+/**
+ * The day the spec runs on, whatever the real one: the page tells this year from the ones before,
+ * so on a first of January "yesterday" would be last year. Set before anything reads the date.
+ */
+vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-06-15T12:00:00Z') });
+afterAll(() => vi.useRealTimers());
+
 /** This month and the ones before it, as the API names them, in UTC. */
 const today = new Date();
 const YEAR = today.getUTCFullYear();
