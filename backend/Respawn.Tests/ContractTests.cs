@@ -1,6 +1,10 @@
 using System.Net;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using Respawn.SharedKernel;
 using Respawn.Testing;
 
 namespace Respawn.Tests;
@@ -310,6 +314,65 @@ public sealed class ContractTests
         request.Headers.Add("Remote-User", "first@example.org");
         request.Headers.Add("Remote-Groups", "admins");
         Assert.Equal((HttpStatusCode.Unauthorized, "not_signed_in"), await stranger.SendAsync(request).RefusalAsync());
+    }
+
+    /// <summary>The routes anyone may reach. A route of the API is added here on purpose, with
+    /// [AllowAnonymous] on it.</summary>
+    private static readonly string[] OpenRoutes =
+    [
+        "GET /healthz",
+        "GET /api/v1/openapi.json",
+        "GET /api/v1/config",
+        "POST /api/v1/auth/register",
+        "POST /api/v1/auth/login",
+        "POST /api/v1/auth/logout",
+        "GET /api/v1/auth/oidc/{provider}",
+        "GET /api/v1/auth/oidc/{provider}/link",
+        "GET /api/v1/auth/oidc/{provider}/callback",
+    ];
+
+    // Asked of the routes the app really has, not of its description: a route left out of the description
+    // is a route all the same.
+    [Fact]
+    public async Task Every_route_asks_for_a_session_unless_it_is_known_to_be_open()
+    {
+        await using var app = await TestApp.StartAsync();
+        using var client = app.Browser();
+        var routes = app.Services.GetRequiredService<EndpointDataSource>().Endpoints
+            .OfType<RouteEndpoint>()
+            .SelectMany(endpoint => (endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods ?? ["GET"])
+                .Select(method => (Method: method, Path: "/" + endpoint.RoutePattern.RawText!.TrimStart('/'), endpoint.Metadata)))
+            .ToList();
+
+        // Every route of the API is under its version; the only other one says the process is up.
+        Assert.All(routes.Where(route => route.Path != "/healthz"), route => Assert.StartsWith("/api/v1/", route.Path, StringComparison.Ordinal));
+
+        var open = routes
+            .Where(route => route.Metadata.GetMetadata<IAuthorizeData>() is null || route.Metadata.GetMetadata<IAllowAnonymous>() is not null)
+            .ToList();
+        Assert.Equal(OpenRoutes.Order(StringComparer.Ordinal), open.Select(route => $"{route.Method} {route.Path}").Order(StringComparer.Ordinal));
+
+        var closed = routes.Except(open).ToList();
+        Assert.NotEmpty(closed);
+        foreach (var route in closed)
+        {
+            // An address the route answers: an id where it wants one, any word elsewhere.
+            var path = Regex.Replace(route.Path, @"\{[^}]*\}", part => part.Value.Contains(":guid", StringComparison.Ordinal) ? Guid.Empty.ToString() : "x");
+            using var request = new HttpRequestMessage(new HttpMethod(route.Method), path);
+            using var response = await client.SendAsync(request);
+
+            // A navigation never answers an error to the browser it was sent through: it goes back to the
+            // app, which is told it failed.
+            if (route.Metadata.GetMetadata<NavigationAttribute>() is not null)
+            {
+                Assert.True(response.StatusCode == HttpStatusCode.Found, $"{route.Method} {route.Path} answered {response.StatusCode} with no session");
+                Assert.StartsWith("/", response.Headers.Location?.OriginalString, StringComparison.Ordinal);
+                continue;
+            }
+
+            var refusal = (response.StatusCode, Code: response.Content.Headers.ContentLength == 0 ? null : (await response.JsonAsync()).GetProperty("error").GetProperty("code").GetString());
+            Assert.True(refusal == (HttpStatusCode.Unauthorized, "not_signed_in"), $"{route.Method} {route.Path} answered {refusal} with no session");
+        }
     }
 
     [Fact]

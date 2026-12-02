@@ -21,6 +21,7 @@ namespace Respawn.Accounts.Api;
 public sealed class ConfigController(IAccountService accounts) : ControllerBase
 {
     [HttpGet("config")]
+    [AllowAnonymous]
     [EndpointSummary("What the sign-in page may offer")]
     public async Task<ConfigResponse> Get(CancellationToken ct)
     {
@@ -68,6 +69,7 @@ public sealed class AuthController(
     IAccountService accounts, AccountOptions options, SessionCookieOptions cookie, ILogger<AuthController> logger) : ControllerBase
 {
     [HttpPost("register")]
+    [AllowAnonymous]
     [EnableRateLimiting(AccountsApi.SignInRateLimit)]
     [EndpointSummary("Create a local account and sign in")]
     [ProducesResponseType<UserResponse>(StatusCodes.Status201Created)]
@@ -79,6 +81,7 @@ public sealed class AuthController(
     }
 
     [HttpPost("login")]
+    [AllowAnonymous]
     [EnableRateLimiting(AccountsApi.SignInRateLimit)]
     [EndpointSummary("Sign in with a local account")]
     [ProducesResponseType<UserResponse>(StatusCodes.Status200OK)]
@@ -87,6 +90,7 @@ public sealed class AuthController(
         await SignInAsync(await accounts.LoginAsync(body.Email, body.Password, ct));
 
     [HttpPost("logout")]
+    [AllowAnonymous]
     [EndpointSummary("Sign out of this browser")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Logout(CancellationToken ct)
@@ -114,6 +118,7 @@ public sealed class AuthController(
 public sealed class ProviderSignInController(AccountOptions options, ILogger<ProviderSignInController> logger) : ControllerBase
 {
     [HttpGet("oidc/{provider}")]
+    [AllowAnonymous]
     [EnableRateLimiting(AccountsApi.SignInRateLimit)]
     [EndpointSummary("Sign in through a configured provider: sends the browser to the provider")]
     [EndpointDescription(
@@ -136,6 +141,7 @@ public sealed class ProviderSignInController(AccountOptions options, ILogger<Pro
         StartAsync(provider, returnTo, link: false);
 
     [HttpGet("oidc/{provider}/link")]
+    [AllowAnonymous]
     [EnableRateLimiting(AccountsApi.SignInRateLimit)]
     [EndpointSummary("Link a configured provider to the signed-in account: sends the browser to the provider")]
     [EndpointDescription(
@@ -159,6 +165,7 @@ public sealed class ProviderSignInController(AccountOptions options, ILogger<Pro
     /// routes', and answers the rare request the handler lets through. Not part of the contract: nothing but
     /// the provider's redirect comes here.</summary>
     [HttpGet("oidc/{provider}/callback")]
+    [AllowAnonymous]
     [EnableRateLimiting(AccountsApi.ProviderReturnRateLimit)]
     [Navigation(ProviderSignIn.OutcomeParameter)]
     [ApiExplorerSettings(IgnoreApi = true)]
