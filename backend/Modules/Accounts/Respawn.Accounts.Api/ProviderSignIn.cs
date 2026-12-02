@@ -122,10 +122,25 @@ internal static class ProviderSignIn
 
         oidc.Events = new OpenIdConnectEvents
         {
+            OnTokenValidated = RequireSignature,
             OnTicketReceived = OnProvenAsync,
             OnAccessDenied = OnDenied,
             OnRemoteFailure = OnFailure,
         };
+    }
+
+    /// <summary>An ID token that carries no signature proves nobody. The handler lets one through when it
+    /// comes from the token endpoint, as the specification allows (the connection to the provider stands
+    /// for the signature); this app wants the signature too, by one of <see cref="Algorithms"/>. Checking
+    /// the signature itself stays the handler's work: this only refuses a token that has none to check.</summary>
+    private static Task RequireSignature(TokenValidatedContext context)
+    {
+        if (context.SecurityToken is not { RawSignature.Length: > 0 } token || !Algorithms.Contains(token.SignatureAlgorithm))
+        {
+            context.Fail("the ID token is not signed");
+        }
+
+        return Task.CompletedTask;
     }
 
     /// <summary>The provider has proven someone: a session for their account, or their identity linked
