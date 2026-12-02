@@ -14,14 +14,27 @@ public interface IUnitOfWork
     Task<T> RunAsync<T>(bool serialiseRegistrations, Func<Task<T>> work, CancellationToken ct);
 }
 
-/// <summary>Passwords are hashed and verified a few at a time: each takes tens of megabytes, on purpose.
-/// The others wait their turn.</summary>
-public interface IPasswordTurns
+/// <summary>What verifying a sign-in's password said, before the sign-in's transaction. The use case
+/// only carries it from <see cref="IUserDirectory.CheckPasswordAsync"/> to
+/// <see cref="IUserDirectory.AuthenticateAsync"/>: what it holds is the directory's.</summary>
+public sealed class PasswordCheck(Guid? accountId, string? against, bool valid, string? rehashed)
 {
-    /// <summary>Runs the work once a turn is free. A use case that hashes or verifies a password takes
-    /// its turn first and opens its transaction inside: what waits then holds no transaction and no
-    /// database connection, however many wait.</summary>
-    Task<T> RunAsync<T>(Func<Task<T>> work, CancellationToken ct);
+    /// <summary>The account the e-mail is the one of, when it has a password; null otherwise.</summary>
+    public Guid? AccountId { get; } = accountId;
+
+    /// <summary>The hash the password was verified against: the one the account kept then.</summary>
+    public string? Against { get; } = against;
+
+    public bool Valid { get; } = valid;
+
+    /// <summary>The password hashed as passwords are today, when the hash kept is of an older kind.</summary>
+    public string? Rehashed { get; } = rehashed;
+}
+
+/// <summary>A password hashed for an account about to be created, before its transaction.</summary>
+public sealed class HashedPassword(string hash)
+{
+    public string Hash { get; } = hash;
 }
 
 public interface IUserDirectory
@@ -34,13 +47,27 @@ public interface IUserDirectory
 
     /// <summary>Creates the account; without a password it only signs in through a provider. It is in
     /// no group yet: the caller restores the rule of <see cref="IGroupDirectory"/> in the same
-    /// transaction. With a password, the caller holds a turn of <see cref="IPasswordTurns"/>.</summary>
-    /// <exception cref="AccountException">The e-mail is already used, or the password is refused.</exception>
-    Task<Account> CreateAsync(string? email, string displayName, string? password, bool isAdmin, CancellationToken ct);
+    /// transaction.</summary>
+    /// <exception cref="AccountException">The e-mail is already used.</exception>
+    Task<Account> CreateAsync(string? email, string displayName, HashedPassword? password, bool isAdmin, CancellationToken ct);
 
-    /// <summary>The account for these credentials, or null. A locked account is refused like a wrong
-    /// password, and no faster. The caller holds a turn of <see cref="IPasswordTurns"/>.</summary>
-    Task<Account?> AuthenticateAsync(string email, string password, CancellationToken ct);
+    /// <summary>Hashes the password of an account to create. Passwords are hashed and verified a few
+    /// at a time, each taking tens of megabytes on purpose, and the others wait their turn: so this
+    /// is asked before the transaction and refused inside one. What waits holds no transaction, no
+    /// database connection and no lock, however many wait.</summary>
+    /// <exception cref="AccountException">The password is refused.</exception>
+    Task<HashedPassword> HashPasswordAsync(string password, CancellationToken ct);
+
+    /// <summary>Verifies the password of a sign-in against what the account of this e-mail keeps, and
+    /// against a hash of a password nobody knows when there is no such account or it has no password:
+    /// a wrong e-mail costs what a wrong password costs. Asked before the transaction and refused
+    /// inside one, like <see cref="HashPasswordAsync"/>.</summary>
+    Task<PasswordCheck> CheckPasswordAsync(string email, string password, CancellationToken ct);
+
+    /// <summary>The account a verified password signs in, or null, inside the sign-in's transaction:
+    /// the failed attempts of one account are counted one by one. A locked account is refused like a
+    /// wrong password, and so is a password verified against a hash the account no longer keeps.</summary>
+    Task<Account?> AuthenticateAsync(PasswordCheck check, CancellationToken ct);
 
     Task LinkExternalIdentityAsync(Guid accountId, string issuer, string subject, CancellationToken ct);
 
