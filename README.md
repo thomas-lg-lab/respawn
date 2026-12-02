@@ -162,7 +162,7 @@ Everything is read from the environment. Nothing is required to start.
 | `RESPAWN_OIDC_PROVIDERS` | none | JSON list of `{"name", "issuer", "client_id"}`, with an optional `"label"` (what the sign-in page shows, 40 characters at most) and `"create_accounts": true` (someone the provider proves gets a member account even while registration is closed): OpenID Connect providers to sign in with, the instance being a public client of each (no secret). A name is lower case letters, digits and dashes (32 at most), once per list; an issuer is an `https` URL. Each provider sends the browser back to `<public address>/api/v1/auth/oidc/<name>/callback`, the address to register with it |
 | `RESPAWN_TRUSTED_PROXIES` | `127.0.0.1,::1` | Comma-separated addresses or networks (`192.0.2.10`, `198.51.100.0/24`) of the reverse proxies whose `X-Forwarded-For` is trusted. Set it behind a reverse proxy |
 
-Numbers are whole numbers from 1 to 1,000,000. `RESPAWN_COOKIE_SECURE` is `true` or `false` (`1`, `yes`, `on` and
+Numbers are whole numbers from 1 to 1,000,000 (`RESPAWN_PASSWORD_MIN_LENGTH` to 256). `RESPAWN_COOKIE_SECURE` is `true` or `false` (`1`, `yes`, `on` and
 `0`, `no`, `off` are read too). A value that cannot be read is refused by name, not replaced by its default: the app does not start, and its log says which.
 
 A URI connection string accepts the options `sslmode`, `sslrootcert`, `connect_timeout` and `application_name`;
