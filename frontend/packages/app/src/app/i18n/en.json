@@ -306,10 +306,10 @@
     },
     "backlog": {
       "title": "Left to play",
-      "pace": "Never launched games, at IGDB’s normal pace",
+      "pace": "Never launched or set to play, at IGDB’s normal pace, less the time played",
       "total": "about {{ time }}",
-      "ofOne": "for the only game never launched",
-      "ofMany": "across {{ known }} of the {{ count }} games never launched",
+      "ofOne": "for the only game left to play",
+      "ofMany": "across {{ known }} of the {{ count }} games left to play",
       "bucketOne": "{{ count }} game · about {{ time }}",
       "bucketMany": "{{ count }} games · about {{ time }}",
       "unknownOne": "{{ count }} game · not counted",
@@ -333,7 +333,8 @@
       "all": "All",
       "launched": "Launched",
       "recent": "Recent",
-      "never": "Never launched"
+      "never": "Never launched",
+      "backlog": "Left to play"
     },
     "sort": {
       "label": "Sort by",
@@ -421,6 +422,15 @@
     "othersLink": "Browse them in the library",
     "share": "{{ time }}, {{ share }} of your playtime.",
     "lastSession": "Last session {{ ago }}.",
+    "completion": {
+      "title": "Finished",
+      "ofOne": "{{ finished }} of the only game launched",
+      "ofMany": "{{ finished }} of the {{ count }} games launched",
+      "endless": "Games marked “no end” are left out.",
+      "finishedLink": "See the finished games",
+      "droppedOne": "{{ count }} game dropped",
+      "droppedMany": "{{ count }} games dropped"
+    },
     "empty": {
       "text": "The map needs two launched games at least. The home says where the library stands.",
       "home": "Go to the home"

@@ -80,6 +80,54 @@
           }
         </section>
       }
+
+      @if (completion(); as done) {
+        <section
+          class="flex flex-col gap-2 rounded-card border border-line bg-surface px-6 py-5"
+          data-completion
+        >
+          <h2 class="type-card-title">{{ t('time.completion.title') }}</h2>
+          <p class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <span class="type-figure tabular-nums" data-completion-share>{{ done.share }}</span>
+            <span class="text-muted tabular-nums" data-completion-count>{{
+              done.one
+                ? t('time.completion.ofOne', { finished: done.finished })
+                : t('time.completion.ofMany', { finished: done.finished, count: done.count })
+            }}</span>
+          </p>
+          @if (done.anyEndless) {
+            <p class="type-caption text-muted" data-completion-endless>
+              {{ t('time.completion.endless') }}
+            </p>
+          }
+          @if (done.anyFinished || done.dropped) {
+            <div class="flex flex-wrap gap-x-5 gap-y-1">
+              @if (done.anyFinished) {
+                <a
+                  class="font-medium text-accent-text underline"
+                  routerLink="/library"
+                  [queryParams]="finishedWords"
+                  data-completion-finished
+                  >{{ t('time.completion.finishedLink') }}</a
+                >
+              }
+              @if (done.dropped; as dropped) {
+                <a
+                  class="font-medium text-accent-text underline tabular-nums"
+                  routerLink="/library"
+                  [queryParams]="droppedWords"
+                  data-completion-dropped
+                  >{{
+                    t(dropped.one ? 'time.completion.droppedOne' : 'time.completion.droppedMany', {
+                      count: dropped.count,
+                    })
+                  }}</a
+                >
+              }
+            </div>
+          }
+        </section>
+      }
     } @else {
       <!-- Nothing to draw yet: the home says why, and what to do about it. -->
       <h1 class="type-page-title">{{ t('time.title') }}</h1>

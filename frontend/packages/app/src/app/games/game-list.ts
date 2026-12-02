@@ -7,7 +7,7 @@ import { compareTitles } from '@app/format/format';
  */
 
 /** The filters, in the order of their pills. */
-export const FILTERS = ['all', 'launched', 'recent', 'never'] as const;
+export const FILTERS = ['all', 'launched', 'recent', 'never', 'backlog'] as const;
 export type LibraryFilter = (typeof FILTERS)[number];
 
 /** How the library is shown, covers first: the default. */
@@ -24,6 +24,19 @@ function launched(game: LibraryGame): boolean {
 }
 
 /**
+ * What is left to play: a game set "to play" by hand, and a game never launched unless it was
+ * said finished or dropped. A game marked as having no end is never in it, whatever its status.
+ * A launched game paused or dropped is not either: its time played says nothing of what is left.
+ * Nor is one already played as long as the game database says it takes: nothing is left of it.
+ */
+export function inBacklog(game: LibraryGame): boolean {
+  if (game.endless_since) return false;
+  const status = game.status?.value;
+  if (status === 'to_play') return timeLeft(game) !== 0;
+  return !launched(game) && status !== 'finished' && status !== 'dropped';
+}
+
+/**
  * `never` is every game no store says was played, as the home counts them: one whose
  * playtime is unknown is among them, and its row says "unknown", not zero.
  */
@@ -32,6 +45,7 @@ const KEEPS: Record<LibraryFilter, (game: LibraryGame) => boolean> = {
   launched,
   recent: (game) => (game.recent_playtime_seconds ?? 0) > 0,
   never: (game) => !launched(game),
+  backlog: inBacklog,
 };
 
 /** Lower case and without accents, so "pokemon" finds "Pokémon". */
@@ -231,6 +245,41 @@ export function lengthOf(game: Pick<LibraryGame, 'normally_seconds'>): LibraryLe
 }
 
 /**
+ * What is left of a game at the game database's normal pace: its duration less the time played,
+ * nothing once played that long. None while its duration is not known (`lengthOf` says
+ * `unknown`): it is never guessed.
+ */
+export function timeLeft(
+  game: Pick<LibraryGame, 'normally_seconds' | 'playtime_seconds'>,
+): number | null {
+  if (lengthOf(game) === 'unknown') return null;
+  return Math.max(0, game.normally_seconds! - (game.playtime_seconds ?? 0));
+}
+
+/**
+ * The games launched that can be finished, and how many of them were said finished or dropped:
+ * a game marked as having no end is in neither count, `endless` says how many were left out.
+ * Finished is said by the account only.
+ */
+export function completion(games: readonly LibraryGame[]): {
+  launched: number;
+  finished: number;
+  dropped: number;
+  endless: number;
+} {
+  const played = games.filter(launched);
+  const counted = played.filter((game) => !game.endless_since);
+  const said = (status: StatusValue) =>
+    counted.filter((game) => game.status?.value === status).length;
+  return {
+    launched: counted.length,
+    finished: said('finished'),
+    dropped: said('dropped'),
+    endless: played.length - counted.length,
+  };
+}
+
+/**
  * The games in any of the buckets: a game is in one only, so two picked widen the list. All of
  * them for none.
  */
@@ -360,11 +409,13 @@ export function libraryWords(part: {
   filter?: LibraryFilter;
   sort?: LibrarySort;
   lengths?: readonly LibraryLength[];
+  statuses?: readonly StatusValue[];
 }): Record<string, string | string[]> {
   const words: Record<string, string | string[]> = {};
   if (part.filter && part.filter !== 'all') words[LIBRARY_FILTER] = part.filter;
   if (part.sort && part.sort !== 'last_played') words[LIBRARY_SORT] = part.sort;
   if (part.lengths?.length) words[LIBRARY_LENGTH] = [...part.lengths];
+  if (part.statuses?.length) words[LIBRARY_STATUS] = [...part.statuses];
   return words;
 }
 
@@ -419,6 +470,7 @@ export function filterCounts(games: readonly LibraryGame[]): Record<LibraryFilte
     launched: count('launched'),
     recent: count('recent'),
     never: count('never'),
+    backlog: count('backlog'),
   };
 }
 

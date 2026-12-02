@@ -5,7 +5,7 @@ import { LucideChevronRight } from '@lucide/angular';
 import type { LibraryGame } from '@respawn/data';
 import { Card } from '@respawn/ui';
 import { formatCount, isOne } from '@app/format/format';
-import { type LibraryLength, kept, lengthOf, libraryWords } from '@app/games/game-list';
+import { type LibraryLength, kept, lengthOf, libraryWords, timeLeft } from '@app/games/game-list';
 
 /** The lengths a duration is known for, in their order, each with its shade on the bar. */
 const KNOWN = ['short', 'medium', 'long'] as const satisfies readonly LibraryLength[];
@@ -25,17 +25,19 @@ export function aboutHours(seconds: number): number {
   return Math.max(1, Math.round(hours / step) * step);
 }
 
-/** Whether a game never launched has a known duration: the backlog has a figure to give. */
+/** Whether a game left to play has a known duration: the backlog has a figure to give. */
 export function hasBacklog(games: readonly LibraryGame[]): boolean {
-  return kept(games, 'never').some((game) => lengthOf(game) !== 'unknown');
+  return kept(games, 'backlog').some((game) => lengthOf(game) !== 'unknown');
 }
 
 /**
- * What is left to play, in hours: the games never launched, each at the game database's
- * normal pace, split by length; a game whose duration is not known, or past what any game
- * takes to finish, is counted apart, in games, and never guessed. Until a game can be said finished or dropped, a game launched is left out:
- * its time played says neither. Each length leads to those games in the library. Not drawn
- * when no game never launched has a known duration: there is no figure to give.
+ * What is left to play, in hours: the games never launched and not said finished or dropped,
+ * and the ones set "to play" by hand, each at the game database's normal pace less the time
+ * already played, split by length; a game whose duration is not known, or past what any game
+ * takes to finish, is counted apart, in games, and never guessed. A game marked as having no
+ * end is left out, and so is a launched game paused or dropped: its time played says nothing
+ * of what is left; a game played as long as it normally takes is left out too, nothing is left. Each length leads to those games in the library. Not drawn when no game
+ * left to play has a known duration: there is no figure to give.
  */
 @Component({
   selector: 'rs-backlog',
@@ -46,12 +48,12 @@ export class Backlog {
   readonly games = input.required<readonly LibraryGame[]>();
   readonly language = input.required<string>();
 
-  private readonly never = computed(() => kept(this.games(), 'never'));
+  private readonly left = computed(() => kept(this.games(), 'backlog'));
 
   private readonly buckets = computed(() =>
     KNOWN.map((length) => {
-      const games = this.never().filter((game) => lengthOf(game) === length);
-      const seconds = games.reduce((sum, game) => sum + (game.normally_seconds ?? 0), 0);
+      const games = this.left().filter((game) => lengthOf(game) === length);
+      const seconds = games.reduce((sum, game) => sum + (timeLeft(game) ?? 0), 0);
       return { length, games: games.length, seconds };
     }),
   );
@@ -73,11 +75,11 @@ export class Backlog {
     ),
   );
 
-  /** "across 412 of the 819 games never launched". */
+  /** "across 412 of the 819 games left to play". */
   protected readonly covers = computed(() => ({
-    one: this.never().length === 1,
+    one: this.left().length === 1,
     known: formatCount(this.known(), this.language()),
-    count: formatCount(this.never().length, this.language()),
+    count: formatCount(this.left().length, this.language()),
   }));
 
   /** One row per length that holds a game, the unknown one last, each leading to its games. */
@@ -88,13 +90,13 @@ export class Backlog {
       .map((bucket) => ({
         length: bucket.length,
         shade: SHADES[bucket.length],
-        share: (bucket.seconds / this.seconds()) * 100,
+        share: this.seconds() > 0 ? (bucket.seconds / this.seconds()) * 100 : 0,
         one: isOne(bucket.games, language),
         count: formatCount(bucket.games, language),
         time: formatCount(aboutHours(bucket.seconds), language),
-        words: libraryWords({ filter: 'never', lengths: [bucket.length] }),
+        words: libraryWords({ filter: 'backlog', lengths: [bucket.length] }),
       }));
-    const unknown = this.never().length - this.known();
+    const unknown = this.left().length - this.known();
     return {
       known,
       unknown:
@@ -102,7 +104,7 @@ export class Backlog {
           ? {
               one: isOne(unknown, language),
               count: formatCount(unknown, language),
-              words: libraryWords({ filter: 'never', lengths: ['unknown'] }),
+              words: libraryWords({ filter: 'backlog', lengths: ['unknown'] }),
             }
           : null,
     };

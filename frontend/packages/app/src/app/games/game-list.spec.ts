@@ -2,7 +2,9 @@ import type { LibraryGame } from '@respawn/data';
 import { entry, game } from '@app/testing/games';
 import {
   coverHue,
+  completion,
   filterCounts,
+  inBacklog,
   isMissing,
   kept,
   longestPlaytime,
@@ -22,6 +24,7 @@ import {
   storeTagCounts,
   storeTagName,
   tagCounts,
+  timeLeft,
   withLengths,
   withStatuses,
   withStoreTags,
@@ -126,7 +129,7 @@ describe('library view', () => {
 
   it('counts an unknown playtime among the never launched, as the home does', () => {
     expect(names(kept(ALL, 'never'))).toEqual(['Pokémon', 'celeste']);
-    expect(filterCounts(ALL)).toEqual({ all: 4, launched: 2, recent: 1, never: 2 });
+    expect(filterCounts(ALL)).toEqual({ all: 4, launched: 2, recent: 1, never: 2, backlog: 2 });
   });
 
   it('sorts by title as the language does', () => {
@@ -267,6 +270,64 @@ describe('the genres, themes and lengths', () => {
       'playing',
       'dropped',
     ]);
+  });
+
+  it('counts the games launched that can be finished, and how many were said finished or dropped', () => {
+    const since = '2026-12-01T10:00:00Z';
+    const games = [
+      game('Celeste', {
+        playtime_seconds: 3600,
+        status: { value: 'finished', set_by: 'hand', since },
+      }),
+      game('Hades', {
+        playtime_seconds: 3600,
+        status: { value: 'dropped', set_by: 'hand', since },
+      }),
+      game('Balatro', {
+        playtime_seconds: 3600,
+        status: { value: 'playing', set_by: 'play', since },
+      }),
+      game('Factorio', {
+        playtime_seconds: 3600,
+        endless_since: since,
+        status: { value: 'finished', set_by: 'hand', since },
+      }),
+      game('Inside', { status: { value: 'finished', set_by: 'hand', since } }),
+    ];
+
+    expect(completion(games)).toEqual({ launched: 3, finished: 1, dropped: 1, endless: 1 });
+  });
+
+  it('leaves out of what is left to play a game set to play but already played as long as it takes', () => {
+    const since = '2026-12-01T10:00:00Z';
+    const toPlay = { value: 'to_play', set_by: 'hand', since } as const;
+
+    expect(
+      inBacklog(
+        game('Tunic', { playtime_seconds: 72000, normally_seconds: 36000, status: toPlay }),
+      ),
+    ).toBe(false);
+    expect(
+      inBacklog(
+        game('Celeste', { playtime_seconds: 7200, normally_seconds: 36000, status: toPlay }),
+      ),
+    ).toBe(true);
+    expect(
+      inBacklog(
+        game('Pokémon', { playtime_seconds: 72000, normally_seconds: null, status: toPlay }),
+      ),
+    ).toBe(true);
+  });
+
+  it('gives what is left of a game at a normal pace, nothing once played that long', () => {
+    expect(timeLeft(game('Celeste', { normally_seconds: 36000, playtime_seconds: 7200 }))).toBe(
+      28800,
+    );
+    expect(timeLeft(game('Tunic', { normally_seconds: 36000, playtime_seconds: 72000 }))).toBe(0);
+    expect(timeLeft(game('Inside', { normally_seconds: 36000, playtime_seconds: null }))).toBe(
+      36000,
+    );
+    expect(timeLeft(game('Pokémon', { normally_seconds: null }))).toBeNull();
   });
 
   it('reads the address once per tag and per length, in order, what it does not know left out', () => {

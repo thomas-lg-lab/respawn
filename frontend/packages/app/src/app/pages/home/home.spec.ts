@@ -579,29 +579,82 @@ describe('Home', () => {
 
         expect(text(screen, '[data-backlog] h2')).toBe('Reste à jouer');
         expect(text(screen, '[data-backlog-total]')).toBe('environ 66 h');
-        expect(text(screen, '[data-backlog-covers]')).toBe('sur 4 des 5 jeux jamais lancés');
+        expect(text(screen, '[data-backlog-covers]')).toBe('sur 4 des 5 jeux qui restent à jouer');
         expect(lengths(screen)).toEqual([
           {
             length: 'short',
             text: 'Moins de 10 h 2 jeux · environ 12 h',
-            href: '/library?filter=never&length=short',
+            href: '/library?filter=backlog&length=short',
           },
           {
             length: 'medium',
             text: '10 à 30 h 1 jeu · environ 22 h',
-            href: '/library?filter=never&length=medium',
+            href: '/library?filter=backlog&length=medium',
           },
           {
             length: 'long',
             text: 'Plus de 30 h 1 jeu · environ 32 h',
-            href: '/library?filter=never&length=long',
+            href: '/library?filter=backlog&length=long',
           },
           {
             length: 'unknown',
             text: 'Durée inconnue 1 jeu · non compté',
-            href: '/library?filter=never&length=unknown',
+            href: '/library?filter=backlog&length=unknown',
           },
         ]);
+      });
+
+      it('counts the games set to play by hand, less their time played, and not the ones said done or endless', async () => {
+        const since = '2026-11-30T10:00:00Z';
+        const games = [
+          game('Celeste', { normally_seconds: 8 * hours }),
+          game('Inside', {
+            normally_seconds: 4 * hours,
+            status: { value: 'finished', set_by: 'hand', since },
+          }),
+          game('Hades', {
+            normally_seconds: 22 * hours,
+            status: { value: 'dropped', set_by: 'hand', since },
+          }),
+          game('Outer Wilds', { normally_seconds: 20 * hours, endless_since: since }),
+          game('Hollow Knight', {
+            playtime_seconds: 10 * hours,
+            normally_seconds: 30 * hours,
+            status: { value: 'to_play', set_by: 'hand', since },
+          }),
+          game('Tunic', {
+            playtime_seconds: 40 * hours,
+            normally_seconds: 12 * hours,
+            status: { value: 'to_play', set_by: 'hand', since },
+          }),
+          game('Factorio', {
+            playtime_seconds: 360000,
+            normally_seconds: 90 * hours,
+            status: { value: 'paused', set_by: 'play', since },
+          }),
+        ];
+        const { screen } = await open([linkedAccount()], { games });
+
+        expect(text(screen, '[data-backlog-total]')).toBe('environ 28 h');
+        expect(text(screen, '[data-backlog-covers]')).toBe('sur 2 des 2 jeux qui restent à jouer');
+        expect(lengths(screen).map((each) => each.text)).toEqual([
+          'Moins de 10 h 1 jeu · environ 8 h',
+          '10 à 30 h 1 jeu · environ 20 h',
+        ]);
+      });
+
+      it('is not drawn when the only game set to play was already played as long as it takes', async () => {
+        const since = '2026-11-30T10:00:00Z';
+        const games = [
+          game('Tunic', {
+            playtime_seconds: 40 * hours,
+            normally_seconds: 12 * hours,
+            status: { value: 'to_play', set_by: 'hand', since },
+          }),
+        ];
+        const { screen } = await open([linkedAccount()], { games });
+
+        expect(screen.querySelector('[data-backlog]')).toBeNull();
       });
 
       it('counts apart, in games, a game said to take more than 200 hours', async () => {
@@ -612,7 +665,7 @@ describe('Home', () => {
         expect(lengths(screen).at(-1)?.text).toBe('Durée inconnue 2 jeux · non comptés');
       });
 
-      it('is not drawn when no game never launched has a known duration', async () => {
+      it('is not drawn when no game left to play has a known duration', async () => {
         const games = backlog().map((each) => ({ ...each, normally_seconds: null }));
         const { screen } = await open([linkedAccount()], { games });
 
@@ -640,7 +693,9 @@ describe('Home', () => {
         const { screen } = await open([linkedAccount()], { games });
 
         expect(text(screen, '[data-backlog-total]')).toBe('environ 1 330 h');
-        expect(text(screen, '[data-backlog-covers]')).toBe('sur 40 des 40 jeux jamais lancés');
+        expect(text(screen, '[data-backlog-covers]')).toBe(
+          'sur 40 des 40 jeux qui restent à jouer',
+        );
         expect(lengths(screen).map((each) => each.length)).toEqual(['long']);
       });
     });
