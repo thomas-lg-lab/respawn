@@ -298,18 +298,27 @@ public sealed class IgdbTests : IDisposable
     {
         var igdb = new FakeIgdb();
         await using var app = await igdb.StartAppAsync();
+        // The pace on a time of the test's own: however slow the machine, no turn passes unless it says.
+        var pace = new ManualPace();
+        app.Services.GetRequiredService<IgdbClient>().Pace = pace;
         await Source(app).MatchAsync("steam", AppIds, default);
-        var watch = Stopwatch.StartNew();
 
-        // The second waits for its turn, a quarter of a second after the first, and gives up before.
-        using var giveUp = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Source(app).MatchAsync("steam", AppIds, giveUp.Token));
-        await Source(app).MatchAsync("steam", AppIds, default);
-        watch.Stop();
+        // The second waits for its turn, a quarter of a second after the first, and gives up before it.
+        using var giveUp = new CancellationTokenSource();
+        var second = Source(app).MatchAsync("steam", AppIds, giveUp.Token);
+        await UntilAsync(() => pace.Waiting == 1);
+        await giveUp.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => second);
+        Assert.Equal(0, pace.Waiting);
 
-        // The third takes the turn the second gave back, not the one after it.
+        // The third takes the turn the second gave back, not the one after it: asked once that turn comes.
+        var third = Source(app).MatchAsync("steam", AppIds, default);
+        await UntilAsync(() => pace.Waiting == 1);
+        pace.Advance(IgdbClient.Spacing - TimeSpan.FromTicks(1));
+        Assert.False(third.IsCompleted);
+        pace.Advance(TimeSpan.FromTicks(1));
+        await third.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Equal(2, igdb.Requests.Count);
-        Assert.True(watch.Elapsed < TimeSpan.FromMilliseconds(400), $"the third question waited {watch.Elapsed}");
     }
 
     [Fact]
@@ -497,4 +506,16 @@ public sealed class IgdbTests : IDisposable
             CultureInfo.InvariantCulture, $$"""{"id":{{rank + 1}},"game":{{row.Game}},"uid":"{{row.Uid}}","external_game_source":1}"""))) + "]";
 
     private static IGameDataSource Source(TestApp app) => app.Services.GetRequiredService<IGameDataSource>();
+
+    /// <summary>Waits for what another task does to show; the limit is only there so that a test that is
+    /// wrong ends.</summary>
+    private static async Task UntilAsync(Func<bool> condition)
+    {
+        var limit = DateTimeOffset.UtcNow.AddSeconds(10);
+        while (!condition())
+        {
+            Assert.True(DateTimeOffset.UtcNow < limit, "what was awaited never happened");
+            await Task.Delay(5);
+        }
+    }
 }
