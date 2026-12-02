@@ -275,15 +275,16 @@ public sealed class AccountsTests
         // is taken: they wait for a turn before their transaction, holding no connection.
         const int Connections = 2;
         using var asked = new SemaphoreSlim(0);
+        using var turns = new PasswordTurns();
         await using var app = await TestApp.StartAsync(
             new() { ["RESPAWN_DATABASE_URL"] = TestDatabase.UrlWithPoolOf(Connections) },
-            services => services.AddSingleton<IPasswordTurns>(new AnnouncedTurns(asked)));
+            services => services.AddSingleton<IPasswordTurns>(new AnnouncedTurns(asked, turns)));
         using var browser = app.Browser();
 
         using var taken = new SemaphoreSlim(0);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var holders = Enumerable.Range(0, PasswordWork.AtOnce)
-            .Select(_ => PasswordWork.RunAsync(
+        var holders = Enumerable.Range(0, PasswordTurns.AtOnce)
+            .Select(_ => turns.RunAsync(
                 async () =>
                 {
                     taken.Release();
@@ -295,7 +296,7 @@ public sealed class AccountsTests
         Task<HttpResponseMessage>[] signIns;
         try
         {
-            for (var turn = 0; turn < PasswordWork.AtOnce; turn++)
+            for (var turn = 0; turn < PasswordTurns.AtOnce; turn++)
             {
                 Assert.True(await taken.WaitAsync(TimeSpan.FromSeconds(30), CancellationToken.None));
             }
@@ -338,7 +339,7 @@ public sealed class AccountsTests
         Task<HttpResponseMessage>[] signIns;
         try
         {
-            signIns = [.. Enumerable.Range(0, PasswordWork.AtOnce).Select(_ => browser.LoginAsync("first@example.org", "wrong password"))];
+            signIns = [.. Enumerable.Range(0, PasswordTurns.AtOnce).Select(_ => browser.LoginAsync("first@example.org", "wrong password"))];
             foreach (var _ in signIns)
             {
                 Assert.True(await hasher.Verifying.WaitAsync(TimeSpan.FromSeconds(30), CancellationToken.None));
@@ -354,7 +355,7 @@ public sealed class AccountsTests
 
         // Verified, each is counted under the account's lock, one after the other.
         Assert.All(await Task.WhenAll(signIns), signIn => Assert.Equal(HttpStatusCode.Unauthorized, signIn.StatusCode));
-        Assert.Equal(PasswordWork.AtOnce, (await OnlyUserAsync(app)).AccessFailedCount);
+        Assert.Equal(PasswordTurns.AtOnce, (await OnlyUserAsync(app)).AccessFailedCount);
     }
 
     [Fact]
@@ -606,10 +607,11 @@ public sealed class AccountsTests
         // Each hash takes tens of megabytes: whatever asks, no more than a few run together.
         var running = 0;
         var most = 0;
+        using var turns = new PasswordTurns();
         using var entered = new SemaphoreSlim(0);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var work = Enumerable.Range(0, PasswordWork.AtOnce + 3)
-            .Select(_ => PasswordWork.RunAsync(
+        var work = Enumerable.Range(0, PasswordTurns.AtOnce + 3)
+            .Select(_ => turns.RunAsync(
                 async () =>
                 {
                     var now = Interlocked.Increment(ref running);
@@ -626,7 +628,7 @@ public sealed class AccountsTests
                 CancellationToken.None))
             .ToArray();
 
-        for (var turn = 0; turn < PasswordWork.AtOnce; turn++)
+        for (var turn = 0; turn < PasswordTurns.AtOnce; turn++)
         {
             Assert.True(await entered.WaitAsync(TimeSpan.FromSeconds(30), CancellationToken.None));
         }
@@ -634,7 +636,7 @@ public sealed class AccountsTests
         Assert.False(await entered.WaitAsync(TimeSpan.FromMilliseconds(300), CancellationToken.None));
         release.SetResult();
         await Task.WhenAll(work);
-        Assert.Equal(PasswordWork.AtOnce, most);
+        Assert.Equal(PasswordTurns.AtOnce, most);
     }
 
     [Fact]
@@ -761,15 +763,13 @@ public sealed class AccountsTests
         return [.. codes];
     }
 
-    /// <summary>The real turns to hash, saying when one is asked for.</summary>
-    private sealed class AnnouncedTurns(SemaphoreSlim asked) : IPasswordTurns
+    /// <summary>The turns to hash of one app, saying when one is asked for.</summary>
+    private sealed class AnnouncedTurns(SemaphoreSlim asked, PasswordTurns turns) : IPasswordTurns
     {
-        private readonly PasswordTurns _turns = new();
-
         public Task<T> RunAsync<T>(Func<Task<T>> work, CancellationToken ct)
         {
             asked.Release();
-            return _turns.RunAsync(work, ct);
+            return turns.RunAsync(work, ct);
         }
     }
 

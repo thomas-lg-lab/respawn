@@ -38,40 +38,37 @@ internal sealed class Argon2PasswordHasher : IPasswordHasher<AppUser>
     private static string Hash(string password) => PasswordHash.ArgonHashString(password, Strength).TrimEnd('\0');
 }
 
-/// <summary>How many passwords are hashed or verified at once in this process. Argon2id takes tens of
-/// megabytes for each, on purpose: with no bound, a handful of sign-ins sent together would ask for more
-/// memory than the app is given, and the app would be stopped. The others wait their turn, and the
-/// directory waits it outside any transaction: what waits holds no connection.</summary>
-internal static class PasswordWork
+/// <summary>The turns to hash as the directory asks for them, which a test wraps to know when one is
+/// asked for.</summary>
+internal interface IPasswordTurns
+{
+    Task<T> RunAsync<T>(Func<Task<T>> work, CancellationToken ct);
+}
+
+/// <summary>How many passwords are hashed or verified at once in the app, one for its process.
+/// Argon2id takes tens of megabytes for each, on purpose: with no bound, a handful of sign-ins sent
+/// together would ask for more memory than the app is given, and the app would be stopped. The others
+/// wait their turn, and the directory waits it outside any transaction: what waits holds no connection.</summary>
+internal sealed class PasswordTurns : IPasswordTurns, IDisposable
 {
     public const int AtOnce = 2;
 
-    private static readonly SemaphoreSlim Turns = new(AtOnce, AtOnce);
+    private readonly SemaphoreSlim _turns = new(AtOnce, AtOnce);
 
-    public static async Task<T> RunAsync<T>(Func<Task<T>> work, CancellationToken ct)
+    public async Task<T> RunAsync<T>(Func<Task<T>> work, CancellationToken ct)
     {
-        await Turns.WaitAsync(ct);
+        await _turns.WaitAsync(ct);
         try
         {
             return await work();
         }
         finally
         {
-            Turns.Release();
+            _turns.Release();
         }
     }
-}
 
-/// <summary>The turns to hash as the directory asks for them: the ones of <see cref="PasswordWork"/>,
-/// which a test wraps to know when one is asked for.</summary>
-internal interface IPasswordTurns
-{
-    Task<T> RunAsync<T>(Func<Task<T>> work, CancellationToken ct);
-}
-
-internal sealed class PasswordTurns : IPasswordTurns
-{
-    public Task<T> RunAsync<T>(Func<Task<T>> work, CancellationToken ct) => PasswordWork.RunAsync(work, ct);
+    public void Dispose() => _turns.Dispose();
 }
 
 /// <summary>Opaque tokens: random bytes for the browser, their SHA-256 for the database.</summary>

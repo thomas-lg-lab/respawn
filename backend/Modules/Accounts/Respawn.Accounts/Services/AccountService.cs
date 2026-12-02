@@ -50,7 +50,7 @@ public sealed partial class AccountService(
         // password is hashed before the transaction: a registration that waits for its turn holds
         // neither a connection nor the lock every registration takes.
         await RefuseRegistrationAsync(address, ct);
-        var hashed = await users.HashPasswordAsync(password, ct);
+        var hashed = await users.HashPasswordAsync(address, displayName.Trim(), password, ct);
 
         return await unitOfWork.RunAsync(
             serialiseRegistrations: true,

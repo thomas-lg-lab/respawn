@@ -16,26 +16,17 @@ public interface IUnitOfWork
 
 /// <summary>What verifying a sign-in's password said, before the sign-in's transaction. The use case
 /// only carries it from <see cref="IUserDirectory.CheckPasswordAsync"/> to
-/// <see cref="IUserDirectory.AuthenticateAsync"/>: what it holds is the directory's.</summary>
-public sealed class PasswordCheck(Guid? accountId, string? stamp, bool valid, string? rehashed)
+/// <see cref="IUserDirectory.AuthenticateAsync"/>: it says nothing here, the directory makes it and
+/// takes back none but its own, so nothing else can say that a password was the right one.</summary>
+public abstract class PasswordCheck
 {
-    /// <summary>The account the e-mail is the one of, when it has a password; null otherwise.</summary>
-    public Guid? AccountId { get; } = accountId;
-
-    /// <summary>The stamp the account carried when its password was read: it changes with the password.</summary>
-    public string? Stamp { get; } = stamp;
-
-    public bool Valid { get; } = valid;
-
-    /// <summary>The password hashed as passwords are today, when the hash kept is of an older kind.</summary>
-    public string? Rehashed { get; } = rehashed;
 }
 
 /// <summary>A password hashed for an account about to be created, before its transaction. Made by
-/// <see cref="IUserDirectory.HashPasswordAsync"/> and by nothing else: what it holds is kept as it is.</summary>
-public sealed class HashedPassword(string hash)
+/// <see cref="IUserDirectory.HashPasswordAsync"/>, and <see cref="IUserDirectory.CreateAsync"/> takes
+/// none but the directory's own: nothing else can have a text kept as a hash.</summary>
+public abstract class HashedPassword
 {
-    public string Hash { get; } = hash;
 }
 
 public interface IUserDirectory
@@ -52,12 +43,13 @@ public interface IUserDirectory
     /// <exception cref="AccountException">The e-mail is already used.</exception>
     Task<Account> CreateAsync(string? email, string displayName, HashedPassword? password, bool isAdmin, CancellationToken ct);
 
-    /// <summary>Hashes the password of an account to create. Passwords are hashed and verified a few
+    /// <summary>Hashes the password of an account to create, once the rules for a password accept it
+    /// for an account of this e-mail and name. Passwords are hashed and verified a few
     /// at a time, each taking tens of megabytes on purpose, and the others wait their turn: so this
     /// is asked before the transaction and refused inside one. What waits holds no transaction, no
     /// database connection and no lock, however many wait.</summary>
     /// <exception cref="AccountException">The password is refused.</exception>
-    Task<HashedPassword> HashPasswordAsync(string password, CancellationToken ct);
+    Task<HashedPassword> HashPasswordAsync(string email, string displayName, string password, CancellationToken ct);
 
     /// <summary>Verifies the password of a sign-in against what the account of this e-mail keeps, and
     /// against a hash of a password nobody knows when there is no such account or it has no password:
