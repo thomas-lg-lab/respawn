@@ -457,11 +457,57 @@ public sealed class OidcTests
         using var browser = app.Browser();
         var start = await browser.StartAsync();
         var comingBack = new Uri(issuer.Authorize(start.Headers.Location!, [])).PathAndQuery;
-        Assert.Equal("/", (await browser.GetAsync(comingBack)).Landing());
-        await browser.PostAsync("/api/v1/auth/logout", null);
+        var returned = await browser.GetAsync(comingBack);
+        Assert.Equal("/", returned.Landing());
 
-        Assert.Equal("/?provider_sign_in=failed", (await browser.GetAsync(comingBack)).Landing());
+        // A state is good once in the browser that started, because the return takes away the cookies that
+        // tie it to that browser: nothing on the server remembers it was used. Both are told to go.
+        var started = start.Headers.GetValues("Set-Cookie").Select(cookie => cookie.Split('=')[0]).ToArray();
+        Assert.Equal(2, started.Length);
+        var cleared = returned.Headers.GetValues("Set-Cookie").Where(cookie => cookie.Contains("expires=Thu, 01 Jan 1970", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(started.Order(), cleared.Select(cookie => cookie.Split('=')[0]).Order());
+        await browser.PostAsync("/api/v1/auth/logout", null);
+        var redeemed = issuer.Redemptions.Count;
+
+        // The same address again, then the same state with a new code the provider would still redeem:
+        // without those cookies the return is refused before the provider is asked for anything.
+        var withNewCode = new Uri(issuer.Authorize(start.Headers.Location!, [])).PathAndQuery;
+        foreach (var replayed in new[] { comingBack, withNewCode })
+        {
+            Assert.Equal("/?provider_sign_in=failed", (await browser.GetAsync(replayed)).Landing());
+            Assert.Equal(redeemed, issuer.Redemptions.Count);
+            Assert.Equal(HttpStatusCode.Unauthorized, await browser.GetAsync("/api/v1/me").StatusAsync());
+        }
+    }
+
+    [Fact]
+    public async Task A_return_with_a_changed_state_proves_nothing()
+    {
+        var issuer = new FakeIssuer();
+        await using var app = await issuer.StartAppAsync();
+        using var browser = app.Browser();
+        var start = await browser.StartAsync("/library");
+        var comingBack = new Uri(issuer.Authorize(start.Headers.Location!, []));
+        var answered = QueryHelpers.ParseQuery(comingBack.Query);
+
+        // The browser that started, its cookies with it, and the code as the provider gave it: only the
+        // state is not the one the app wrote. A character in the middle, where every bit counts.
+        var state = answered["state"].ToString();
+        var middle = state.Length / 2;
+        var changed = state[..middle] + (state[middle] == 'A' ? 'B' : 'A') + state[(middle + 1)..];
+        var back = await browser.GetAsync(QueryHelpers.AddQueryString(comingBack.AbsolutePath, new Dictionary<string, string?>
+        {
+            ["code"] = answered["code"].ToString(),
+            ["state"] = changed,
+        }));
+
+        // Nothing can be read of it, not even where to go back to, and the code is not redeemed.
+        Assert.Equal("/?provider_sign_in=failed", back.Landing());
+        Assert.Empty(issuer.Redemptions);
         Assert.Equal(HttpStatusCode.Unauthorized, await browser.GetAsync("/api/v1/me").StatusAsync());
+
+        // The return as the provider wrote it still goes through: the change alone was refused.
+        Assert.Equal("/library", (await browser.GetAsync(comingBack.PathAndQuery)).Landing());
     }
 
     [Fact]
