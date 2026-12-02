@@ -14,6 +14,16 @@ public interface IUnitOfWork
     Task<T> RunAsync<T>(bool serialiseRegistrations, Func<Task<T>> work, CancellationToken ct);
 }
 
+/// <summary>Passwords are hashed and verified a few at a time: each takes tens of megabytes, on purpose.
+/// The others wait their turn.</summary>
+public interface IPasswordTurns
+{
+    /// <summary>Runs the work once a turn is free. A use case that hashes or verifies a password takes
+    /// its turn first and opens its transaction inside: what waits then holds no transaction and no
+    /// database connection, however many wait.</summary>
+    Task<T> RunAsync<T>(Func<Task<T>> work, CancellationToken ct);
+}
+
 public interface IUserDirectory
 {
     Task<bool> AnyAsync(CancellationToken ct);
@@ -24,12 +34,12 @@ public interface IUserDirectory
 
     /// <summary>Creates the account; without a password it only signs in through a provider. It is in
     /// no group yet: the caller restores the rule of <see cref="IGroupDirectory"/> in the same
-    /// transaction.</summary>
+    /// transaction. With a password, the caller holds a turn of <see cref="IPasswordTurns"/>.</summary>
     /// <exception cref="AccountException">The e-mail is already used, or the password is refused.</exception>
     Task<Account> CreateAsync(string? email, string displayName, string? password, bool isAdmin, CancellationToken ct);
 
     /// <summary>The account for these credentials, or null. A locked account is refused like a wrong
-    /// password, and no faster.</summary>
+    /// password, and no faster. The caller holds a turn of <see cref="IPasswordTurns"/>.</summary>
     Task<Account?> AuthenticateAsync(string email, string password, CancellationToken ct);
 
     Task LinkExternalIdentityAsync(Guid accountId, string issuer, string subject, CancellationToken ct);

@@ -8,6 +8,7 @@ namespace Respawn.Accounts.Services;
 /// lockout and the OpenID Connect exchange belong to the adapters and their libraries.</summary>
 public sealed partial class AccountService(
     IUnitOfWork unitOfWork,
+    IPasswordTurns passwords,
     IUserDirectory users,
     IGroupDirectory groups,
     IInstanceSettings settings,
@@ -46,41 +47,50 @@ public sealed partial class AccountService(
             throw new AccountException(AccountError.WeakPassword);
         }
 
-        return await unitOfWork.RunAsync(
-            serialiseRegistrations: true,
-            async () =>
-            {
-                if (!await settings.GetFlagAsync(InstanceFlags.LocalSignIn, true, ct) || !await RegistrationAllowedAsync(ct))
+        // The turn to hash before the transaction, as for a sign-in: a registration that waits for one
+        // holds neither a connection nor the lock every registration takes.
+        return await passwords.RunAsync(
+            () => unitOfWork.RunAsync(
+                serialiseRegistrations: true,
+                async () =>
                 {
-                    throw new AccountException(AccountError.RegistrationClosed);
-                }
+                    if (!await settings.GetFlagAsync(InstanceFlags.LocalSignIn, true, ct) || !await RegistrationAllowedAsync(ct))
+                    {
+                        throw new AccountException(AccountError.RegistrationClosed);
+                    }
 
-                if (await users.FindByEmailAsync(address, ct) is not null)
-                {
-                    throw new AccountException(AccountError.AccountExists);
-                }
+                    if (await users.FindByEmailAsync(address, ct) is not null)
+                    {
+                        throw new AccountException(AccountError.AccountExists);
+                    }
 
-                var account = await CreateAccountAsync(address, displayName.Trim(), password, ct);
-                return await OpenSessionAsync(account, ct);
-            },
+                    var account = await CreateAccountAsync(address, displayName.Trim(), password, ct);
+                    return await OpenSessionAsync(account, ct);
+                },
+                ct),
             ct);
     }
 
     public async Task<SignedIn> LoginAsync(string email, string password, CancellationToken ct)
     {
-        var signedIn = await unitOfWork.RunAsync(
-            serialiseRegistrations: false,
-            async () =>
-            {
-                if (!await settings.GetFlagAsync(InstanceFlags.LocalSignIn, true, ct))
+        // The turn to verify a password is taken before the transaction, never inside it: the sign-ins
+        // that wait for one hold no connection and no lock on the account, so however many are sent
+        // together, they leave the database to the other requests.
+        var signedIn = await passwords.RunAsync(
+            () => unitOfWork.RunAsync(
+                serialiseRegistrations: false,
+                async () =>
                 {
-                    throw new AccountException(AccountError.LocalSignInDisabled);
-                }
+                    if (!await settings.GetFlagAsync(InstanceFlags.LocalSignIn, true, ct))
+                    {
+                        throw new AccountException(AccountError.LocalSignInDisabled);
+                    }
 
-                // A refusal returns instead of throwing, so that the failed-attempt count is committed.
-                var account = await users.AuthenticateAsync(NormaliseEmail(email), password, ct);
-                return account is null ? null : await OpenSessionAsync(account, ct);
-            },
+                    // A refusal returns instead of throwing, so that the failed-attempt count is committed.
+                    var account = await users.AuthenticateAsync(NormaliseEmail(email), password, ct);
+                    return account is null ? null : await OpenSessionAsync(account, ct);
+                },
+                ct),
             ct);
         return signedIn ?? throw new AccountException(AccountError.InvalidCredentials);
     }

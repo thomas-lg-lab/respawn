@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
 using Respawn.Accounts.Infrastructure.Identity;
 using Respawn.Accounts.Infrastructure.Persistence;
+using Respawn.Accounts.Ports;
 using Respawn.Testing;
 
 namespace Respawn.Accounts.Tests;
@@ -206,7 +207,7 @@ public sealed class AccountsTests
     public async Task A_locked_account_is_verified_like_any_other()
     {
         // The password is checked even when the account is locked: the answer must not come faster.
-        var verified = new List<string>();
+        var verified = new List<(string Hash, string Password)>();
         await using var app = await TestApp.StartAsync(services: services =>
             services.AddScoped<IPasswordHasher<AppUser>>(_ => new RecordingHasher(verified)));
         using var owner = app.Browser();
@@ -221,7 +222,101 @@ public sealed class AccountsTests
         Assert.Equal(
             (HttpStatusCode.Unauthorized, "invalid_credentials"),
             await browser.LoginAsync("first@example.org", TestApp.Password).RefusalAsync());
-        Assert.Equal([TestApp.Password], verified);
+        Assert.Equal([TestApp.Password], verified.Select(one => one.Password));
+    }
+
+    [Fact]
+    public async Task An_unknown_e_mail_and_an_account_without_a_password_are_verified_too()
+    {
+        // Against a hash of a password nobody knows: the refusal costs what a wrong password costs.
+        var verified = new List<(string Hash, string Password)>();
+        await using var app = await TestApp.StartAsync(services: services =>
+            services.AddScoped<IPasswordHasher<AppUser>>(_ => new RecordingHasher(verified)));
+        using var owner = app.Browser();
+        await owner.RegisterAsync();
+        using var browser = app.Browser();
+
+        verified.Clear();
+        Assert.Equal(
+            (HttpStatusCode.Unauthorized, "invalid_credentials"),
+            await browser.LoginAsync("nobody@example.org", "a password of nobody").RefusalAsync());
+        Assert.Equal([(Argon2PasswordHasher.DummyHash, "a password of nobody")], verified);
+
+        // An account that signs in through a provider only.
+        TestDatabase.Run("UPDATE accounts.users SET password_hash = NULL");
+        verified.Clear();
+        Assert.Equal(
+            (HttpStatusCode.Unauthorized, "invalid_credentials"),
+            await browser.LoginAsync("first@example.org", TestApp.Password).RefusalAsync());
+        Assert.Equal([(Argon2PasswordHasher.DummyHash, TestApp.Password)], verified);
+    }
+
+    [Fact]
+    public async Task Wrong_passwords_sent_together_are_each_counted()
+    {
+        await using var app = await TestApp.StartAsync();
+        using var owner = app.Browser();
+        await owner.RegisterAsync();
+        using var browser = app.Browser();
+
+        // As many as the lockout threshold of the test settings, at once: none is judged against a count
+        // another is about to change, so the account is locked when they are done.
+        var attempts = await Task.WhenAll(
+            Enumerable.Range(0, 3).Select(_ => browser.LoginAsync("first@example.org", "wrong password")));
+
+        Assert.All(attempts, attempt => Assert.Equal(HttpStatusCode.Unauthorized, attempt.StatusCode));
+        Assert.Equal(HttpStatusCode.Unauthorized, await browser.LoginAsync("first@example.org", TestApp.Password).StatusAsync());
+    }
+
+    [Fact]
+    public async Task Sign_ins_waiting_for_their_turn_leave_the_database_to_the_others()
+    {
+        // Two connections for the whole app, and more sign-ins than that sent while every turn to hash
+        // is taken: they wait for a turn before their transaction, holding no connection.
+        const int Connections = 2;
+        using var asked = new SemaphoreSlim(0);
+        await using var app = await TestApp.StartAsync(
+            new() { ["RESPAWN_DATABASE_URL"] = TestDatabase.UrlWithPoolOf(Connections) },
+            services => services.AddSingleton<IPasswordTurns>(new AnnouncedTurns(asked)));
+        using var browser = app.Browser();
+
+        using var taken = new SemaphoreSlim(0);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var holders = Enumerable.Range(0, PasswordWork.AtOnce)
+            .Select(_ => PasswordWork.RunAsync(
+                async () =>
+                {
+                    taken.Release();
+                    await release.Task;
+                    return true;
+                },
+                CancellationToken.None))
+            .ToArray();
+        Task<HttpResponseMessage>[] signIns;
+        try
+        {
+            for (var turn = 0; turn < PasswordWork.AtOnce; turn++)
+            {
+                Assert.True(await taken.WaitAsync(TimeSpan.FromSeconds(30), CancellationToken.None));
+            }
+
+            signIns = [.. Enumerable.Range(0, Connections + 2).Select(n => browser.LoginAsync($"nobody{n}@example.org", TestApp.Password))];
+            foreach (var _ in signIns)
+            {
+                Assert.True(await asked.WaitAsync(TimeSpan.FromSeconds(30), CancellationToken.None));
+            }
+
+            // A request that reads the database is answered meanwhile.
+            Assert.Equal(HttpStatusCode.OK, await browser.GetAsync("/api/v1/config").StatusAsync());
+        }
+        finally
+        {
+            release.SetResult();
+            await Task.WhenAll(holders);
+        }
+
+        // Their turn come, each is judged as usual.
+        Assert.All(await Task.WhenAll(signIns), signIn => Assert.Equal(HttpStatusCode.Unauthorized, signIn.StatusCode));
     }
 
     [Fact]
@@ -518,8 +613,20 @@ public sealed class AccountsTests
         return [.. codes];
     }
 
-    /// <summary>The real hasher, noting each password it is asked to verify.</summary>
-    private sealed class RecordingHasher(List<string> verified) : IPasswordHasher<AppUser>
+    /// <summary>The real turns to hash, saying when one is asked for.</summary>
+    private sealed class AnnouncedTurns(SemaphoreSlim asked) : IPasswordTurns
+    {
+        private readonly PasswordTurns _turns = new();
+
+        public Task<T> RunAsync<T>(Func<Task<T>> work, CancellationToken ct)
+        {
+            asked.Release();
+            return _turns.RunAsync(work, ct);
+        }
+    }
+
+    /// <summary>The real hasher, noting each password it is asked to verify, and the hash it is verified against.</summary>
+    private sealed class RecordingHasher(List<(string Hash, string Password)> verified) : IPasswordHasher<AppUser>
     {
         private readonly Argon2PasswordHasher _hasher = new();
 
@@ -527,7 +634,7 @@ public sealed class AccountsTests
 
         public PasswordVerificationResult VerifyHashedPassword(AppUser user, string hashedPassword, string providedPassword)
         {
-            verified.Add(providedPassword);
+            verified.Add((hashedPassword, providedPassword));
             return _hasher.VerifyHashedPassword(user, hashedPassword, providedPassword);
         }
     }

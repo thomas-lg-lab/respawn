@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Microsoft.AspNetCore.Identity;
 using Respawn.Accounts.Infrastructure.Persistence;
+using Respawn.Accounts.Ports;
 using Sodium;
 
 namespace Respawn.Accounts.Infrastructure.Identity;
@@ -40,18 +41,25 @@ internal sealed class Argon2PasswordHasher : IPasswordHasher<AppUser>
 
 /// <summary>How many passwords are hashed or verified at once in this process. Argon2id takes tens of
 /// megabytes for each, on purpose: with no bound, a handful of sign-ins sent together would ask for more
-/// memory than the app is given, and the app would be stopped. The others wait their turn.</summary>
+/// memory than the app is given, and the app would be stopped. The others wait their turn, and they
+/// wait it before their transaction (<see cref="IPasswordTurns"/>): the directory, which hashes inside
+/// one, takes no turn itself and refuses to hash without.</summary>
 internal static class PasswordWork
 {
     public const int AtOnce = 2;
 
     private static readonly SemaphoreSlim Turns = new(AtOnce, AtOnce);
 
+    /// <summary>Whether what runs now runs inside a turn: true for the work of <see cref="RunAsync"/>
+    /// and what it awaits, and for nothing else.</summary>
+    private static readonly AsyncLocal<bool> InTurn = new();
+
     public static async Task<T> RunAsync<T>(Func<Task<T>> work, CancellationToken ct)
     {
         await Turns.WaitAsync(ct);
         try
         {
+            InTurn.Value = true;
             return await work();
         }
         finally
@@ -59,6 +67,21 @@ internal static class PasswordWork
             Turns.Release();
         }
     }
+
+    /// <summary>Refuses to hash outside a turn: a caller that took none would hash with no bound, and
+    /// one that took it late would wait for it with its transaction open.</summary>
+    public static void RequireTurn()
+    {
+        if (!InTurn.Value)
+        {
+            throw new InvalidOperationException("a password is hashed inside a turn of IPasswordTurns, taken before the transaction");
+        }
+    }
+}
+
+internal sealed class PasswordTurns : IPasswordTurns
+{
+    public Task<T> RunAsync<T>(Func<Task<T>> work, CancellationToken ct) => PasswordWork.RunAsync(work, ct);
 }
 
 /// <summary>Opaque tokens: random bytes for the browser, their SHA-256 for the database.</summary>

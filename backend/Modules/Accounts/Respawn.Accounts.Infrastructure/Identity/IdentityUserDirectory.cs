@@ -40,9 +40,15 @@ internal sealed class IdentityUserDirectory(
         IdentityResult result;
         try
         {
-            result = password is null
-                ? await users.CreateAsync(user)
-                : await PasswordWork.RunAsync(() => users.CreateAsync(user, password), ct);
+            if (password is null)
+            {
+                result = await users.CreateAsync(user);
+            }
+            else
+            {
+                PasswordWork.RequireTurn();
+                result = await users.CreateAsync(user, password);
+            }
         }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
@@ -62,6 +68,10 @@ internal sealed class IdentityUserDirectory(
 
     public async Task<Account?> AuthenticateAsync(string email, string password, CancellationToken ct)
     {
+        // Before the row is locked: a turn waited for from here on would be waited for inside the
+        // transaction, holding its connection and the row.
+        PasswordWork.RequireTurn();
+
         // The row is locked until the transaction ends: sign-ins to one account are counted one by one,
         // so parallel attempts cannot all be judged against the same failed-attempt count. Locked as an
         // update that leaves the key alone, which is what follows: a row that only refers to the account
@@ -75,14 +85,13 @@ internal sealed class IdentityUserDirectory(
 
         if (user?.PasswordHash is null)
         {
-            await PasswordWork.RunAsync(
-                () => Task.FromResult(hasher.VerifyHashedPassword(user!, Argon2PasswordHasher.DummyHash, password)), ct);
+            _ = hasher.VerifyHashedPassword(user!, Argon2PasswordHasher.DummyHash, password);
             return null;
         }
 
         // Verified even when the account is locked, so that a locked account is refused no faster than
         // a wrong password.
-        var valid = await PasswordWork.RunAsync(() => users.CheckPasswordAsync(user, password), ct);
+        var valid = await users.CheckPasswordAsync(user, password);
         if (await users.IsLockedOutAsync(user))
         {
             return null;
