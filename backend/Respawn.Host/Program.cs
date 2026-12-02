@@ -149,7 +149,9 @@ app.UseAuthorization();
 // Answers without the database or any secret: it says the process is up, nothing more.
 app.MapGet("/healthz", () => Results.Json(new { status = "ok" })).ExcludeFromDescription();
 app.MapOpenApi("/api/v1/openapi.json");
-app.MapControllers();
+// A route of the API asks for a session unless it says otherwise: one open to all says so with
+// [AllowAnonymous], so a route written without a word about who may call it is not public.
+app.MapControllers().RequireAuthorization();
 
 try
 {

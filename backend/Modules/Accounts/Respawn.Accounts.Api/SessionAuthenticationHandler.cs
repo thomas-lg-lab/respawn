@@ -27,8 +27,11 @@ internal sealed class SessionAuthenticationHandler(
 
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
+        // Looked up for a route that asks for a session and no other: one open to all ([AllowAnonymous])
+        // answers without it, and without the database it would cost.
         var token = SessionCookie.Carried(Context);
-        if (string.IsNullOrEmpty(token) || Context.GetEndpoint()?.Metadata.GetMetadata<IAuthorizeData>() is null)
+        var route = Context.GetEndpoint()?.Metadata;
+        if (string.IsNullOrEmpty(token) || route?.GetMetadata<IAuthorizeData>() is null || route.GetMetadata<IAllowAnonymous>() is not null)
         {
             return AuthenticateResult.NoResult();
         }
