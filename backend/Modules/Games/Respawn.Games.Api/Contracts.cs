@@ -30,6 +30,7 @@ public sealed record LibraryResponse(int Total, int Offset, int Limit, IReadOnly
 /// <param name="EndlessSince">When the account said the game has no end to reach; null while it did not.</param>
 /// <param name="NotFinished">The account's last answer that the game, offered as maybe finished, is not;
 /// null while it gave none.</param>
+/// <param name="FavouriteSince">When the account said the game is a favourite; null while it did not.</param>
 public sealed record LibraryGameResponse(
     Guid GameId,
     string? Name,
@@ -44,7 +45,8 @@ public sealed record LibraryGameResponse(
     IReadOnlyList<string> StoreTags,
     GameStatusResponse? Status,
     DateTimeOffset? EndlessSince,
-    NotFinishedResponse? NotFinished)
+    NotFinishedResponse? NotFinished,
+    DateTimeOffset? FavouriteSince)
 {
     public static LibraryGameResponse From(OwnedGame game) =>
         new(
@@ -61,7 +63,8 @@ public sealed record LibraryGameResponse(
             game.StoreTags ?? [],
             GameStatusResponse.From(game.Standing?.Status),
             game.Standing?.EndlessSince,
-            NotFinishedResponse.From(game.Standing?.NotFinished));
+            NotFinishedResponse.From(game.Standing?.NotFinished),
+            game.Standing?.FavouriteSince);
 }
 
 /// <param name="Tags">Every tag a store gave a game of the instance and named, in no order.</param>
@@ -271,6 +274,7 @@ public sealed record YearResponse(int Year, long Seconds, string Source, DateOnl
 /// <param name="EndlessSince">When the account said the game has no end to reach; null while it did not.</param>
 /// <param name="NotFinished">The account's last answer that the game, offered as maybe finished, is not;
 /// null while it gave none.</param>
+/// <param name="FavouriteSince">When the account said the game is a favourite; null while it did not.</param>
 public sealed record GameResponse(
     Guid GameId,
     string? Name,
@@ -286,7 +290,8 @@ public sealed record GameResponse(
     bool HasHero,
     GameStatusResponse? Status,
     DateTimeOffset? EndlessSince,
-    NotFinishedResponse? NotFinished)
+    NotFinishedResponse? NotFinished,
+    DateTimeOffset? FavouriteSince)
 {
     public static GameResponse From(GameView view) =>
         new(
@@ -304,7 +309,8 @@ public sealed record GameResponse(
             view.HasHero,
             GameStatusResponse.From(view.Standing?.Status),
             view.Standing?.EndlessSince,
-            NotFinishedResponse.From(view.Standing?.NotFinished));
+            NotFinishedResponse.From(view.Standing?.NotFinished),
+            view.Standing?.FavouriteSince);
 }
 
 /// <summary>What the game database says of a game, in its own words (IGDB: English).</summary>
@@ -411,16 +417,24 @@ public sealed record GameStatusResponse(
         status is { } set ? new(StatusWords.Of(set.Status), StatusWords.Of(set.Origin), set.Since) : null;
 }
 
-/// <summary>What the signed-in account says of a game: its status, and whether it has no end.</summary>
+/// <summary>What the signed-in account says of a game: its status, whether it has no end, and whether it is a
+/// favourite.</summary>
 /// <param name="Status">Null while the game has none.</param>
 /// <param name="EndlessSince">When the account said the game has no end to reach (a sandbox, a game played
 /// on and on): it is then never offered as one that may be finished. Null while it did not.</param>
 /// <param name="NotFinished">The account's last answer that the game, offered as maybe finished, is not;
 /// null while it gave none.</param>
-public sealed record GameStandingResponse(GameStatusResponse? Status, DateTimeOffset? EndlessSince, NotFinishedResponse? NotFinished)
+/// <param name="FavouriteSince">When the account said the game is a favourite (a "coup de cœur"), whatever its
+/// status; null while it did not.</param>
+public sealed record GameStandingResponse(
+    GameStatusResponse? Status, DateTimeOffset? EndlessSince, NotFinishedResponse? NotFinished, DateTimeOffset? FavouriteSince)
 {
     public static GameStandingResponse From(GameStanding standing) =>
-        new(GameStatusResponse.From(standing.Status), standing.EndlessSince, NotFinishedResponse.From(standing.NotFinished));
+        new(
+            GameStatusResponse.From(standing.Status),
+            standing.EndlessSince,
+            NotFinishedResponse.From(standing.NotFinished),
+            standing.FavouriteSince);
 }
 
 /// <summary>An answer that a game offered as maybe finished is not.</summary>
@@ -445,6 +459,16 @@ public sealed class StatusRequest : IValidatableObject
     public string Status { get; init; } = "";
 
     public DateTimeOffset? Since { get; init; }
+
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext) =>
+        PutBackDates.Check(Since, nameof(Since));
+}
+
+/// <summary>A favourite to put back as an earlier read gave it.</summary>
+/// <param name="Since">When it was said: not before 1970.</param>
+public sealed class FavouriteRequest : IValidatableObject
+{
+    public required DateTimeOffset Since { get; init; }
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext) =>
         PutBackDates.Check(Since, nameof(Since));

@@ -71,6 +71,19 @@
         (toggled)="statusToggled.emit($event)"
         (cleared)="statusesDropped.emit(allStatuses)"
       />
+      <!-- The favourites alone: a toggle beside the menus, its heart full while it is on. -->
+      <button
+        rsButton
+        type="button"
+        class="shrink-0 gap-2 aria-pressed:bg-surface-2"
+        data-favourites
+        [attr.aria-pressed]="favourites()"
+        (click)="favouritesToggled.emit()"
+      >
+        <rs-heart class="w-4" [filled]="favourites()" />
+        {{ t('filters.favourites') }}
+        <span class="font-normal text-muted tabular-nums">{{ favouritesCount() }}</span>
+      </button>
     </div>
     @if (chips().length) {
       <ul class="flex flex-wrap gap-2">

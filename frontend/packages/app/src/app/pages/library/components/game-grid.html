@@ -11,12 +11,35 @@
   }
   @for (tile of tiles(); track tile.id) {
     <li class="group relative flex min-w-0 flex-col gap-2" [attr.data-game]="tile.id">
-      <rs-cover
-        class="w-full shadow-raised"
-        aria-hidden="true"
-        [hue]="tile.hue"
-        [src]="tile.cover"
-      />
+      <div class="relative">
+        <rs-cover
+          class="w-full shadow-raised"
+          aria-hidden="true"
+          [hue]="tile.hue"
+          [src]="tile.cover"
+        />
+        <!-- The ribbon, on the cover's top edge, makes the game a favourite or not, over the link
+             that the rest of the tile is: a press there never opens the game. A favourite's is
+             always there, named with the game; another's shows only while the pointer is over
+             the tile, a shortcut for the mouse that a screen reader does not hear and a
+             keyboard does not stop on: the game's page does the same for both. -->
+        @if (!loading()) {
+          <button
+            type="button"
+            class="absolute end-0 top-0 z-1 h-11 w-10 rounded-field transition-opacity duration-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus aria-disabled:opacity-60"
+            [class]="tile.favourite ? '' : 'opacity-0 group-hover:opacity-100 touch-only:hidden'"
+            data-favourite
+            [attr.aria-pressed]="tile.favourite"
+            [attr.aria-label]="t('game.favourite.of', { name: tile.name ?? t('game.unnamed') })"
+            [attr.aria-hidden]="tile.favourite ? null : 'true'"
+            [attr.tabindex]="tile.favourite ? null : -1"
+            [attr.aria-disabled]="pending().has(tile.id) || null"
+            (click)="pick(tile)"
+          >
+            <rs-ribbon [filled]="tile.favourite" />
+          </button>
+        }
+      </div>
       <span class="flex min-w-0 flex-col gap-0.5">
         <!-- The whole tile leads to the game's page: the link's box is stretched over it. -->
         <a

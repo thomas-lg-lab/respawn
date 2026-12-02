@@ -64,6 +64,14 @@ public sealed class GameService(
         return await StandingAsync(ownerId, gameId, ct);
     }
 
+    public async Task<GameStanding> SetFavouriteAsync(
+        Guid ownerId, Guid gameId, bool favourite, DateTimeOffset? since, CancellationToken ct)
+    {
+        _ = await catalogue.FindGameAsync(gameId, ct) ?? throw new GamesException(GamesError.UnknownGame);
+        await library.SetFavouriteAsync(ownerId, gameId, favourite, NotAfterNow(since), ct);
+        return await StandingAsync(ownerId, gameId, ct);
+    }
+
     public async Task<GameStanding> SetNotFinishedAsync(Guid ownerId, Guid gameId, bool notFinished, CancellationToken ct)
     {
         _ = await catalogue.FindGameAsync(gameId, ct) ?? throw new GamesException(GamesError.UnknownGame);

@@ -4,11 +4,11 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, NavigationEnd, type ParamMap, Router, RouterLink } from '@angular/router';
 import { filter, map, scan } from 'rxjs';
 import { TranslocoDirective } from '@jsverse/transloco';
-import { LibraryQueries, type StatusValue } from '@respawn/data';
-import { Button, Placeholder, Skeleton } from '@respawn/ui';
+import { GameQueries, LibraryQueries, type StatusValue } from '@respawn/data';
+import { Banner, Button, Placeholder, Skeleton } from '@respawn/ui';
 import { QueryFailure } from '@app/components/query-failure/query-failure';
 import { readChoice, writeChoice } from '@respawn/util';
-import { injectQuery } from '@tanstack/angular-query';
+import { injectMutation, injectQuery } from '@tanstack/angular-query';
 import { withoutSaidOnce } from '@app/session/said-once';
 import { formatCount, isOne } from '@app/format/format';
 import { LanguageSetting } from '@app/i18n/language';
@@ -17,6 +17,7 @@ import { GameTable } from './components/game-table';
 import type { FilterChoice } from './components/filter-menu';
 import { LibraryToolbar } from './components/library-toolbar';
 import {
+  LIBRARY_FAVOURITES,
   LIBRARY_FILTER,
   LIBRARY_GENRE,
   LIBRARY_LENGTH,
@@ -36,6 +37,7 @@ import {
   askedSort,
   askedStatuses,
   askedTags,
+  favouriteCount,
   filterCounts,
   kept,
   lengthCounts,
@@ -47,6 +49,7 @@ import {
   storeTagCounts,
   storeTagName,
   tagCounts,
+  withFavourites,
   withLengths,
   withStatuses,
   withStoreTags,
@@ -85,6 +88,7 @@ function searched(asked: string | null): string {
   imports: [
     RouterLink,
     TranslocoDirective,
+    Banner,
     Button,
     Placeholder,
     QueryFailure,
@@ -97,6 +101,7 @@ function searched(asked: string | null): string {
 })
 export class Library {
   private readonly queries = inject(LibraryQueries);
+  private readonly gameQueries = inject(GameQueries);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly location = inject(Location);
@@ -113,6 +118,32 @@ export class Library {
     ...this.queries.storeTags(),
     enabled: (this.games.data() ?? []).some((game) => game.store_tags.length > 0),
   }));
+  private readonly settingFavourite = injectMutation(() => this.gameQueries.setFavourite());
+  /** The games whose ribbon was pressed and the API has not answered: each waits for its own. */
+  protected readonly favouritesSent = signal<ReadonlySet<string>>(new Set());
+  /** A ribbon's press the API refused, whichever: said until the next press, filter or view. */
+  protected readonly favouriteRefused = signal(false);
+
+  /**
+   * Makes a game a favourite, or no longer one, from its cover. Pressed again before the API
+   * answered, it waits: two requests on their way could be kept in either order.
+   */
+  protected setFavourite(change: { id: string; favourite: boolean }): void {
+    if (this.favouritesSent().has(change.id)) return;
+    this.favouriteRefused.set(false);
+    this.favouritesSent.update((sent) => new Set(sent).add(change.id));
+    void this.settingFavourite
+      .mutateAsync(change)
+      .catch(() => this.favouriteRefused.set(true))
+      .finally(() =>
+        this.favouritesSent.update((sent) => {
+          const left = new Set(sent);
+          left.delete(change.id);
+          return left;
+        }),
+      );
+  }
+
   /** "Ago" is counted from the moment the games were read, so it follows each new reading. */
   protected readonly now = computed(() => this.games.dataUpdatedAt() || Date.now());
 
@@ -140,6 +171,8 @@ export class Library {
   protected readonly lengths = this.asked((words) => askedLengths(words.getAll(LIBRARY_LENGTH)));
   /** The statuses the library is narrowed to: the games with any of them. */
   protected readonly statuses = this.asked((words) => askedStatuses(words.getAll(LIBRARY_STATUS)));
+  /** Whether the library is narrowed to the account's favourites. */
+  protected readonly favourites = this.asked((words) => words.get(LIBRARY_FAVOURITES) === '1');
   protected readonly sort = this.asked((words) => askedSort(words.get(LIBRARY_SORT)));
   protected readonly view = signal<LibraryView>(readChoice(VIEW_KEY, VIEWS) ?? 'covers');
   /**
@@ -166,6 +199,7 @@ export class Library {
         this.storeTags().join(','),
         this.lengths().join(','),
         this.statuses().join(','),
+        this.favourites(),
         this.filter(),
         this.sort(),
         this.arrivals(),
@@ -178,12 +212,18 @@ export class Library {
 
   /** What the search keeps: everything else narrows it. */
   private readonly found = computed(() => matching(this.games.data() ?? [], this.search()));
-  /** What the tags, the statuses and the lengths keep of it: the filters count among these. */
+  /**
+   * What the tags, the favourites, the statuses and the lengths keep of it: the filters count among
+   * these.
+   */
   protected readonly counts = computed(() =>
     filterCounts(
       withLengths(
         withStatuses(
-          withStoreTags(withTags(this.found(), this.tags()), this.storeTags()),
+          withFavourites(
+            withStoreTags(withTags(this.found(), this.tags()), this.storeTags()),
+            this.favourites(),
+          ),
           this.statuses(),
         ),
         this.lengths(),
@@ -192,8 +232,21 @@ export class Library {
   );
   /** What the filter keeps; then the tags; then the statuses and the lengths: the list. */
   private readonly filtered = computed(() => kept(this.found(), this.filter()));
-  private readonly tagged = computed(() =>
+  /** The games of the filter and the tags, before the favourites narrow them: what their count counts. */
+  private readonly beforeFavourites = computed(() =>
     withStoreTags(withTags(this.filtered(), this.tags()), this.storeTags()),
+  );
+  private readonly tagged = computed(() =>
+    withFavourites(this.beforeFavourites(), this.favourites()),
+  );
+  /** How many favourites the other filters keep: the toggle's count, whether it is on or off. */
+  protected readonly favouritesCount = computed(() =>
+    formatCount(
+      favouriteCount(
+        withLengths(withStatuses(this.beforeFavourites(), this.statuses()), this.lengths()),
+      ),
+      this.language.current(),
+    ),
   );
   /**
    * The tagged games of the statuses picked, and those of the lengths picked: each is what the
@@ -366,6 +419,11 @@ export class Library {
     );
   }
 
+  /** The favourites alone, or every game again. */
+  protected toggleFavourites(): void {
+    this.rewrite({ [LIBRARY_FAVOURITES]: this.favourites() ? null : '1' }, true);
+  }
+
   /** Some of the statuses taken off. */
   protected dropStatuses(dropped: readonly StatusValue[]): void {
     const kept = this.statuses().filter((status) => !dropped.includes(status));
@@ -389,6 +447,7 @@ export class Library {
    * carried for one arrival, which the router still holds: they were said.
    */
   private rewrite(words: Record<string, string | string[] | null>, inPlace = false): void {
+    this.favouriteRefused.set(false);
     const there = this.router.parseUrl(withoutSaidOnce(this.router, this.router.url));
     there.queryParams = Object.fromEntries(
       Object.entries({ ...there.queryParams, ...words }).filter(
@@ -403,6 +462,7 @@ export class Library {
 
   /** Another way to show the same games: the games already shown stay. */
   protected pickView(view: LibraryView): void {
+    this.favouriteRefused.set(false);
     this.view.set(view);
     writeChoice(VIEW_KEY, view);
   }

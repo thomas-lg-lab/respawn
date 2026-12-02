@@ -20,6 +20,7 @@ function game(index: number): LibraryGame {
     store_tags: [],
     status: null,
     endless_since: null,
+    favourite_since: null,
     not_finished: null,
   };
 }

@@ -403,7 +403,8 @@
         "shortMedium": "Moins de 30 h",
         "mediumLong": "Plus de 10 h",
         "known": "Durée connue"
-      }
+      },
+      "favourites": "Coups de cœur"
     }
   },
   "time": {
@@ -574,6 +575,11 @@
       "title": "Proches de celui-ci, chez vous",
       "playedAgo": "{{ ago }} · {{ time }}",
       "neverTakes": "Jamais lancé · environ {{ time }}"
+    },
+    "favourite": {
+      "label": "Coup de cœur",
+      "failed": "Le coup de cœur n’a pas pu être changé. Réessayez.",
+      "of": "Coup de cœur : {{ name }}"
     }
   },
   "deck": {
@@ -622,7 +628,8 @@
       "many": "{{ count }} jeux",
       "text": "Votre temps a atteint leur durée habituelle. À vous de dire s’ils sont finis.",
       "go": "Confirmer, un par un"
-    }
+    },
+    "favourite": "Coup de cœur"
   },
   "notFound": {
     "label": "Introuvable",

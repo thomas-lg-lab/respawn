@@ -105,6 +105,7 @@ export class Game {
   protected readonly choosing = injectMutation(() => this.queries.chooseCover());
   protected readonly settingStatus = injectMutation(() => this.queries.setStatus());
   protected readonly settingEndless = injectMutation(() => this.queries.setEndless());
+  protected readonly settingFavourite = injectMutation(() => this.queries.setFavourite());
 
   /** A choice of cover for the game shown: on its way, or refused. */
   protected readonly choosingCover = computed(
@@ -114,18 +115,28 @@ export class Game {
     () => this.choosing.isError() && this.choosing.variables()?.id === this.id(),
   );
 
-  /** A change of status or of the "no end" mark for the game shown: on its way, or refused. */
+  /**
+   * A change of status, of the "no end" mark or of the favourite for the game shown: on its way,
+   * or refused.
+   */
   private readonly statusAsked = computed(() => this.settingStatus.variables()?.id === this.id());
   private readonly endlessAsked = computed(() => this.settingEndless.variables()?.id === this.id());
+  private readonly favouriteAsked = computed(
+    () => this.settingFavourite.variables()?.id === this.id(),
+  );
   protected readonly changingStanding = computed(
     () =>
       (this.statusAsked() && this.settingStatus.isPending()) ||
-      (this.endlessAsked() && this.settingEndless.isPending()),
+      (this.endlessAsked() && this.settingEndless.isPending()) ||
+      (this.favouriteAsked() && this.settingFavourite.isPending()),
   );
   protected readonly standingRefused = computed(
     () =>
       (this.statusAsked() && this.settingStatus.isError()) ||
       (this.endlessAsked() && this.settingEndless.isError()),
+  );
+  protected readonly favouriteRefused = computed(
+    () => this.favouriteAsked() && this.settingFavourite.isError(),
   );
 
   /** "Ago" is counted from the moment the game was read, so it follows each new reading. */
@@ -361,6 +372,12 @@ export class Game {
     this.settingEndless.mutate({ id: this.id(), endless });
   }
 
+  /** Makes the game a favourite, or no longer one. */
+  protected setFavourite(favourite: boolean): void {
+    this.reset();
+    this.settingFavourite.mutate({ id: this.id(), favourite });
+  }
+
   protected retryMonth(): void {
     void this.month.refetch();
   }
@@ -373,5 +390,6 @@ export class Game {
     this.choosing.reset();
     this.settingStatus.reset();
     this.settingEndless.reset();
+    this.settingFavourite.reset();
   }
 }

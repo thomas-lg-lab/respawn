@@ -139,6 +139,9 @@ export const LIBRARY_LENGTH = 'length';
 /** A status the Library is narrowed to, once per status. */
 export const LIBRARY_STATUS = 'status';
 
+/** Written (`favourites=1`), the Library is narrowed to the account's favourites. */
+export const LIBRARY_FAVOURITES = 'favourites';
+
 /**
  * A game's page on IGDB, as the API gives it, or none: an address that does not lead to IGDB's
  * own site is never followed.
@@ -348,6 +351,16 @@ export function withStatuses(
   return statuses.length
     ? games.filter((game) => game.status !== null && statuses.includes(game.status.value))
     : [...games];
+}
+
+/** The games the account says are favourites, when asked; every game otherwise. */
+export function withFavourites(games: readonly LibraryGame[], favourites: boolean): LibraryGame[] {
+  return favourites ? games.filter((game) => game.favourite_since !== null) : [...games];
+}
+
+/** How many of the games are favourites. */
+export function favouriteCount(games: readonly LibraryGame[]): number {
+  return games.filter((game) => game.favourite_since !== null).length;
 }
 
 /** The statuses an address asks for, in their own order, the ones it does not know left out. */

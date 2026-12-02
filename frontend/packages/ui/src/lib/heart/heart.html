@@ -1,0 +1,11 @@
+<!-- Seven pixels by six. The outline is the full heart less its inside. -->
+<svg viewBox="0 0 7 6">
+  @if (filled()) {
+    <path d="M1 0h2v1h1V0h2v1h1v2H6v1H5v1H4v1H3V5H2V4H1V3H0V1h1z" />
+  } @else {
+    <path
+      fill-rule="evenodd"
+      d="M1 0h2v1h1V0h2v1h1v2H6v1H5v1H4v1H3V5H2V4H1V3H0V1h1zM1 1h2v1h1V1h2v2H5v1H4v1H3V4H2V3H1z"
+    />
+  }
+</svg>

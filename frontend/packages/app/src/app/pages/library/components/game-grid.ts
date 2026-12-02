@@ -1,7 +1,7 @@
-import { Component, booleanAttribute, computed, input } from '@angular/core';
+import { Component, booleanAttribute, computed, input, output } from '@angular/core';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { type LibraryGame, type StatusValue, coverAddress } from '@respawn/data';
-import { Cover, Skeleton } from '@respawn/ui';
+import { Cover, Ribbon, Skeleton } from '@respawn/ui';
 import { type SaidPlaytime, saidPlaytime } from '@app/format/format';
 import { GameLink } from '@app/games/game-link';
 import { coverHue, isMissing } from '@app/games/game-list';
@@ -29,18 +29,20 @@ interface Tile {
   readonly total: SaidPlaytime | 'never' | null;
   /** The status the account gave it, if it is one a tile says. */
   readonly said: StatusValue | null;
+  /** The account says it is a favourite: a heart on its cover. */
+  readonly favourite: boolean;
 }
 
 /**
  * The games as covers, one tile each in the order shown: the cover, the title under it and
  * the playtime in all, then the status the account gave the game (to play, finished, dropped);
- * the cover itself carries nothing. Three to a row on a phone, as many as fit on a computer. A cover is asked for only once its
+ * the cover carries a ribbon alone, which makes the game a favourite or not. Three to a row on a phone, as many as fit on a computer. A cover is asked for only once its
  * tile comes near the screen; its placeholder stands until then, and where the game has none.
  * While the games load (`loading`), the same grid holds blocks.
  */
 @Component({
   selector: 'rs-game-grid',
-  imports: [GameLink, TranslocoDirective, Cover, Skeleton],
+  imports: [GameLink, TranslocoDirective, Cover, Ribbon, Skeleton],
   templateUrl: './game-grid.html',
 })
 export class GameGrid {
@@ -49,6 +51,16 @@ export class GameGrid {
   readonly language = input.required<string>();
   /** The games are on their way: blocks stand where the tiles will. */
   readonly loading = input(false, { transform: booleanAttribute });
+  /** The games whose favourite is being changed: their ribbons wait. */
+  readonly pending = input<ReadonlySet<string>>(new Set());
+
+  /** A game was made a favourite, or no longer one. */
+  readonly favouritePicked = output<{ id: string; favourite: boolean }>();
+
+  protected pick(tile: Tile): void {
+    if (this.pending().has(tile.id)) return;
+    this.favouritePicked.emit({ id: tile.id, favourite: !tile.favourite });
+  }
 
   protected readonly placeholders = computed(() =>
     this.loading() ? Array.from({ length: PLACEHOLDERS }, (_, index) => index) : [],
@@ -69,6 +81,7 @@ export class GameGrid {
           status !== null && status.set_by === 'hand' && SAID.includes(status.value)
             ? status.value
             : null,
+        favourite: game.favourite_since !== null,
       };
     }),
   );

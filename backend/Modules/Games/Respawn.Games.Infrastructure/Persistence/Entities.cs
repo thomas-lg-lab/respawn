@@ -431,3 +431,13 @@ public sealed class EndlessMarkRow
 
     public DateTimeOffset MarkedAt { get; set; }
 }
+
+/// <summary>A game its owner says is a favourite (a "coup de cœur").</summary>
+public sealed class FavouriteRow
+{
+    public Guid OwnerId { get; set; }
+
+    public Guid GameId { get; set; }
+
+    public DateTimeOffset MarkedAt { get; set; }
+}

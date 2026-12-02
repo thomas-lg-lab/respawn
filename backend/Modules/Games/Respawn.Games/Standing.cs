@@ -36,8 +36,8 @@ public enum StatusOrigin
 /// session for playing, <see cref="StatusFromPlay.PausedAfter"/> after it for paused.</param>
 public sealed record StatusSet(GameStatus Status, StatusOrigin Origin, DateTimeOffset Since);
 
-/// <summary>What one account says of a game, apart from what it played of it: its status, and whether it
-/// has no end to reach. A per-account record of the catalogue's game, whatever the store, whether the
+/// <summary>What one account says of a game, apart from what it played of it: its status, whether it
+/// has no end to reach, and whether it is a favourite. A per-account record of the catalogue's game, whatever the store, whether the
 /// game is in the library or not.</summary>
 /// <param name="Status">Null while it has none: never set by hand, and no session to follow (a game never
 /// launched, or one outside the library).</param>
@@ -45,7 +45,10 @@ public sealed record StatusSet(GameStatus Status, StatusOrigin Origin, DateTimeO
 /// played on and on), which takes it out of what may be finished; null while it did not.</param>
 /// <param name="NotFinished">The account's last answer that the game, offered as maybe finished, is not;
 /// null while it gave none, or took it back.</param>
-public sealed record GameStanding(StatusSet? Status, DateTimeOffset? EndlessSince, NotFinishedAnswer? NotFinished = null)
+/// <param name="FavouriteSince">When the account said the game is a favourite (a "coup de cœur"), whatever
+/// its status; null while it did not.</param>
+public sealed record GameStanding(
+    StatusSet? Status, DateTimeOffset? EndlessSince, NotFinishedAnswer? NotFinished = null, DateTimeOffset? FavouriteSince = null)
 {
     public static readonly GameStanding None = new(null, null);
 }

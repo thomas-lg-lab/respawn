@@ -1,0 +1,61 @@
+@layer components {
+  /* A bookmark hanging from the top edge of its container, its foot cut in a V drawn in steps of
+     2px, the pixels of its heart: 22px wide, its notch 4px deep, its heart in the middle of what
+     stands above the notch. A shadow would be cut by the clip, so there is none. */
+  :host {
+    position: absolute;
+    top: 0;
+    inset-inline-end: 0.5rem;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    box-sizing: border-box;
+    width: 1.375rem;
+    height: 1.875rem;
+    padding-top: 0.4375rem;
+    background-color: var(--rs-scrim);
+    clip-path: polygon(
+      0 0,
+      100% 0,
+      100% 100%,
+      18px 100%,
+      18px calc(100% - 2px),
+      14px calc(100% - 2px),
+      14px calc(100% - 4px),
+      8px calc(100% - 4px),
+      8px calc(100% - 2px),
+      4px calc(100% - 2px),
+      4px 100%,
+      0 100%
+    );
+    pointer-events: none;
+  }
+  :host([data-filled]) {
+    background-color: var(--rs-heart);
+  }
+
+  rs-heart {
+    width: 0.875rem;
+    height: 0.75rem;
+    color: var(--rs-on-scrim);
+  }
+  :host([data-filled]) rs-heart {
+    color: var(--rs-on-heart);
+  }
+
+  /* Made a favourite, its heart bumps once; never for one who asked for less motion. */
+  @media (prefers-reduced-motion: no-preference) {
+    :host([data-bump]) rs-heart {
+      animation: rs-ribbon-bump 420ms ease-out;
+    }
+  }
+
+  @keyframes rs-ribbon-bump {
+    40% {
+      scale: 1.3;
+    }
+    70% {
+      scale: 0.92;
+    }
+  }
+}

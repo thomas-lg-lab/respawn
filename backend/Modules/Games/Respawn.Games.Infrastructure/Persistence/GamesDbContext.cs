@@ -43,6 +43,8 @@ public sealed class GamesDbContext(DbContextOptions<GamesDbContext> options) : D
 
     public DbSet<EndlessMarkRow> EndlessMarks => Set<EndlessMarkRow>();
 
+    public DbSet<FavouriteRow> Favourites => Set<FavouriteRow>();
+
     public DbSet<NotFinishedRow> NotFinished => Set<NotFinishedRow>();
 
     public DbSet<StoreTagNameRow> StoreTagNames => Set<StoreTagNameRow>();
@@ -285,6 +287,14 @@ public sealed class GamesDbContext(DbContextOptions<GamesDbContext> options) : D
             mark.HasKey(m => new { m.OwnerId, m.GameId });
             mark.HasIndex(m => m.GameId);
             mark.HasOne<GameRow>().WithMany().HasForeignKey(m => m.GameId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<FavouriteRow>(favourite =>
+        {
+            favourite.ToTable("favourites");
+            favourite.HasKey(f => new { f.OwnerId, f.GameId });
+            favourite.HasIndex(f => f.GameId);
+            favourite.HasOne<GameRow>().WithMany().HasForeignKey(f => f.GameId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<NotFinishedRow>(answer =>

@@ -2,7 +2,7 @@ import { Component, computed, input, linkedSignal, output } from '@angular/core'
 import { TranslocoDirective } from '@jsverse/transloco';
 import { LucideArrowUpRight, LucidePlay } from '@lucide/angular';
 import { type Game, type StatusValue, coverAddress, heroAddress } from '@respawn/data';
-import { Band, Button, Cover } from '@respawn/ui';
+import { Band, Button, Cover, Ribbon } from '@respawn/ui';
 import { formatAgo, formatMoment } from '@app/format/format';
 import {
   coverHue,
@@ -31,7 +31,7 @@ type Status =
 /**
  * The head of a game's page: its wide image across the top when a source has one, its cover,
  * which chooses among the game's covers when it has more
- * than one, its status above its title, its title and where it stands, the way to its page on the store and, on a
+ * than one, with the ribbon that makes the game a favourite on its top edge, its status above its title, its title and where it stands, the way to its page on the store and, on a
  * computer, to launch it in Steam. A press of "launch" asks the Steam
  * client of the machine it is pressed on, so a device whose only pointer is a finger does
  * not offer it, whatever its width.
@@ -46,6 +46,7 @@ type Status =
     Button,
     Cover,
     CoverChoice,
+    Ribbon,
     GameTags,
     StatusMenu,
   ],
@@ -58,7 +59,7 @@ export class GameHero {
   readonly now = input.required<number>();
   /** While a choice of cover is on its way. */
   readonly choosing = input(false);
-  /** While a change of status or of the "no end" mark is on its way. */
+  /** While a change of status, of the "no end" mark or of the favourite is on its way. */
   readonly standing = input(false);
 
   /** A cover was chosen, by its source; null for the game's own. */
@@ -71,6 +72,16 @@ export class GameHero {
   readonly endlessPicked = output<boolean>();
   /** The statuses were opened, to change again. */
   readonly standingOpened = output<void>();
+  /** The game was made a favourite, or no longer one. */
+  readonly favouritePicked = output<boolean>();
+
+  /** Whether the account says the game is a favourite, its "coup de cœur". */
+  protected readonly favourite = computed(() => !!this.game().favourite_since);
+
+  protected toggleFavourite(): void {
+    if (this.standing()) return;
+    this.favouritePicked.emit(!this.favourite());
+  }
   /** The game's genres, then its themes, as the game database names them. */
   protected readonly tags = computed(() => gameTags(this.game().game_data));
   /**

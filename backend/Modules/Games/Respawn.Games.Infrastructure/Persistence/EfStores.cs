@@ -981,6 +981,8 @@ internal sealed class EfLibraryStore(GamesDbContext db) : ILibraryStore
             from status in set.DefaultIfEmpty()
             join mark in db.EndlessMarks.Where(m => m.OwnerId == ownerId) on game.Id equals mark.GameId into marked
             from mark in marked.DefaultIfEmpty()
+            join favourite in db.Favourites.Where(f => f.OwnerId == ownerId) on game.Id equals favourite.GameId into loved
+            from favourite in loved.DefaultIfEmpty()
             join answer in db.NotFinished.Where(a => a.OwnerId == ownerId) on game.Id equals answer.GameId into answered
             from answer in answered.DefaultIfEmpty()
             select new
@@ -1003,6 +1005,7 @@ internal sealed class EfLibraryStore(GamesDbContext db) : ILibraryStore
                 EndlessSince = mark == null ? (DateTimeOffset?)null : mark.MarkedAt,
                 NotFinishedSeconds = answer == null ? (long?)null : answer.PlaytimeSeconds,
                 NotFinishedAt = answer == null ? (DateTimeOffset?)null : answer.AnsweredAt,
+                FavouriteSince = favourite == null ? (DateTimeOffset?)null : favourite.MarkedAt,
             })
             .ToListAsync(ct);
         return [.. rows.Select(row => new OwnedEntry(
@@ -1019,7 +1022,7 @@ internal sealed class EfLibraryStore(GamesDbContext db) : ILibraryStore
             row.AsOf,
             row.MissingSince,
             row.CoverSource,
-            Standing(row.Status, row.StatusSetAt, row.EndlessSince, row.NotFinishedSeconds, row.NotFinishedAt)))];
+            Standing(row.Status, row.StatusSetAt, row.EndlessSince, row.NotFinishedSeconds, row.NotFinishedAt, row.FavouriteSince)))];
     }
 
     public async Task<GameStanding> FindStandingAsync(Guid ownerId, Guid gameId, CancellationToken ct)
@@ -1034,11 +1037,12 @@ internal sealed class EfLibraryStore(GamesDbContext db) : ILibraryStore
                 EndlessSince = db.EndlessMarks.Where(m => m.OwnerId == ownerId && m.GameId == g.Id).Select(m => (DateTimeOffset?)m.MarkedAt).FirstOrDefault(),
                 NotFinishedSeconds = db.NotFinished.Where(a => a.OwnerId == ownerId && a.GameId == g.Id).Select(a => (long?)a.PlaytimeSeconds).FirstOrDefault(),
                 NotFinishedAt = db.NotFinished.Where(a => a.OwnerId == ownerId && a.GameId == g.Id).Select(a => (DateTimeOffset?)a.AnsweredAt).FirstOrDefault(),
+                FavouriteSince = db.Favourites.Where(f => f.OwnerId == ownerId && f.GameId == g.Id).Select(f => (DateTimeOffset?)f.MarkedAt).FirstOrDefault(),
             })
             .FirstOrDefaultAsync(ct);
         return row is null
             ? GameStanding.None
-            : Standing(row.Status, row.StatusSetAt, row.EndlessSince, row.NotFinishedSeconds, row.NotFinishedAt);
+            : Standing(row.Status, row.StatusSetAt, row.EndlessSince, row.NotFinishedSeconds, row.NotFinishedAt, row.FavouriteSince);
     }
 
     public async Task SetStatusAsync(Guid ownerId, Guid gameId, GameStatus? status, DateTimeOffset at, CancellationToken ct)
@@ -1077,6 +1081,22 @@ internal sealed class EfLibraryStore(GamesDbContext db) : ILibraryStore
             ct);
     }
 
+    public async Task SetFavouriteAsync(Guid ownerId, Guid gameId, bool favourite, DateTimeOffset at, CancellationToken ct)
+    {
+        if (!favourite)
+        {
+            await db.Favourites.Where(f => f.OwnerId == ownerId && f.GameId == gameId).ExecuteDeleteAsync(ct);
+            return;
+        }
+
+        await db.Database.ExecuteSqlAsync(
+            $"""
+            INSERT INTO games.favourites (owner_id, game_id, marked_at) VALUES ({ownerId}, {gameId}, {at})
+            ON CONFLICT (owner_id, game_id) DO NOTHING
+            """,
+            ct);
+    }
+
     public async Task SetNotFinishedAsync(Guid ownerId, Guid gameId, TimeSpan? playtime, DateTimeOffset at, CancellationToken ct)
     {
         if (playtime is not { } played)
@@ -1099,15 +1119,21 @@ internal sealed class EfLibraryStore(GamesDbContext db) : ILibraryStore
     /// <summary>What an owner says of a game, from what is kept of it: a status kept here is one they set
     /// by hand.</summary>
     private static GameStanding Standing(
-        string? status, DateTimeOffset? setAt, DateTimeOffset? endlessSince, long? notFinishedSeconds, DateTimeOffset? notFinishedAt) =>
-        status is null && endlessSince is null && notFinishedAt is null
+        string? status,
+        DateTimeOffset? setAt,
+        DateTimeOffset? endlessSince,
+        long? notFinishedSeconds,
+        DateTimeOffset? notFinishedAt,
+        DateTimeOffset? favouriteSince) =>
+        status is null && endlessSince is null && notFinishedAt is null && favouriteSince is null
             ? GameStanding.None
             : new GameStanding(
                 status is not null && setAt is { } since ? new StatusSet(StatusWords.ToStatus(status), StatusOrigin.Hand, since) : null,
                 endlessSince,
                 notFinishedSeconds is { } seconds && notFinishedAt is { } answeredAt
                     ? new NotFinishedAnswer(TimeSpan.FromSeconds(seconds), answeredAt)
-                    : null);
+                    : null,
+                favouriteSince);
 
     public Task<string?> FindCoverChoiceAsync(Guid ownerId, Guid gameId, CancellationToken ct) =>
         db.CoverChoices.AsNoTracking()

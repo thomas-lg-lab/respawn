@@ -403,7 +403,8 @@
         "shortMedium": "Under 30 h",
         "mediumLong": "Over 10 h",
         "known": "Known length"
-      }
+      },
+      "favourites": "Favourites"
     }
   },
   "time": {
@@ -574,6 +575,11 @@
       "title": "Close to this one, in your library",
       "playedAgo": "{{ ago }} · {{ time }}",
       "neverTakes": "Never launched · about {{ time }}"
+    },
+    "favourite": {
+      "label": "Favourite",
+      "failed": "The favourite could not be changed. Try again.",
+      "of": "Favourite: {{ name }}"
     }
   },
   "deck": {
@@ -622,7 +628,8 @@
       "many": "{{ count }} games",
       "text": "Your time reached their usual length. It is for you to say whether they are finished.",
       "go": "Confirm, one by one"
-    }
+    },
+    "favourite": "Favourite"
   },
   "notFound": {
     "label": "Not found",
