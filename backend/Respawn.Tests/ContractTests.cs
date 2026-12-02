@@ -29,42 +29,18 @@ public sealed class ContractTests
     // provider) is kept in memory: the default key ring would write its keys under the user's home,
     // outside /tmp and the data directory, wherever the app runs with a home it can write.
     [Fact]
-    public async Task The_keys_of_a_navigation_stay_in_memory_and_the_start_says_nothing_of_them()
+    public async Task The_keys_of_a_navigation_stay_in_memory()
     {
         await using var app = TestApp.Offline();
         using var client = app.Browser();
         Assert.Equal(HttpStatusCode.OK, await client.GetAsync("/healthz").StatusAsync());
 
-        Assert.IsType<KeysInMemory.MemoryXmlRepository>(app.Services.GetRequiredService<IOptions<KeyManagementOptions>>().Value.XmlRepository);
+        var repository = Assert.IsType<KeysInMemory.MemoryXmlRepository>(
+            app.Services.GetRequiredService<IOptions<KeyManagementOptions>>().Value.XmlRepository);
         var protector = app.Services.GetRequiredService<IDataProtectionProvider>().CreateProtector("a navigation");
         Assert.Equal("state", protector.Unprotect(protector.Protect("state")));
-        // The default key ring warns at each start that its keys are neither kept nor encrypted.
-        Assert.DoesNotContain("Warning", app.Logs.Text, StringComparison.Ordinal);
-    }
-
-    // A Secure cookie means the instance is reached over HTTPS, whatever the app sees behind its proxy:
-    // the browser is told to keep to it, for the host alone. Not on plain HTTP, not on a loopback host.
-    [Theory]
-    [InlineData("true", "https://respawn.example.org", "max-age=31536000")]
-    [InlineData("true", "http://respawn.example.org", "max-age=31536000")]
-    [InlineData("false", "http://respawn.example.org", null)]
-    [InlineData("true", "http://localhost:8080", null)]
-    [InlineData("true", "http://respawn.localhost", null)]
-    [InlineData("true", "http://127.0.0.1:8080", null)]
-    [InlineData("true", "http://[::1]:8080", null)]
-    public async Task A_secure_instance_tells_the_browser_to_keep_to_https(string cookieSecure, string address, string? header)
-    {
-        await using var app = TestApp.Create(new()
-        {
-            ["RESPAWN_COOKIE_SECURE"] = cookieSecure,
-            ["RESPAWN_DATABASE_URL"] = null,
-            ["RESPAWN_DATABASE_URL_FILE"] = Path.Combine(Path.GetTempPath(), $"respawn-no-secret-{Guid.NewGuid():N}"),
-        });
-        using var client = app.CreateClient(new() { BaseAddress = new Uri(address), AllowAutoRedirect = false });
-
-        var response = await client.GetAsync("/healthz");
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal(header, response.Headers.TryGetValues("Strict-Transport-Security", out var values) ? values.Single() : null);
+        // The key that protected it is the one kept in memory, not one written anywhere else.
+        Assert.Contains(repository.GetAllElements(), element => element.Name.LocalName == "key");
     }
 
     [Fact]

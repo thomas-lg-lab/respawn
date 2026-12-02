@@ -154,7 +154,7 @@ Everything is read from the environment. Nothing is required to start.
 | `RESPAWN_IGDB_GAMES_PER_TURN` | `100` | The most games IGDB is asked about every five minutes: a library seen for the first time is spread over several turns |
 | `RESPAWN_ENCRYPTION_KEY` | none | 32 random bytes in base64 (`openssl rand -base64 32`; a placeholder such as all zeros is refused), which encrypt the Steam Web API keys users give on their own linked accounts. Without it, nobody can give one. Changed or lost, the keys already given can no longer be read: their syncs fail until each user gives their key again |
 | `RESPAWN_ENCRYPTION_KEY_FILE` | `/secrets/encryption-key` | File holding the encryption key, read when the variable is not set, and read again each time it is needed |
-| `RESPAWN_COOKIE_SECURE` | `true` | Session cookie sent over HTTPS only, under the name `__Host-respawn_session`, which a browser takes from this host alone and not from a neighbouring subdomain (the cookies of a sign-in through a provider carry the same prefix); `false` for plain HTTP on localhost, where it is `respawn_session`. While it is `true`, every answer also tells the browser to reach this host over HTTPS only for a year (`Strict-Transport-Security`, the host alone), except on `localhost` and loopback addresses |
+| `RESPAWN_COOKIE_SECURE` | `true` | Session cookie sent over HTTPS only, under the name `__Host-respawn_session`, which a browser takes from this host alone and not from a neighbouring subdomain (the cookies of a sign-in through a provider carry the same prefix); `false` for plain HTTP on localhost, where it is `respawn_session` |
 | `RESPAWN_SESSION_DAYS` | `30` | Lifetime of a sign-in |
 | `RESPAWN_PASSWORD_MIN_LENGTH` | `12` | Minimum length of a local password, 256 at most: a request carries no longer one |
 | `RESPAWN_LOCKOUT_THRESHOLD`, `RESPAWN_LOCKOUT_MINUTES` | `5`, `15` | Failed sign-ins before an account is locked, and for how long |
@@ -234,6 +234,10 @@ Three things depend on where the app stands behind the proxy, and none is guesse
   through that address: started from another one (the proxy bypassed on the local network), it fails. A
   link in progress does not survive a restart of the app, and is simply started again; for the same reason
   the app runs as one replica.
+
+HTTPS is the proxy's: it holds the certificate, and it is the one to send `Strict-Transport-Security` if you
+want browsers to keep to HTTPS. The app does not send it: it often sees only the proxy's plain HTTP, and the
+header binds every port of the host name for as long as it says, which only you know is safe.
 
 A header such as `Remote-User` never identifies anyone: who is asking comes from the session cookie only, even
 behind a proxy that signs users in.
