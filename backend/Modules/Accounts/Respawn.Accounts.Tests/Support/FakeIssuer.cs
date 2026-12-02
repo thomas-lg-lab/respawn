@@ -35,7 +35,7 @@ internal sealed class FakeIssuer
     private TaskCompletionSource? _keysHeld;
 
     /// <summary>A key this provider never publishes, under the name of the one it does.</summary>
-    public RsaSecurityKey OtherKey { get; } = NewKey("test-key");
+    private readonly RsaSecurityKey _otherKey = NewKey("test-key");
 
     /// <summary>How many requests the app sent the provider, some of them from a background refresh.</summary>
     public int Requests => Volatile.Read(ref _requests);
@@ -109,15 +109,17 @@ internal sealed class FakeIssuer
     /// <summary>
     /// The visitor signs in at the provider, which sends the browser back: the address of the app it is
     /// sent to, with a code for an ID token of these claims. Every claim a check looks at can be
-    /// overridden, or removed with a null; <paramref name="signedBy"/> signs it with another key.
+    /// overridden, or removed with a null; <paramref name="signature"/> signs it another way than a
+    /// provider does, or not at all.
     /// </summary>
-    public string Authorize(Uri request, (string Claim, object? Value)[] claims, RsaSecurityKey? signedBy = null)
+    public string Authorize(
+        Uri request, (string Claim, object? Value)[] claims, TokenSignature signature = TokenSignature.PublishedKey)
     {
         var asked = QueryHelpers.ParseQuery(request.Query);
         Assert.Equal(Issuer + "/authorize", request.GetLeftPart(UriPartial.Path));
         var code = Guid.NewGuid().ToString("N");
         _grants[code] = new Grant(
-            asked["redirect_uri"].ToString(), asked["code_challenge"].ToString(), asked["nonce"].ToString(), claims, signedBy);
+            asked["redirect_uri"].ToString(), asked["code_challenge"].ToString(), asked["nonce"].ToString(), claims, signature);
         return QueryHelpers.AddQueryString(asked["redirect_uri"].ToString(), new Dictionary<string, string?>
         {
             ["code"] = code,
@@ -166,7 +168,19 @@ internal sealed class FakeIssuer
         return new JsonWebTokenHandler { SetDefaultTimesOnTokenCreation = false }.CreateToken(new SecurityTokenDescriptor
         {
             Claims = claims,
-            SigningCredentials = new SigningCredentials(grant.SignedBy ?? _key, SecurityAlgorithms.RsaSha256),
+            SigningCredentials = grant.Signature switch
+            {
+                TokenSignature.PublishedKey => new SigningCredentials(_key, SecurityAlgorithms.RsaSha256),
+                TokenSignature.OtherKey => new SigningCredentials(_otherKey, SecurityAlgorithms.RsaSha256),
+                // The published key, which anyone can read, taken as the secret of an HMAC and named like it:
+                // what a validation that lets the token choose its algorithm would check it with.
+                TokenSignature.SharedSecret => new SigningCredentials(
+                    new SymmetricSecurityKey(_key.Rsa.ExportSubjectPublicKeyInfo()) { KeyId = _key.KeyId },
+                    SecurityAlgorithms.HmacSha256),
+                // No credentials: the header says "alg": "none" and the signature is empty.
+                TokenSignature.None => null,
+                _ => throw new ArgumentOutOfRangeException(nameof(grant), grant.Signature, "not a signature this provider makes"),
+            },
         });
     }
 
@@ -229,7 +243,7 @@ internal sealed class FakeIssuer
         new(status) { Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json") };
 
     private sealed record Grant(
-        string RedirectUri, string Challenge, string Nonce, (string Claim, object? Value)[] Claims, RsaSecurityKey? SignedBy);
+        string RedirectUri, string Challenge, string Nonce, (string Claim, object? Value)[] Claims, TokenSignature Signature);
 
     private sealed class Transport(FakeIssuer issuer) : HttpMessageHandler
     {
@@ -264,6 +278,22 @@ internal sealed class FakeIssuer
             };
         }
     }
+}
+
+/// <summary>How the provider signs an ID token: as a provider does, or in one of the ways the app must refuse.</summary>
+internal enum TokenSignature
+{
+    /// <summary>RS256, with the key the provider publishes.</summary>
+    PublishedKey,
+
+    /// <summary>RS256, with a key the provider never publishes, under the name of the one it does.</summary>
+    OtherKey,
+
+    /// <summary>HS256, with the published key as the shared secret.</summary>
+    SharedSecret,
+
+    /// <summary>Not signed: <c>alg: none</c>.</summary>
+    None,
 }
 
 /// <summary>A browser signing in through the provider, as the front sends it.</summary>

@@ -395,24 +395,27 @@ public sealed class OidcTests
     {
         var issuer = new FakeIssuer();
         await using var app = await issuer.StartAppAsync();
-        var refused = new Dictionary<string, ((string, object?)[] Claims, bool OtherKey)>
+        const TokenSignature AsUsual = TokenSignature.PublishedKey;
+        var refused = new Dictionary<string, ((string, object?)[] Claims, TokenSignature Signature)>
         {
-            ["another audience"] = ([("aud", "another-client")], false),
-            ["another issuer"] = ([("iss", "https://elsewhere.test")], false),
-            ["a doubled slash in the issuer"] = ([("iss", FakeIssuer.Issuer + "//")], false),
-            ["expired"] = ([("exp", Now - 600), ("iat", Now - 900)], false),
-            ["another nonce"] = ([("nonce", "another-nonce")], false),
-            ["no nonce"] = ([("nonce", null)], false),
-            ["no subject"] = ([("sub", null)], false),
-            ["several audiences, for another client"] = ([("aud", new[] { FakeIssuer.ClientId, "another-client" }), ("azp", "another-client")], false),
-            ["signed by another key"] = ([], true),
+            ["another audience"] = ([("aud", "another-client")], AsUsual),
+            ["another issuer"] = ([("iss", "https://elsewhere.test")], AsUsual),
+            ["a doubled slash in the issuer"] = ([("iss", FakeIssuer.Issuer + "//")], AsUsual),
+            ["expired"] = ([("exp", Now - 600), ("iat", Now - 900)], AsUsual),
+            ["another nonce"] = ([("nonce", "another-nonce")], AsUsual),
+            ["no nonce"] = ([("nonce", null)], AsUsual),
+            ["no subject"] = ([("sub", null)], AsUsual),
+            ["several audiences, for another client"] = ([("aud", new[] { FakeIssuer.ClientId, "another-client" }), ("azp", "another-client")], AsUsual),
+            ["signed by another key"] = ([], TokenSignature.OtherKey),
+            ["not signed"] = ([], TokenSignature.None),
+            ["signed with a shared secret, the published key"] = ([], TokenSignature.SharedSecret),
         };
-        foreach (var (reason, (claims, otherKey)) in refused)
+        foreach (var (reason, (claims, signature)) in refused)
         {
             using var browser = app.Browser();
             var start = await browser.StartAsync("/sign-in");
             var back = await browser.GetAsync(
-                new Uri(issuer.Authorize(start.Headers.Location!, claims, otherKey ? issuer.OtherKey : null)).PathAndQuery);
+                new Uri(issuer.Authorize(start.Headers.Location!, claims, signature)).PathAndQuery);
             Assert.True(back.Landing() == "/sign-in?provider_sign_in=failed", $"{reason}: {back.Headers.Location}");
             Assert.Equal(HttpStatusCode.Unauthorized, await browser.GetAsync("/api/v1/me").StatusAsync());
         }
