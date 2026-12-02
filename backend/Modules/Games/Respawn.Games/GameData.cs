@@ -51,6 +51,12 @@ public sealed record GameFacts(
 /// <param name="Count">How many players the figures rest on; null when the database did not say.</param>
 public sealed record TimeToBeat(int? Hastily, int? Normally, int? Completely, int? Count);
 
+/// <summary>What the game database says of a game that the library shows on every row and the next games are
+/// scored by: the part of <see cref="GameFacts"/> read for many games at once, without its long texts.</summary>
+/// <param name="NormallySeconds">How long it takes at a normal pace (<see cref="TimeToBeat.Normally"/>); null
+/// when nobody said.</param>
+public sealed record GameTraits(IReadOnlyList<string> Genres, IReadOnlyList<string> Themes, int? NormallySeconds);
+
 /// <summary>One answer of a source, untouched, to keep as a snapshot.</summary>
 /// <param name="Kind">Which of the source's answers it is.</param>
 /// <param name="TakenAt">When the source gave it.</param>

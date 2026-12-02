@@ -109,11 +109,18 @@ public sealed class NextGameTests
         Assert.Equal(2, rogueMetro.GetArrayLength());
         Assert.Equal(1, Math.Round(rogueMetro.EnumerateArray().Sum(feature => feature.GetProperty("share").GetDouble()), 3));
 
-        // In parts.
+        // Each with the tags its store's players gave, as in the library.
+        Assert.Equal(["steam:" + Roguelike, "steam:" + Metroidvania], Words(proposed.Single(next => Name(next) == "Rogue Metro New").GetProperty("game").GetProperty("store_tags")));
+        Assert.Empty(proposed.Single(next => Name(next) == "World Untagged").GetProperty("game").GetProperty("store_tags").EnumerateArray());
+
+        // In parts: each part says its games as the whole list does, reason and tags included, the last one
+        // cut short.
         var part = await NextAsync(browser, "?offset=1&limit=2");
         Assert.Equal(7, part.GetProperty("total").GetInt32());
         Assert.Equal((1, 2), (part.GetProperty("offset").GetInt32(), part.GetProperty("limit").GetInt32()));
-        Assert.Equal(proposed.Skip(1).Take(2).Select(Name), Proposals(part).Select(Name));
+        Assert.Equal(proposed.Skip(1).Take(2).Select(next => next.GetRawText()), Proposals(part).Select(next => next.GetRawText()));
+        Assert.Equal(proposed.Skip(5).Select(next => next.GetRawText()), Proposals(await NextAsync(browser, "?offset=5&limit=10")).Select(next => next.GetRawText()));
+        Assert.Empty(Proposals(await NextAsync(browser, "?offset=7")));
         Assert.Equal(10, (await NextAsync(browser)).GetProperty("limit").GetInt32());
         foreach (var query in new[] { "?limit=0", "?limit=101", "?offset=-1" })
         {
@@ -239,6 +246,32 @@ public sealed class NextGameTests
         Assert.Equal("Rogue Metro New", Name(next));
         Assert.True(double.IsFinite(next.GetProperty("score").GetDouble()));
         Assert.Equal(("store_tag", "steam:" + Metroidvania), Lead(next));
+    }
+
+    [Fact]
+    public async Task A_paused_game_comes_after_the_same_game_never_launched_even_under_zero()
+    {
+        // A roguelike liked a little, farming dropped: two farming games with a touch of roguelike share a little
+        // with the taste and score under zero. Paused by hand, one of them says nothing of the taste.
+        Game[] library =
+        [
+            new("Rogue Liked", 61, LongAgo, [(Roguelike, 100)], NormallyHours: 1),
+            new("Farm Dropped", 30, LongAgo, [(Farming, 100)]),
+            new("Farm Rogue A Paused", 0, null, [(Farming, 100), (Roguelike, 10)]),
+            new("Farm Rogue B New", 0, null, [(Farming, 100), (Roguelike, 10)]),
+            new("Horror New", 0, null, [(Horror, 100)]),
+        ];
+        await using var app = await StartAsync(library);
+        using var browser = app.Browser();
+        var games = await ReadAsync(app, browser, library);
+        await browser.PutAsJsonAsync($"/api/v1/games/{games["Farm Dropped"]}/status", new { status = "dropped" });
+        await browser.PutAsJsonAsync($"/api/v1/games/{games["Farm Rogue A Paused"]}/status", new { status = "paused" });
+
+        var proposed = Proposals(await NextAsync(browser));
+        Assert.Equal(["Farm Rogue B New", "Farm Rogue A Paused"], proposed.Select(Name));
+        var (never, paused) = (proposed[0].GetProperty("score").GetDouble(), proposed[1].GetProperty("score").GetDouble());
+        Assert.True(never < 0);
+        Assert.Equal(Math.Round(never / 0.9, 3), Math.Round(paused, 3));
     }
 
     [Fact]
@@ -371,6 +404,8 @@ public sealed class NextGameTests
 
     private static (string Kind, string Key) Feature(JsonElement feature) =>
         (feature.GetProperty("kind").GetString() ?? "", feature.GetProperty("key").GetString() ?? "");
+
+    private static string[] Words(JsonElement array) => [.. array.EnumerateArray().Select(word => word.GetString() ?? "")];
 
     private static (string Kind, string Key) Lead(JsonElement next) => Feature(next.GetProperty("reason").GetProperty("features")[0]);
 

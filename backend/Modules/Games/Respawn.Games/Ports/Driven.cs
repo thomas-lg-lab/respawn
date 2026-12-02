@@ -133,6 +133,11 @@ public interface ICatalogue
     /// them is left out.</summary>
     Task<IReadOnlyDictionary<Guid, GameFacts>> FindGameFactsAsync(IReadOnlyCollection<Guid> gameIds, CancellationToken ct);
 
+    /// <summary>The genres, themes and normal duration the game database said of each of these games, of the
+    /// same store entry as <see cref="FindGameFactsAsync"/> and nothing else of its answer: what a read over
+    /// a whole library needs. A game it knows by none of its entries is left out.</summary>
+    Task<IReadOnlyDictionary<Guid, GameTraits>> FindGameTraitsAsync(IReadOnlyCollection<Guid> gameIds, CancellationToken ct);
+
     /// <summary>The catalogue's games that are each of these games of the game database, by its id: those
     /// with a store entry the database said is it. A game of the database none is is left out.</summary>
     Task<IReadOnlyDictionary<string, IReadOnlyList<Guid>>> FindGamesOfGameDataAsync(IReadOnlyCollection<string> gameDataIds, CancellationToken ct);
