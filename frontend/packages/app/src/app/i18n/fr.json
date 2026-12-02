@@ -306,10 +306,10 @@
     },
     "backlog": {
       "title": "Reste à jouer",
-      "pace": "Les jeux jamais lancés, au rythme normal d’IGDB",
+      "pace": "Jamais lancés ou à jouer, au rythme normal d’IGDB, moins le temps joué",
       "total": "environ {{ time }}",
-      "ofOne": "pour le seul jeu jamais lancé",
-      "ofMany": "sur {{ known }} des {{ count }} jeux jamais lancés",
+      "ofOne": "pour le seul jeu qui reste à jouer",
+      "ofMany": "sur {{ known }} des {{ count }} jeux qui restent à jouer",
       "bucketOne": "{{ count }} jeu · environ {{ time }}",
       "bucketMany": "{{ count }} jeux · environ {{ time }}",
       "unknownOne": "{{ count }} jeu · non compté",
@@ -333,7 +333,8 @@
       "all": "Tous",
       "launched": "Lancés",
       "recent": "Récents",
-      "never": "Jamais lancés"
+      "never": "Jamais lancés",
+      "backlog": "Reste à jouer"
     },
     "sort": {
       "label": "Trier par",
@@ -421,6 +422,15 @@
     "othersLink": "Les parcourir dans la bibliothèque",
     "share": "{{ time }}, soit {{ share }} de votre temps de jeu.",
     "lastSession": "Dernière session {{ ago }}.",
+    "completion": {
+      "title": "Finis",
+      "ofOne": "{{ finished }} sur le seul jeu lancé",
+      "ofMany": "{{ finished }} des {{ count }} jeux lancés",
+      "endless": "Les jeux « Sans fin » ne sont pas comptés.",
+      "finishedLink": "Voir les jeux finis",
+      "droppedOne": "{{ count }} jeu abandonné",
+      "droppedMany": "{{ count }} jeux abandonnés"
+    },
     "empty": {
       "text": "La carte a besoin d’au moins deux jeux lancés. L’accueil dit où en est la bibliothèque.",
       "home": "Aller à l’accueil"

@@ -6,7 +6,7 @@ import { Button, Placeholder, Skeleton } from '@respawn/ui';
 import { QueryFailure } from '@app/components/query-failure/query-failure';
 import { injectQuery } from '@tanstack/angular-query';
 import { formatAgo, formatCount, formatShare, isOne, saidPlaytime } from '@app/format/format';
-import { libraryWords } from '@app/games/game-list';
+import { completion, libraryWords } from '@app/games/game-list';
 import { GameLink } from '@app/games/game-link';
 import { LanguageSetting } from '@app/i18n/language';
 import { TimeMap } from './components/time-map';
@@ -41,6 +41,8 @@ export class Time {
   protected readonly recencies = RECENCIES;
   /** The other games are launched ones: the library opens on those, the most played first. */
   protected readonly othersWords = libraryWords({ filter: 'launched', sort: 'playtime' });
+  protected readonly finishedWords = libraryWords({ statuses: ['finished'] });
+  protected readonly droppedWords = libraryWords({ statuses: ['dropped'] });
   protected readonly currentLanguage = this.language.current;
   protected readonly games = injectQuery(() => this.queries.games());
   /** "Ago" is counted from the moment the games were read, so it follows each new reading. */
@@ -89,6 +91,27 @@ export class Time {
       share: formatShare(tile.seconds / map.seconds, language),
       // The sentence goes on after "Last session": it is not its start.
       ago: ago && ago.charAt(0).toLocaleLowerCase(language) + ago.slice(1),
+    };
+  });
+
+  /**
+   * How many of the games launched were said finished, a game with no end left out: none drawn
+   * while no launched game can be finished.
+   */
+  protected readonly completion = computed(() => {
+    const counts = completion(this.games.data() ?? []);
+    if (counts.launched === 0) return null;
+    const language = this.language.current();
+    return {
+      share: formatShare(counts.finished / counts.launched, language),
+      one: counts.launched === 1,
+      finished: formatCount(counts.finished, language),
+      count: formatCount(counts.launched, language),
+      anyFinished: counts.finished > 0,
+      dropped:
+        counts.dropped > 0
+          ? { one: isOne(counts.dropped, language), count: formatCount(counts.dropped, language) }
+          : null,
     };
   });
 

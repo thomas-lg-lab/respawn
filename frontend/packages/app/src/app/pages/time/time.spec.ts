@@ -155,6 +155,38 @@ describe('Time', () => {
     );
   });
 
+  it('says how many launched games were finished, the endless left out, with links to them', async () => {
+    const since = '2026-11-30T10:00:00Z';
+    const [celeste, elden, hades, portal] = library();
+    const games = [
+      celeste!,
+      { ...elden!, status: { value: 'dropped', set_by: 'hand', since } },
+      { ...hades!, status: { value: 'finished', set_by: 'hand', since } },
+      { ...portal!, status: { value: 'finished', set_by: 'hand', since } },
+      game('Factorio', { playtime_seconds: 3 * HOUR, endless_since: since }),
+    ] satisfies LibraryGame[];
+    const { screen } = await open(games);
+
+    expect(text(screen, '[data-completion] h2')).toBe('Finis');
+    expect(text(screen, '[data-completion-share]')).toBe('67 %');
+    expect(text(screen, '[data-completion-count]')).toBe('2 des 3 jeux lancés');
+    expect(screen.querySelector('[data-completion-finished]')?.getAttribute('href')).toBe(
+      '/library?status=finished',
+    );
+    expect(text(screen, '[data-completion-dropped]')).toBe('1 jeu abandonné');
+    expect(screen.querySelector('[data-completion-dropped]')?.getAttribute('href')).toBe(
+      '/library?status=dropped',
+    );
+  });
+
+  it('says none finished yet without a link to them', async () => {
+    const { screen } = await open();
+
+    expect(text(screen, '[data-completion-share]')).toBe('0 %');
+    expect(text(screen, '[data-completion-count]')).toBe('0 des 3 jeux lancés');
+    expect(screen.querySelector('[data-completion] a')).toBeNull();
+  });
+
   it('draws nothing under two launched games, and leads to the home', async () => {
     const { screen } = await open([game('Hades', { playtime_seconds: HOUR }), game('Celeste')]);
 
@@ -191,5 +223,7 @@ describe('Time', () => {
     expect(text(screen, '[data-share]')).toBe(
       '100 h, 66% of your playtime. Last session 1 year ago.',
     );
+    expect(text(screen, '[data-completion] h2')).toBe('Finished');
+    expect(text(screen, '[data-completion-count]')).toBe('0 of the 3 games launched');
   });
 });
