@@ -168,7 +168,7 @@ public sealed class LibraryTests
         var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
         var entry = await db.StoreEntries.AsNoTracking().SingleAsync(e => e.ExternalId == "400");
         var (portal, game, notice) = (entry.Id, $"/api/v1/library/games/{entry.GameId}", $"/api/v1/library/removed/{entry.GameId}/notice");
-        Task<OwnershipRow> RowAsync() => db.Ownerships.AsNoTracking().SingleAsync(o => o.StoreEntryId == portal);
+        Task<OwnershipRow> RowAsync() => db.Ownerships.AsNoTracking().SingleAsync(o => o.StoreEntryId == portal && o.LinkedAccountId == account.Id);
 
         // Every route needs a session.
         Assert.Equal((HttpStatusCode.Unauthorized, "not_signed_in"), await nobody.DeleteAsync(game).RefusalAsync());
@@ -188,7 +188,7 @@ public sealed class LibraryTests
         await ReadAsync(app, account.Id, Day(2), complete: true, ("620", "Portal 2", 90, null));
         TestDatabase.OpenRegistration();
         using var other = app.Browser();
-        await other.RegisterAsync("second@example.org");
+        var otherOwner = await OwnerAsync(other, "second@example.org");
         Assert.Equal((HttpStatusCode.NotFound, "not_in_library"), await other.DeleteAsync(game).RefusalAsync());
         Assert.Equal(["Portal", "Portal 2"], await NamesAsync(browser));
 
@@ -229,6 +229,19 @@ public sealed class LibraryTests
         Assert.NotNull(back.UnlistedSince);
         Assert.Equal((null, Day(4), 2700L, Day(5)), (back.MissingSince, back.ListedAgainSince, back.PlaytimeSeconds, back.AsOf));
         Assert.Null(back.RecentPlaytimeSeconds);
+        Assert.Equal(Day(4), Date(Assert.Single(await RemovedAsync(browser)), "back_since"));
+
+        // Nor put back or its notice dismissed by another account, even one whose library has the
+        // same game: it took nothing out, and the owner's row stays as it is.
+        var otherAccount = await LinkAsync(app, otherOwner, "76561190000000002");
+        await ReadAsync(app, otherAccount.Id, Day(4), complete: true, ("620", "Portal 2", 10, null), ("400", "Portal", 20, null));
+        Assert.Equal(["Portal", "Portal 2"], await NamesAsync(other));
+        Assert.Equal((HttpStatusCode.NotFound, "not_removed"), await other.PutAsync(game, null).RefusalAsync());
+        Assert.Equal((HttpStatusCode.NotFound, "not_removed"), await other.DeleteAsync(notice).RefusalAsync());
+        var untouched = await RowAsync();
+        Assert.Equal(
+            (back.UnlistedSince, back.MissingSince, back.ListedAgainSince, back.NoticeDismissedAt, back.PlaytimeSeconds, back.AsOf),
+            (untouched.UnlistedSince, untouched.MissingSince, untouched.ListedAgainSince, untouched.NoticeDismissedAt, untouched.PlaytimeSeconds, untouched.AsOf));
         Assert.Equal(Day(4), Date(Assert.Single(await RemovedAsync(browser)), "back_since"));
 
         // Dismissed, for good: the game is still listed as taken out, with nothing to tell.
