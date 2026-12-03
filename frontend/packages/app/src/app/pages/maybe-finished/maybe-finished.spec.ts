@@ -4,6 +4,7 @@ import { TEST_LINKED_ACCOUNT } from '@respawn/data/testing';
 import type { Language } from '@app/i18n/language';
 import { ACCOUNT, api, button, start, text } from '@app/testing/app-testing';
 import { ago, game } from '@app/testing/games';
+import { told } from '@app/testing/linked-accounts';
 import '../../layout/shell';
 import './maybe-finished';
 
@@ -51,7 +52,7 @@ describe('Maybe finished', () => {
     const { harness, server, arrived } = await start('/maybe-finished', language);
     await server.answer('/me', ACCOUNT);
     await arrived;
-    await server.answer('/linked-accounts', { accounts: [TEST_LINKED_ACCOUNT] });
+    await server.answer('/linked-accounts', told([TEST_LINKED_ACCOUNT]));
     if (games) await server.answer(LIST, { games });
     else await server.refuse(LIST, 503, 'database_unavailable');
     await harness.fixture.whenStable();

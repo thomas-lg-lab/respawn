@@ -3050,6 +3050,8 @@ export interface components {
         };
         LinkedAccountsResponse: {
             accounts: components["schemas"]["LinkedAccountResponse"][];
+            /** Format: date-time */
+            answered_at: string;
         };
         LoginRequest: {
             email: string;

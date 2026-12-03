@@ -16,6 +16,7 @@ import type { Language } from '@app/i18n/language';
 import '../../layout/shell';
 import './library';
 import { ago, game } from '@app/testing/games';
+import { told } from '@app/testing/linked-accounts';
 
 /** A small library, as the API gives it: by title. */
 function library(): LibraryGame[] {
@@ -263,9 +264,10 @@ describe('Library', () => {
     // The window is back in front, say: the accounts are asked again, and a sync ended since.
     void TestBed.inject(QueryClient).invalidateQueries({ queryKey: ['linked-accounts'] });
     const last = { ...TEST_SYNC_RUN, id: '6a1d2e3f-4b5c-4d6e-8f70-1a2b3c4d5e6f' };
-    await server.answer('/linked-accounts', {
-      accounts: [{ ...TEST_LINKED_ACCOUNT, sync: { ...TEST_LINKED_ACCOUNT.sync, last } }],
-    });
+    await server.answer(
+      '/linked-accounts',
+      told([{ ...TEST_LINKED_ACCOUNT, sync: { ...TEST_LINKED_ACCOUNT.sync, last } }]),
+    );
     const games = [...library(), game('Outer Wilds')];
     await server.answer(LIBRARY_FIRST_PAGE, { total: games.length, offset: 0, limit: 500, games });
     await harness.fixture.whenStable();

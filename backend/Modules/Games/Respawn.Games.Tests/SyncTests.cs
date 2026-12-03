@@ -73,6 +73,24 @@ public sealed class SyncTests
     }
 
     [Fact]
+    public async Task The_accounts_are_answered_with_the_time_of_the_api()
+    {
+        // A client's clock may be off: how long ago an account was linked is told on the API's own.
+        var (steam, clock) = (new FakeSteam(), new TestClock());
+        await using var app = await StartAsync(steam, clock);
+        using var browser = app.Browser();
+        await LinkAsync(app, browser);
+        clock.Advance(TimeSpan.FromMinutes(20));
+
+        var answer = await browser.GetAsync("/api/v1/linked-accounts").JsonAsync();
+        var account = Assert.Single(answer.GetProperty("accounts").EnumerateArray());
+        var answeredAt = answer.GetProperty("answered_at").GetDateTimeOffset();
+        Assert.Equal(clock.Now, answeredAt);
+        // The database keeps microseconds, the clock ticks.
+        Assert.Equal(answeredAt.AddMinutes(-20), account.GetProperty("linked_at").GetDateTimeOffset(), TimeSpan.FromMilliseconds(1));
+    }
+
+    [Fact]
     public async Task A_day_of_the_sync_starts_in_the_small_hours()
     {
         var (steam, clock) = (new FakeSteam(), new TestClock());

@@ -18,6 +18,7 @@ import {
   LibraryQueries,
   LinkedAccountQueries,
   STEAM_LINK_OUTCOME,
+  answeredAt,
   steamLinkAddress,
   steamLinkOutcome,
 } from '@respawn/data';
@@ -132,16 +133,20 @@ export class Home {
   protected readonly accounts = injectQuery(() => this.linked.list());
 
   /**
-   * When the accounts were last told: the "now" a wait or an age is measured against. It
-   * moves with each answer, so what depends on time is looked at again when one comes.
+   * When the API last told the accounts, on its own clock: the "now" a wait or an age is
+   * measured against, as the dates of the answer are. It moves with each answer, so what
+   * depends on time is looked at again when one comes.
    */
-  private readonly told = computed(() => this.accounts.dataUpdatedAt());
+  private readonly told = computed(() => {
+    const told = this.accounts.data();
+    return told ? answeredAt(told) : 0;
+  });
   protected readonly syncing = injectMutation(() => this.linked.syncNow());
 
   protected readonly view = computed<View>(() => {
-    const accounts = this.accounts.data();
+    const accounts = this.accounts.data()?.accounts;
     if (!accounts) return this.accounts.isError() ? 'unavailable' : 'loading';
-    return syncView(accounts, this.syncing.isPending(), this.told(), this.linked.unreadSince);
+    return syncView(accounts, this.syncing.isPending(), this.told());
   });
 
   /** The figures, asked once there is a library to count. */
@@ -265,12 +270,12 @@ export class Home {
   /** Why a "sync now" was refused, as a translation key. */
   protected readonly syncRefusal = computed(() => {
     const refused = this.refused();
-    if (!refused || refused.stood !== syncsWord(this.accounts.data() ?? [])) return null;
+    if (!refused || refused.stood !== syncsWord(this.accounts.data()?.accounts ?? [])) return null;
     return syncRefusalKey(refused.failure);
   });
 
   /** The account the screen speaks of, and the one "sync now" reads. */
-  private readonly account = computed(() => accountInView(this.accounts.data() ?? []));
+  private readonly account = computed(() => accountInView(this.accounts.data()?.accounts ?? []));
 
   /** The visitor put away the word about an old sync: not said again on this visit. */
   private readonly staleDismissed = signal(false);
@@ -278,12 +283,7 @@ export class Home {
   protected readonly notice = computed(() => {
     const account = this.account();
     if (!account) return null;
-    const notice = syncNotice(
-      account,
-      this.syncing.isPending(),
-      this.told(),
-      this.linked.unreadSince,
-    );
+    const notice = syncNotice(account, this.syncing.isPending(), this.told());
     return notice === 'stale' && this.staleDismissed() ? null : notice;
   });
 
@@ -356,7 +356,7 @@ export class Home {
     this.syncing.mutate(accountId, {
       onError: (failure) => {
         if (failure instanceof ApiFailure && unsaid.includes(failure.code)) return;
-        this.refused.set({ failure, stood: syncsWord(this.accounts.data() ?? []) });
+        this.refused.set({ failure, stood: syncsWord(this.accounts.data()?.accounts ?? []) });
       },
     });
   }

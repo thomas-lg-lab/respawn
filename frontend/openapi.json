@@ -3702,7 +3702,8 @@
       },
       "LinkedAccountsResponse": {
         "required": [
-          "accounts"
+          "accounts",
+          "answered_at"
         ],
         "type": "object",
         "properties": {
@@ -3711,6 +3712,10 @@
             "items": {
               "$ref": "#/components/schemas/LinkedAccountResponse"
             }
+          },
+          "answered_at": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },

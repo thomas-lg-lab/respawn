@@ -1,4 +1,4 @@
-import type { LinkedAccount, SyncRun } from '@respawn/data';
+import type { LinkedAccount, LinkedAccounts, SyncRun } from '@respawn/data';
 import { TEST_LINKED_ACCOUNT, TEST_SYNC_RUN } from '@respawn/data/testing';
 
 let runs = 0;
@@ -23,4 +23,9 @@ export function linkedAccount(
     sync: { running: false, last, last_succeeded_at: last.finished_at, ...sync },
     ...values,
   };
+}
+
+/** The API's answer: these accounts, told at `at` on its clock (now, unless said). */
+export function told(accounts: LinkedAccount[], at = new Date()): LinkedAccounts {
+  return { accounts, answered_at: at.toISOString() };
 }
