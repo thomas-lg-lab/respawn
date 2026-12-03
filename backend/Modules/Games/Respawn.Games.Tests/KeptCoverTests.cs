@@ -210,7 +210,9 @@ public sealed class KeptCoverTests : IDisposable
         var first = CoverAsync(browser, portal2);
         await reached.Task.WaitAsync(TimeSpan.FromSeconds(10));
         var second = CoverAsync(browser, portal2);
-        await Task.Delay(200);
+        // Let go once the second waits for the game's turn, not after a while that may be too short.
+        var gate = app.Services.GetRequiredService<ImageGate>();
+        await UntilAsync(() => gate.Waiting(portal2) == 2);
         held.SetResult();
 
         Assert.Equal(Jpeg, (await first).Bytes);
@@ -267,8 +269,4 @@ public sealed class KeptCoverTests : IDisposable
 
     private static Task<int> CoversAsync(TestApp app) =>
         TurnAsync<CoverScheduler>(app);
-
-    private static async Task<Dictionary<string, Guid>> GamesAsync(HttpClient browser) =>
-        (await browser.GetAsync("/api/v1/library?limit=500").JsonAsync()).GetProperty("games").EnumerateArray()
-            .ToDictionary(game => game.GetProperty("name").GetString() ?? "", game => game.GetProperty("game_id").GetGuid());
 }

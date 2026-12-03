@@ -197,6 +197,33 @@ public sealed class ArchitectureTests
     }
 
     [Fact]
+    public void A_test_project_references_its_module_and_the_test_support()
+    {
+        // A module's tests reference their module and what every test project shares; that support, the
+        // host. Read from the project files rather than the assemblies: a reference nothing uses yet is
+        // caught too. The host's tests, which check the solution as a whole, may reference anything.
+        var root = Root();
+        var solution = File.ReadAllText(Path.Combine(root, "Respawn.slnx"));
+        var tests = System.Text.RegularExpressions.Regex.Matches(solution, @"Path=""([^""]*\.Tests\.csproj)""")
+            .Select(match => match.Groups[1].Value)
+            .Where(path => !path.EndsWith("/Respawn.Tests.csproj", StringComparison.Ordinal))
+            .Order(StringComparer.Ordinal);
+        Assert.Equal(
+            Modules.Select(module => $"backend/Modules/{module.Name["Respawn.".Length..]}/{module.Name}.Tests/{module.Name}.Tests.csproj").Order(StringComparer.Ordinal),
+            tests);
+
+        foreach (var module in Modules)
+        {
+            var project = Path.Combine(root, "backend", "Modules", module.Name["Respawn.".Length..], module.Name + ".Tests", module.Name + ".Tests.csproj");
+            Assert.All(ProjectReferences(project), reference => Assert.True(
+                reference == "Respawn.Testing" || reference == module.Name || reference.StartsWith(module.Name + ".", StringComparison.Ordinal),
+                $"{module.Name}.Tests references {reference}: a module's tests reference their module and the test support"));
+        }
+
+        Assert.Equal(["Respawn.Host"], ProjectReferences(Path.Combine(root, "backend", "Respawn.Testing", "Respawn.Testing.csproj")));
+    }
+
+    [Fact]
     public async Task A_module_keeps_its_tables_in_its_own_schema()
     {
         // Read from the database the migrations made: every module has its schema, with its own
@@ -265,6 +292,13 @@ public sealed class ArchitectureTests
 
         throw new InvalidOperationException("the tests do not run inside a checkout: Respawn.slnx was not found");
     }
+
+    /// <summary>The projects a project file references, by name.</summary>
+    private static string[] ProjectReferences(string project) =>
+    [
+        .. System.Xml.Linq.XDocument.Load(project).Descendants("ProjectReference")
+            .Select(reference => Path.GetFileNameWithoutExtension(reference.Attribute("Include")!.Value.Replace('\\', '/'))),
+    ];
 
     private static string[] References(Assembly assembly) =>
         [.. assembly.GetReferencedAssemblies()

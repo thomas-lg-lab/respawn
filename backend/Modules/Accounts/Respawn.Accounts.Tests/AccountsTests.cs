@@ -91,7 +91,7 @@ public sealed class AccountsTests
     [Fact]
     public async Task A_session_ends_at_its_age()
     {
-        var clock = new Clock();
+        var clock = new TestClock();
         await using var app = await TestApp.StartAsync(
             new() { ["RESPAWN_SESSION_DAYS"] = "2" },
             services => services.AddSingleton<TimeProvider>(clock));
@@ -174,7 +174,7 @@ public sealed class AccountsTests
     [Fact]
     public async Task A_lock_ends_after_its_time_and_a_sign_in_starts_the_count_again()
     {
-        var clock = new Clock();
+        var clock = new TestClock();
         await using var app = await TestApp.StartAsync(
             new() { ["RESPAWN_LOCKOUT_MINUTES"] = "15" },
             services => services.AddSingleton<TimeProvider>(clock));
@@ -881,13 +881,5 @@ public sealed class AccountsTests
             verified.Add((hashedPassword, providedPassword));
             return _hasher.VerifyHashedPassword(user, hashedPassword, providedPassword);
         }
-    }
-
-    /// <summary>A clock a test moves.</summary>
-    private sealed class Clock : TimeProvider
-    {
-        public DateTimeOffset Now { get; set; } = DateTimeOffset.UtcNow;
-
-        public override DateTimeOffset GetUtcNow() => Now;
     }
 }

@@ -314,7 +314,7 @@ public sealed class ContractTests
     public async Task The_database_is_picked_up_when_its_file_appears()
     {
         TestDatabase.EnsureCreated();
-        var file = Path.Combine(Directory.CreateTempSubdirectory("respawn-secrets-").FullName, "database-url");
+        var file = Path.Combine(TestFiles.Directory("secrets"), "database-url");
         await using var app = TestApp.Offline(file);
         using var client = app.Browser();
         Assert.Equal(HttpStatusCode.ServiceUnavailable, await client.GetAsync("/api/v1/config").StatusAsync());
@@ -402,8 +402,7 @@ public sealed class ContractTests
     {
         await using var app = await TestApp.StartAsync();
         using var client = app.Browser();
-        var document = await client.GetAsync("/api/v1/openapi.json").JsonAsync();
-        var paths = document.GetProperty("paths");
+        var paths = (await ApiDescription.ReadAsync(client)).Paths;
         Assert.True(paths.TryGetProperty("/api/v1/me", out _));
         Assert.True(paths.TryGetProperty("/api/v1/auth/login", out _));
         Assert.False(paths.TryGetProperty("/healthz", out _));
@@ -417,24 +416,36 @@ public sealed class ContractTests
     {
         await using var app = await TestApp.StartAsync();
         using var client = app.Browser();
-        var document = await client.GetAsync("/api/v1/openapi.json").JsonAsync();
+        var api = await ApiDescription.ReadAsync(client);
+        var document = api.Document;
 
         // Fields are spelled as on the wire, in snake_case.
-        var user = document.GetProperty("components").GetProperty("schemas").GetProperty("UserResponse").GetProperty("properties");
-        Assert.True(user.TryGetProperty("display_name", out _));
-        Assert.False(user.TryGetProperty("displayName", out _));
+        Assert.Contains("display_name", api.Fields("UserResponse"));
+        Assert.DoesNotContain("displayName", api.Fields("UserResponse"));
 
         // Every route that declares a refusal still describes a success: declaring one answer by hand
         // hides the one the framework would have inferred, and the front then gets no type for it. A
         // route the browser is sent through succeeds with a redirect.
         var withoutSuccess =
-            from path in document.GetProperty("paths").EnumerateObject()
-            from operation in path.Value.EnumerateObject()
-            where operation.Value.ValueKind == JsonValueKind.Object && operation.Value.TryGetProperty("responses", out _)
-            let statuses = operation.Value.GetProperty("responses").EnumerateObject().Select(response => response.Name).ToList()
+            from operation in api.Operations()
+            let statuses = operation.Operation.GetProperty("responses").EnumerateObject().Select(response => response.Name).ToList()
             where statuses.Any(status => status[0] is '4' or '5') && !statuses.Any(status => status[0] is '2' or '3')
-            select $"{operation.Name.ToUpperInvariant()} {path.Name}";
+            select $"{operation.Method} {operation.Path}";
         Assert.Empty(withoutSuccess);
+
+        // Every route described is under the API's version, and every refusal it declares is in the one
+        // error format: the front reads a refusal's code from it, whatever the route.
+        Assert.All(api.Operations(), operation => Assert.StartsWith("/api/v1/", operation.Path, StringComparison.Ordinal));
+        var otherRefusals =
+            from operation in api.Operations()
+            from response in operation.Operation.GetProperty("responses").EnumerateObject()
+            where response.Name[0] is '4' or '5'
+            let schemas = response.Value.TryGetProperty("content", out var content)
+                ? content.EnumerateObject().Select(type => type.Value.GetProperty("schema").TryGetProperty("$ref", out var reference) ? reference.GetString() : null).ToList()
+                : []
+            where schemas.Count == 0 || schemas.Any(schema => schema?.EndsWith("/ErrorResponse", StringComparison.Ordinal) != true)
+            select $"{operation.Method} {operation.Path} {response.Name}";
+        Assert.Empty(otherRefusals);
 
         // A number is described as a number, never as "a number or a string".
         Assert.DoesNotContain("\"string\"", NumberTypes(document));

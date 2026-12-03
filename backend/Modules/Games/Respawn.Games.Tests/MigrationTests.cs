@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Respawn.Games.Infrastructure.Persistence;
 using Respawn.Testing;
+using static Respawn.Games.Tests.Support.Fixtures;
 
 namespace Respawn.Games.Tests;
 
@@ -212,9 +213,6 @@ public sealed class MigrationTests
 
         public DateTimeOffset Since { get; init; }
     }
-
-    /// <summary>A day of the past, at the hour a daily reading would be taken.</summary>
-    private static DateTimeOffset Day(int day) => new(2026, 11, day, 6, 0, 0, TimeSpan.Zero);
 
     /// <summary>A complete reading of a library as the first schema kept it, each game with the total its
     /// store gave, in seconds, and when it said the game was last played. Returns the reading.</summary>

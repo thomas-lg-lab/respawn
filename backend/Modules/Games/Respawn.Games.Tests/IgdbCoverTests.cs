@@ -364,8 +364,4 @@ public sealed class IgdbCoverTests : IDisposable
 
     private static Task<int> GameDataAsync(TestApp app) =>
         TurnAsync<GameDataScheduler>(app);
-
-    private static async Task<Dictionary<string, Guid>> GamesAsync(HttpClient browser) =>
-        (await browser.GetAsync("/api/v1/library?limit=500").JsonAsync()).GetProperty("games").EnumerateArray()
-            .ToDictionary(game => game.GetProperty("name").GetString() ?? "", game => game.GetProperty("game_id").GetGuid());
 }

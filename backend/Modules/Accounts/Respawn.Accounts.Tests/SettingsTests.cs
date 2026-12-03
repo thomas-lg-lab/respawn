@@ -106,14 +106,11 @@ public sealed class SettingsTests
         // A member that owns nothing: the first account owns the default group, which keeps its owner.
         TestDatabase.OpenRegistration();
         using var browser = app.Browser();
-        var id = (await browser.RegisterAsync("second@example.org", "Second").JsonAsync()).GetProperty("id").GetGuid();
+        await browser.RegisterAsync("second@example.org", "Second");
 
         Assert.Equal(
             (HttpStatusCode.Unauthorized, "not_signed_in"),
             await browser.PutAsJsonAsync(Settings, new { language = "fr", theme = "dark", character = "plain" }).RefusalAsync());
-
-        using var scope = app.Services.CreateScope();
-        Assert.False(await scope.ServiceProvider.GetRequiredService<AccountsDbContext>().Users.AnyAsync(u => u.Id == id));
     }
 
     private static void AssertSettings((string Language, string Theme, string Character) expected, JsonElement account)

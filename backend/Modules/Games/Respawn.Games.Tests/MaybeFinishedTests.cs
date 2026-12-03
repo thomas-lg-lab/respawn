@@ -40,6 +40,11 @@ public sealed class MaybeFinishedTests
         Assert.Equal(Portal2Seconds, NotFinished(await LibraryGameAsync(browser, portal2)));
         Assert.Empty(await OfferedAsync(browser));
 
+        // Another account that owns the game too has answered nothing: it is still offered it.
+        using var other = await OtherAccountAsync(app, withSameLibrary: true);
+        Assert.Equal(portal2, Assert.Single(await OfferedAsync(other)).GetProperty("game_id").GetGuid());
+        Assert.Null(NotFinished(await LibraryGameAsync(other, portal2)));
+
         // Offered again once played half as long again, not a second before.
         await SetPlaytimeAsync(app, portal2, Portal2Seconds * 3 / 2 - 60);
         Assert.Empty(await OfferedAsync(browser));
@@ -64,12 +69,6 @@ public sealed class MaybeFinishedTests
 
         Assert.Single(await OfferedAsync(browser));
         Assert.Null(NotFinished(await LibraryGameAsync(browser, portal2)));
-
-        // Another account sees none of it.
-        TestDatabase.OpenRegistration();
-        using var other = app.Browser();
-        await other.RegisterAsync("second@example.org");
-        Assert.Empty(await OfferedAsync(other));
     }
 
     [Fact]
@@ -178,12 +177,13 @@ public sealed class MaybeFinishedTests
         Assert.Equal((HttpStatusCode.NotFound, "unknown_game"), await browser.PutAsync($"/api/v1/games/{unknown}/not-finished", null).RefusalAsync());
         Assert.Equal((HttpStatusCode.NotFound, "unknown_game"), await browser.DeleteAsync($"/api/v1/games/{unknown}/not-finished").RefusalAsync());
 
-        // An account that does not own the game has no time of it to keep; it takes back nothing.
-        TestDatabase.OpenRegistration();
-        using var other = app.Browser();
-        await other.RegisterAsync("second@example.org");
+        // An account that does not own the game has no time of it to keep; it takes back nothing, not
+        // the owner's answer.
+        Assert.Equal(Portal2Seconds, NotFinished(await browser.PutAsync($"/api/v1/games/{portal2}/not-finished", null).JsonAsync()));
+        using var other = await OtherAccountAsync(app, withSameLibrary: false);
         Assert.Equal((HttpStatusCode.NotFound, "not_in_library"), await other.PutAsync($"/api/v1/games/{portal2}/not-finished", null).RefusalAsync());
         Assert.Null(NotFinished(await other.DeleteAsync($"/api/v1/games/{portal2}/not-finished").JsonAsync()));
+        Assert.Equal(Portal2Seconds, NotFinished(await browser.GetAsync($"/api/v1/games/{portal2}").JsonAsync()));
 
         using var stranger = app.Browser();
         Assert.Equal(HttpStatusCode.Unauthorized, await stranger.GetAsync("/api/v1/library/maybe-finished").StatusAsync());
@@ -196,20 +196,14 @@ public sealed class MaybeFinishedTests
     {
         await using var app = await StartAsync();
         using var browser = app.Browser();
-        var document = await browser.GetAsync("/api/v1/openapi.json").JsonAsync();
-        var paths = document.GetProperty("paths");
-        string[] StatusesOf(string path, string method) =>
-            [.. paths.GetProperty(path).GetProperty(method).GetProperty("responses").EnumerateObject().Select(response => response.Name).Order()];
-        Assert.Equal(["200", "401"], StatusesOf("/api/v1/library/maybe-finished", "get"));
-        Assert.Equal(["200", "401", "403", "404", "409", "422"], StatusesOf("/api/v1/games/{id}/not-finished", "put"));
-        Assert.Equal(["200", "401", "403", "404"], StatusesOf("/api/v1/games/{id}/not-finished", "delete"));
+        var api = await ApiDescription.ReadAsync(browser);
+        Assert.Equal(["200", "401"], api.Statuses("/api/v1/library/maybe-finished"));
+        Assert.Equal(["200", "401", "403", "404", "409", "422"], api.Statuses("/api/v1/games/{id}/not-finished", "put"));
+        Assert.Equal(["200", "401", "403", "404"], api.Statuses("/api/v1/games/{id}/not-finished", "delete"));
 
-        var schemas = document.GetProperty("components").GetProperty("schemas");
-        string[] Fields(string schema) =>
-            [.. schemas.GetProperty(schema).GetProperty("properties").EnumerateObject().Select(field => field.Name)];
-        Assert.Equal(["games"], Fields("MaybeFinishedResponse"));
-        Assert.Equal(["playtime_seconds", "at"], Fields("NotFinishedResponse"));
-        Assert.Equal(["playtime_seconds", "at"], Fields("NotFinishedRequest"));
+        Assert.Equal(["games"], api.Fields("MaybeFinishedResponse"));
+        Assert.Equal(["playtime_seconds", "at"], api.Fields("NotFinishedResponse"));
+        Assert.Equal(["playtime_seconds", "at"], api.Fields("NotFinishedRequest"));
     }
 
     private static Task<TestApp> StartAsync() => new FakeSteam().StartAppAsync(FakeIgdb.Settings(), new FakeIgdb().Reach);

@@ -18,7 +18,8 @@ public sealed class StatusTests
     [Fact]
     public async Task An_account_sets_a_status_by_hand_for_itself_alone_and_takes_it_away()
     {
-        await using var app = await StartAsync(new TestClock { Now = Now });
+        var clock = new TestClock { Now = Now };
+        await using var app = await StartAsync(clock);
         using var browser = app.Browser();
         // Portal, never launched: no session gives it a status.
         var portal = (await ReadAsync(app, browser))["Portal"];
@@ -34,17 +35,18 @@ public sealed class StatusTests
         Assert.Equal(Status(set), Status(await LibraryGameAsync(browser, portal)));
 
         // The same status again is no change: it keeps its date. Another one is set from now.
+        Assert.Equal(Now, Status(set).Since);
+        clock.Advance(TimeSpan.FromHours(1));
         var again = await browser.PutAsJsonAsync($"/api/v1/games/{portal}/status", new { status = "finished" }).JsonAsync();
         Assert.Equal(Status(set), Status(again));
+        clock.Advance(TimeSpan.FromHours(1));
         var dropped = await browser.PutAsJsonAsync($"/api/v1/games/{portal}/status", new { status = "dropped" }).JsonAsync();
-        Assert.Equal(("dropped", "hand"), (Status(dropped).Value, Status(dropped).SetBy));
-        Assert.True(Status(dropped).Since >= Status(set).Since);
+        Assert.Equal(("dropped", "hand", clock.Now), Status(dropped));
 
-        // Another account sees none.
-        TestDatabase.OpenRegistration();
-        using var other = app.Browser();
-        await other.RegisterAsync("second@example.org");
+        // Another account that owns the same game sees none.
+        using var other = await OtherAccountAsync(app, withSameLibrary: true);
         Assert.Equal((null, null, null), Status(await GameAsync(other, portal)));
+        Assert.Equal(JsonValueKind.Null, (await LibraryGameAsync(other, portal)).GetProperty("status").ValueKind);
 
         // Taken away, twice: the second changes nothing.
         foreach (var _ in new[] { 1, 2 })
@@ -282,32 +284,24 @@ public sealed class StatusTests
     {
         await using var app = await StartAsync(new TestClock { Now = Now });
         using var browser = app.Browser();
-        var document = await browser.GetAsync("/api/v1/openapi.json").JsonAsync();
-        var paths = document.GetProperty("paths");
-        string[] StatusesOf(string path, string method) =>
-            [.. paths.GetProperty(path).GetProperty(method).GetProperty("responses").EnumerateObject().Select(response => response.Name).Order()];
-        Assert.Equal(["200", "401", "403", "404", "422"], StatusesOf("/api/v1/games/{id}/status", "put"));
-        Assert.Equal(["200", "401", "403", "404"], StatusesOf("/api/v1/games/{id}/status", "delete"));
-        Assert.Equal(["200", "401", "403", "404"], StatusesOf("/api/v1/games/{id}/endless", "put"));
-        Assert.Equal(["200", "401", "403", "404"], StatusesOf("/api/v1/games/{id}/endless", "delete"));
-        Assert.Equal(["200", "401", "403", "404", "422"], StatusesOf("/api/v1/games/{id}/favourite", "put"));
-        Assert.Equal(["200", "401", "403", "404"], StatusesOf("/api/v1/games/{id}/favourite", "delete"));
+        var api = await ApiDescription.ReadAsync(browser);
+        Assert.Equal(["200", "401", "403", "404", "422"], api.Statuses("/api/v1/games/{id}/status", "put"));
+        Assert.Equal(["200", "401", "403", "404"], api.Statuses("/api/v1/games/{id}/status", "delete"));
+        Assert.Equal(["200", "401", "403", "404"], api.Statuses("/api/v1/games/{id}/endless", "put"));
+        Assert.Equal(["200", "401", "403", "404"], api.Statuses("/api/v1/games/{id}/endless", "delete"));
+        Assert.Equal(["200", "401", "403", "404", "422"], api.Statuses("/api/v1/games/{id}/favourite", "put"));
+        Assert.Equal(["200", "401", "403", "404"], api.Statuses("/api/v1/games/{id}/favourite", "delete"));
 
-        var schemas = document.GetProperty("components").GetProperty("schemas");
-        string[] Fields(string schema) =>
-            [.. schemas.GetProperty(schema).GetProperty("properties").EnumerateObject().Select(field => field.Name)];
-        Assert.Equal(["status", "endless_since", "not_finished", "favourite_since"], Fields("GameStandingResponse"));
-        Assert.Equal(["value", "set_by", "since"], Fields("GameStatusResponse"));
-        Assert.Equal(["status", "since"], Fields("StatusRequest"));
-        Assert.Equal(["since"], Fields("FavouriteRequest"));
+        Assert.Equal(["status", "endless_since", "not_finished", "favourite_since"], api.Fields("GameStandingResponse"));
+        Assert.Equal(["value", "set_by", "since"], api.Fields("GameStatusResponse"));
+        Assert.Equal(["status", "since"], api.Fields("StatusRequest"));
+        Assert.Equal(["since"], api.Fields("FavouriteRequest"));
 
         // The words are listed, so the front's types know them.
-        string[] Words(string schema, string field) =>
-            [.. schemas.GetProperty(schema).GetProperty("properties").GetProperty(field).GetProperty("enum").EnumerateArray().Select(word => word.GetString() ?? "")];
         string[] statuses = ["to_play", "playing", "paused", "finished", "dropped"];
-        Assert.Equal(statuses, Words("GameStatusResponse", "value"));
-        Assert.Equal(["hand", "play"], Words("GameStatusResponse", "set_by"));
-        Assert.Equal(statuses, Words("StatusRequest", "status"));
+        Assert.Equal(statuses, api.Words("GameStatusResponse", "value"));
+        Assert.Equal(["hand", "play"], api.Words("GameStatusResponse", "set_by"));
+        Assert.Equal(statuses, api.Words("StatusRequest", "status"));
     }
 
     /// <summary>A day that does not move: ten days after Portal 2's last session in the recorded library.</summary>
