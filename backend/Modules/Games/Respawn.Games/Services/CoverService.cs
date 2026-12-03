@@ -382,7 +382,19 @@ public sealed class CoverService(
             var due = await catalogue.ListCoverPathsDueAsync(account.Id, now - CoverSchedule.AskAgainAfter, ct);
             foreach (var some in due.Chunk(Math.Max(1, source.PathsPerRequest)))
             {
-                var said = await source.ReadCoverPathsAsync([.. some.Select(entry => entry.ExternalId)], ct);
+                IReadOnlyDictionary<string, ArtPaths> said;
+                try
+                {
+                    said = await source.ReadCoverPathsAsync([.. some.Select(entry => entry.ExternalId)], ct);
+                }
+                catch (SourceException)
+                {
+                    // No answer at all is not one more answer that left the games out: the count of
+                    // those in a row starts again.
+                    gate.Answered(account.Id);
+                    throw;
+                }
+
                 var setAside = false;
                 if (said.Count > 0)
                 {
