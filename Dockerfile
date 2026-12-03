@@ -10,7 +10,14 @@ RUN npm ci --no-audit --no-fund
 COPY frontend/ ./
 RUN npm run build
 
-# --- Stage 2: publish the host ---
+# --- Stage 2: what the restore reads ---
+# The project files, the lock files and the shared build settings, nothing else: copied from here, the restore
+# below runs again only when one of them changes, not at every change to the sources.
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:11.0@sha256:2794448a07118a6eaf00f29ab5d2bf44928517ce5ff86505a63a69230374f599 AS restore-inputs
+COPY backend/ /src/backend/
+RUN find /src/backend -type f ! -name '*.csproj' ! -name 'packages.lock.json' ! -name 'Directory.Build.*' -delete
+
+# --- Stage 3: publish the host ---
 # Pinned to the BUILD platform, not the target: the publish is portable (no runtime identifier), so
 # its output is architecture-neutral IL plus a runtimes/ folder carrying every native asset. The
 # runtime stage below is what makes the image amd64 or arm64.
@@ -18,16 +25,16 @@ FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:11.0@sha256:2794448a
 WORKDIR /src
 
 # Everything under backend/ but the tests (.dockerignore). --locked-mode: the image is built from the
-# exact package graph the committed lock files describe. The packages are kept in a cache of the
-# builder, so that a change to the sources does not download them again where that cache lasts.
+# exact package graph the committed lock files describe. The packages land in the restore's layer, not in a
+# cache mount: a builder whose cache keeps layers only (the CI's) then has them without downloading them again.
 # No apphost: the image starts the app with `dotnet`, and the one built here is the build platform's.
 COPY global.json ./
+COPY --from=restore-inputs /src/backend/ ./backend/
+RUN dotnet restore backend/Respawn.Host/Respawn.Host.csproj --locked-mode
 COPY backend/ ./backend/
-RUN --mount=type=cache,target=/root/.nuget/packages \
-    dotnet restore backend/Respawn.Host/Respawn.Host.csproj --locked-mode \
-    && dotnet publish backend/Respawn.Host/Respawn.Host.csproj --configuration Release --output /publish --no-restore -p:UseAppHost=false
+RUN dotnet publish backend/Respawn.Host/Respawn.Host.csproj --configuration Release --output /publish --no-restore -p:UseAppHost=false
 
-# --- Stage 3: runtime ---
+# --- Stage 4: runtime ---
 FROM mcr.microsoft.com/dotnet/aspnet:11.0@sha256:ca396ece3f2a2e62c7a03f1d7d710b8bc7e8c9dea5597d091178d9f5bfca13f0
 
 LABEL org.opencontainers.image.title="respawn"
@@ -57,6 +64,12 @@ RUN mkdir /data && chown 10001:10001 /data
 # Any non-root user works: given a data directory, the app writes there and in /tmp only.
 USER 10001:10001
 EXPOSE 8080
+
+# /healthz, asked over a TCP connection of bash's own: the base image has no curl or wget, and adding one
+# for a probe would grow the image for no other use. It answers with no database, so it says the process
+# serves, not that the database is there. An orchestrator with probes of its own (a cluster) ignores this.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+    CMD ["bash", "-c", "port=${ASPNETCORE_HTTP_PORTS%%[;,]*}; exec 3<>/dev/tcp/127.0.0.1/${port:-8080} && printf 'GET /healthz HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && read -r -t 4 status <&3 && [[ $status == HTTP/1.?' 200 '* ]]"]
 
 # Exec form, so the app is PID 1 and stops cleanly on SIGTERM.
 ENTRYPOINT ["dotnet", "Respawn.Host.dll"]
