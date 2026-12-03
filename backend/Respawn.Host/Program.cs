@@ -118,10 +118,11 @@ services.AddOptions<RateLimiterOptions>().Configure(limiter =>
         var http = rejected.HttpContext;
         if (http.GetEndpoint()?.Metadata.GetMetadata<NavigationAttribute>() is { } navigation)
         {
+            // As every navigation goes back: an address of the app (Navigation.Back), which LocalRedirect
+            // checks once more, in an answer no cache keeps.
             http.Response.Headers.CacheControl = "no-store";
-            // A path of this app (Navigation.ReturnPath), which LocalRedirect checks once more.
-            return new ValueTask(Results.LocalRedirect(Navigation.WithOutcome(
-                Navigation.ReturnPath(http.Request.Query[Navigation.ReturnParameter]), navigation.OutcomeParameter, Navigation.Failed))
+            return new ValueTask(Results.LocalRedirect(Navigation.Back(
+                http.Request.Query[Navigation.ReturnParameter], navigation.OutcomeParameter, Navigation.Failed))
                 .ExecuteAsync(http));
         }
 
