@@ -20,24 +20,20 @@ export const AWAITING_SYNC_INTERVAL = 5_000;
 export const FIRST_SYNC_WAIT = 10 * 60_000;
 
 /**
- * How much older than its first sighting an account must be, on the API's clock, to be
- * taken for one linked long ago: a browser's clock may be minutes off, not an hour.
- */
-const LINKED_LONG_AGO = 60 * 60_000;
-
-/**
  * Whether a sync of this account is on its way at `now`: one is running, or the account was
- * just linked and its first reading has not ended yet. The wait is counted on the browser's
- * clock alone, from `unreadSince`, when this front first saw the account never read (`now`
- * when it was not seen before): `linked_at` is the API's clock, and only tells an account
- * linked long ago.
+ * linked less than `FIRST_SYNC_WAIT` before and its first reading has not ended yet. `now` is
+ * a moment on the API's clock, the `answered_at` of the answer the account came with
+ * (`answeredAt`), as `linked_at` is: a browser's clock may be minutes off, and a reload
+ * changes neither.
  */
-export function awaitsSync(account: LinkedAccount, now: number, unreadSince = now): boolean {
+export function awaitsSync(account: LinkedAccount, now: number): boolean {
   const { running, last } = account.sync;
-  if (running) return true;
-  if (last !== null) return false;
-  if (unreadSince - Date.parse(account.linked_at) > LINKED_LONG_AGO) return false;
-  return now - unreadSince < FIRST_SYNC_WAIT;
+  return running || (last === null && now - Date.parse(account.linked_at) < FIRST_SYNC_WAIT);
+}
+
+/** When the API gave this answer, on its own clock: what `awaitsSync` is asked against. */
+export function answeredAt(answer: LinkedAccounts): number {
+  return Date.parse(answer.answered_at);
 }
 
 /** A key of the store, and the linked account it is given to. */
@@ -47,8 +43,8 @@ export interface OwnKey {
 }
 
 /** The last finished run of each account, as one word: it changes when any sync ends. */
-function lastRuns(accounts: LinkedAccount[] | undefined): string {
-  return (accounts ?? []).map((account) => `${account.id}:${account.sync.last?.id}`).join();
+function lastRuns(accounts: LinkedAccount[]): string {
+  return accounts.map((account) => `${account.id}:${account.sync.last?.id}`).join();
 }
 
 /**
@@ -59,17 +55,10 @@ function lastRuns(accounts: LinkedAccount[] | undefined): string {
 export class LinkedAccountQueries {
   private readonly api = inject(Api);
   private readonly client = inject(QueryClient);
-  private readonly seenUnread = new Map<string, number>();
 
   /**
-   * When this front first saw each account never read, on the browser's clock: what the wait
-   * for its first reading is counted from (`awaitsSync`). Not the API's answer, so not kept
-   * with it: one front's own sighting.
-   */
-  readonly unreadSince: ReadonlyMap<string, number> = this.seenUnread;
-
-  /**
-   * The linked accounts, each with the state of its sync. Asked again every few seconds
+   * The linked accounts, each with the state of its sync, and when the API told them on its
+   * own clock (`answeredAt`). Asked again every few seconds
    * while a sync is awaited (`awaitsSync`: never for ever), and that is where the end of one
    * is learnt: the library it read is then stale. The end of a sync is a change from the
    * answer before, so something must keep asking for as long as a library is shown: the
@@ -78,19 +67,16 @@ export class LinkedAccountQueries {
   list() {
     return queryOptions({
       queryKey: linkedAccountKeys.list,
-      queryFn: async (): Promise<LinkedAccount[]> => {
-        const known = this.client.getQueryData<LinkedAccount[]>(linkedAccountKeys.list);
-        const { accounts } = await this.api.get<LinkedAccounts>('/linked-accounts');
-        this.sighted(accounts, Date.now());
-        if (known && lastRuns(known) !== lastRuns(accounts)) this.libraryChanged();
-        return accounts;
+      queryFn: async (): Promise<LinkedAccounts> => {
+        const known = this.client.getQueryData<LinkedAccounts>(linkedAccountKeys.list);
+        const answer = await this.api.get<LinkedAccounts>('/linked-accounts');
+        if (known && lastRuns(known.accounts) !== lastRuns(answer.accounts)) this.libraryChanged();
+        return answer;
       },
-      // "Now" is when the accounts were last told: the screen reads the same moment, so the
-      // answer that ends the wait is also the one it shows.
-      refetchInterval: ({ state }) =>
-        state.data?.some((account) =>
-          awaitsSync(account, state.dataUpdatedAt, this.unreadSince.get(account.id)),
-        )
+      // "Now" is when the API answered: the screen reads the same moment, so the answer that
+      // ends the wait is also the one it shows.
+      refetchInterval: ({ state: { data } }) =>
+        data?.accounts.some((account) => awaitsSync(account, answeredAt(data)))
           ? AWAITING_SYNC_INTERVAL
           : false,
     });
@@ -104,6 +90,7 @@ export class LinkedAccountQueries {
   async neverRead(): Promise<LinkedAccount | undefined> {
     const accounts = await this.client
       .ensureQueryData(this.list())
+      .then((answer) => answer.accounts)
       .catch((): LinkedAccount[] => []);
     return accounts.find((account) => !account.sync.last && !account.sync.running);
   }
@@ -130,8 +117,13 @@ export class LinkedAccountQueries {
       mutationFn: (accountId: string) =>
         this.api.delete<void>(`/linked-accounts/${encodeURIComponent(accountId)}`),
       onSuccess: (_, accountId) => {
-        this.client.setQueryData<LinkedAccount[]>(linkedAccountKeys.list, (known) =>
-          known?.filter((account) => account.id !== accountId),
+        this.client.setQueryData<LinkedAccounts>(
+          linkedAccountKeys.list,
+          (known) =>
+            known && {
+              ...known,
+              accounts: known.accounts.filter((account) => account.id !== accountId),
+            },
         );
         this.libraryChanged();
       },
@@ -160,14 +152,6 @@ export class LinkedAccountQueries {
         this.api.delete<void>(`/linked-accounts/${encodeURIComponent(accountId)}/key`),
       onSettled: () => this.client.invalidateQueries({ queryKey: linkedAccountKeys.list }),
     });
-  }
-
-  /** Notes the accounts seen never read for the first time; one read is no longer awaited. */
-  private sighted(accounts: LinkedAccount[], now: number): void {
-    for (const { id, sync } of accounts) {
-      if (sync.last !== null) this.seenUnread.delete(id);
-      else if (!this.seenUnread.has(id)) this.seenUnread.set(id, now);
-    }
   }
 
   private libraryChanged(): void {

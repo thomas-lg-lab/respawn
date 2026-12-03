@@ -11,6 +11,7 @@ import { provideScreenTitle } from '@app/layout/screen-title';
 import { provideAccountSettings } from '@app/session/account-settings';
 import { provideServerState } from '@app/session/session.providers';
 import type { Language } from '@app/i18n/language';
+import { told } from './linked-accounts';
 import { testTranslations } from './translations';
 
 /** An account as the API describes one. */
@@ -95,7 +96,7 @@ export async function openWithGames(
   await server.answer('/me', ACCOUNT);
   await arrived;
   // The shell asks for the linked accounts on every screen: where the end of a sync is learnt.
-  await server.answer('/linked-accounts', { accounts: [TEST_LINKED_ACCOUNT] });
+  await server.answer('/linked-accounts', told([TEST_LINKED_ACCOUNT]));
   // Left unanswered, the request keeps the app busy: the spec answers it, then waits.
   if (games) {
     await server.answer(LIBRARY_FIRST_PAGE, { total: games.length, offset: 0, limit: 500, games });
@@ -120,7 +121,7 @@ export function api() {
     request,
     answer,
     /** The home opens: it asks which store accounts are linked. None, unless the spec says. */
-    home: (accounts: LinkedAccount[] = []) => answer('/linked-accounts', { accounts }),
+    home: (accounts: LinkedAccount[] = []) => answer('/linked-accounts', told(accounts)),
     async refuse(path: string, status: number, code: string): Promise<void> {
       (await request(path)).flush(
         { error: { code, message: 'In English, for the log.' } },

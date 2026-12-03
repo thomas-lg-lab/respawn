@@ -16,7 +16,7 @@ namespace Respawn.Games.Api;
 [Route("api/v1/linked-accounts")]
 [Produces("application/json")]
 [GamesRefusals]
-public sealed class LinkedAccountsController(ILibraryService library, ISyncService sync, IHostApplicationLifetime app) : ControllerBase
+public sealed class LinkedAccountsController(ILibraryService library, ISyncService sync, IHostApplicationLifetime app, TimeProvider clock) : ControllerBase
 {
     [HttpGet]
     [Authorize]
@@ -28,7 +28,9 @@ public sealed class LinkedAccountsController(ILibraryService library, ISyncServi
         var accounts = await library.GetLinkedAccountsAsync(Caller.Id(User), ct);
         var states = await sync.GetStatesAsync(accounts, ct);
         // Unlinked between the two reads: answered as never read, as it now is.
-        return new([.. accounts.Select(account => LinkedAccountResponse.From(account, states.GetValueOrDefault(account.Id) ?? SyncState.Never))]);
+        return new(
+            [.. accounts.Select(account => LinkedAccountResponse.From(account, states.GetValueOrDefault(account.Id) ?? SyncState.Never))],
+            clock.GetUtcNow());
     }
 
     [HttpDelete("{id:guid}")]

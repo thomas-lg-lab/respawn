@@ -47,7 +47,7 @@
       >
     }
 
-    @if (accounts.data(); as all) {
+    @if (accounts.data()?.accounts; as all) {
       @for (account of all; track account.id) {
         <rs-linked-account
           [account]="account"

@@ -1,7 +1,7 @@
 import type { HttpTestingController } from '@angular/common/http/testing';
 import { MutationObserver, type QueryClient } from '@tanstack/angular-query';
 import { libraryKeys } from '../library/library.queries';
-import type { LinkedAccount } from '../models/models';
+import type { LinkedAccount, LinkedAccounts } from '../models/models';
 import {
   TEST_LINKED_ACCOUNT as ACCOUNT,
   TEST_LIBRARY_STATS,
@@ -12,6 +12,7 @@ import {
   AWAITING_SYNC_INTERVAL,
   FIRST_SYNC_WAIT,
   LinkedAccountQueries,
+  answeredAt,
   awaitsSync,
   linkedAccountKeys,
 } from './linked-accounts.queries';
@@ -24,6 +25,12 @@ const JUST_LINKED: LinkedAccount = {
   linked_at: '2026-11-21T11:59:00Z',
   sync: { running: false, last: null, last_succeeded_at: null },
 };
+
+/** The API's answer: these accounts, told at `at` on its clock. */
+const told = (accounts: LinkedAccount[], at = NOW): LinkedAccounts => ({
+  accounts,
+  answered_at: new Date(at).toISOString(),
+});
 
 /** Another store account of the same owner, linked a moment ago. */
 const JUST_LINKED_ELSEWHERE: LinkedAccount = { ...JUST_LINKED, id: 'elsewhere' };
@@ -42,11 +49,12 @@ describe('LinkedAccountQueries', () => {
 
   const stale = (key: readonly string[]) => client.getQueryState(key)?.isInvalidated;
 
-  it('reads the linked accounts', async () => {
+  it('reads the linked accounts, and when the API told them', async () => {
     const accounts = client.fetchQuery(queries.list());
-    (await request('/api/v1/linked-accounts')).flush({ accounts: [ACCOUNT] });
+    (await request('/api/v1/linked-accounts')).flush(told([ACCOUNT]));
 
-    expect(await accounts).toEqual([ACCOUNT]);
+    expect(await accounts).toEqual(told([ACCOUNT]));
+    expect(answeredAt(await accounts)).toBe(NOW);
   });
 
   it('awaits a sync that runs, and the first one of an account just linked', () => {
@@ -55,85 +63,71 @@ describe('LinkedAccountQueries', () => {
     expect(awaitsSync({ ...ACCOUNT, sync: { ...ACCOUNT.sync, running: true } }, NOW)).toBe(true);
   });
 
-  it('stops awaiting a first reading that left nothing behind, from when it was first seen', () => {
-    expect(awaitsSync(JUST_LINKED, NOW + FIRST_SYNC_WAIT - 1, NOW)).toBe(true);
-    expect(awaitsSync(JUST_LINKED, NOW + FIRST_SYNC_WAIT, NOW)).toBe(false);
+  it('stops awaiting a first reading that left nothing behind, from when it was linked', () => {
+    const linkedAt = Date.parse(JUST_LINKED.linked_at);
+    expect(awaitsSync(JUST_LINKED, linkedAt + FIRST_SYNC_WAIT - 1)).toBe(true);
+    expect(awaitsSync(JUST_LINKED, linkedAt + FIRST_SYNC_WAIT)).toBe(false);
   });
 
-  it("counts the wait on the browser's clock alone, ahead of the API's or not", () => {
-    // The browser's clock runs a quarter of an hour ahead: the account was linked a minute
-    // ago, and the front saw it at once.
-    const ahead = NOW + 15 * 60_000;
-    expect(awaitsSync(JUST_LINKED, ahead, ahead)).toBe(true);
-    expect(awaitsSync(JUST_LINKED, ahead + FIRST_SYNC_WAIT, ahead)).toBe(false);
-  });
-
-  it('awaits nothing of an account linked days ago and never read, first seen now', () => {
+  it('awaits nothing of an account linked days ago and never read', () => {
     const linkedLongAgo = { ...JUST_LINKED, linked_at: '2026-11-18T12:00:00Z' };
-    expect(awaitsSync(linkedLongAgo, NOW, NOW)).toBe(false);
+    expect(awaitsSync(linkedLongAgo, NOW)).toBe(false);
   });
 
-  it('notes when it first saw an account never read, and forgets it once the account is read', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    try {
-      vi.setSystemTime(NOW);
-      const first = client.fetchQuery(queries.list());
-      (await request('/api/v1/linked-accounts')).flush({ accounts: [JUST_LINKED] });
-      await first;
-      // When it was told, on the browser's clock: a fake clock still moves on from NOW.
-      const seenAt = queries.unreadSince.get(JUST_LINKED.id)!;
-      expect(seenAt - NOW).toBeGreaterThanOrEqual(0);
-      expect(seenAt - NOW).toBeLessThan(5_000);
+  describe("on the API's clock", () => {
+    const interval = (data: LinkedAccounts | undefined) =>
+      (
+        queries.list().refetchInterval as (query: {
+          state: { data?: LinkedAccounts };
+        }) => number | false
+      )({ state: { data } });
 
-      vi.setSystemTime(NOW + 60_000);
-      const again = client.fetchQuery({ ...queries.list(), staleTime: 0 });
-      (await request('/api/v1/linked-accounts')).flush({ accounts: [JUST_LINKED] });
-      await again;
-      // Seen again: still awaited from the first time.
-      expect(queries.unreadSince.get(JUST_LINKED.id)).toBe(seenAt);
+    afterEach(() => vi.useRealTimers());
 
-      const read = client.fetchQuery({ ...queries.list(), staleTime: 0 });
-      (await request('/api/v1/linked-accounts')).flush({
-        accounts: [{ ...JUST_LINKED, sync: ACCOUNT.sync }],
-      });
-      await read;
-      expect(queries.unreadSince.size).toBe(0);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
+    it('shows late at once an account linked twenty minutes before a reload', async () => {
+      // A reload: a new front, which never saw the account, asks for it twenty minutes after
+      // it was linked. Its first reading is not awaited for another ten minutes.
+      vi.useFakeTimers({ toFake: ['Date'] });
+      const linkedAt = Date.parse(JUST_LINKED.linked_at);
+      vi.setSystemTime(linkedAt + 20 * 60_000);
+      const accounts = client.fetchQuery(queries.list());
+      (await request('/api/v1/linked-accounts')).flush(told([JUST_LINKED], linkedAt + 20 * 60_000));
+      const answer = await accounts;
 
-  it('asks again every few seconds only while a sync is awaited', async () => {
-    const interval = queries.list().refetchInterval as (query: {
-      state: { data?: LinkedAccount[]; dataUpdatedAt: number };
-    }) => number | false;
-    const told = (data: LinkedAccount[] | undefined, dataUpdatedAt = NOW) =>
-      interval({ state: { data, dataUpdatedAt } });
+      expect(awaitsSync(JUST_LINKED, answeredAt(answer))).toBe(false);
+      expect(interval(answer)).toBe(false);
+    });
 
-    expect(told([JUST_LINKED])).toBe(AWAITING_SYNC_INTERVAL);
-    expect(told([ACCOUNT])).toBe(false);
-    expect(told(undefined, 0)).toBe(false);
+    it("still awaits the first reading when the browser's clock runs a quarter of an hour ahead", async () => {
+      // Linked a minute ago on the API's clock; the browser believes it is sixteen minutes.
+      vi.useFakeTimers({ toFake: ['Date'] });
+      const linkedAt = Date.parse(JUST_LINKED.linked_at);
+      vi.setSystemTime(linkedAt + 16 * 60_000);
+      const accounts = client.fetchQuery(queries.list());
+      (await request('/api/v1/linked-accounts')).flush(told([JUST_LINKED], linkedAt + 60_000));
+      const answer = await accounts;
 
-    // A first reading awaited long enough since the front first saw the account: the
-    // accounts are no longer asked for it.
-    vi.useFakeTimers({ toFake: ['Date'] });
-    try {
-      vi.setSystemTime(NOW);
-      const seen = client.fetchQuery(queries.list());
-      (await request('/api/v1/linked-accounts')).flush({ accounts: [JUST_LINKED] });
-      await seen;
-    } finally {
-      vi.useRealTimers();
-    }
-    const seenAt = queries.unreadSince.get(JUST_LINKED.id)!;
-    expect(told([JUST_LINKED], seenAt + FIRST_SYNC_WAIT - 1)).toBe(AWAITING_SYNC_INTERVAL);
-    expect(told([JUST_LINKED], seenAt + FIRST_SYNC_WAIT)).toBe(false);
+      expect(awaitsSync(JUST_LINKED, answeredAt(answer))).toBe(true);
+      expect(interval(answer)).toBe(AWAITING_SYNC_INTERVAL);
+    });
+
+    it('asks again every few seconds only while a sync is awaited', () => {
+      const linkedAt = Date.parse(JUST_LINKED.linked_at);
+      expect(interval(told([JUST_LINKED]))).toBe(AWAITING_SYNC_INTERVAL);
+      expect(interval(told([ACCOUNT]))).toBe(false);
+      expect(interval(undefined)).toBe(false);
+      // A first reading awaited long enough: the accounts are no longer asked for it.
+      expect(interval(told([JUST_LINKED], linkedAt + FIRST_SYNC_WAIT - 1))).toBe(
+        AWAITING_SYNC_INTERVAL,
+      );
+      expect(interval(told([JUST_LINKED], linkedAt + FIRST_SYNC_WAIT))).toBe(false);
+    });
   });
 
   it('finds the account never read that nothing reads yet', async () => {
     const running = { ...JUST_LINKED, id: 'running', sync: { ...JUST_LINKED.sync, running: true } };
     const found = queries.neverRead();
-    (await request('/api/v1/linked-accounts')).flush({ accounts: [ACCOUNT, running, JUST_LINKED] });
+    (await request('/api/v1/linked-accounts')).flush(told([ACCOUNT, running, JUST_LINKED]));
 
     expect((await found)?.id).toBe(JUST_LINKED.id);
     expect(JUST_LINKED.id).not.toBe('running');
@@ -150,29 +144,29 @@ describe('LinkedAccountQueries', () => {
   });
 
   it('marks the library stale when it learns that a sync ended', async () => {
-    client.setQueryData(linkedAccountKeys.list, [JUST_LINKED]);
+    client.setQueryData(linkedAccountKeys.list, told([JUST_LINKED]));
     client.setQueryData(libraryKeys.stats, TEST_LIBRARY_STATS);
 
     const accounts = client.fetchQuery({ ...queries.list(), staleTime: 0 });
-    (await request('/api/v1/linked-accounts')).flush({ accounts: [ACCOUNT] });
+    (await request('/api/v1/linked-accounts')).flush(told([ACCOUNT]));
     await accounts;
 
     expect(stale(libraryKeys.stats)).toBe(true);
   });
 
   it('leaves the library alone while no sync ended', async () => {
-    client.setQueryData(linkedAccountKeys.list, [ACCOUNT]);
+    client.setQueryData(linkedAccountKeys.list, told([ACCOUNT]));
     client.setQueryData(libraryKeys.stats, TEST_LIBRARY_STATS);
 
     const accounts = client.fetchQuery({ ...queries.list(), staleTime: 0 });
-    (await request('/api/v1/linked-accounts')).flush({ accounts: [ACCOUNT] });
+    (await request('/api/v1/linked-accounts')).flush(told([ACCOUNT]));
     await accounts;
 
     expect(stale(libraryKeys.stats)).toBe(false);
   });
 
   it('syncs now, then asks again for the accounts', async () => {
-    client.setQueryData(linkedAccountKeys.list, [ACCOUNT]);
+    client.setQueryData(linkedAccountKeys.list, told([ACCOUNT]));
     const sync = new MutationObserver(client, queries.syncNow());
 
     const done = sync.mutate(ACCOUNT.id);
@@ -197,7 +191,7 @@ describe('LinkedAccountQueries', () => {
   });
 
   it('unlinks an account: it leaves the list at once and the library is stale', async () => {
-    client.setQueryData(linkedAccountKeys.list, [ACCOUNT, JUST_LINKED_ELSEWHERE]);
+    client.setQueryData(linkedAccountKeys.list, told([ACCOUNT, JUST_LINKED_ELSEWHERE]));
     client.setQueryData(libraryKeys.stats, TEST_LIBRARY_STATS);
     const unlink = new MutationObserver(client, queries.unlink());
 
@@ -207,13 +201,13 @@ describe('LinkedAccountQueries', () => {
     sent.flush(null, { status: 204, statusText: '' });
     await done;
 
-    expect(client.getQueryData(linkedAccountKeys.list)).toEqual([JUST_LINKED_ELSEWHERE]);
+    expect(client.getQueryData(linkedAccountKeys.list)).toEqual(told([JUST_LINKED_ELSEWHERE]));
     expect(stale(linkedAccountKeys.list)).toBe(true);
     expect(stale(libraryKeys.stats)).toBe(true);
   });
 
   it('keeps the account in the list when unlinking is refused', async () => {
-    client.setQueryData(linkedAccountKeys.list, [ACCOUNT]);
+    client.setQueryData(linkedAccountKeys.list, told([ACCOUNT]));
     const unlink = new MutationObserver(client, queries.unlink());
 
     const done = unlink.mutate(ACCOUNT.id).catch((thrown: unknown) => thrown);
@@ -223,11 +217,11 @@ describe('LinkedAccountQueries', () => {
     );
 
     expect(await done).toMatchObject({ status: 503, code: 'database_unavailable' });
-    expect(client.getQueryData(linkedAccountKeys.list)).toEqual([ACCOUNT]);
+    expect(client.getQueryData(linkedAccountKeys.list)).toEqual(told([ACCOUNT]));
   });
 
   it('gives an account its owner’s key, then asks again for the accounts', async () => {
-    client.setQueryData(linkedAccountKeys.list, [ACCOUNT]);
+    client.setQueryData(linkedAccountKeys.list, told([ACCOUNT]));
     const give = new MutationObserver(client, queries.giveKey());
 
     const done = give.mutate({ accountId: ACCOUNT.id, key: 'A1B2' });
@@ -241,7 +235,7 @@ describe('LinkedAccountQueries', () => {
   });
 
   it('takes the owner’s key away, then asks again for the accounts', async () => {
-    client.setQueryData(linkedAccountKeys.list, [{ ...ACCOUNT, has_own_key: true }]);
+    client.setQueryData(linkedAccountKeys.list, told([{ ...ACCOUNT, has_own_key: true }]));
     const remove = new MutationObserver(client, queries.removeKey());
 
     const done = remove.mutate(ACCOUNT.id);

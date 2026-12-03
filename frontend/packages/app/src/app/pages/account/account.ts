@@ -8,6 +8,7 @@ import {
   type LinkedAccount as LinkedStoreAccount,
   LinkedAccountQueries,
   STEAM_LINK_OUTCOME,
+  answeredAt,
   awaitsSync,
   steamLinkAddress,
   steamLinkOutcome,
@@ -114,10 +115,8 @@ export class Account {
 
   /** Whether a sync of this account is on its way: asked here, running, or its first awaited. */
   protected isSyncing(account: LinkedStoreAccount): boolean {
-    return (
-      this.waits('sync', account.id) ||
-      awaitsSync(account, this.accounts.dataUpdatedAt(), this.linked.unreadSince.get(account.id))
-    );
+    const told = this.accounts.data();
+    return this.waits('sync', account.id) || (!!told && awaitsSync(account, answeredAt(told)));
   }
 
   protected isSavingKey(account: LinkedStoreAccount): boolean {
@@ -232,7 +231,7 @@ export class Account {
     if (!key || this.unlinked.has(accountId)) return;
 
     const notice: AccountNotice = { tone: 'warn', key };
-    if (this.accounts.data()?.some((account) => account.id === accountId)) {
+    if (this.accounts.data()?.accounts.some((account) => account.id === accountId)) {
       this.say(accountId, notice);
     } else {
       this.screenNotice.set(notice);

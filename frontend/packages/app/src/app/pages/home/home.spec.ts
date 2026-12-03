@@ -26,7 +26,7 @@ import {
   text,
   type,
 } from '@app/testing/app-testing';
-import { linkedAccount, succeeded } from '@app/testing/linked-accounts';
+import { linkedAccount, succeeded, told } from '@app/testing/linked-accounts';
 import '../../layout/shell';
 import './home';
 import { ago, game } from '@app/testing/games';
@@ -158,7 +158,7 @@ describe('Home', () => {
   ) {
     const { harness, server, arrived } = await start(path);
     await server.answer('/me', ACCOUNT);
-    await server.answer('/linked-accounts', { accounts });
+    await server.answer('/linked-accounts', told(accounts));
     const read = accounts.some((each) => each.sync.last_succeeded_at);
     if (read && stats) await library(server, stats, games, history, years, hero, maybeFinished);
     await arrived;
@@ -172,7 +172,7 @@ describe('Home', () => {
     server: Server,
     accounts: LinkedAccount[],
   ) => {
-    await server.answer('/linked-accounts', { accounts });
+    await server.answer('/linked-accounts', told(accounts));
     await harness.fixture.whenStable();
   };
 
@@ -244,6 +244,30 @@ describe('Home', () => {
     await library(server, STATS);
     await harness.fixture.whenStable();
     expect(title(screen)).toBe('Accueil');
+  });
+
+  it('shows late at once, after a reload, a first reading awaited since twenty minutes', async () => {
+    // A new visit asks for the account twenty minutes after it was linked, on the API's clock.
+    const { screen } = await open([neverRead(null, new Date(Date.now() - 20 * 60_000))]);
+
+    expect(text(screen, 'rs-first-sync p.text-muted')).toContain('n’a pas abouti');
+    expect(button(screen, 'Synchroniser maintenant')).toBeTruthy();
+  });
+
+  it("awaits a first reading whatever the browser's clock says", async () => {
+    // The browser's clock runs a quarter of an hour ahead of the API's, which linked the
+    // account a minute before it answered.
+    const answered = new Date(Date.now() - 15 * 60_000);
+    const linked = new Date(answered.getTime() - 60_000);
+    const { harness, server, arrived } = await start('/');
+    await server.answer('/me', ACCOUNT);
+    await server.answer('/linked-accounts', told([neverRead(null, linked)], answered));
+    await arrived;
+    await harness.fixture.whenStable();
+    const screen = harness.fixture.nativeElement as HTMLElement;
+
+    expect(title(screen)).toBe('Première synchronisation');
+    expect(screen.querySelector('rs-skeleton')).not.toBeNull();
   });
 
   it('asks no reading when the link came back for an account already read', async () => {

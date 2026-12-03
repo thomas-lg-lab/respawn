@@ -121,7 +121,9 @@ public sealed record LibraryEntryResponse(
 }
 
 /// <param name="Accounts">The store accounts linked to the signed-in account, the earliest link first.</param>
-public sealed record LinkedAccountsResponse(IReadOnlyList<LinkedAccountResponse> Accounts);
+/// <param name="AnsweredAt">When the API answered, on its own clock: the moment the other dates of the answer
+/// are to be compared with (how long ago an account was linked), whatever the client's clock says.</param>
+public sealed record LinkedAccountsResponse(IReadOnlyList<LinkedAccountResponse> Accounts, DateTimeOffset AnsweredAt);
 
 /// <param name="Id">The link. A library entry names it as its linked_account_id.</param>
 /// <param name="Source">The store.</param>

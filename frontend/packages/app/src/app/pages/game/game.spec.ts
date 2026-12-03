@@ -20,6 +20,7 @@ import {
   type,
 } from '@app/testing/app-testing';
 import { ago, game } from '@app/testing/games';
+import { told } from '@app/testing/linked-accounts';
 import '../../layout/shell';
 import './game';
 
@@ -152,7 +153,7 @@ describe('Game', () => {
     const { harness, server, arrived } = await start(`/games/${ID}`);
     await server.answer('/me', ACCOUNT);
     await arrived;
-    await server.answer('/linked-accounts', { accounts: [TEST_LINKED_ACCOUNT] });
+    await server.answer('/linked-accounts', told([TEST_LINKED_ACCOUNT]));
     // Left unanswered, a request keeps the app busy: the spec answers it, then waits.
     if (game) {
       await answerAll(server, game, played);
