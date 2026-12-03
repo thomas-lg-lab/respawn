@@ -15,7 +15,9 @@ export type ButtonShape = 'pill' | 'field';
 
 /**
  * A button, on the native element so its type, its `disabled` and its focus stay the
- * browser's: `<button rsButton>` or, for a navigation, `<a rsButton>`.
+ * browser's: `<button rsButton>` or, for a navigation, `<a rsButton>`. One that may be pressed
+ * and then wait is marked `aria-disabled="true"` while it waits, never `disabled`, which would
+ * drop the focus to the page: it looks the same, and its handler ignores the press.
  *
  * An `icon` button shows no text, so it must be named, with `aria-label` or
  * `aria-labelledby`. While developing and in tests an unnamed one is reported on the

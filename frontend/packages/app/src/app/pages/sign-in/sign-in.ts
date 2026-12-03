@@ -14,6 +14,7 @@ import { Banner, Button, Label, Pill, PillGroup } from '@respawn/ui';
 import { injectMutation, injectQuery } from '@tanstack/angular-query';
 import { failureKey } from '@app/errors/failure-message';
 import { LANGUAGES, type Language, LanguageSetting } from '@app/i18n/language';
+import { ScreenTitle } from '@app/layout/screen-title';
 import { RETURN_TO, returnAddress, signInFrom } from '@app/session/return-address';
 import { saidOnce } from '@app/session/said-once';
 import { AccountForm } from './components/account-form';
@@ -127,6 +128,16 @@ export class SignIn {
 
   constructor() {
     saidOnce(inject(Location), this.router, PROVIDER_OUTCOME);
+    // The document is named as the form in view heads itself.
+    inject(ScreenTitle).named(
+      computed(() =>
+        this.view() === 'first-account'
+          ? { key: 'createAccount.firstTitle' }
+          : this.view() === 'create-account'
+            ? { key: 'createAccount.title' }
+            : null,
+      ),
+    );
   }
 
   protected signIn(body: LoginRequest): void {

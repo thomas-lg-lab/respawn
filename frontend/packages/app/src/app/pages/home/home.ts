@@ -1,5 +1,13 @@
 import { Location } from '@angular/common';
-import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
+import {
+  Component,
+  DOCUMENT,
+  ElementRef,
+  computed,
+  inject,
+  linkedSignal,
+  signal,
+} from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { LucideRefreshCw } from '@lucide/angular';
@@ -19,6 +27,7 @@ import { injectMutation, injectQuery } from '@tanstack/angular-query';
 import { formatMoment } from '@app/format/format';
 import { timeTiles } from '@app/games/time-tiles';
 import { LanguageSetting } from '@app/i18n/language';
+import { focusScreen } from '@app/layout/screen-focus';
 import { saidOnce } from '@app/session/said-once';
 import { Activity } from './components/activity';
 import { Backlog, hasBacklog } from './components/backlog';
@@ -111,6 +120,11 @@ export class Home {
   private readonly linked = inject(LinkedAccountQueries);
   private readonly language = inject(LanguageSetting);
   private readonly router = inject(Router);
+  private readonly document = inject(DOCUMENT);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+
+  /** The control a "sync now" was asked from: the focus comes back to it once its refusal is put away. */
+  private asker: HTMLElement | null = null;
 
   protected readonly currentLanguage = this.language.current;
   protected readonly tiles = [0, 1, 2];
@@ -305,12 +319,26 @@ export class Home {
     if (unread) this.read(unread.id, READ_ANYWAY);
   }
 
+  /** Asks for a reading, unless one is running: the button says so, and keeps the focus. */
   protected syncNow(): void {
     const account = this.account();
-    if (account) this.read(account.id);
+    if (!account || this.notice() === 'running') return;
+    const focused = this.document.activeElement;
+    this.asker = focused instanceof HTMLElement && this.host.contains(focused) ? focused : null;
+    this.read(account.id);
   }
 
+  /**
+   * The refusal leaves with the button that put it away: the focus goes back to what asked for
+   * the sync, or else to the screen's "sync now" (a click does not focus a button in every
+   * browser), or else to the screen.
+   */
   protected dismissRefusal(): void {
+    const back = this.asker?.isConnected
+      ? this.asker
+      : this.host.querySelector<HTMLElement>('[data-sync-now]');
+    if (back) back.focus();
+    else focusScreen(this.host.closest('main'));
     this.refused.set(null);
   }
 

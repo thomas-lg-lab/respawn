@@ -17,7 +17,11 @@
   :host(:active) {
     translate: 0 1px;
   }
-  :host(:disabled) {
+  /* Unavailable. A button pressed that becomes unavailable while its request runs is marked
+     `aria-disabled="true"` rather than `disabled`: it keeps the focus, and its handler does
+     nothing meanwhile. */
+  :host(:disabled),
+  :host([aria-disabled='true']) {
     pointer-events: none;
     opacity: 0.5;
   }

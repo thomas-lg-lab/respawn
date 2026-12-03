@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -16,6 +17,7 @@ public sealed class HostTests
     [InlineData("RESPAWN_SESSION_DAYS", "0")]
     [InlineData("RESPAWN_SESSION_DAYS", "99999999")]
     [InlineData("RESPAWN_PASSWORD_MIN_LENGTH", "-1")]
+    [InlineData("RESPAWN_PASSWORD_MIN_LENGTH", "257")] // longer than a request may carry: no password could be chosen
     [InlineData("RESPAWN_LOCKOUT_THRESHOLD", "many")]
     [InlineData("RESPAWN_OIDC_PROVIDERS", "not json")]
     [InlineData("RESPAWN_OIDC_PROVIDERS", """[{"name": "test", "client_id": "respawn"}]""")]
@@ -31,6 +33,10 @@ public sealed class HostTests
         var error = Assert.Throws<FormatException>(() => RespawnSettings.Accounts(Configuration(name, value)));
         Assert.Contains(name, error.Message, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void A_password_may_be_asked_as_long_as_a_request_carries() =>
+        Assert.Equal(256, RespawnSettings.Accounts(Configuration("RESPAWN_PASSWORD_MIN_LENGTH", "256")).PasswordMinLength);
 
     [Theory]
     [InlineData("RESPAWN_SESSION_DAYS", "0")]
@@ -125,6 +131,31 @@ public sealed class HostTests
         Assert.True(await handler.TryHandleAsync(context, new OperationCanceledException(gone.Token), CancellationToken.None));
         Assert.Equal("", logs.Text);
         Assert.Equal(StatusCodes.Status200OK, context.Response.StatusCode); // nothing was written
+    }
+
+    // A body over the server's limit, one sent too slowly, a chunk cut short: the client's mistake,
+    // answered with its status in the one format, and nothing for the log, however often an anonymous
+    // client sends one. (The in-process test server applies none of these limits, so the handler is
+    // given what the server throws.)
+    [Theory]
+    [InlineData(StatusCodes.Status400BadRequest, "Bad Request")]
+    [InlineData(StatusCodes.Status408RequestTimeout, "Request Timeout")]
+    [InlineData(StatusCodes.Status413PayloadTooLarge, "Payload Too Large")]
+    public async Task A_request_the_server_cannot_read_is_answered_as_one_and_not_logged(int status, string message)
+    {
+        using var logs = new LogCollector();
+        using var factory = new LoggerFactory([logs]);
+        var handler = new ApiExceptionHandler(factory.CreateLogger<ApiExceptionHandler>());
+        var context = new DefaultHttpContext();
+        context.Response.Body = new MemoryStream();
+
+        Assert.True(await handler.TryHandleAsync(context, new BadHttpRequestException("unreadable", status), CancellationToken.None));
+
+        Assert.Equal(status, context.Response.StatusCode);
+        context.Response.Body.Position = 0;
+        var error = JsonDocument.Parse(context.Response.Body).RootElement.GetProperty("error");
+        Assert.Equal(("http_error", message), (error.GetProperty("code").GetString(), error.GetProperty("message").GetString()));
+        Assert.Equal("", logs.Text);
     }
 
     [Fact]

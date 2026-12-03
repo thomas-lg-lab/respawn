@@ -79,7 +79,7 @@ public sealed class RegisterRequest
     [Required, StringLength(100)]
     public string DisplayName { get; init; } = "";
 
-    [Required, StringLength(256)]
+    [Required, StringLength(AccountOptions.PasswordMaxLength)]
     public string Password { get; init; } = "";
 }
 
@@ -88,6 +88,6 @@ public sealed class LoginRequest
     [Required, StringLength(320)]
     public string Email { get; init; } = "";
 
-    [Required, StringLength(256)]
+    [Required, StringLength(AccountOptions.PasswordMaxLength)]
     public string Password { get; init; } = "";
 }

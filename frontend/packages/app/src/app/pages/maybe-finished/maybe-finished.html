@@ -98,7 +98,7 @@
     } @else {
       <rs-card class="flex flex-col items-center gap-2 py-7 text-center" data-deck-done>
         @if (given().length) {
-          <h2 class="type-page-title">{{ t('deck.done.title') }}</h2>
+          <h2 class="type-page-title outline-none" tabindex="-1">{{ t('deck.done.title') }}</h2>
           <ul class="flex flex-wrap justify-center gap-x-4 text-muted tabular-nums" data-tally>
             @for (each of counted(); track each.answer) {
               <li [attr.data-count]="each.answer">
@@ -121,15 +121,18 @@
 
     <!-- The last answer, said, and the way to take it back; a game said finished may be made a
          favourite there too, the deck going on meanwhile. -->
-    @if (last(); as said) {
-      <div
-        class="flex items-center justify-between gap-3 type-caption text-muted"
-        role="status"
-        data-last-answer
-      >
-        <span>{{
-          t('deck.said.' + said.answer, { name: said.game.name ?? t('game.unnamed') })
-        }}</span>
+    @let lastGiven = last();
+    @let sentence =
+      lastGiven
+        ? t('deck.said.' + lastGiven.answer, { name: lastGiven.game.name ?? t('game.unnamed') })
+        : '';
+    <!-- What is heard at each answer: the sentence alone, not the buttons beside it. The region is
+         there before the first answer, so that one is heard too. -->
+    <p class="sr-only" role="status" data-last-said>{{ sentence }}</p>
+    @if (lastGiven; as said) {
+      <div class="flex items-center justify-between gap-3 type-caption text-muted" data-last-answer>
+        <!-- Heard from the region above; drawn here. -->
+        <span aria-hidden="true">{{ sentence }}</span>
         <span class="flex shrink-0 items-center gap-4">
           @if (said.answer === 'finished') {
             <button

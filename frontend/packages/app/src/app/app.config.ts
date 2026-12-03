@@ -11,6 +11,7 @@ import { DisplaySettings } from '@respawn/util';
 import { routes } from './app.routes';
 import { FALLBACK_LANGUAGE, LANGUAGES, LanguageSetting, initialLanguage } from './i18n/language';
 import { TranslationLoader } from './i18n/translation-loader';
+import { provideScreenTitle } from './layout/screen-title';
 import { provideAccountSettings } from './session/account-settings';
 import { provideServerState } from './session/session.providers';
 
@@ -19,6 +20,8 @@ export const appConfig: ApplicationConfig = {
     provideBrowserGlobalErrorListeners(),
     // The way back finds a screen scrolled where it was left; any other arrival starts at its top.
     provideRouter(routes, withInMemoryScrolling({ scrollPositionRestoration: 'enabled' })),
+    // Each screen names the document, in the language shown.
+    provideScreenTitle(),
     // Server state: what the API answered, kept and shared between screens. Each feature
     // says how in its `<feature>.queries.ts`.
     provideServerState(),

@@ -13,8 +13,8 @@
         rsButton
         type="button"
         data-registration-change
-        [disabled]="busy()"
-        (click)="open() ? changed.emit(false) : confirm(true)"
+        [attr.aria-disabled]="busy() || null"
+        (click)="change()"
       >
         {{ t(open() ? 'account.registration.close' : 'account.registration.openIt') }}
       </button>

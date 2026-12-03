@@ -113,6 +113,33 @@ describe('Maybe finished', () => {
     ]);
   });
 
+  it('says the last answer alone, and gives the focus to the end of the deck once the buttons go', async () => {
+    const [hades, celeste] = offered();
+    const { harness, server, screen } = await open([hades!, celeste!]);
+    // The region is there, and silent, before the first answer: that one is heard too.
+    expect(text(screen, '[data-last-said][role="status"]')).toBe('');
+
+    answer(screen, 'finished').click();
+    (await server.request(`/games/${hades!.game_id}/status`)).flush(
+      standing({ status: { value: 'finished', set_by: 'hand', since: SINCE } }),
+    );
+    await harness.fixture.whenStable();
+    // The sentence is the live region, not the buttons beside it.
+    expect(text(screen, '[data-last-said][role="status"]')).toBe('Hades : fini.');
+    expect(screen.querySelector('[data-last-answer] [role="status"]')).toBeNull();
+
+    const last = answer(screen, 'not_finished');
+    last.focus();
+    last.click();
+    (await server.request(`/games/${celeste!.game_id}/not-finished`)).flush(
+      standing({ not_finished: { playtime_seconds: 19 * HOUR, at: SINCE } }),
+    );
+    await harness.fixture.whenStable();
+
+    expect(screen.querySelector('[data-answers]')).toBeNull();
+    expect(document.activeElement).toBe(screen.querySelector('[data-deck-done] h2'));
+  });
+
   it('answers each game with a button, then counts what was said', async () => {
     const [hades, celeste, factorio] = offered();
     const { harness, server, screen } = await open([hades!, celeste!, factorio!]);
@@ -417,6 +444,27 @@ describe('Maybe finished', () => {
     server.http.expectNone(() => true);
     expect(card(screen)!.hasAttribute('data-dragging')).toBe(false);
     expect(card(screen)!.getAttribute('data-leaning')).toBeNull();
+  });
+
+  it('gives the focus back to the answers when the last answer is refused', async () => {
+    const [hades] = offered();
+    const { harness, server, screen } = await open([hades!]);
+    const finished = answer(screen, 'finished');
+    finished.focus();
+    finished.click();
+    const sent = await server.request(`/games/${hades!.game_id}/status`);
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(screen.querySelector('[data-deck-done] h2')),
+    );
+
+    sent.flush(
+      { error: { code: 'database_unavailable', message: 'In English, for the log.' } },
+      { status: 503, statusText: '' },
+    );
+    await harness.fixture.whenStable();
+
+    expect(text(screen, '[data-deck-card] [data-name]')).toBe('Hades');
+    expect(document.activeElement).toBe(answer(screen, 'finished'));
   });
 
   it('brings a swiped card back once its answer was refused', async () => {

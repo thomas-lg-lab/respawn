@@ -24,8 +24,9 @@ export class ColumnChart {}
 
 /**
  * One column of a `rs-column-chart`: a bar as tall as `value` is of `max`, the value in
- * words above it (projected) and what it measures under it. The bar is a drawing, hidden
- * from screen readers: the column is read by its words. A value of zero draws no bar.
+ * words above it (projected) and what it measures under it, which is read first. The bar is
+ * a drawing, hidden from screen readers: the column is read by its words. A value of zero
+ * draws no bar.
  */
 @Component({
   selector: 'rs-chart-column',

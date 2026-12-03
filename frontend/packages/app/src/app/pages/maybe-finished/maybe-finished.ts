@@ -1,7 +1,10 @@
 import {
   type AnimationCallbackEvent,
   Component,
+  DOCUMENT,
   ElementRef,
+  Injector,
+  afterNextRender,
   computed,
   inject,
   signal,
@@ -69,6 +72,8 @@ export class MaybeFinished {
   private readonly gameQueries = inject(GameQueries);
   private readonly language = inject(LanguageSetting);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
+  private readonly document = inject(DOCUMENT);
 
   protected readonly currentLanguage = this.language.current;
 
@@ -144,15 +149,38 @@ export class MaybeFinished {
     this.promoted = this.lean();
     this.lean.set(0);
     this.given.update((given) => [...given, said]);
+    if (!this.current()) this.reachEnd();
     void this.sent(this.send(game, answer, true)).then(
       () => this.settled(),
       () => {
+        // The deck had ended on this answer: its card comes back, and so do the buttons.
+        const heading = this.doneHeading();
+        const ended = !!heading && this.document.activeElement === heading;
         this.back = said;
         this.given.update((given) => given.filter((each) => each !== said));
+        if (ended) this.focusAfterRender(`[data-answer="${answer}"]`);
         this.refused.set('answer');
         this.settled();
       },
     );
+  }
+
+  /**
+   * The last card was answered: the buttons that answered it are gone, and the card that says
+   * the deck is done takes the focus, by its heading, so the end is heard.
+   */
+  private reachEnd(): void {
+    this.focusAfterRender('[data-deck-done] h2');
+  }
+
+  private doneHeading(): HTMLElement | null {
+    return this.host.nativeElement.querySelector<HTMLElement>('[data-deck-done] h2');
+  }
+
+  private focusAfterRender(selector: string): void {
+    afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>(selector)?.focus(), {
+      injector: this.injector,
+    });
   }
 
   /**

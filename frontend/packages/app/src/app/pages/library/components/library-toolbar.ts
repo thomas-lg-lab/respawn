@@ -1,4 +1,12 @@
-import { Component, computed, input, output } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  computed,
+  input,
+  output,
+  viewChild,
+  viewChildren,
+} from '@angular/core';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { LucideX } from '@lucide/angular';
 import type { StatusValue } from '@respawn/data';
@@ -178,11 +186,31 @@ export class LibraryToolbar {
     return [...tags, ...storeTags, ...lengths, ...statuses];
   });
 
-  protected drop(chip: Chip): void {
+  /** The first menu, where the focus goes when what was pressed leaves and nothing takes its place. */
+  private readonly firstMenu = viewChild.required(FilterMenu);
+  private readonly chipButtons = viewChildren<string, ElementRef<HTMLElement>>('chip', {
+    read: ElementRef,
+  });
+
+  /**
+   * A chip pressed leaves with its filter: the focus goes to the chip that takes its place, to
+   * the one before when it was the last, or to the first menu when it was alone.
+   */
+  protected drop(chip: Chip, at: number): void {
+    const chips = this.chipButtons();
+    const next = chips[at + 1] ?? chips[at - 1];
+    if (next) next.nativeElement.focus();
+    else this.firstMenu().focus();
     if (chip.tags.length) this.tagsDropped.emit(chip.tags);
     if (chip.storeTags.length) this.storeTagsDropped.emit(chip.storeTags);
     if (chip.lengths.length) this.lengthsDropped.emit(chip.lengths);
     if (chip.statuses.length) this.statusesDropped.emit(chip.statuses);
+  }
+
+  /** "Clear the search" leaves with the search: the focus goes to the first menu, the next control. */
+  protected clearSearch(): void {
+    this.firstMenu().focus();
+    this.searchCleared.emit();
   }
 
   protected pickSort(event: Event): void {

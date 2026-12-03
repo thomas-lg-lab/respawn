@@ -56,6 +56,23 @@ describe('ColumnChart', () => {
     ).toEqual(['100%', '50%', undefined]);
   });
 
+  it('reads each column by what it measures, then by its value', async () => {
+    const fixture = TestBed.createComponent(Host);
+    await fixture.whenStable();
+    const columns = [...(fixture.nativeElement as HTMLElement).querySelectorAll('rs-chart-column')];
+
+    // What is read of each, in order: the bars are hidden.
+    const read = (column: Element) =>
+      [...column.children]
+        .filter((part) => !part.hasAttribute('aria-hidden'))
+        .map((part) => part.textContent.trim());
+    expect(columns.map(read)).toEqual([
+      ['2025', '888 h'],
+      ['2026', '444 h'],
+      ['2027', '0 min'],
+    ]);
+  });
+
   it('draws no bar for nothing', async () => {
     const fixture = TestBed.createComponent(Host);
     await fixture.whenStable();

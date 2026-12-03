@@ -7,6 +7,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import type { LibraryGame, LinkedAccount, SignInOptions, StoreTag } from '@respawn/data';
 import { TEST_ACCOUNT as ACCOUNT, TEST_LINKED_ACCOUNT } from '@respawn/data/testing';
 import { routes } from '@app/app.routes';
+import { provideScreenTitle } from '@app/layout/screen-title';
 import { provideAccountSettings } from '@app/session/account-settings';
 import { provideServerState } from '@app/session/session.providers';
 import type { Language } from '@app/i18n/language';
@@ -39,6 +40,7 @@ export function configureApp(
     imports: [testTranslations(language)],
     providers: [
       provideRouter(screens),
+      provideScreenTitle(),
       provideHttpClient(),
       provideHttpClientTesting(),
       provideServerState(),

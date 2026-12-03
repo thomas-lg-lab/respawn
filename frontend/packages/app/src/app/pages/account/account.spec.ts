@@ -205,7 +205,10 @@ describe('Account', () => {
     // The second reading did not take the first one's place. Not `whenStable`: the screen is
     // not at rest while a reading is on its way.
     await vi.waitFor(() =>
-      expect(cards().map((one) => syncNow(one).disabled)).toEqual([true, true]),
+      expect(cards().map((one) => syncNow(one).getAttribute('aria-disabled'))).toEqual([
+        'true',
+        'true',
+      ]),
     );
 
     first.flush(
@@ -218,12 +221,34 @@ describe('Account', () => {
     await vi.waitFor(() =>
       expect(text(card(0), '[data-notice]')).toContain('Réessayez dans une minute'),
     );
-    expect(cards().map((one) => syncNow(one).disabled)).toEqual([false, true]);
+    expect(cards().map((one) => syncNow(one).getAttribute('aria-disabled'))).toEqual([
+      null,
+      'true',
+    ]);
 
     second.flush(TEST_SYNC_RUN);
     await told([linkedAccount(), other]);
     expect(text(card(0), '[data-notice]')).toContain('Réessayez dans une minute');
-    expect(cards().map((one) => syncNow(one).disabled)).toEqual([false, false]);
+    expect(cards().map((one) => syncNow(one).getAttribute('aria-disabled'))).toEqual([null, null]);
+  });
+
+  it('keeps the focus on "sync now" while its sync runs, and asks no second one', async () => {
+    const { screen, server, told } = await open([linkedAccount()]);
+    const syncNow = screen.querySelector<HTMLElement>('[data-sync-now]')!;
+
+    syncNow.focus();
+    syncNow.click();
+    const sent = await server.request(SYNC);
+    // Not `whenStable`: the screen is not at rest while a reading is on its way.
+    await vi.waitFor(() => expect(syncNow.getAttribute('aria-disabled')).toBe('true'));
+    expect(document.activeElement).toBe(syncNow);
+
+    syncNow.click();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(server.http.match(`/api/v1${SYNC}`)).toEqual([]);
+
+    sent.flush(TEST_SYNC_RUN);
+    await told([linkedAccount()]);
   });
 
   it('says on the screen that an account is no longer there, once its card is gone', async () => {
@@ -251,7 +276,7 @@ describe('Account', () => {
     const sent = await server.request(LINKED);
 
     await vi.waitFor(() =>
-      expect(screen.querySelector<HTMLButtonElement>('[data-sync-now]')!.disabled).toBe(true),
+      expect(screen.querySelector('[data-sync-now]')!.getAttribute('aria-disabled')).toBe('true'),
     );
     expect(screen.querySelector<HTMLButtonElement>('[data-key-remove]')!.disabled).toBe(true);
 
@@ -350,6 +375,13 @@ describe('Account', () => {
     click(screen, '[data-registration-confirm]');
     const sent = await server.request('/instance/registration');
     expect(sent.request.body).toEqual({ open: true });
+    // The button that took the confirmation's place has the focus while the change is on its
+    // way, and a press on it meanwhile asks nothing.
+    const change = screen.querySelector<HTMLElement>('[data-registration-change]')!;
+    await vi.waitFor(() => expect(change.getAttribute('aria-disabled')).toBe('true'));
+    await vi.waitFor(() => expect(document.activeElement).toBe(change));
+    change.click();
+    expect(screen.querySelector('[data-registration-warning]')).toBeNull();
     sent.flush(null, { status: 204, statusText: '' });
     await harness.fixture.whenStable();
 
