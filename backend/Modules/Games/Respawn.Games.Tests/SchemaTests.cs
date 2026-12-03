@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Respawn.Games.Infrastructure.Persistence;
 using Respawn.Testing;
+using ApiWords = Respawn.Games.Api.SyncWords;
 
 namespace Respawn.Games.Tests;
 
@@ -48,6 +49,30 @@ public sealed class SchemaTests
         await SaveAsync(app, Snapshot(null));
         await SaveAsync(app, Snapshot(account.Id));
         Assert.Equal(PostgresErrorCodes.ForeignKeyViolation, await RefusalAsync(app, Snapshot(Guid.CreateVersion7())));
+    }
+
+    [Fact]
+    public void Every_word_of_a_sync_is_the_same_in_the_table_and_in_the_api()
+    {
+        // Two tables on purpose, the table's words and the API's, which may part one day: until then,
+        // a value added to one only would make the first run that has it fail to be kept, or answered.
+        foreach (var trigger in Enum.GetValues<SyncTrigger>())
+        {
+            Assert.Equal((SyncWords.Of(trigger), trigger), (ApiWords.Of(trigger), SyncWords.Trigger(SyncWords.Of(trigger))));
+            Assert.InRange(SyncWords.Of(trigger).Length, 1, SyncWords.MaxLength);
+        }
+
+        foreach (var outcome in Enum.GetValues<SyncOutcome>())
+        {
+            Assert.Equal((SyncWords.Of(outcome), outcome), (ApiWords.Of(outcome), SyncWords.Outcome(SyncWords.Of(outcome))));
+            Assert.InRange(SyncWords.Of(outcome).Length, 1, SyncWords.MaxLength);
+        }
+
+        foreach (var error in Enum.GetValues<SourceError>())
+        {
+            Assert.Equal((SyncWords.Of(error), error), (ApiWords.Of(error), SyncWords.Error(SyncWords.Of(error))));
+            Assert.InRange(SyncWords.Of(error).Length, 1, SyncWords.MaxLength);
+        }
     }
 
     [Fact]

@@ -67,6 +67,10 @@ public partial class _20261127120440_CoverChoices : Migration
             name: "cover_choices",
             schema: "games");
 
+        // Written by hand: a game had one image of a kind before, its own, and the key comes back to
+        // say so; the images kept in a source's slot go, their files with the next refresh.
+        migrationBuilder.Sql("DELETE FROM games.images WHERE slot <> ''");
+
         migrationBuilder.DropPrimaryKey(
             name: "pk_images",
             schema: "games",

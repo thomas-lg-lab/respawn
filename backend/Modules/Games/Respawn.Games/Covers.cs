@@ -112,12 +112,39 @@ public static class CoverSchedule
     /// <summary>How long a linked account's store is left alone after it was asked, whatever came of
     /// it: a store that fails is not asked again at every turn.</summary>
     public static readonly TimeSpan RetryAfter = TimeSpan.FromHours(1);
+
+    /// <summary>How many answers in a row may name none of the games they were asked about before those
+    /// games are kept as having no place said, to be asked again after <see cref="AskAgainAfter"/>: a
+    /// batch the store leaves out of every answer must not be due again every hour for ever.</summary>
+    public const int EmptyBeforeSetAside = 3;
 }
 
 /// <summary>The questions on their way, in this process, and when each linked account's store was last
-/// asked: one at a time per account, and not again before <see cref="CoverSchedule.RetryAfter"/>. A
-/// restart forgets it, and asks once more.</summary>
-public sealed class CoverGate : Gate<Guid>;
+/// asked: one at a time per account, and not again before <see cref="CoverSchedule.RetryAfter"/>; and
+/// how many of its answers in a row named none of the games asked about. A restart forgets it, and asks
+/// once more.</summary>
+public sealed class CoverGate : Gate<Guid>
+{
+    private readonly Dictionary<Guid, int> _empty = [];
+
+    /// <summary>One more answer that named none of the games: how many in a row now.</summary>
+    public int Empty(Guid linkedAccountId)
+    {
+        lock (_empty)
+        {
+            return _empty[linkedAccountId] = _empty.GetValueOrDefault(linkedAccountId) + 1;
+        }
+    }
+
+    /// <summary>An answer that named some games, or a batch set aside: the count starts again.</summary>
+    public void Answered(Guid linkedAccountId)
+    {
+        lock (_empty)
+        {
+            _empty.Remove(linkedAccountId);
+        }
+    }
+}
 
 /// <summary>The image of a kind the game database gives a game, as far as the catalogue knows it: its
 /// cover, or its artwork for the wide image (<see cref="ImageKinds"/>).</summary>

@@ -20,8 +20,16 @@ internal static class Details
 {
     /// <summary>What happened, in a connector's words, cut to what is kept of it
     /// (<see cref="Limits.SyncDetail"/>).</summary>
-    public static string? Cut(string? detail) =>
-        detail is { Length: > Limits.SyncDetail } ? detail[..Limits.SyncDetail] : detail;
+    public static string? Cut(string? detail) => detail is null ? null : Texts.Cut(detail, Limits.SyncDetail);
+}
+
+internal static class Texts
+{
+    /// <summary>A text cut to at most <paramref name="max"/> UTF-16 units, on a whole character: a
+    /// character outside the first plane is two units, and keeping the first alone leaves a text that
+    /// is no UTF-8, which PostgreSQL refuses.</summary>
+    public static string Cut(string text, int max) =>
+        text.Length <= max ? text : text[..(char.IsHighSurrogate(text[max - 1]) ? max - 1 : max)];
 }
 
 internal static class OwnedGames

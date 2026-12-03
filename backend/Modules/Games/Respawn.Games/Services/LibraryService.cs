@@ -536,6 +536,6 @@ public sealed class LibraryService(
         }
 
         var trimmed = name.Trim();
-        return trimmed.Length > max ? trimmed[..max] : trimmed;
+        return Texts.Cut(trimmed, max);
     }
 }

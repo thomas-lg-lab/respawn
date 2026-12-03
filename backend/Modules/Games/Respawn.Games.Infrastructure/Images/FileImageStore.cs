@@ -8,7 +8,9 @@ namespace Respawn.Games.Infrastructure.Images;
 /// <c>images/&lt;kind&gt;/&lt;source&gt;/&lt;key&gt;.&lt;extension&gt;</c>, written in <c>images/tmp</c> then moved
 /// into place, so a reader finds a whole file or none. A file is never written over with other bytes:
 /// its name says what it holds (<see cref="ImageName"/>), and a refreshed image that changed is a new
-/// file. One folder per source, so that what a source asks to be removed goes with its folder.
+/// file. One folder per source, so that what a source asks to be removed goes with its folder. A file
+/// that is there and cannot be read (a data directory restored with other owners) is the one exception:
+/// its image is fetched again and written over it.
 /// </summary>
 public sealed partial class FileImageStore(string directory, ILogger<FileImageStore> logger) : IImageStore
 {
@@ -16,6 +18,10 @@ public sealed partial class FileImageStore(string directory, ILogger<FileImageSt
 
     /// <summary>Whether the last write failed: a trouble is said once in the log, not at each image.</summary>
     private int _troubled;
+
+    /// <summary>The kept files that could not be read, until they are written over: the trouble is said
+    /// when the first one is found, not at each image nor at each request.</summary>
+    private readonly HashSet<string> _unreadable = [];
 
     /// <summary>The data directory, as it was given.</summary>
     public string Directory => directory;
@@ -58,8 +64,19 @@ public sealed partial class FileImageStore(string directory, ILogger<FileImageSt
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // Fetched again from its source, and written again.
-            LogUnreadable(logger, image.Tag, ex.Message);
+            // Fetched again from its source, and written over it.
+            bool first;
+            lock (_unreadable)
+            {
+                first = _unreadable.Count == 0;
+                _unreadable.Add(path);
+            }
+
+            if (first)
+            {
+                LogUnreadable(logger, image.Tag, ex.Message);
+            }
+
             return Task.FromResult<Stream?>(null);
         }
     }
@@ -72,8 +89,8 @@ public sealed partial class FileImageStore(string directory, ILogger<FileImageSt
         }
 
         // The same name holds the same bytes, and a file is only ever moved into place whole: one that
-        // is there already needs no second write.
-        if (File.Exists(path))
+        // is there already needs no second write, unless it could not be read.
+        if (File.Exists(path) && !Unreadable(path))
         {
             return true;
         }
@@ -85,8 +102,14 @@ public sealed partial class FileImageStore(string directory, ILogger<FileImageSt
             await File.WriteAllBytesAsync(written, bytes, ct);
             System.IO.Directory.CreateDirectory(Path.GetDirectoryName(path)!);
 
-            // Overwritten only by a write of the same image that got there first, with the same bytes.
+            // Overwritten only by a write of the same image that got there first, with the same bytes,
+            // or over a file that could not be read.
             File.Move(written, path, overwrite: true);
+            lock (_unreadable)
+            {
+                _unreadable.Remove(path);
+            }
+
             if (Interlocked.Exchange(ref _troubled, 0) == 1)
             {
                 LogWritable(logger);
@@ -116,10 +139,25 @@ public sealed partial class FileImageStore(string directory, ILogger<FileImageSt
         if (PathOf(image) is { } path)
         {
             Remove(path);
+
+            // A file that could not be read and is gone is no longer one: left known, it would keep the
+            // next unreadable file found from being said.
+            lock (_unreadable)
+            {
+                _unreadable.Remove(path);
+            }
         }
     }
 
     private string Temporary => Path.Combine(_images, "tmp");
+
+    private bool Unreadable(string path)
+    {
+        lock (_unreadable)
+        {
+            return _unreadable.Contains(path);
+        }
+    }
 
     /// <summary>Where an image's file is; null for a name that cannot be one, which no file has.</summary>
     private string? PathOf(ImageName image) =>
@@ -154,6 +192,6 @@ public sealed partial class FileImageStore(string directory, ILogger<FileImageSt
     [LoggerMessage(Level = LogLevel.Information, Message = "covers are written to the data directory again")]
     private static partial void LogWritable(ILogger logger);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "a kept image cannot be read, it is fetched again: {Image}: {Reason}")]
+    [LoggerMessage(Level = LogLevel.Warning, Message = "a kept image cannot be read, it is fetched again and written over, and the others found so are not said: {Image}: {Reason}")]
     private static partial void LogUnreadable(ILogger logger, string image, string reason);
 }
