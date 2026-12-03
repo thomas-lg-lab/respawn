@@ -336,6 +336,7 @@ internal static class ProviderCalls
     public static string Landing(this HttpResponseMessage response)
     {
         Assert.Equal(HttpStatusCode.Found, response.StatusCode);
+        Assert.Equal("no-store", response.Headers.CacheControl?.ToString());
         return response.Headers.Location!.OriginalString;
     }
 }

@@ -148,7 +148,6 @@ internal static class ProviderSignIn
     private static async Task OnProvenAsync(TicketReceivedContext context)
     {
         var http = context.HttpContext;
-        var back = Navigation.ReturnPath(context.ReturnUri);
         string? outcome;
         try
         {
@@ -178,8 +177,9 @@ internal static class ProviderSignIn
             outcome = "failed";
         }
 
-        context.Response.Headers.CacheControl = "no-store";
-        context.Response.Redirect(outcome is null ? back : Navigation.WithOutcome(back, OutcomeParameter, outcome));
+        await GoBack(http, outcome is null
+            ? Navigation.ReturnPath(context.ReturnUri)
+            : Navigation.Back(context.ReturnUri, OutcomeParameter, outcome));
         context.HandleResponse();
     }
 
@@ -239,16 +239,17 @@ internal static class ProviderSignIn
     }
 
     /// <summary>The provider turned the visitor away (its own policy, or the visitor said no).</summary>
-    private static Task OnDenied(AccessDeniedContext context)
+    private static async Task OnDenied(AccessDeniedContext context)
     {
         Log(context.HttpContext).LogInformation("a sign-in through {Scheme} was denied by the provider", context.Scheme.Name);
-        return GoBack(context.HttpContext, context.Properties, "denied", context.HandleResponse);
+        await GoBack(context.HttpContext, Navigation.Back(context.Properties?.RedirectUri, OutcomeParameter, "denied"));
+        context.HandleResponse();
     }
 
     /// <summary>Nothing was proven: the answer did not hold (the state, the nonce, the token), the visitor
     /// came back in another browser, or the provider could not be asked. The front is told which of the
     /// two it can act on: nothing was proven, or the provider did not answer and trying again may work.</summary>
-    private static Task OnFailure(RemoteFailureContext context)
+    private static async Task OnFailure(RemoteFailureContext context)
     {
         var unavailable = Navigation.NotAnswering(context.Failure);
         if (unavailable)
@@ -270,15 +271,17 @@ internal static class ProviderSignIn
             properties = format.Unprotect(state);
         }
 
-        return GoBack(context.HttpContext, properties, unavailable ? Unavailable : "failed", context.HandleResponse);
+        await GoBack(context.HttpContext, Navigation.Back(properties?.RedirectUri, OutcomeParameter, unavailable ? Unavailable : "failed"));
+        context.HandleResponse();
     }
 
-    private static Task GoBack(HttpContext http, AuthenticationProperties? properties, string outcome, Action handled)
+    /// <summary>The one way back to the app at the end of a navigation, whatever its outcome: an address
+    /// of the app (<see cref="Navigation.Back"/>), which the redirect checks once more, and an answer no
+    /// cache keeps.</summary>
+    internal static Task GoBack(HttpContext http, string address)
     {
         http.Response.Headers.CacheControl = "no-store";
-        http.Response.Redirect(Navigation.WithOutcome(Navigation.ReturnPath(properties?.RedirectUri), OutcomeParameter, outcome));
-        handled();
-        return Task.CompletedTask;
+        return Results.LocalRedirect(address).ExecuteAsync(http);
     }
 
     /// <summary>What a provider that could not be asked comes down to, in one line: the first cause of the

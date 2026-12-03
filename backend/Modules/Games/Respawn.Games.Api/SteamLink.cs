@@ -74,8 +74,16 @@ internal static partial class SteamLink
     /// <summary>An address of the app to send the browser back to (<see cref="Navigation.ReturnPath"/>).</summary>
     public static string ReturnPath(string? asked) => Navigation.ReturnPath(asked);
 
-    /// <summary>The address with the link's outcome on it, once.</summary>
-    public static string WithOutcome(string path, string outcome) => Navigation.WithOutcome(path, OutcomeParameter, outcome);
+    /// <summary>The way back to the app with the link's outcome (<see cref="Navigation.Back"/>).</summary>
+    public static string Back(string? returnTo, string outcome) => Navigation.Back(returnTo, OutcomeParameter, outcome);
+
+    /// <summary>The one way back to the app at the end of a navigation, whatever its outcome: an address
+    /// of the app, which the redirect checks once more, and an answer no cache keeps.</summary>
+    internal static Task GoBack(HttpContext http, string address)
+    {
+        http.Response.Headers.CacheControl = "no-store";
+        return Results.LocalRedirect(address).ExecuteAsync(http);
+    }
 
     /// <summary>The SteamID of a claimed identifier, when it is one of Steam's: the library checks
     /// the answer with Steam, not the shape of the identifier it proves. Steam has written it with
@@ -87,7 +95,6 @@ internal static partial class SteamLink
     /// goes back to the front with the outcome. No session is opened.</summary>
     private static async Task OnProvenAsync(TicketReceivedContext context)
     {
-        var back = ReturnPath(context.ReturnUri);
         string outcome;
         try
         {
@@ -101,8 +108,7 @@ internal static partial class SteamLink
             outcome = "failed";
         }
 
-        context.Response.Headers.CacheControl = "no-store";
-        context.Response.Redirect(WithOutcome(back, outcome));
+        await GoBack(context.HttpContext, Back(context.ReturnUri, outcome));
         context.HandleResponse();
     }
 
@@ -149,7 +155,7 @@ internal static partial class SteamLink
     /// <summary>Steam did not prove anything: the visitor gave up there, the answer was not Steam's,
     /// the state did not come back, or Steam could not be asked. The front is told which of the two
     /// it can act on: nothing was proven, or Steam did not answer and trying again may work.</summary>
-    private static Task OnFailure(RemoteFailureContext context)
+    private static async Task OnFailure(RemoteFailureContext context)
     {
         var unavailable = Navigation.NotAnswering(context.Failure);
         if (unavailable)
@@ -171,10 +177,8 @@ internal static partial class SteamLink
             properties = format.Unprotect(state);
         }
 
-        context.Response.Headers.CacheControl = "no-store";
-        context.Response.Redirect(WithOutcome(ReturnPath(properties?.RedirectUri), unavailable ? "unavailable" : "failed"));
+        await GoBack(context.HttpContext, Back(properties?.RedirectUri, unavailable ? "unavailable" : "failed"));
         context.HandleResponse();
-        return Task.CompletedTask;
     }
 
     private static ILogger Log(HttpContext http) =>
