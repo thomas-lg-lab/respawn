@@ -52,8 +52,12 @@ internal sealed class EfUnitOfWork(GamesDbContext db) : IUnitOfWork
                     return new ExecutionResult<T>(false, default!);
                 }
 
+                // Asked once the catalogue's lock is free: the attempt holds it until it ends, so a
+                // commit still under way on the server is waited for rather than read as "in progress",
+                // which would run the work again once it lands. The statement is a transaction of its
+                // own, and lets the lock go when it ends.
                 var status = await db.Database
-                    .SqlQuery<string?>($"SELECT pg_xact_status({id}::text::xid8) AS \"Value\"")
+                    .SqlQuery<string?>($"SELECT pg_xact_status({id}::text::xid8) AS \"Value\" FROM pg_advisory_xact_lock({CatalogueLock})")
                     .SingleAsync(token);
                 return new ExecutionResult<T>(status == "committed", attempt.Result);
             },

@@ -564,6 +564,28 @@ public sealed class SyncTests
     }
 
     [Fact]
+    public async Task A_commit_still_under_way_when_its_answer_is_lost_is_waited_for_not_made_again()
+    {
+        var (steam, clock, underWay) = (new FakeSteam(), new TestClock(), new CommitUnderWay(TestDatabase.Url));
+        await using var app = await steam.StartAppAsync(null, services =>
+        {
+            services.AddSingleton<TimeProvider>(clock);
+            services.ConfigureDbContext<GamesDbContext>(options => options.AddInterceptors(underWay));
+        });
+        using var browser = app.Browser();
+        await LinkAsync(app, browser);
+
+        // Asked about at once, the transaction is still in progress: it is waited for, found committed,
+        // and the reading is not made a second time once it lands.
+        underWay.Next();
+        Assert.Equal(1, await TurnAsync(app));
+        await underWay.Ended;
+        await using var scope = app.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
+        Assert.Equal((1, 1), (await db.RawSnapshots.CountAsync(), await db.SyncRuns.CountAsync()));
+    }
+
+    [Fact]
     public async Task A_text_cut_to_its_column_is_cut_on_a_whole_character()
     {
         var (store, clock) = (new OtherStore(), new TestClock());
@@ -966,7 +988,6 @@ public sealed class SyncTests
         };
     }
 
-    /// <summary>The runs cannot be written, and none was ever kept.</summary>
     /// <summary>Loses the connection once a transaction is committed, before the app hears of it, as a
     /// network that drops at that moment would: the next commit once <see cref="Next"/> is called.</summary>
     private sealed class LostCommit : DbTransactionInterceptor
@@ -985,12 +1006,75 @@ public sealed class SyncTests
                 : Task.CompletedTask;
     }
 
+    /// <summary>A commit whose answer is lost while the server is still making it, once <see cref="Next"/>
+    /// is called: the unit of work is told the id of another transaction, which holds the catalogue's
+    /// lock and ends, committed, a moment after the answer is lost, as the commit under way would.</summary>
+    private sealed class CommitUnderWay(string url) : DbCommandInterceptor, IDbTransactionInterceptor
+    {
+        /// <summary>Takes the catalogue's advisory lock (7306) as the unit of work does, and says the id
+        /// of the transaction that holds it.</summary>
+        private const string Take = "SELECT pg_current_xact_id()::text::bigint FROM pg_advisory_xact_lock(7306)";
+
+        private int _armed;
+
+        private int _lose;
+
+        private NpgsqlConnection? _other;
+
+        private NpgsqlTransaction? _underWay;
+
+        /// <summary>The other transaction's end, once the answer was lost.</summary>
+        public Task Ended { get; private set; } = Task.CompletedTask;
+
+        public void Next() => Interlocked.Exchange(ref _armed, 1);
+
+        public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.Contains("pg_current_xact_id", StringComparison.Ordinal)
+                && Interlocked.CompareExchange(ref _armed, 0, 1) == 1)
+            {
+                _other = TestDatabase.Open(url);
+                _underWay = await _other.BeginTransactionAsync(cancellationToken);
+                await using var take = new NpgsqlCommand(Take, _other, _underWay);
+                var id = (long)(await take.ExecuteScalarAsync(cancellationToken))!;
+                command.CommandText = "SELECT @id AS \"Value\"";
+                command.Parameters.Clear();
+                command.Parameters.Add(new NpgsqlParameter<long>("id", id));
+                Interlocked.Exchange(ref _lose, 1);
+            }
+
+            return result;
+        }
+
+        public Task TransactionCommittedAsync(
+            DbTransaction transaction, TransactionEndEventData eventData, CancellationToken cancellationToken = default)
+        {
+            if (Interlocked.CompareExchange(ref _lose, 0, 1) != 1)
+            {
+                return Task.CompletedTask;
+            }
+
+            Ended = EndAsync();
+            throw new NpgsqlException("the connection was lost at the commit", new IOException("connection reset"));
+        }
+
+        private async Task EndAsync()
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(500));
+            await _underWay!.CommitAsync();
+            await _underWay.DisposeAsync();
+            await _other!.DisposeAsync();
+        }
+    }
+
     /// <summary>Whether the runs cannot be written, for the scopes made after it changed.</summary>
     private sealed class RunsSwitch
     {
         public volatile bool Failing = true;
     }
 
+    /// <summary>The runs cannot be written, and none was ever kept.</summary>
     private sealed class FailingRuns : ISyncRunStore
     {
         public Task AddAsync(SyncRun run, CancellationToken ct) => throw new InvalidOperationException("the run cannot be written");
