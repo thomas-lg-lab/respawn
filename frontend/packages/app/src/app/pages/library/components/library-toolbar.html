@@ -27,7 +27,7 @@
       <p class="min-w-0 font-medium wrap-anywhere" role="status" data-searched>
         {{ t('searched', { title: search() }) }}
       </p>
-      <button rsButton type="button" data-search-clear (click)="searchCleared.emit()">
+      <button rsButton type="button" data-search-clear (click)="clearSearch()">
         {{ t('clearSearch') }}
       </button>
     }
@@ -87,16 +87,17 @@
     </div>
     @if (chips().length) {
       <ul class="flex flex-wrap gap-2">
-        @for (chip of chips(); track chip.key) {
+        @for (chip of chips(); track chip.key; let at = $index) {
           <li>
             <button
               rsButton
               type="button"
               class="min-h-9 gap-1.5 bg-surface ps-3.5 pe-2.5"
+              #chip
               [attr.data-chip]="chip.key"
               [attr.title]="chip.full"
               [aria-label]="t('filters.remove', { label: chip.full ?? t(chip.label) })"
-              (click)="drop(chip)"
+              (click)="drop(chip, at)"
             >
               {{ chip.full ? chip.label : t(chip.label) }}
               <svg lucideX class="size-3.5" [strokeWidth]="2.2"></svg>

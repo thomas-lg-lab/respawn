@@ -89,6 +89,13 @@
   `input()`, `model()`), a singleton is a `@Service()`, dependencies come from `inject()`, host bindings go in
   `host`. Tests use Vitest's globals and wait with `await fixture.whenStable()` rather than forcing
   `detectChanges()`. Check angular.dev before reaching for an older idiom.
+- **A screen and the focus.** A route's `title` is the translation key of the screen's name: `ScreenTitle`, the
+  router's title strategy, writes the document's title from it in the language shown; a screen never writes it
+  (a game's page only lends its name, with `named()`). Once another screen is shown, the root puts the focus on
+  its `main` with `focusScreen`, which makes it focusable for that moment only: a `main` left focusable would
+  take the focus of every click on plain text, and close the menus open in it. A control that leaves when pressed hands the focus to what takes its place; a button that
+  waits after a press is `aria-disabled="true"` with a guard in its handler, never `disabled`, which drops the
+  focus to the page.
 - **Smart and dumb components.** A screen (`pages/x/x.ts`) or the shell is where the API, the router and the
   settings are injected; what it draws is made of components that only take inputs and emit outputs
   (`pages/x/components/`, `components/` when shared, `packages/ui` when it knows nothing of the app). A

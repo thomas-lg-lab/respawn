@@ -23,6 +23,7 @@
 
   @switch (view()) {
     @case ('loading') {
+      <h1 class="type-page-title">{{ t('home.title') }}</h1>
       <p class="text-muted" role="status">{{ t('home.loading') }}</p>
     }
     @case ('unavailable') {
@@ -59,7 +60,7 @@
             type="button"
             data-sync-now
             [aria-label]="t('home.sync.now')"
-            [disabled]="notice() === 'running'"
+            [attr.aria-disabled]="notice() === 'running' || null"
             (click)="syncNow()"
           >
             <svg lucideRefreshCw class="size-icon"></svg>

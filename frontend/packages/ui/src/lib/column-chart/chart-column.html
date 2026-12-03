@@ -1,7 +1,8 @@
+<!-- Read first, drawn last: a column is heard by what it measures, then by its value. -->
+<span class="label">{{ label() }}</span>
 <span class="said"><ng-content /></span>
 <span class="track" aria-hidden="true">
   @if (height(); as tall) {
     <span class="bar" [style.height.%]="tall"></span>
   }
 </span>
-<span class="label">{{ label() }}</span>

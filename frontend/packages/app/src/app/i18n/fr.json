@@ -1,6 +1,7 @@
 {
   "app": {
     "loading": "Chargement…",
+    "title": "{{ screen }} · {{ app }}",
     "retry": "Réessayer",
     "unknown": "—"
   },
@@ -418,6 +419,14 @@
       "3": "Cette dernière année",
       "4": "Plus ancien"
     },
+    "tile": "{{ name }}, {{ time }}, {{ recency }}",
+    "recency": {
+      "1": "dernière session ces deux dernières semaines",
+      "2": "dernière session ces trois derniers mois",
+      "3": "dernière session cette dernière année",
+      "4": "dernière session plus ancienne"
+    },
+    "band": "{{ others }}, {{ time }}",
     "othersBand": "+ {{ others }}",
     "othersCaption": "Les autres jeux sont réunis sous la carte, sans en suivre l’échelle.",
     "othersLink": "Les parcourir dans la bibliothèque",
@@ -440,6 +449,7 @@
   },
   "game": {
     "unnamed": "Jeu sans nom",
+    "title": "Jeu",
     "othersOne": "{{ count }} autre jeu",
     "othersMany": "{{ count }} autres jeux",
     "noCover": "Pas de jaquette",

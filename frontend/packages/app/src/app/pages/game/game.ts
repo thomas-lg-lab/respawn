@@ -21,6 +21,7 @@ import {
 import { gameTags, igdbPage } from '@app/games/game-list';
 import { ORIGINS, type Origin, gamePageOrigin } from '@app/games/game-page';
 import { LanguageSetting } from '@app/i18n/language';
+import { ScreenTitle } from '@app/layout/screen-title';
 import { GameAbout } from './components/game-about';
 import { GameDurations } from './components/game-durations';
 import { GameHero } from './components/game-hero';
@@ -309,6 +310,17 @@ export class Game {
 
   /** The data the page's history is drawn from could not be read: its months, or the library's years. */
   protected readonly historyRefusal = computed(() => this.months.error() ?? this.years.error());
+
+  constructor() {
+    // The document is named as the page heads itself: after the game once it is read.
+    inject(ScreenTitle).named(
+      computed(() => {
+        const game = this.game.data();
+        if (game) return game.name ? { name: game.name } : { key: 'game.unnamed' };
+        return this.unknown() ? { key: 'game.notFound.title' } : null;
+      }),
+    );
+  }
 
   /**
    * Back where the page was reached from, as it was left (its search, its filter): the

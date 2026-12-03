@@ -40,6 +40,13 @@ export class Registration {
   /** The administrator asked to open, and has not confirmed yet. */
   protected readonly confirming = signal(false);
 
+  /** Closing is one press; opening asks first. Nothing while a change is on its way. */
+  protected change(): void {
+    if (this.busy()) return;
+    if (this.open()) this.changed.emit(false);
+    else this.confirm(true);
+  }
+
   /**
    * Asking and taking it back each replace the button pressed by another: the focus goes to
    * the one that took its place (cancel when asking: the harmless one), not to the page.

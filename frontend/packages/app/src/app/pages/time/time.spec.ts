@@ -34,9 +34,10 @@ describe('Time', () => {
     expect(text(screen, '[data-heading]')).toBe('152 h de jeu sur 3 jeux. Voici où il est passé.');
     const tiles = [...screen.querySelectorAll('[data-tile]')];
     expect(tiles.map((each) => each.getAttribute('aria-label'))).toEqual([
-      'Hades, 100 h',
-      'Elden Ring, 50 h',
-      'Portal 2, 2 h',
+      // Its recency is said, not only drawn.
+      'Hades, 100 h, dernière session plus ancienne',
+      'Elden Ring, 50 h, dernière session ces deux dernières semaines',
+      'Portal 2, 2 h, dernière session ces deux dernières semaines',
     ]);
     expect(tiles.map((each) => each.getAttribute('data-recency'))).toEqual(['4', '1', '1']);
     expect(

@@ -1,4 +1,4 @@
-import { Component, computed, input, output, signal } from '@angular/core';
+import { Component, ElementRef, computed, input, output, signal, viewChild } from '@angular/core';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { LucideChevronDown, LucideSearch } from '@lucide/angular';
 import { Button, Disclosure, DisclosurePanel, DisclosureTrigger, Overlay } from '@respawn/ui';
@@ -74,6 +74,19 @@ export class FilterMenu {
   protected readonly rule = computed(() => KINDS[this.kind()].rule);
   protected readonly typed = signal('');
 
+  /** The button that opens the panel. */
+  private readonly trigger = viewChild.required<DisclosureTrigger, ElementRef<HTMLButtonElement>>(
+    DisclosureTrigger,
+    { read: ElementRef },
+  );
+
+  /**
+   * The order of the choices as the panel opened. The list puts the picked ones first and the
+   * most borne next, and a pick changes both: while the panel is open the rows keep their
+   * places, so the row ticked stays under the pointer and the next one where it was.
+   */
+  private readonly order = signal<ReadonlyMap<string, number> | null>(null);
+
   /**
    * The keys of the menu's sentences for its kind of tags (the genres, the themes or the stores'):
    * a field to find one, and what the list says when none is left. None for the fixed menus.
@@ -89,14 +102,29 @@ export class FilterMenu {
 
   protected readonly listed = computed(() => {
     const needle = plain(this.typed().trim());
-    return needle
-      ? this.choices().filter((choice) => plain(choice.label).includes(needle))
+    const order = this.order();
+    // A choice the panel did not show as it opened goes after the others.
+    const place = (choice: FilterChoice) => order?.get(choice.id) ?? Number.MAX_SAFE_INTEGER;
+    const choices = order
+      ? [...this.choices()].sort((a, b) => place(a) - place(b))
       : this.choices();
+    return needle ? choices.filter((choice) => plain(choice.label).includes(needle)) : choices;
   });
 
-  /** Opened again, the menu shows every choice. */
+  /** Opened again, the menu shows every choice, in the order they come in now. */
   protected openChanged(open: boolean): void {
     if (open) this.typed.set('');
+    this.order.set(open ? new Map(this.choices().map((choice, at) => [choice.id, at])) : null);
+  }
+
+  /** Clears the picks; with none, the button says it is unavailable and keeps the focus. */
+  protected clear(): void {
+    if (this.picked()) this.cleared.emit();
+  }
+
+  /** Puts the focus on the button that opens the menu. */
+  focus(): void {
+    this.trigger().nativeElement.focus();
   }
 
   protected find(event: Event): void {

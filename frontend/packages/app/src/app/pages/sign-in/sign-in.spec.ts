@@ -109,9 +109,13 @@ describe('SignIn', () => {
   });
 
   it('asks for the first account where nobody has one, and says what it will be', async () => {
+    // The document as it is served, before the app names it.
+    document.title = 'respawn';
     const { screen } = await open({ registration_open: true, first_account: true });
 
     expect(title(screen)).toBe('Créer le premier compte');
+    // The document is named as the form is headed.
+    expect(document.title).toBe('Créer le premier compte · respawn');
     expect(screen.textContent).toContain('Ce compte sera administrateur.');
     expect(field(screen, 'Mot de passe').autocomplete).toBe('new-password');
     // The first account has no sign-in to go back to.
@@ -236,6 +240,20 @@ describe('SignIn', () => {
     expect(screen.querySelector('[role="status"]')?.textContent.trim()).toBe(
       'La connexion par compte local est désactivée sur cette instance.',
     );
+  });
+
+  it('heads the screen while it asks what the instance offers', async () => {
+    configureApp('fr');
+    const fixture = TestBed.createComponent(SignIn);
+    const screen = fixture.nativeElement as HTMLElement;
+    const sent = await api().request('/config');
+
+    try {
+      await vi.waitFor(() => expect(title(screen)).toBe('Connexion'));
+    } finally {
+      sent.flush(SIGN_IN_OPTIONS);
+      await fixture.whenStable();
+    }
   });
 
   it('says that the instance cannot answer, and tries again when asked', async () => {
