@@ -150,6 +150,33 @@ describe('GameQueries', () => {
     );
   });
 
+  it('asks the library again when its first reading was on its way: there was nothing to write into', async () => {
+    // The search's first reading of a long library, say, asked before the heart was pressed.
+    const reading = client.fetchQuery(TestBed.inject(LibraryQueries).games());
+    const first = await request('/api/v1/library?sort=name&offset=0&limit=500');
+
+    const done = new MutationObserver(client, queries.setFavourite()).mutate({
+      id: ID,
+      favourite: true,
+    });
+    const answer = { ...NO_STANDING, favourite_since: '2026-12-02T10:00:00Z' };
+    (await request(`/api/v1/games/${ID}/favourite`)).flush(answer);
+    await done;
+
+    // The reading asked before lands without the answer: it no longer counts, and whoever
+    // waited for it gets the one asked after.
+    const page = { total: 1, offset: 0, limit: 500 };
+    first.flush({ ...page, games: [row(ID)] });
+    (await request('/api/v1/library?sort=name&offset=0&limit=500')).flush({
+      ...page,
+      games: [{ ...row(ID), ...answer }],
+    });
+    expect((await reading)[0]?.favourite_since).toBe(answer.favourite_since);
+    expect(client.getQueryData<LibraryGame[]>(libraryKeys.games)?.[0]?.favourite_since).toBe(
+      answer.favourite_since,
+    );
+  });
+
   it("goes back to the game's own cover by taking the choice away", async () => {
     const choose = new MutationObserver(client, queries.chooseCover());
 

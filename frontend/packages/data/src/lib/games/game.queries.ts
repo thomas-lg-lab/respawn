@@ -257,7 +257,8 @@ export class GameQueries {
    * Writes an answer into what the cache holds; `undefined` leaves a query as it is. An answer
    * written is not a reading: each query keeps the moment it was read, and stays stale if the end
    * of a sync made it so. A reading still on its way was asked before the answer and would
-   * write over it: it is asked again.
+   * write over it: it is asked again, and whoever waits for it gets the new one. Its first
+   * reading too, which had nothing to write into: `refetchQueries` would leave that one be.
    */
   private patch<T>(filters: QueryFilters, change: (data: T) => T | undefined): void {
     for (const query of this.client.getQueryCache().findAll(filters)) {
@@ -269,7 +270,12 @@ export class GameQueries {
       );
       if (written !== undefined && isInvalidated) query.invalidate();
     }
-    void this.client.refetchQueries({ ...filters, fetchStatus: 'fetching' });
+    for (const query of this.client
+      .getQueryCache()
+      .findAll({ ...filters, fetchStatus: 'fetching' })) {
+      void query.cancel({ silent: true });
+      void query.fetch().catch(() => undefined);
+    }
   }
 
   private libraryChanged(): Promise<void> {
