@@ -113,6 +113,8 @@
     "linkProvider": "Lier {{ provider }}",
     "providerLinked": "{{ provider }} est lié à ce compte",
     "view": "Mon compte",
+    "unreadable": "Une partie de ce menu n’a pas pu être lue.",
+    "retry": "Réessayer",
     "label": "Profil du joueur",
     "title": "Mon compte",
     "linked": {

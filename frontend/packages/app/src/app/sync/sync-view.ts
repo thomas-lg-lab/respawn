@@ -14,14 +14,25 @@ import { failureKey } from '@app/errors/failure-message';
 export type SyncView =
   'no-account' | 'first-sync' | 'first-sync-late' | 'sync-failed' | 'nothing-visible' | 'ready';
 
+/** When this front first saw each account never read (`LinkedAccountQueries.unreadSince`). */
+type UnreadSince = ReadonlyMap<string, number>;
+
+const NONE_SEEN: UnreadSince = new Map();
+
 /**
  * `syncing`: a "sync now" asked from this screen has not answered yet. `now`: when the
- * accounts were told, which is what a first reading is awaited against.
+ * accounts were told, which is what a first reading is awaited against, from `unreadSince`.
  */
-export function syncView(accounts: LinkedAccount[], syncing: boolean, now: number): SyncView {
+export function syncView(
+  accounts: LinkedAccount[],
+  syncing: boolean,
+  now: number,
+  unreadSince: UnreadSince = NONE_SEEN,
+): SyncView {
   if (accounts.length === 0) return 'no-account';
   if (accounts.some((account) => account.sync.last_succeeded_at)) return 'ready';
-  if (syncing || accounts.some((account) => awaitsSync(account, now))) return 'first-sync';
+  const awaited = (account: LinkedAccount) => awaitsSync(account, now, unreadSince.get(account.id));
+  if (syncing || accounts.some(awaited)) return 'first-sync';
   if (accounts.some((account) => account.sync.last?.outcome === 'failed')) return 'sync-failed';
   return accounts.some((account) => account.sync.last === null)
     ? 'first-sync-late'
@@ -54,9 +65,12 @@ export function syncNotice(
   account: LinkedAccount,
   syncing: boolean,
   now: number,
+  unreadSince: UnreadSince = NONE_SEEN,
 ): SyncNotice | null {
   const { running, last, last_succeeded_at } = account.sync;
-  if (syncing || running || awaitsSync(account, now)) return 'running';
+  if (syncing || running || awaitsSync(account, now, unreadSince.get(account.id))) {
+    return 'running';
+  }
   if (last?.outcome === 'failed') return 'failed';
   if (last?.outcome === 'nothing_visible') return 'nothing-visible';
   if (last_succeeded_at && now - Date.parse(last_succeeded_at) > STALE_AFTER) return 'stale';

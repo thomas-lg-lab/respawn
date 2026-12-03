@@ -113,6 +113,8 @@
     "linkProvider": "Link {{ provider }}",
     "providerLinked": "{{ provider }} is linked to this account",
     "view": "My account",
+    "unreadable": "Part of this menu could not be read.",
+    "retry": "Try again",
     "label": "Player profile",
     "title": "My account",
     "linked": {

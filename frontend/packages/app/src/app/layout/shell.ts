@@ -101,6 +101,14 @@ export class Shell {
     ...this.gameQueries.credits(),
     enabled: this.menuOpened(),
   }));
+  /**
+   * What the menu could not read of the two, said by the refusal's code: an instance with no
+   * provider is not one whose providers could not be told.
+   */
+  protected readonly menuRefusal = computed(() => {
+    const refusal = this.accountProviders.error() ?? this.credits.error();
+    return refusal ? failureKey(refusal) : null;
+  });
 
   /**
    * The games the search suggests from, asked once its field is first used: a screen that
@@ -161,7 +169,8 @@ export class Shell {
     // back in front and while a sync is awaited, on the library and the time map too.
     injectQuery(() => this.linkedAccounts.list());
 
-    // A warning about a pick speaks of the screen it was made on: the next one starts clear.
+    // A warning about a pick, or about a sign-out that failed, speaks of the screen it was made
+    // on: the next one starts clear. A sign-out still on its way is left to end.
     this.router.events
       .pipe(
         filter((event): event is NavigationEnd => event instanceof NavigationEnd),
@@ -169,6 +178,7 @@ export class Shell {
       )
       .subscribe((event) => {
         this.savingSettings.reset();
+        if (!this.signingOut.isPending()) this.signingOut.reset();
         this.address.set(event.urlAfterRedirects);
         this.gameOrigin.set(this.gameOriginOf(event.urlAfterRedirects));
       });
@@ -221,6 +231,12 @@ export class Shell {
   /** The screen a game's page at `address` came from, by the rule its back link follows. */
   private gameOriginOf(address: string): Origin | null {
     return isGamePage(address) ? gamePageOrigin(this.location.getState()).screen : null;
+  }
+
+  /** Asks again what the menu could not read, and only that. */
+  protected retryMenu(): void {
+    if (this.accountProviders.isError()) void this.accountProviders.refetch();
+    if (this.credits.isError()) void this.credits.refetch();
   }
 
   protected signOut(): void {

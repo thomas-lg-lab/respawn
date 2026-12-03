@@ -1,15 +1,38 @@
 import type { HttpTestingController } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
 import { MutationObserver, type QueryClient } from '@tanstack/angular-query';
-import { libraryKeys } from '../library/library.queries';
-import type { Game, GameCovers, GameStanding, LibraryGame } from '../models/models';
+import { LibraryQueries, libraryKeys } from '../library/library.queries';
+import type {
+  Game,
+  GameCovers,
+  GameData,
+  GameStanding,
+  LibraryGame,
+  SimilarGame,
+} from '../models/models';
 import { TEST_LIBRARY_STATS } from '../testing/fixtures';
 import { type QueriesSetUp, setUpQueries } from '../testing/queries';
 import { GameQueries, gameKeys } from './game.queries';
 
 const ID = '00000000-0000-4000-8000-000000000001';
+const OTHER = '00000000-0000-4000-8000-000000000002';
 
 /** Only what these tests read of a game: its covers. */
 const GAME = { covers: { sources: ['steam', 'igdb'], chosen: null } } as Game;
+
+const NO_STANDING: GameStanding = {
+  status: null,
+  endless_since: null,
+  not_finished: null,
+  favourite_since: null,
+};
+
+/** A row of the library's lists, with only what these tests read. */
+const row = (gameId: string) =>
+  ({ game_id: gameId, cover_source: null, ...NO_STANDING }) as LibraryGame;
+
+/** When the cache read what a test puts in it, long before the answer. */
+const READ_AT = Date.parse('2026-12-01T08:00:00Z');
 
 describe('GameQueries', () => {
   let queries: GameQueries;
@@ -35,11 +58,17 @@ describe('GameQueries', () => {
     expect(await game).toMatchObject({ status: 404, code: 'unknown_game' });
   });
 
-  it('chooses a cover: the game takes the answer at once, the library is asked again', async () => {
+  it('chooses a cover: written wherever the game shows one, and nothing is asked again', async () => {
     const chosen: GameCovers = { sources: ['steam', 'igdb'], chosen: 'igdb' };
+    const close = (gameId: string) => ({ game_id: gameId, cover_source: null }) as SimilarGame;
+    const closeTo = (similar: SimilarGame[]) =>
+      ({ ...GAME, game_data: { similar } as GameData }) as Game;
     client.setQueryData(gameKeys.one(ID), GAME);
     client.setQueryData(gameKeys.months(ID), []);
-    client.setQueryData(libraryKeys.games, []);
+    client.setQueryData(gameKeys.one(OTHER), closeTo([close('third'), close(ID)]));
+    client.setQueryData(gameKeys.one('third'), closeTo([close(OTHER)]));
+    client.setQueryData(libraryKeys.games, [row(ID), row(OTHER)]);
+    client.setQueryData(libraryKeys.maybeFinished, [row(ID)]);
     client.setQueryData(libraryKeys.stats, TEST_LIBRARY_STATS);
     const choose = new MutationObserver(client, queries.chooseCover());
 
@@ -51,10 +80,101 @@ describe('GameQueries', () => {
     await done;
 
     expect(client.getQueryData<Game>(gameKeys.one(ID))?.covers).toEqual(chosen);
-    expect(stale(libraryKeys.games)).toBe(true);
+    const covers = (key: readonly string[]) =>
+      client.getQueryData<LibraryGame[]>(key)!.map((game) => game.cover_source);
+    expect(covers(libraryKeys.games)).toEqual(['igdb', null]);
+    expect(covers(libraryKeys.maybeFinished)).toEqual(['igdb']);
+    const similar = (id: string) =>
+      client
+        .getQueryData<Game>(gameKeys.one(id))!
+        .game_data!.similar.map((each) => each.cover_source);
+    expect(similar(OTHER)).toEqual([null, 'igdb']);
+    expect(similar('third')).toEqual([null]);
+    for (const key of [libraryKeys.games, libraryKeys.maybeFinished, gameKeys.one(OTHER)]) {
+      expect(stale(key)).toBe(false);
+    }
     // A cover changes no figure and no month.
     expect(stale(libraryKeys.stats)).toBe(false);
     expect(stale(gameKeys.months(ID))).toBe(false);
+  });
+
+  it('writes an answer without making it a reading: the moment read and the mark of a sync ended stay', async () => {
+    client.setQueryData(libraryKeys.games, [row(ID)], { updatedAt: READ_AT });
+    await client.invalidateQueries({ queryKey: libraryKeys.games });
+
+    const done = new MutationObserver(client, queries.setFavourite()).mutate({
+      id: ID,
+      favourite: true,
+    });
+    (await request(`/api/v1/games/${ID}/favourite`)).flush({
+      ...NO_STANDING,
+      favourite_since: '2026-12-02T10:00:00Z',
+    });
+    await done;
+
+    const state = client.getQueryState<LibraryGame[]>(libraryKeys.games)!;
+    expect(state.data?.[0]?.favourite_since).toBe('2026-12-02T10:00:00Z');
+    expect(state.dataUpdatedAt).toBe(READ_AT);
+    expect(state.isInvalidated).toBe(true);
+  });
+
+  it('asks the library again when a reading of it was on its way: it would write over the answer', async () => {
+    client.setQueryData(libraryKeys.games, [row(ID)]);
+    // A reading the end of a sync asked, say, before the heart was pressed.
+    void client
+      .fetchQuery({ ...TestBed.inject(LibraryQueries).games(), staleTime: 0 })
+      .catch(() => undefined);
+    const first = await request('/api/v1/library?sort=name&offset=0&limit=500');
+
+    const done = new MutationObserver(client, queries.setFavourite()).mutate({
+      id: ID,
+      favourite: true,
+    });
+    const answer = { ...NO_STANDING, favourite_since: '2026-12-02T10:00:00Z' };
+    (await request(`/api/v1/games/${ID}/favourite`)).flush(answer);
+    await done;
+
+    // The reading asked before lands after the answer, without it: it no longer counts.
+    const page = { total: 1, offset: 0, limit: 500 };
+    first.flush({ ...page, games: [row(ID)] });
+    (await request('/api/v1/library?sort=name&offset=0&limit=500')).flush({
+      total: 1,
+      offset: 0,
+      limit: 500,
+      games: [{ ...row(ID), ...answer }],
+    });
+    await vi.waitFor(() =>
+      expect(client.getQueryData<LibraryGame[]>(libraryKeys.games)?.[0]?.favourite_since).toBe(
+        answer.favourite_since,
+      ),
+    );
+  });
+
+  it('asks the library again when its first reading was on its way: there was nothing to write into', async () => {
+    // The search's first reading of a long library, say, asked before the heart was pressed.
+    const reading = client.fetchQuery(TestBed.inject(LibraryQueries).games());
+    const first = await request('/api/v1/library?sort=name&offset=0&limit=500');
+
+    const done = new MutationObserver(client, queries.setFavourite()).mutate({
+      id: ID,
+      favourite: true,
+    });
+    const answer = { ...NO_STANDING, favourite_since: '2026-12-02T10:00:00Z' };
+    (await request(`/api/v1/games/${ID}/favourite`)).flush(answer);
+    await done;
+
+    // The reading asked before lands without the answer: it no longer counts, and whoever
+    // waited for it gets the one asked after.
+    const page = { total: 1, offset: 0, limit: 500 };
+    first.flush({ ...page, games: [row(ID)] });
+    (await request('/api/v1/library?sort=name&offset=0&limit=500')).flush({
+      ...page,
+      games: [{ ...row(ID), ...answer }],
+    });
+    expect((await reading)[0]?.favourite_since).toBe(answer.favourite_since);
+    expect(client.getQueryData<LibraryGame[]>(libraryKeys.games)?.[0]?.favourite_since).toBe(
+      answer.favourite_since,
+    );
   });
 
   it("goes back to the game's own cover by taking the choice away", async () => {
@@ -67,7 +187,7 @@ describe('GameQueries', () => {
     await done;
   });
 
-  it('sets a status: the game takes the answer at once, the library is asked again', async () => {
+  it('sets a status: written into the game and its row, the library is not asked again; the maybe finished are', async () => {
     const standing: GameStanding = {
       status: { value: 'finished', set_by: 'hand', since: '2026-12-01T10:00:00Z' },
       endless_since: null,
@@ -75,7 +195,7 @@ describe('GameQueries', () => {
       not_finished: null,
     };
     client.setQueryData(gameKeys.one(ID), GAME);
-    client.setQueryData(libraryKeys.games, []);
+    client.setQueryData(libraryKeys.games, [row(ID), row(OTHER)]);
     client.setQueryData(libraryKeys.maybeFinished, []);
     client.setQueryData(libraryKeys.stats, TEST_LIBRARY_STATS);
     const set = new MutationObserver(client, queries.setStatus());
@@ -91,7 +211,9 @@ describe('GameQueries', () => {
       ...standing,
       covers: GAME.covers,
     });
-    expect(stale(libraryKeys.games)).toBe(true);
+    const games = client.getQueryData<LibraryGame[]>(libraryKeys.games)!;
+    expect(games.map((game) => game.status)).toEqual([standing.status, null]);
+    expect(stale(libraryKeys.games)).toBe(false);
     expect(stale(libraryKeys.maybeFinished)).toBe(true);
     expect(stale(libraryKeys.stats)).toBe(false);
   });

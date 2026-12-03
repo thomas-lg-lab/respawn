@@ -36,10 +36,16 @@ export function saysNoSession(failure: unknown): boolean {
 
 /**
  * Nobody is signed in any more, whether they left or the session ended on its own: nothing
- * read for the account stays behind for the next one, and the cache says "nobody".
+ * read for the account stays behind for the next one, nor what was asked for it (the
+ * mutations that ended, and what they were given), and the cache says "nobody".
  */
 export function closeSession(client: QueryClient): void {
   client.removeQueries({ predicate: notWhoIsSignedIn });
+  const mutations = client.getMutationCache();
+  for (const mutation of mutations.getAll()) {
+    // One still on its way is left to end: the sign-out that closes the session among them.
+    if (mutation.state.status !== 'pending') mutations.remove(mutation);
+  }
   client.setQueryData(accountKeys.me, null);
 }
 
@@ -116,20 +122,23 @@ export class AccountQueries {
     });
   }
 
+  /** Signs in with a password, which is not kept here once the screen that asked is left. */
   signIn() {
     return mutationOptions({
       mutationFn: (body: LoginRequest) => this.api.post<Account>('/auth/login', body),
       onSuccess: (account) => this.signedIn(account),
       onError: (failure) => this.refused(failure),
+      gcTime: 0,
     });
   }
 
-  /** Creates a local account, which is signed in at once. */
+  /** Creates a local account, which is signed in at once. Its password is not kept either. */
   register() {
     return mutationOptions({
       mutationFn: (body: RegisterRequest) => this.api.post<Account>('/auth/register', body),
       onSuccess: (account) => this.signedIn(account),
       onError: (failure) => this.refused(failure),
+      gcTime: 0,
     });
   }
 

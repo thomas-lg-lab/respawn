@@ -77,6 +77,11 @@ export class AccountMenu {
   readonly credits = input<readonly Credit[]>([]);
   /** While the sign-out is on its way: its button waits. */
   readonly signingOut = input(false);
+  /**
+   * The key of the refusal of what the panel asks once opened (the providers, the credits),
+   * when one was refused: said with a way to ask again. Null while all of it was read.
+   */
+  readonly unreadable = input<string | null>(null);
 
   readonly languagePicked = output<Language>();
   readonly themePicked = output<Theme>();
@@ -84,4 +89,6 @@ export class AccountMenu {
   readonly signOut = output<void>();
   /** The panel was opened: what it shows that is asked only then can be asked now. */
   readonly opened = output<void>();
+  /** What the panel could not read is asked for again. */
+  readonly retry = output<void>();
 }
