@@ -593,7 +593,6 @@ public sealed class CoverTests
         return [.. entries.OrderBy(e => e.ExternalId, StringComparer.Ordinal).Select(e => (e.ExternalId, e.CoverPath, e.CoverAskedAt))];
     }
 
-
     private static Task<TestApp> StartAsync(FakeSteam steam, TestClock clock, Dictionary<string, string?>? settings = null) =>
         steam.StartAppAsync(settings, services => services.AddSingleton<TimeProvider>(clock));
 

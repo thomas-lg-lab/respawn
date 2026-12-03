@@ -364,5 +364,4 @@ public sealed class IgdbCoverTests : IDisposable
 
     private static Task<int> GameDataAsync(TestApp app) =>
         TurnAsync<GameDataScheduler>(app);
-
 }

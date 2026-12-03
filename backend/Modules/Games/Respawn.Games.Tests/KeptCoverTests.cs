@@ -269,5 +269,4 @@ public sealed class KeptCoverTests : IDisposable
 
     private static Task<int> CoversAsync(TestApp app) =>
         TurnAsync<CoverScheduler>(app);
-
 }

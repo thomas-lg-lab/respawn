@@ -266,9 +266,10 @@ public sealed class YearReviewTests
             ],
             await YearsAsync(browser));
 
-        // Another owner of the same games sees nothing of it: no review, only what its own reading counts.
+        // Another owner of the same games sees nothing of it: no review, and of the readings only its own,
+        // one so far, which counts no time.
         using var other = await OtherAccountAsync(app, withSameLibrary: true);
-        Assert.DoesNotContain(await YearsAsync(other), year => year.Source == "review");
+        Assert.Equal([(2026, 0L, "readings", "2026-11-28", "2026-11-28", false)], await YearsAsync(other));
     }
 
     [Fact]

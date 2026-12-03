@@ -59,7 +59,8 @@ internal static class Fixtures
     /// <summary>Another account of the instance, signed in with a browser of its own. With the same library,
     /// a Steam account of its own is linked to it and read, now, listing every game the accounts linked so
     /// far own, with the time they last said: what one account says or does of a game is then checked
-    /// against an account that owns it too, not against one that owns nothing.</summary>
+    /// against an account that owns it too, not against one that owns nothing. Only Steam's games are
+    /// listed: the account linked is a Steam one.</summary>
     public static async Task<HttpClient> OtherAccountAsync(TestApp app, bool withSameLibrary)
     {
         TestDatabase.OpenRegistration();
@@ -77,7 +78,7 @@ internal static class Fixtures
             var owned = await (
                 from ownership in db.Ownerships.AsNoTracking()
                 join entry in db.StoreEntries.AsNoTracking() on ownership.StoreEntryId equals entry.Id
-                where ownership.UnlistedSince == null
+                where ownership.UnlistedSince == null && entry.Source == "steam"
                 select new { entry.ExternalId, entry.Name, ownership.PlaytimeSeconds, ownership.LastPlayedAt }).ToListAsync();
             items =
             [
