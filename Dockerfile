@@ -68,8 +68,10 @@ EXPOSE 8080
 # /healthz, asked over a TCP connection of bash's own: the base image has no curl or wget, and adding one
 # for a probe would grow the image for no other use. It answers with no database, so it says the process
 # serves, not that the database is there. An orchestrator with probes of its own (a cluster) ignores this.
+# The Host it sends is the first of AllowedHosts, a wildcard made a name: with AllowedHosts set, the host
+# filtering refuses any other with a 400 before /healthz runs.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
-    CMD ["bash", "-c", "port=${ASPNETCORE_HTTP_PORTS%%[;,]*}; exec 3<>/dev/tcp/127.0.0.1/${port:-8080} && printf 'GET /healthz HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && read -r -t 4 status <&3 && [[ $status == HTTP/1.?' 200 '* ]]"]
+    CMD ["bash", "-c", "port=${ASPNETCORE_HTTP_PORTS%%[;,]*}; host=${AllowedHosts%%;*}; host=${host:-localhost}; host=${host/#\\*/health}; exec 3<>/dev/tcp/127.0.0.1/${port:-8080} && printf 'GET /healthz HTTP/1.0\\r\\nHost: %s\\r\\n\\r\\n' \"$host\" >&3 && read -r -t 4 status <&3 && [[ $status == HTTP/1.?' 200 '* ]]"]
 
 # Exec form, so the app is PID 1 and stops cleanly on SIGTERM.
 ENTRYPOINT ["dotnet", "Respawn.Host.dll"]
