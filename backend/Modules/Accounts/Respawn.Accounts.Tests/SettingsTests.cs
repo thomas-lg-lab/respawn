@@ -158,5 +158,7 @@ public sealed class SettingsTests
             inner.SetRegistrationOpenAsync(actor, open, ct);
 
         public Task LogoutAsync(string? sessionToken, CancellationToken ct) => inner.LogoutAsync(sessionToken, ct);
+
+        public Task<int> KeepUpAsync(CancellationToken ct) => inner.KeepUpAsync(ct);
     }
 }

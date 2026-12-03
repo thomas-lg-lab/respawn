@@ -37,4 +37,10 @@ public interface IAccountService
     Task SetRegistrationOpenAsync(Account actor, bool open, CancellationToken ct);
 
     Task LogoutAsync(string? sessionToken, CancellationToken ct);
+
+    /// <summary>What the instance does on a schedule rather than at each sign-in, as it reads every
+    /// session or every account: deletes the expired sessions, and puts every account in the default
+    /// group, which one created by something that knows no groups may be missing from. Says how many
+    /// sessions were deleted.</summary>
+    Task<int> KeepUpAsync(CancellationToken ct);
 }

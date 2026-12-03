@@ -186,6 +186,22 @@ public sealed class OidcTests
     }
 
     [Fact]
+    public async Task A_long_name_from_the_provider_is_cut_on_a_whole_character()
+    {
+        var issuer = new FakeIssuer();
+        await using var app = await issuer.StartAppAsync();
+        using var browser = app.Browser();
+
+        // The last character that fits is two UTF-16 units across the column's end: it goes whole,
+        // never half of it, which PostgreSQL would refuse with the account.
+        var name = new string('a', 99) + "\U0001F3AE and more";
+        Assert.Equal("/", (await browser.SignInAsync(issuer, "/", ("name", name))).Landing());
+
+        var account = await browser.GetAsync("/api/v1/me").JsonAsync();
+        Assert.Equal(new string('a', 99), account.GetProperty("display_name").GetString());
+    }
+
+    [Fact]
     public async Task A_signed_in_account_links_the_provider()
     {
         var issuer = new FakeIssuer();

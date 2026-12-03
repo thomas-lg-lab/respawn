@@ -85,8 +85,13 @@ public interface IGroupDirectory
     /// <summary>Makes the rule true again, whatever broke it: the instance has one default group, and
     /// every account is a member of it. A default group that is missing while accounts exist is created
     /// under this name and owned by the first administrator. Changes nothing when the rule already
-    /// holds, and may be asked by several requests at once.</summary>
+    /// holds, and may be asked by several callers at once. Reads every account: asked on a schedule,
+    /// never by a sign-in.</summary>
     Task EnsureEveryoneInDefaultGroupAsync(string defaultGroupName, CancellationToken ct);
+
+    /// <summary>The same rule for one account: the default group exists, created as above when it is
+    /// missing, and this account is a member of it. Reads no other account's membership.</summary>
+    Task EnsureInDefaultGroupAsync(Guid accountId, string defaultGroupName, CancellationToken ct);
 }
 
 public interface IInstanceSettings
@@ -104,4 +109,8 @@ public interface ISessionStore
     Task<Account?> FindAccountAsync(string token, CancellationToken ct);
 
     Task CloseAsync(string token, CancellationToken ct);
+
+    /// <summary>Deletes the sessions that have expired, and says how many. An expired session is never
+    /// taken for a signed-in one, deleted or not: this only keeps the table small.</summary>
+    Task<int> CloseExpiredAsync(CancellationToken ct);
 }
