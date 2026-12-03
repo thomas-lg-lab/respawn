@@ -14,15 +14,17 @@ docker run --rm --network respawn_default -v "$PWD:/work" -w /work \
     dotnet restore Respawn.slnx --locked-mode &&
     dotnet format Respawn.slnx --verify-no-changes --no-restore &&
     dotnet build Respawn.slnx --no-restore --configuration Release &&
-    dotnet test --solution Respawn.slnx --no-build --configuration Release'
+    dotnet test --solution Respawn.slnx --no-build --configuration Release -- --minimum-expected-tests 1'
 docker build -t respawn .
 ```
 
 The tests run on Microsoft Testing Platform (`global.json`): `dotnet test` takes the solution with `--solution`
 and hands the options it does not know to xUnit.net, so `--filter-class Respawn.Tests.ContractTests` runs one
 class. A failing test prints its message and stack, and `dotnet test` exits with code 2.
-`TESTINGPLATFORM_TELEMETRY_OPTOUT=1` turns off the platform's telemetry, as above, in the CI and in the compose
-file's `sdk` service.
+`TESTINGPLATFORM_TELEMETRY_OPTOUT=1` turns off the platform's telemetry: it is set above, in the CI and in the
+compose file's `sdk` service; set it too for a `dotnet test` run on the machine. The CI and the command above
+pass `-- --minimum-expected-tests 1`, so a test program that runs no test fails; a run with `--filter-class` goes
+without it, since the programs without that class run none.
 
 Each test class runs in a database of its own, beside the `respawn` database the compose app uses: the
 classes run side by side, the tests of one class one after the other, and each test empties its tables
