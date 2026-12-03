@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
 using Respawn.Games.Ports;
 
@@ -18,6 +19,9 @@ public sealed class CoverService(
     ImageGate imageGate,
     TimeProvider clock) : ICoverService
 {
+    /// <summary>What is said of an answer that names none of the games it was asked about.</summary>
+    private const string EmptyAnswer = "the store's answer names none of the games it was asked about";
+
     public async Task<CoverAnswer> GetCoverAsync(Guid gameId, string? source, CancellationToken ct)
     {
         var entries = await catalogue.FindCoverEntriesAsync(gameId, ct)
@@ -379,6 +383,7 @@ public sealed class CoverService(
             foreach (var some in due.Chunk(Math.Max(1, source.PathsPerRequest)))
             {
                 var said = await source.ReadCoverPathsAsync([.. some.Select(entry => entry.ExternalId)], ct);
+                var setAside = false;
                 if (said.Count > 0)
                 {
                     gate.Answered(account.Id);
@@ -387,7 +392,7 @@ public sealed class CoverService(
                 {
                     // An answer gone empty is not a batch of games without a cover: nothing is kept
                     // of it, and it is said.
-                    throw new SourceException(SourceError.Unreadable, "the store's answer names none of the games it was asked about");
+                    throw new SourceException(SourceError.Unreadable, EmptyAnswer);
                 }
                 else
                 {
@@ -395,6 +400,7 @@ public sealed class CoverService(
                     // asked again a month from now, so that they stop being due every hour. One batch
                     // at a time: the next empty answer starts the count again.
                     gate.Answered(account.Id);
+                    setAside = true;
                 }
 
                 // Kept batch by batch: a store that stops answering half-way does not cost what it
@@ -413,6 +419,15 @@ public sealed class CoverService(
                     ],
                     now,
                     ct);
+                if (setAside)
+                {
+                    // Still a store that could not be read, and said as such, with what was set aside:
+                    // the store said nothing of these games, and the turn ends here.
+                    return new CoverPathsRead(learnt, SourceError.Unreadable, Details.Cut(string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"{some.Length} games set aside after {CoverSchedule.EmptyBeforeSetAside} answers in a row that named none of them, asked about again in {CoverSchedule.AskAgainAfter.TotalDays} days; {EmptyAnswer}")));
+                }
+
                 learnt += some.Length;
             }
 

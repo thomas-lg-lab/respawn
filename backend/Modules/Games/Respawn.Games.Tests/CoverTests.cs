@@ -284,11 +284,15 @@ public sealed class CoverTests
         Assert.Equal(1, await CoversAsync(app));
         Assert.All(await PathsAsync(app), entry => Assert.Equal((null, null), (entry.Path, entry.AskedAt)));
 
-        // The third time, they are kept as having no place said, and not due again before a month.
+        // The third time, they are kept as having no place said, and not due again before a month:
+        // said as a store still not read, with what was set aside, never as one read again.
         clock.Advance(CoverSchedule.RetryAfter);
         Assert.Equal(1, await CoversAsync(app));
         Assert.All(await PathsAsync(app), entry => Assert.Equal((null, clock.Now), (entry.Path, entry.AskedAt)));
         Assert.Equal(3, steam.StoreRequests.Count);
+        Assert.Equal(
+            (1, 0, 0),
+            (app.Logs.Count("games set aside after 3 answers in a row that named none of them"), app.Logs.Count("is read again"), app.Logs.Count("the store said where the covers")));
         clock.Advance(CoverSchedule.RetryAfter);
         Assert.Equal(0, await CoversAsync(app));
         Assert.Equal(3, steam.StoreRequests.Count);
