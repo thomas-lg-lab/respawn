@@ -35,7 +35,7 @@
       "groupName": ".NET"
     },
     {
-      "description": "xunit.v3.mtp-off requires its xunit.v3.* packages at its exact version, and Respawn.Testing references two of them: a major moves them all in one PR, or each half fails to restore. Minors and patches are already in dotnet-minor-patch.",
+      "description": "xunit.v3 requires its xunit.v3.* packages at its exact version, and Respawn.Testing references two of them: a major moves them all in one PR, or each half fails to restore. Minors and patches are already in dotnet-minor-patch.",
       "matchManagers": ["nuget"],
       "matchPackageNames": ["xunit.v3", "xunit.v3.*"],
       "matchUpdateTypes": ["major"],

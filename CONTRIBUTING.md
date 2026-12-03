@@ -13,9 +13,13 @@ docker run --rm --network respawn_default -v "$PWD:/work" -w /work \
     dotnet restore Respawn.slnx --locked-mode &&
     dotnet format Respawn.slnx --verify-no-changes --no-restore &&
     dotnet build Respawn.slnx --no-restore --configuration Release &&
-    dotnet test Respawn.slnx --no-build --configuration Release'
+    dotnet test --solution Respawn.slnx --no-build --configuration Release'
 docker build -t respawn .
 ```
+
+The tests run on Microsoft Testing Platform (`global.json`): `dotnet test` takes the solution with `--solution`
+and hands the options it does not know to xUnit.net, so `--filter-class Respawn.Tests.ContractTests` runs one
+class. A failing test prints its message and stack, and `dotnet test` exits with code 2.
 
 Each test class runs in a database of its own, beside the `respawn` database the compose app uses: the
 classes run side by side, the tests of one class one after the other, and each test empties its tables
@@ -47,7 +51,7 @@ the sources, `sdk` reaches the database by its name and already has `RESPAWN_TES
 
 ```bash
 docker compose --profile tools up -d node sdk   # once; the database comes with sdk
-docker compose exec sdk dotnet test Respawn.slnx
+docker compose exec sdk dotnet test --solution Respawn.slnx
 docker compose exec node npm ci                 # once, then after a change to package-lock.json
 docker compose exec node npm test
 ```

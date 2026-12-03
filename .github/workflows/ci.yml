@@ -55,7 +55,7 @@ jobs:
       - name: Build
         run: dotnet build Respawn.slnx --no-restore --configuration Release
       - name: Tests
-        run: dotnet test Respawn.slnx --no-build --configuration Release
+        run: dotnet test --solution Respawn.slnx --no-build --configuration Release
       # The front's types are generated from frontend/openapi.json: it must be, byte for byte, the
       # description this build serves. The app starts with no database, which is all this needs.
       - name: The committed API description is current
