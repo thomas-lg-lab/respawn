@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.WebUtilities;
 using Respawn.Persistence;
 using Respawn.SharedKernel;
 
@@ -29,13 +30,21 @@ internal static class ApiErrors
 
 /// <summary>What no module answered: the database not being there is a 503 the caller can retry;
 /// anything else is a 500 that says nothing of what went wrong, the log does. A request its client
-/// gave up is neither: nobody is there to answer, and nothing went wrong.</summary>
+/// gave up is neither: nobody is there to answer, and nothing went wrong. Nor is a request the server
+/// could not read (a body too large, too slow, or cut short): the client's mistake, answered with
+/// its own status, and not an error of the app to log.</summary>
 internal sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) : IExceptionHandler
 {
     public async ValueTask<bool> TryHandleAsync(HttpContext context, Exception exception, CancellationToken ct)
     {
         if (exception is OperationCanceledException && context.RequestAborted.IsCancellationRequested)
         {
+            return true;
+        }
+
+        if (exception is BadHttpRequestException badRequest)
+        {
+            await ApiErrors.WriteAsync(context, badRequest.StatusCode, "http_error", ReasonPhrases.GetReasonPhrase(badRequest.StatusCode));
             return true;
         }
 

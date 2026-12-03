@@ -20,7 +20,7 @@ internal static class ApiDocs
     /// (Swagger UI styles its elements through the DOM, which a policy does not restrict), and nothing
     /// may be fetched from another origin.
     /// </summary>
-    public const string ContentSecurityPolicy = "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'";
+    public const string ContentSecurityPolicy = "default-src 'self'; img-src 'self' data:; " + Front.Navigations;
 
     /// <summary>Whether an address is the page itself, with or without its final slash.</summary>
     public static bool IsPage(PathString path) =>

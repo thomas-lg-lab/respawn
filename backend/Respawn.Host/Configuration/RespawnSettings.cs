@@ -48,7 +48,8 @@ internal static partial class RespawnSettings
     public static AccountOptions Accounts(IConfiguration configuration) => new()
     {
         SessionDays = Number(configuration, "RESPAWN_SESSION_DAYS", 30),
-        PasswordMinLength = Number(configuration, "RESPAWN_PASSWORD_MIN_LENGTH", 12),
+        // No longer than a request may carry, or no password could be chosen at all.
+        PasswordMinLength = Number(configuration, "RESPAWN_PASSWORD_MIN_LENGTH", 12, AccountOptions.PasswordMaxLength),
         LockoutThreshold = Number(configuration, "RESPAWN_LOCKOUT_THRESHOLD", 5),
         LockoutMinutes = Number(configuration, "RESPAWN_LOCKOUT_MINUTES", 15),
         OidcProviders = Providers(configuration["RESPAWN_OIDC_PROVIDERS"]),
@@ -129,17 +130,18 @@ internal static partial class RespawnSettings
     }
 
     /// <summary>A whole number of at least one: none of these settings means anything at zero. And of a
-    /// million at most: past any use, and short of what a date cannot hold once added to it as days.</summary>
-    private static int Number(IConfiguration configuration, string name, int fallback)
+    /// million at most, unless the setting says less: past any use, and short of what a date cannot
+    /// hold once added to it as days.</summary>
+    private static int Number(IConfiguration configuration, string name, int fallback, int max = 1_000_000)
     {
         if (configuration[name] is not { Length: > 0 } value)
         {
             return fallback;
         }
 
-        return int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number is >= 1 and <= 1_000_000
+        return int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number >= 1 && number <= max
             ? number
-            : throw new FormatException($"{name} must be a whole number, from 1 to 1000000");
+            : throw new FormatException(string.Create(CultureInfo.InvariantCulture, $"{name} must be a whole number, from 1 to {max}"));
     }
 
     /// <summary>On or off, said plainly. Anything else is refused: a mistyped "true" must not quietly

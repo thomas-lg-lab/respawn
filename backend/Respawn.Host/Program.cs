@@ -42,14 +42,11 @@ services.TryAddSingleton(TimeProvider.System);
 // The one database. Nothing connects here: a module's first query does, and every module is migrated then.
 services.AddDatabase(provider => RespawnSettings.Database(provider.GetRequiredService<IConfiguration>()));
 
-// The modules. AddAuthentication, which Accounts calls, brings ASP.NET Core Data Protection along.
-// A session does not use it (it is a row of the database, not an encrypted cookie); the Steam link
-// and the sign-in through a provider do, for the state the other site hands back during the minute
-// they take. Its keys stay in memory, so one started before a restart is started again, and its
-// start-up warnings about keys that are not persisted are silenced in appsettings.json: nothing
-// lasting depends on them.
+// The modules. AddAuthentication, which Accounts calls, brings ASP.NET Core Data Protection along,
+// for the state another site hands back during a navigation; its keys stay in memory (KeysInMemory).
 services.AddAccounts();
 services.AddGames();
+services.AddDataProtectionInMemory();
 
 services
     .AddControllers(mvc =>
