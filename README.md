@@ -62,7 +62,7 @@ and where your time went.
   length and the ranking open the library on the games they count.
 - **Statuses**, each account its own: to play, playing, paused, finished or dropped, set on a game's page
   or, while none is set, playing and paused followed from your sessions; a mark for the games that never
-  end. The games whose time reached their usual length come one card at a time, to say finished, not yet
+  end, and a favourite, the games you loved. The games whose time reached their usual length come one card at a time, to say finished, not yet
   or never ending with a swipe, a button or a key; "not yet" keeps a game away until it is played half as
   long again.
 - **The library** as covers or as a list, each browser keeping its own choice, searched, filtered (launched,
@@ -92,9 +92,8 @@ and where your time went.
 
 **Roadmap**, in order:
 
-1. **Next**: the statuses counted (the share of games finished, what is left to play in hours) and a
-   **favourite** mark on the games you loved. With them, **sharing with a group** and a first
-   **next-game suggestion**, explained.
+1. **Next**: a first **next-game suggestion** on screen, explained (the API already proposes the games to play
+   next), and **sharing with a group**.
 2. **Searching your own backlog** by what you feel like playing, and **tokens for the public API.**
 3. **More stores.**
 
@@ -117,6 +116,11 @@ docker compose up --build
 Then open http://localhost:8080. The first account created becomes the administrator; registration is closed
 after it, until the administrator opens it on the account screen.
 
+That compose file is for trying the app on one machine, not for serving it: its database password is a
+throwaway (`respawn`, in `POSTGRES_PASSWORD` and `RESPAWN_DATABASE_URL`), and `RESPAWN_COOKIE_SECURE: "false"`
+sends the session cookie over plain HTTP, without the `Secure` flag or the `__Host-` prefix. Served over HTTPS,
+behind a reverse proxy or not, give the database a password of its own and leave `RESPAWN_COOKIE_SECURE` unset.
+
 The image alone, against a PostgreSQL database of yours:
 
 ```bash
@@ -130,7 +134,7 @@ What the app expects from where it runs:
 
 | | |
 | --- | --- |
-| HTTP | port 8080; `GET /healthz` answers `{"status": "ok"}` with no database and no secret |
+| HTTP | port 8080; `GET /healthz` answers `{"status": "ok"}` with no database and no secret, and the image's `HEALTHCHECK` asks it every 30 seconds (`docker ps` shows `healthy`); point a cluster's probes at it |
 | Database | PostgreSQL (tested on 18); the app creates and migrates its own schemas on the first connection |
 | Filesystem | read-only root filesystem; nothing is written outside `/tmp` and, when `RESPAWN_DATA_DIR` is set, that directory (the covers; `/data` in the image, owned by its user) |
 | User | any non-root user (the image runs as 10001) |
@@ -335,14 +339,14 @@ Errors always have the same shape, whatever answered:
 | 400 | `invalid_key`, `http_error` |
 | 401 | `not_signed_in`, `invalid_credentials` |
 | 403 | `registration_closed`, `local_sign_in_disabled`, `cross_site_request`, `forbidden` |
-| 404 | `unknown_linked_account`, `unknown_game`, `no_cover`, `not_in_library`, `not_removed`, `http_error` |
+| 404 | `unknown_linked_account`, `unknown_game`, `no_cover`, `no_hero`, `not_in_library`, `not_removed`, `http_error` |
 | 405, 408 | `http_error` |
-| 409 | `account_exists`, `sync_in_progress`, `still_listed`, `not_back`, `no_such_cover` |
+| 409 | `account_exists`, `linked_to_another_account`, `sync_in_progress`, `not_played`, `still_listed`, `not_back`, `no_such_cover` |
 | 413 | `http_error` |
 | 422 | `invalid_request`, `invalid_email`, `weak_password` |
 | 429 | `too_many_requests` |
 | 500 | `internal_error` |
-| 503 | `database_unavailable`, `keys_unavailable`, `cover_unavailable` |
+| 503 | `database_unavailable`, `keys_unavailable`, `cover_unavailable`, `hero_unavailable` |
 
 `http_error` is the code of any status answered without a body of its own: an unknown route (404), a method a
 route does not allow (405), and a request the server could not read (400, 408, or 413 for a body over its limit).
@@ -473,7 +477,7 @@ adapters around it.
 | `Respawn.Persistence` | The database connection: opened on first use, the schemas migrated then, a rotated password followed |
 | `Respawn.SharedKernel` | What modules and the host agree on: the error format, the database contracts, what a navigation may come back to |
 | `Modules/Accounts` | Accounts, sign-in and groups: a core, its infrastructure (EF Core, ASP.NET Core Identity) and its API, which runs the sign-in through a provider |
-| `Modules/Games` | The catalogue and the libraries: games, linked store accounts, what each source answered, the sync and what each game gained by each reading, the yearly reviews, the covers, what IGDB says, the tags the stores' players gave, and what is read back of it all; with its connectors, one project per outside source (`Respawn.Games.Steam`, `Respawn.Games.Igdb`). [CONTRIBUTING.md](CONTRIBUTING.md#layout) has each project |
+| `Modules/Games` | The catalogue and the libraries: games, linked store accounts, what each source answered, the sync and what each game gained by each reading, the yearly reviews, the covers, what IGDB says, the tags the stores' players gave, what each account says of a game (its status, a game with no end, a favourite, a game set aside from the next games), the games that may be finished and the games to play next, and what is read back of it all; with its connectors, one project per outside source (`Respawn.Games.Steam`, `Respawn.Games.Igdb`). [CONTRIBUTING.md](CONTRIBUTING.md#layout) has each project |
 | `Modules/<Name>/Respawn.<Name>.Tests` | The tests of a module, which start the real app against a real PostgreSQL |
 | `Respawn.Tests`, `Respawn.Testing` | The tests of the host and of the architecture rules; what every test project shares |
 | [`frontend/`](frontend/README.md) | The front: Angular 22, Tailwind 4, Transloco and Vitest, in four packages (the app, the base components and design tokens, the display settings, the API: its types, its client and each feature's queries) |

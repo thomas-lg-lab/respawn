@@ -11,3 +11,12 @@ docker-compose.yml
 frontend/dist
 frontend/.angular
 backend/Respawn.Host/wwwroot
+# What a build never reads: env files, wherever they are (one under frontend/ or backend/ would land in a
+# build stage's layers, and in a build cache pushed with them), editor and agent settings, the docs' images.
+**/.env*
+.claude
+**/*.user
+**/.vs
+**/.idea
+**/.vscode
+docs

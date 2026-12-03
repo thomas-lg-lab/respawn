@@ -78,8 +78,8 @@ What to know before leaning on them:
   volume starts empty, and `npm ci` in the service empties it before it fills it. The checkout's folder is
   still the one the `docker run` commands of this page fill, with Linux binaries: after one of them, or on a
   checkout whose service filled that folder before it had a volume, `npm ci` on the machine again.
-- **Port 4200 is the `node` service's** as long as it is up, dev server running or not: the `docker run` dev
-  server of the next section, or one started on the machine, then finds the port taken.
+- **Port 4200 is the `node` service's** as long as it is up, dev server running or not: the dev server run
+  apart (next section), or one started on the machine, then finds the port taken.
 - **On a Linux host, what they write belongs to root** (as with the `docker run` commands): removing `bin/` or
   `obj/` then takes `sudo`, or an `rm` through the service. So does the folder the volume is laid over: on a
   new checkout, `mkdir frontend/node_modules` before the first `up`, or Docker makes it, as root, and `npm ci`
@@ -87,10 +87,11 @@ What to know before leaning on them:
 
 ## The front
 
-The front's checks, in the Node image, or with Node 24 installed the same `npm` commands in `frontend/`:
+The front's checks, in the Node image of the version `frontend/.nvmrc` names (the one the CI and the image
+use), or with that Node installed the same `npm` commands in `frontend/`:
 
 ```bash
-docker run --rm -v "$PWD/frontend:/web" -w /web node:24-slim sh -c '
+docker run --rm -v "$PWD/frontend:/web" -w /web "node:$(cat frontend/.nvmrc)-slim" sh -c '
   npm ci &&
   npm run format:check &&
   npm run lint &&
@@ -99,12 +100,12 @@ docker run --rm -v "$PWD/frontend:/web" -w /web node:24-slim sh -c '
 ```
 
 The dev server, on http://localhost:4200. It hands `/api` and `/healthz` to the app, started beside it
-(`docker compose up --build`, on port 8080); `RESPAWN_API` says where that is when the dev server runs in a
-container. With the `node` service up, start it there instead (above): the service holds port 4200.
+(`docker compose up -d --build app`, on port 8080); `RESPAWN_API` says where that is when the dev server runs
+in a container. It runs in the `node` service, on the compose network where the app answers by its name: with
+the service up, as above; without it, in a container of that service that stops with the dev server:
 
 ```bash
-docker run --rm -it -p 4200:4200 -e RESPAWN_API=http://host.docker.internal:8080 -v "$PWD/frontend:/web" -w /web node:24-slim sh -c '
-  npm ci && npm start -- --host 0.0.0.0'
+docker compose --profile tools run --rm --service-ports node sh -c 'npm ci && npm start -- --host 0.0.0.0 --poll 2000'
 ```
 
 The app itself serves the front only in the image, which builds it: `docker compose up --build` is the way to
@@ -117,7 +118,7 @@ regenerate; the CI compares both and fails when one is stale.
 
 ```bash
 curl -fsS http://localhost:8080/api/v1/openapi.json -o frontend/openapi.json
-docker run --rm -v "$PWD/frontend:/web" -w /web node:24-slim sh -c 'npm ci && npm run gen:api'
+docker run --rm -v "$PWD/frontend:/web" -w /web "node:$(cat frontend/.nvmrc)-slim" sh -c 'npm ci && npm run gen:api'
 ```
 
 [frontend/README.md](frontend/README.md) describes the design tokens, the fonts and the translations.
@@ -136,7 +137,7 @@ and adapters around it.
 | `Modules/Accounts/Respawn.Accounts.Infrastructure` | outbound adapters: EF Core, ASP.NET Core Identity, sessions | its core, the shared kernel |
 | `Modules/Accounts/Respawn.Accounts.Api` | inbound adapter: the controllers of `/api/v1`, the session cookie, the sign-in through a provider (ASP.NET Core's OpenID Connect handler) | its core, the shared kernel |
 | `Modules/Accounts/Respawn.Accounts.Tests` | the tests of the module, which start the real app in-process | its module, the test support |
-| `Modules/Games/Respawn.Games` | the core: the catalogue, the libraries, the sync and what each game gained by each reading, the import of a store's yearly reviews, the covers and each account's choice among them, what IGDB says of each game, the tags the stores' players gave each game, what is read back of them (one game as its owner sees it, the time played by day, by year, by month and by game), and the ports they need | nothing; no package |
+| `Modules/Games/Respawn.Games` | the core: the catalogue, the libraries, the sync and what each game gained by each reading, the import of a store's yearly reviews, the covers and each account's choice among them, what IGDB says of each game, the tags the stores' players gave each game, what each account says of a game (its status, a game with no end, a favourite, a game set aside), the statuses followed from the sessions, the games that may be finished and the games to play next, what is read back of them (one game as its owner sees it, the time played by day, by year, by month and by game), and the ports they need | nothing; no package |
 | `Modules/Games/Respawn.Games.Infrastructure` | outbound adapters: EF Core, the encryption of the store keys users give (libsodium), and the files of the kept covers in the data directory | its core, the shared kernel |
 | `Modules/Games/Respawn.Games.Steam` | a connector: the Steam Web API behind the core's `ILibrarySource` and `IYearReviewSource`, and Steam's store and image host, asked with no key, behind `ICoverSource` and `IStoreTagSource` (the tags its players gave each game, and their names in English) | its core only |
 | `Modules/Games/Respawn.Games.Igdb` | a connector: IGDB, with the token Twitch gives the instance, behind the core's `IGameDataSource` (which IGDB games the games of a store are, and what IGDB says of those: genres, themes, summary, cover, release day, similar games, durations), and IGDB's image host, asked with no token, for the covers | its core only |
