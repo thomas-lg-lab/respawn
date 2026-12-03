@@ -1,7 +1,12 @@
 import { Service, inject } from '@angular/core';
-import { QueryClient, mutationOptions, queryOptions } from '@tanstack/angular-query';
+import {
+  QueryClient,
+  type QueryFilters,
+  mutationOptions,
+  queryOptions,
+} from '@tanstack/angular-query';
 import { Api } from '../api/api';
-import { libraryKeys } from '../library/library.queries';
+import { libraryKeys, untilNextSync } from '../library/library.queries';
 import type {
   Credits,
   Game,
@@ -25,6 +30,18 @@ export const gameKeys = {
   credits: ['credits'] as const,
 };
 
+/** What an answer of the account takes back: the request that says it is a `DELETE`. */
+const TAKEN_BACK = Symbol('taken back');
+
+/** The library's own lists of games, each a row per game: the library, and the maybe finished. */
+const GAME_LISTS = [libraryKeys.games, libraryKeys.maybeFinished];
+
+/** Every game kept on its own (`gameKeys.one`), whichever it is: its months are not one. */
+const EVERY_GAME: QueryFilters = {
+  queryKey: [...libraryKeys.everything, 'game'],
+  predicate: (query) => query.queryKey.length === gameKeys.one('').length,
+};
+
 /**
  * The server state of one game as its owner sees it: the game, what was played of it month by
  * month, what else was played in a month, and taking it out of the library or putting it back.
@@ -36,20 +53,16 @@ export class GameQueries {
 
   /** The game: its record, what the account owns of it, its rank, and whether it was taken out. */
   game(id: string) {
-    return queryOptions({
-      queryKey: gameKeys.one(id),
-      queryFn: () => this.api.get<Game>(`/games/${encodeURIComponent(id)}`),
-      staleTime: Infinity,
-    });
+    return untilNextSync(gameKeys.one(id), () =>
+      this.api.get<Game>(`/games/${encodeURIComponent(id)}`),
+    );
   }
 
   /** The months the game was played in, the earliest first, and the time of each. */
   months(id: string) {
-    return queryOptions({
-      queryKey: gameKeys.months(id),
-      queryFn: () => this.api.get<GameMonths>(`/games/${encodeURIComponent(id)}/months`),
-      staleTime: Infinity,
-    });
+    return untilNextSync(gameKeys.months(id), () =>
+      this.api.get<GameMonths>(`/games/${encodeURIComponent(id)}/months`),
+    );
   }
 
   /**
@@ -65,11 +78,9 @@ export class GameQueries {
 
   /** The games played in a month (`YYYY-MM`), the most played first. */
   month(month: string) {
-    return queryOptions({
-      queryKey: gameKeys.month(month),
-      queryFn: () => this.api.get<LibraryMonth>(`/library/months/${encodeURIComponent(month)}`),
-      staleTime: Infinity,
-    });
+    return untilNextSync(gameKeys.month(month), () =>
+      this.api.get<LibraryMonth>(`/library/months/${encodeURIComponent(month)}`),
+    );
   }
 
   /**
@@ -94,28 +105,40 @@ export class GameQueries {
 
   /**
    * Chooses the cover the account sees for a game, by its source; null goes back to the game's
-   * own. The game takes the answer at once; the library, whose games name their chosen cover,
-   * is asked again.
+   * own. The answer is written wherever the cache shows the game's cover: the game, the
+   * library's lists, and the close games of the other games kept. Nothing is asked again.
    */
   chooseCover() {
     return mutationOptions({
-      mutationFn: ({ id, source }: { id: string; source: string | null }) => {
-        const path = `/games/${encodeURIComponent(id)}/cover-choice`;
-        return source === null
-          ? this.api.delete<GameCovers>(path)
-          : this.api.put<GameCovers>(path, { source });
-      },
+      mutationFn: ({ id, source }: { id: string; source: string | null }) =>
+        this.answer<GameCovers>(id, 'cover-choice', source === null ? TAKEN_BACK : { source }),
       onSuccess: (covers, { id }) => {
-        this.client.setQueryData<Game>(gameKeys.one(id), (game) => game && { ...game, covers });
-        return this.client.invalidateQueries({ queryKey: libraryKeys.games });
+        const cover_source = covers.chosen;
+        this.patch<Game>({ queryKey: gameKeys.one(id), exact: true }, (game) => ({
+          ...game,
+          covers,
+        }));
+        this.patchRows(id, { cover_source });
+        this.patch<Game>(EVERY_GAME, (game) => {
+          const similar = game.game_data?.similar;
+          if (!similar?.some((close) => close.game_id === id)) return undefined;
+          return {
+            ...game,
+            game_data: {
+              ...game.game_data!,
+              similar: similar.map((close) =>
+                close.game_id === id ? { ...close, cover_source } : close,
+              ),
+            },
+          };
+        });
       },
     });
   }
 
   /**
    * Sets a game's status by hand; null takes it away, and the game's sessions say it again. With
-   * `since`, the status is set with that date: one an earlier read gave, put back. The game takes
-   * the answer at once; the library, whose games carry their status, is asked again.
+   * `since`, the status is set with that date: one an earlier read gave, put back.
    */
   setStatus() {
     return mutationOptions({
@@ -127,12 +150,12 @@ export class GameQueries {
         id: string;
         status: StatusValue | null;
         since?: string;
-      }) => {
-        const path = `/games/${encodeURIComponent(id)}/status`;
-        return status === null
-          ? this.api.delete<GameStanding>(path)
-          : this.api.put<GameStanding>(path, since ? { status, since } : { status });
-      },
+      }) =>
+        this.answer<GameStanding>(
+          id,
+          'status',
+          status === null ? TAKEN_BACK : since ? { status, since } : { status },
+        ),
       onSuccess: (standing, { id }) => this.standingChanged(id, standing),
     });
   }
@@ -140,47 +163,27 @@ export class GameQueries {
   /** Says a game has no end to reach, or takes it back; the same as a status for the rest. */
   setEndless() {
     return mutationOptions({
-      mutationFn: ({ id, endless }: { id: string; endless: boolean }) => {
-        const path = `/games/${encodeURIComponent(id)}/endless`;
-        return endless
-          ? this.api.put<GameStanding>(path, null)
-          : this.api.delete<GameStanding>(path);
-      },
+      mutationFn: ({ id, endless }: { id: string; endless: boolean }) =>
+        this.answer<GameStanding>(id, 'endless', endless ? null : TAKEN_BACK),
       onSuccess: (standing, { id }) => this.standingChanged(id, standing),
     });
   }
 
   /**
-   * Says a game is a favourite, its "coup de cœur", or takes it back. It changes nothing else the
-   * library says, so the answer is written into the game and into the library's games as it is,
-   * and nothing is asked again: a heart pressed on a cover of a long library is shown at once.
-   * With `since`, a favourite an earlier read gave is put back with its date.
+   * Says a game is a favourite, its "coup de cœur", or takes it back. It adds no game to the
+   * maybe finished and takes none off: the answer is written where the game is shown, and
+   * nothing is asked again. With `since`, a favourite an earlier read gave is put back with its
+   * date.
    */
   setFavourite() {
     return mutationOptions({
-      mutationFn: ({
-        id,
-        favourite,
-        since,
-      }: {
-        id: string;
-        favourite: boolean;
-        since?: string;
-      }) => {
-        const path = `/games/${encodeURIComponent(id)}/favourite`;
-        return favourite
-          ? this.api.put<GameStanding>(path, since ? { since } : null)
-          : this.api.delete<GameStanding>(path);
-      },
-      onSuccess: ({ favourite_since }, { id }) => {
-        this.client.setQueryData<Game>(
-          gameKeys.one(id),
-          (game) => game && { ...game, favourite_since },
-        );
-        this.client.setQueryData<LibraryGame[]>(libraryKeys.games, (games) =>
-          games?.map((game) => (game.game_id === id ? { ...game, favourite_since } : game)),
-        );
-      },
+      mutationFn: ({ id, favourite, since }: { id: string; favourite: boolean; since?: string }) =>
+        this.answer<GameStanding>(
+          id,
+          'favourite',
+          favourite ? (since ? { since } : null) : TAKEN_BACK,
+        ),
+      onSuccess: (standing, { id }) => this.standingWritten(id, standing),
     });
   }
 
@@ -191,11 +194,12 @@ export class GameQueries {
    */
   setNotFinished() {
     return mutationOptions({
-      mutationFn: ({ id, notFinished }: { id: string; notFinished: boolean | NotFinished }) => {
-        const path = `/games/${encodeURIComponent(id)}/not-finished`;
-        if (notFinished === false) return this.api.delete<GameStanding>(path);
-        return this.api.put<GameStanding>(path, notFinished === true ? null : notFinished);
-      },
+      mutationFn: ({ id, notFinished }: { id: string; notFinished: boolean | NotFinished }) =>
+        this.answer<GameStanding>(
+          id,
+          'not-finished',
+          notFinished === false ? TAKEN_BACK : notFinished === true ? null : notFinished,
+        ),
       onSuccess: (standing, { id }) => this.standingChanged(id, standing),
     });
   }
@@ -210,17 +214,62 @@ export class GameQueries {
     });
   }
 
+  /** Says one thing of a game (`/games/{id}/{what}`) with its body, or takes it back. */
+  private answer<T>(id: string, what: string, body: unknown): Promise<T> {
+    const path = `/games/${encodeURIComponent(id)}/${what}`;
+    return body === TAKEN_BACK ? this.api.delete<T>(path) : this.api.put<T>(path, body);
+  }
+
   /**
-   * What the account says of a game changed: the game takes it at once; the library, whose games
-   * carry it, and the games that may be finished, which it may add or take off, are asked again.
-   * The deck reads its own list (`deckKey`), left as it is.
+   * What the account says of a game changed, and with it what may be finished: written where
+   * the game is shown, and the games that may be finished, which it may add or take off, are
+   * asked again. The deck reads its own list (`deckKey`), left as it is.
    */
   private async standingChanged(id: string, standing: GameStanding): Promise<void> {
-    this.client.setQueryData<Game>(gameKeys.one(id), (game) => game && { ...game, ...standing });
-    await Promise.all([
-      this.client.invalidateQueries({ queryKey: libraryKeys.games }),
-      this.client.invalidateQueries({ queryKey: libraryKeys.maybeFinished }),
-    ]);
+    this.standingWritten(id, standing);
+    await this.client.invalidateQueries({ queryKey: libraryKeys.maybeFinished, exact: true });
+  }
+
+  /**
+   * The answer is all a game and a row of the library say of the account's standing: written
+   * into both as it is. The library is not asked again: a long one is read in pages of 500.
+   */
+  private standingWritten(id: string, standing: GameStanding): void {
+    this.patch<Game>({ queryKey: gameKeys.one(id), exact: true }, (game) => ({
+      ...game,
+      ...standing,
+    }));
+    this.patchRows(id, standing);
+  }
+
+  /** Writes what changed of a game into its row of each of the library's lists. */
+  private patchRows(id: string, change: Partial<LibraryGame>): void {
+    for (const key of GAME_LISTS) {
+      this.patch<LibraryGame[]>({ queryKey: key, exact: true }, (games) =>
+        games.some((game) => game.game_id === id)
+          ? games.map((game) => (game.game_id === id ? { ...game, ...change } : game))
+          : undefined,
+      );
+    }
+  }
+
+  /**
+   * Writes an answer into what the cache holds; `undefined` leaves a query as it is. An answer
+   * written is not a reading: each query keeps the moment it was read, and stays stale if the end
+   * of a sync made it so. A reading still on its way was asked before the answer and would
+   * write over it: it is asked again.
+   */
+  private patch<T>(filters: QueryFilters, change: (data: T) => T | undefined): void {
+    for (const query of this.client.getQueryCache().findAll(filters)) {
+      const { dataUpdatedAt, isInvalidated } = query.state;
+      const written = this.client.setQueryData<T>(
+        query.queryKey,
+        (data) => (data === undefined ? undefined : change(data)),
+        { updatedAt: dataUpdatedAt },
+      );
+      if (written !== undefined && isInvalidated) query.invalidate();
+    }
+    void this.client.refetchQueries({ ...filters, fetchStatus: 'fetching' });
   }
 
   private libraryChanged(): Promise<void> {

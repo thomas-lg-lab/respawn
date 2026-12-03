@@ -141,7 +141,7 @@ export class Home {
   protected readonly view = computed<View>(() => {
     const accounts = this.accounts.data();
     if (!accounts) return this.accounts.isError() ? 'unavailable' : 'loading';
-    return syncView(accounts, this.syncing.isPending(), this.told());
+    return syncView(accounts, this.syncing.isPending(), this.told(), this.linked.unreadSince);
   });
 
   /** The figures, asked once there is a library to count. */
@@ -278,7 +278,12 @@ export class Home {
   protected readonly notice = computed(() => {
     const account = this.account();
     if (!account) return null;
-    const notice = syncNotice(account, this.syncing.isPending(), this.told());
+    const notice = syncNotice(
+      account,
+      this.syncing.isPending(),
+      this.told(),
+      this.linked.unreadSince,
+    );
     return notice === 'stale' && this.staleDismissed() ? null : notice;
   });
 

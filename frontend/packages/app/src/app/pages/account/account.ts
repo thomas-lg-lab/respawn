@@ -114,7 +114,10 @@ export class Account {
 
   /** Whether a sync of this account is on its way: asked here, running, or its first awaited. */
   protected isSyncing(account: LinkedStoreAccount): boolean {
-    return this.waits('sync', account.id) || awaitsSync(account, this.accounts.dataUpdatedAt());
+    return (
+      this.waits('sync', account.id) ||
+      awaitsSync(account, this.accounts.dataUpdatedAt(), this.linked.unreadSince.get(account.id))
+    );
   }
 
   protected isSavingKey(account: LinkedStoreAccount): boolean {

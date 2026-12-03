@@ -163,9 +163,32 @@ describe('AccountQueries', () => {
     expect(client.getQueryState(accountKeys.signInOptions)?.isInvalidated).toBe(true);
   });
 
+  it('keeps no password once the screen that signed in or registered is left', async () => {
+    const signIn = new MutationObserver(client, queries.signIn());
+    const register = new MutationObserver(client, queries.register());
+    const asked = [
+      signIn.mutate({ email: 'first@example.org', password: 'correct horse' }),
+      register.mutate({ email: 'first@example.org', display_name: 'First', password: 'battery' }),
+    ].map((done) => done.catch((thrown: unknown) => thrown));
+    (await request('/api/v1/auth/login')).flush(...refuse('invalid_credentials', 401));
+    (await request('/api/v1/auth/register')).flush(...refuse('registration_closed', 403));
+    await Promise.all(asked);
+    // A refused password stays while its screen shows the refusal.
+    expect(client.getMutationCache().getAll()).toHaveLength(2);
+
+    // The screen is left: nothing holds the mutations any more.
+    signIn.reset();
+    register.reset();
+    await vi.waitFor(() => expect(client.getMutationCache().getAll()).toEqual([]));
+  });
+
   it('leaves nothing of the account behind after a sign-out', async () => {
     client.setQueryData(accountKeys.me, ACCOUNT);
     client.setQueryData(['library'], { total: 3 });
+    const saved = new MutationObserver(client, queries.saveSettings());
+    const saving = saved.mutate({ language: 'fr', theme: 'dark', character: 'plain' });
+    (await request('/api/v1/me/settings')).flush(ACCOUNT);
+    await saving;
     const signOut = new MutationObserver(client, queries.signOut());
 
     const done = signOut.mutate();
@@ -174,6 +197,13 @@ describe('AccountQueries', () => {
 
     expect(client.getQueryData(accountKeys.me)).toBeNull();
     expect(client.getQueryData(['library'])).toBeUndefined();
+    // What was asked for the account went with it; the sign-out alone was still on its way.
+    expect(
+      client
+        .getMutationCache()
+        .getAll()
+        .map((each) => each.state.variables),
+    ).toEqual([undefined]);
   });
 
   it('stays signed in when the sign-out is refused', async () => {

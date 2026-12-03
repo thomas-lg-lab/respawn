@@ -55,12 +55,55 @@ describe('LinkedAccountQueries', () => {
     expect(awaitsSync({ ...ACCOUNT, sync: { ...ACCOUNT.sync, running: true } }, NOW)).toBe(true);
   });
 
-  it('stops awaiting a first reading that left nothing behind', () => {
-    expect(awaitsSync(JUST_LINKED, NOW + FIRST_SYNC_WAIT - 60_000 - 1)).toBe(true);
-    expect(awaitsSync(JUST_LINKED, NOW + FIRST_SYNC_WAIT)).toBe(false);
+  it('stops awaiting a first reading that left nothing behind, from when it was first seen', () => {
+    expect(awaitsSync(JUST_LINKED, NOW + FIRST_SYNC_WAIT - 1, NOW)).toBe(true);
+    expect(awaitsSync(JUST_LINKED, NOW + FIRST_SYNC_WAIT, NOW)).toBe(false);
   });
 
-  it('asks again every few seconds only while a sync is awaited', () => {
+  it("counts the wait on the browser's clock alone, ahead of the API's or not", () => {
+    // The browser's clock runs a quarter of an hour ahead: the account was linked a minute
+    // ago, and the front saw it at once.
+    const ahead = NOW + 15 * 60_000;
+    expect(awaitsSync(JUST_LINKED, ahead, ahead)).toBe(true);
+    expect(awaitsSync(JUST_LINKED, ahead + FIRST_SYNC_WAIT, ahead)).toBe(false);
+  });
+
+  it('awaits nothing of an account linked days ago and never read, first seen now', () => {
+    const linkedLongAgo = { ...JUST_LINKED, linked_at: '2026-11-18T12:00:00Z' };
+    expect(awaitsSync(linkedLongAgo, NOW, NOW)).toBe(false);
+  });
+
+  it('notes when it first saw an account never read, and forgets it once the account is read', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(NOW);
+      const first = client.fetchQuery(queries.list());
+      (await request('/api/v1/linked-accounts')).flush({ accounts: [JUST_LINKED] });
+      await first;
+      // When it was told, on the browser's clock: a fake clock still moves on from NOW.
+      const seenAt = queries.unreadSince.get(JUST_LINKED.id)!;
+      expect(seenAt - NOW).toBeGreaterThanOrEqual(0);
+      expect(seenAt - NOW).toBeLessThan(5_000);
+
+      vi.setSystemTime(NOW + 60_000);
+      const again = client.fetchQuery({ ...queries.list(), staleTime: 0 });
+      (await request('/api/v1/linked-accounts')).flush({ accounts: [JUST_LINKED] });
+      await again;
+      // Seen again: still awaited from the first time.
+      expect(queries.unreadSince.get(JUST_LINKED.id)).toBe(seenAt);
+
+      const read = client.fetchQuery({ ...queries.list(), staleTime: 0 });
+      (await request('/api/v1/linked-accounts')).flush({
+        accounts: [{ ...JUST_LINKED, sync: ACCOUNT.sync }],
+      });
+      await read;
+      expect(queries.unreadSince.size).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('asks again every few seconds only while a sync is awaited', async () => {
     const interval = queries.list().refetchInterval as (query: {
       state: { data?: LinkedAccount[]; dataUpdatedAt: number };
     }) => number | false;
@@ -70,8 +113,21 @@ describe('LinkedAccountQueries', () => {
     expect(told([JUST_LINKED])).toBe(AWAITING_SYNC_INTERVAL);
     expect(told([ACCOUNT])).toBe(false);
     expect(told(undefined, 0)).toBe(false);
-    // A first reading awaited long enough: the accounts are no longer asked for it.
-    expect(told([JUST_LINKED], NOW + FIRST_SYNC_WAIT)).toBe(false);
+
+    // A first reading awaited long enough since the front first saw the account: the
+    // accounts are no longer asked for it.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(NOW);
+      const seen = client.fetchQuery(queries.list());
+      (await request('/api/v1/linked-accounts')).flush({ accounts: [JUST_LINKED] });
+      await seen;
+    } finally {
+      vi.useRealTimers();
+    }
+    const seenAt = queries.unreadSince.get(JUST_LINKED.id)!;
+    expect(told([JUST_LINKED], seenAt + FIRST_SYNC_WAIT - 1)).toBe(AWAITING_SYNC_INTERVAL);
+    expect(told([JUST_LINKED], seenAt + FIRST_SYNC_WAIT)).toBe(false);
   });
 
   it('finds the account never read that nothing reads yet', async () => {

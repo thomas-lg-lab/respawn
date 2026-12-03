@@ -20,12 +20,24 @@ export const AWAITING_SYNC_INTERVAL = 5_000;
 export const FIRST_SYNC_WAIT = 10 * 60_000;
 
 /**
- * Whether a sync of this account is on its way at `now`: one is running, or the account was
- * just linked and its first reading has not ended yet.
+ * How much older than its first sighting an account must be, on the API's clock, to be
+ * taken for one linked long ago: a browser's clock may be minutes off, not an hour.
  */
-export function awaitsSync(account: LinkedAccount, now: number): boolean {
+const LINKED_LONG_AGO = 60 * 60_000;
+
+/**
+ * Whether a sync of this account is on its way at `now`: one is running, or the account was
+ * just linked and its first reading has not ended yet. The wait is counted on the browser's
+ * clock alone, from `unreadSince`, when this front first saw the account never read (`now`
+ * when it was not seen before): `linked_at` is the API's clock, and only tells an account
+ * linked long ago.
+ */
+export function awaitsSync(account: LinkedAccount, now: number, unreadSince = now): boolean {
   const { running, last } = account.sync;
-  return running || (last === null && now - Date.parse(account.linked_at) < FIRST_SYNC_WAIT);
+  if (running) return true;
+  if (last !== null) return false;
+  if (unreadSince - Date.parse(account.linked_at) > LINKED_LONG_AGO) return false;
+  return now - unreadSince < FIRST_SYNC_WAIT;
 }
 
 /** A key of the store, and the linked account it is given to. */
@@ -47,6 +59,14 @@ function lastRuns(accounts: LinkedAccount[] | undefined): string {
 export class LinkedAccountQueries {
   private readonly api = inject(Api);
   private readonly client = inject(QueryClient);
+  private readonly seenUnread = new Map<string, number>();
+
+  /**
+   * When this front first saw each account never read, on the browser's clock: what the wait
+   * for its first reading is counted from (`awaitsSync`). Not the API's answer, so not kept
+   * with it: one front's own sighting.
+   */
+  readonly unreadSince: ReadonlyMap<string, number> = this.seenUnread;
 
   /**
    * The linked accounts, each with the state of its sync. Asked again every few seconds
@@ -61,13 +81,16 @@ export class LinkedAccountQueries {
       queryFn: async (): Promise<LinkedAccount[]> => {
         const known = this.client.getQueryData<LinkedAccount[]>(linkedAccountKeys.list);
         const { accounts } = await this.api.get<LinkedAccounts>('/linked-accounts');
+        this.sighted(accounts, Date.now());
         if (known && lastRuns(known) !== lastRuns(accounts)) this.libraryChanged();
         return accounts;
       },
       // "Now" is when the accounts were last told: the screen reads the same moment, so the
       // answer that ends the wait is also the one it shows.
       refetchInterval: ({ state }) =>
-        state.data?.some((account) => awaitsSync(account, state.dataUpdatedAt))
+        state.data?.some((account) =>
+          awaitsSync(account, state.dataUpdatedAt, this.unreadSince.get(account.id)),
+        )
           ? AWAITING_SYNC_INTERVAL
           : false,
     });
@@ -137,6 +160,14 @@ export class LinkedAccountQueries {
         this.api.delete<void>(`/linked-accounts/${encodeURIComponent(accountId)}/key`),
       onSettled: () => this.client.invalidateQueries({ queryKey: linkedAccountKeys.list }),
     });
+  }
+
+  /** Notes the accounts seen never read for the first time; one read is no longer awaited. */
+  private sighted(accounts: LinkedAccount[], now: number): void {
+    for (const { id, sync } of accounts) {
+      if (sync.last !== null) this.seenUnread.delete(id);
+      else if (!this.seenUnread.has(id)) this.seenUnread.set(id, now);
+    }
   }
 
   private libraryChanged(): void {

@@ -1,5 +1,5 @@
 import { Service, inject } from '@angular/core';
-import { queryOptions } from '@tanstack/angular-query';
+import { type QueryKey, queryOptions } from '@tanstack/angular-query';
 import { Api } from '../api/api';
 import type {
   Library,
@@ -28,13 +28,21 @@ export const libraryKeys = {
  */
 export const deckKey = ['maybe-finished-deck'] as const;
 
+/**
+ * A query whose answer changes only when a sync ends, under `libraryKeys.everything`: read once,
+ * then kept until whatever learns that a sync ended marks it stale, and never asked again on its
+ * own in between.
+ */
+export function untilNextSync<T, K extends QueryKey>(queryKey: K, queryFn: () => Promise<T>) {
+  return queryOptions({ queryKey, queryFn, staleTime: Infinity });
+}
+
 /** The most games the API gives in one answer. */
 const PAGE = 500;
 
 /**
- * The server state of the library: its games, its figures, its history and its years. All change only when a sync
- * ends, and whatever learns that one did marks them stale (`libraryKeys.everything`); they
- * are not asked again on their own in between.
+ * The server state of the library: its games, its figures, its history and its years. All are
+ * kept until a sync ends (`untilNextSync`).
  */
 @Service()
 export class LibraryQueries {
@@ -45,30 +53,22 @@ export class LibraryQueries {
    * searches, sorts and filters what it holds, and no two of them ask for the same games twice.
    */
   games() {
-    return queryOptions({
-      queryKey: libraryKeys.games,
-      queryFn: async (): Promise<LibraryGame[]> => {
-        const games: LibraryGame[] = [];
-        for (;;) {
-          const page = await this.api.get<Library>(
-            `/library?sort=name&offset=${games.length}&limit=${PAGE}`,
-          );
-          games.push(...page.games);
-          // An empty page ends it too: a total that moved meanwhile must not ask for ever.
-          if (games.length >= page.total || page.games.length === 0) return games;
-        }
-      },
-      staleTime: Infinity,
+    return untilNextSync(libraryKeys.games, async (): Promise<LibraryGame[]> => {
+      const games: LibraryGame[] = [];
+      for (;;) {
+        const page = await this.api.get<Library>(
+          `/library?sort=name&offset=${games.length}&limit=${PAGE}`,
+        );
+        games.push(...page.games);
+        // An empty page ends it too: a total that moved meanwhile must not ask for ever.
+        if (games.length >= page.total || page.games.length === 0) return games;
+      }
     });
   }
 
   /** The figures of the library: how many games, how much time, since when it is followed. */
   stats() {
-    return queryOptions({
-      queryKey: libraryKeys.stats,
-      queryFn: () => this.api.get<LibraryStats>('/library/stats'),
-      staleTime: Infinity,
-    });
+    return untilNextSync(libraryKeys.stats, () => this.api.get<LibraryStats>('/library/stats'));
   }
 
   /**
@@ -76,11 +76,9 @@ export class LibraryQueries {
    * the whole, and the latest days are its end.
    */
   history() {
-    return queryOptions({
-      queryKey: libraryKeys.history,
-      queryFn: () => this.api.get<LibraryHistory>('/library/history'),
-      staleTime: Infinity,
-    });
+    return untilNextSync(libraryKeys.history, () =>
+      this.api.get<LibraryHistory>('/library/history'),
+    );
   }
 
   /**
@@ -88,11 +86,7 @@ export class LibraryQueries {
    * the games carry their tags by key. Read with the games, and marked stale with them.
    */
   storeTags() {
-    return queryOptions({
-      queryKey: libraryKeys.storeTags,
-      queryFn: () => this.api.get<StoreTags>('/store-tags'),
-      staleTime: Infinity,
-    });
+    return untilNextSync(libraryKeys.storeTags, () => this.api.get<StoreTags>('/store-tags'));
   }
 
   /**
@@ -100,11 +94,7 @@ export class LibraryQueries {
    * and an answer about one takes it off (the game's answers mark this stale).
    */
   maybeFinished() {
-    return queryOptions({
-      queryKey: libraryKeys.maybeFinished,
-      queryFn: () => this.readMaybeFinished(),
-      staleTime: Infinity,
-    });
+    return untilNextSync(libraryKeys.maybeFinished, () => this.readMaybeFinished());
   }
 
   /**
@@ -132,10 +122,6 @@ export class LibraryQueries {
    * from the syncs for the others. A review imported meanwhile shows at the next sync.
    */
   years() {
-    return queryOptions({
-      queryKey: libraryKeys.years,
-      queryFn: () => this.api.get<LibraryYears>('/library/years'),
-      staleTime: Infinity,
-    });
+    return untilNextSync(libraryKeys.years, () => this.api.get<LibraryYears>('/library/years'));
   }
 }

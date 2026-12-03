@@ -40,11 +40,13 @@
         [providers]="providers()"
         [credits]="credits.data()?.credits ?? []"
         [signingOut]="signingOut.isPending()"
+        [unreadable]="menuRefusal()"
         (languagePicked)="pickLanguage($event)"
         (themePicked)="pickTheme($event)"
         (characterPicked)="pickCharacter($event)"
         (signOut)="signOut()"
         (opened)="menuOpened.set(true)"
+        (retry)="retryMenu()"
       />
     }
   </div>

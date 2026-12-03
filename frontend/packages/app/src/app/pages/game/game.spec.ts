@@ -847,6 +847,44 @@ describe('Game', () => {
       ).toBe('false');
     });
 
+    it('keeps a heart on its way waiting while a cover is chosen, and says its refusal', async () => {
+      const { harness, server, screen } = await open(
+        eldenRing({ covers: { sources: ['steam', 'igdb'], chosen: null } }),
+      );
+      const heart = () => screen.querySelector<HTMLButtonElement>('[data-favourite]')!;
+
+      heart().click();
+      const loved = await server.request(`/games/${ID}/favourite`);
+      await vi.waitFor(() => expect(heart().getAttribute('aria-disabled')).toBe('true'));
+
+      // (The heart unanswered keeps the app busy: the panel is waited for on its own.)
+      screen.querySelector<HTMLButtonElement>('[data-cover-button]')!.click();
+      await vi.waitFor(() =>
+        expect(screen.querySelector<HTMLElement>('[data-cover-panel]')!.hidden).toBe(false),
+      );
+      screen.querySelector<HTMLButtonElement>('[data-cover-source="igdb"]')!.click();
+      const chosen = await server.request(`/games/${ID}/cover-choice`);
+      // The cover asked afterwards takes nothing from the heart still on its way.
+      await vi.waitFor(() =>
+        expect(screen.querySelector('[data-cover-button]')!.getAttribute('aria-disabled')).toBe(
+          'true',
+        ),
+      );
+      expect(heart().getAttribute('aria-disabled')).toBe('true');
+      heart().click();
+
+      chosen.flush({ sources: ['steam', 'igdb'], chosen: 'igdb' });
+      loved.flush(
+        { error: { code: 'unknown_game', message: 'In English, for the log.' } },
+        { status: 404, statusText: '' },
+      );
+      await harness.fixture.whenStable();
+      expect(text(screen, '[data-favourite-refused]')).toBe(
+        'Le coup de cœur n’a pas pu être changé. Réessayez.',
+      );
+      // The heart pressed while it waited asked nothing: afterEach verifies none is left.
+    });
+
     it('says "no end" could not be said, until the statuses are opened again', async () => {
       const { harness, server, screen } = await open();
 

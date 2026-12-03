@@ -96,6 +96,18 @@
       </div>
     }
 
+    <!-- What the menu asks once opened could not be read: said, with the way to ask again. -->
+    @if (unreadable(); as refusal) {
+      <div class="flex flex-col items-start gap-2 p-4.5" data-menu-unreadable>
+        <p class="type-caption text-muted" role="status" *transloco="let said">
+          {{ t('unreadable') }} {{ said(refusal) }}
+        </p>
+        <button rsButton type="button" data-menu-retry (click)="retry.emit()">
+          {{ t('retry') }}
+        </button>
+      </div>
+    }
+
     <div class="flex flex-col p-2">
       <!-- The way to the account screen: the panel closes behind it, and its button takes the focus. -->
       <a rsButton variant="row" routerLink="/account" data-account-link (click)="menu.dismiss()">

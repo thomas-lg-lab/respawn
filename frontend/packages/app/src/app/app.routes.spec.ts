@@ -181,6 +181,32 @@ describe('routes', () => {
       'La base de données ne répond pas.',
     );
     expect(title(screen)).toBe('Aucun compte de jeu lié');
+
+    // It speaks of the screen it was asked on: the next one starts clear.
+    await harness.navigateByUrl('/?tab=all');
+    await harness.fixture.whenStable();
+    expect(screen.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('says in the menu what it could not read, and asks for it again', async () => {
+    const { harness, server, screen } = await visit('/', signedIn);
+
+    screen.querySelector<HTMLButtonElement>('button[aria-label="Compte et réglages"]')!.click();
+    await server.answer('/credits', { credits: [] });
+    await server.refuse('/me/providers', 503, 'database_unavailable');
+    await harness.fixture.whenStable();
+    // Not an instance without providers: a refusal, said as such.
+    const said = screen.querySelector('[data-menu-unreadable] p')?.textContent;
+    expect(said?.replace(/\s+/g, ' ').trim()).toBe(
+      'Une partie de ce menu n’a pas pu être lue. La base de données ne répond pas. Réessayez dans un instant.',
+    );
+
+    screen.querySelector<HTMLButtonElement>('[data-menu-retry]')!.click();
+    // Only what was refused is asked again.
+    await server.answer('/me/providers', [{ name: 'sso', label: 'Mon SSO', linked: true }]);
+    await harness.fixture.whenStable();
+    expect(screen.querySelector('[data-menu-unreadable]')).toBeNull();
+    expect(screen.querySelector('[data-linked-provider="sso"]')).not.toBeNull();
   });
 
   it('keeps the settings of the menu in the browser, and on the account', async () => {

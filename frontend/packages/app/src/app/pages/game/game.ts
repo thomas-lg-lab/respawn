@@ -394,14 +394,20 @@ export class Game {
     void this.month.refetch();
   }
 
-  /** A refusal speaks of the last thing asked. */
+  /**
+   * A refusal speaks of the last thing asked. One still on its way is left alone: it still
+   * waits, its control with it, and says its own refusal if it gets one.
+   */
   private reset(): void {
-    this.takingOut.reset();
-    this.puttingBack.reset();
-    this.dismissing.reset();
-    this.choosing.reset();
-    this.settingStatus.reset();
-    this.settingEndless.reset();
-    this.settingFavourite.reset();
+    const asked: { isPending(): boolean; reset(): void }[] = [
+      this.takingOut,
+      this.puttingBack,
+      this.dismissing,
+      this.choosing,
+      this.settingStatus,
+      this.settingEndless,
+      this.settingFavourite,
+    ];
+    for (const mutation of asked) if (!mutation.isPending()) mutation.reset();
   }
 }
