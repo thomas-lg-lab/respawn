@@ -74,11 +74,20 @@ internal sealed class ManualPace : TimeProvider
         /// <summary>When it ends, in the pace's ticks; null once over or given up.</summary>
         public long? Due { get; set; }
 
+        /// <summary>Sets when it ends; one already due ends at once, as on the machine's time.</summary>
         public bool Change(TimeSpan dueTime, TimeSpan period)
         {
+            bool now;
             lock (pace._lock)
             {
-                Due = dueTime == Timeout.InfiniteTimeSpan ? null : pace._ticks + dueTime.Ticks;
+                now = dueTime != Timeout.InfiniteTimeSpan && dueTime <= TimeSpan.Zero;
+                Due = dueTime == Timeout.InfiniteTimeSpan || now ? null : pace._ticks + dueTime.Ticks;
+            }
+
+            if (now)
+            {
+                // On the pool, as the machine's timers do: never inside the caller that is still making it.
+                ThreadPool.QueueUserWorkItem(_ => End());
             }
 
             return true;

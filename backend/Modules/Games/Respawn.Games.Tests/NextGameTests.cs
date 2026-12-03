@@ -192,10 +192,12 @@ public sealed class NextGameTests
         Assert.Equal((total, 0), (theirs.GetProperty("total").GetInt32(), theirs.GetProperty("set_aside").GetInt32()));
         Assert.Contains(id, Proposals(theirs).Select(next => next.GetProperty("game").GetProperty("game_id").GetGuid()));
         Assert.Empty(await SetAsideAsync(other));
-        await other.PutAsync($"/api/v1/games/{second}/set-aside", null);
+        Assert.Equal(HttpStatusCode.NoContent, await other.PutAsync($"/api/v1/games/{second}/set-aside", null).StatusAsync());
+        Assert.Equal(1, (await NextAsync(other)).GetProperty("set_aside").GetInt32());
+        Assert.Equal([second], (await SetAsideAsync(other)).Select(game => game.GetProperty("game").GetProperty("game_id").GetGuid()));
         Assert.Equal(1, (await NextAsync(browser)).GetProperty("set_aside").GetInt32());
         Assert.Equal([id], (await SetAsideAsync(browser)).Select(game => game.GetProperty("game").GetProperty("game_id").GetGuid()));
-        await other.DeleteAsync($"/api/v1/games/{second}/set-aside");
+        Assert.Equal(HttpStatusCode.NoContent, await other.DeleteAsync($"/api/v1/games/{second}/set-aside").StatusAsync());
 
         // Taken back, twice: proposed again at once.
         foreach (var _ in new[] { 1, 2 })
