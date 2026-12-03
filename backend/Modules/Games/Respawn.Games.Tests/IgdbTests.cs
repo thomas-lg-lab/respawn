@@ -315,8 +315,9 @@ public sealed class IgdbTests : IDisposable
         var third = Source(app).MatchAsync("steam", AppIds, default);
         await UntilAsync(() => pace.Waiting == 1);
         pace.Advance(IgdbClient.Spacing - TimeSpan.FromTicks(1));
-        Assert.False(third.IsCompleted);
+        Assert.Equal(1, pace.Waiting);
         pace.Advance(TimeSpan.FromTicks(1));
+        Assert.Equal(0, pace.Waiting);
         await third.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Equal(2, igdb.Requests.Count);
     }
