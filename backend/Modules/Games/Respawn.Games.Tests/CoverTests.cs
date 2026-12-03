@@ -593,10 +593,6 @@ public sealed class CoverTests
         return [.. entries.OrderBy(e => e.ExternalId, StringComparer.Ordinal).Select(e => (e.ExternalId, e.CoverPath, e.CoverAskedAt))];
     }
 
-    /// <summary>The ids of the library's games by name; the game Steam gives no name for is under "".</summary>
-    private static async Task<Dictionary<string, Guid>> GamesAsync(HttpClient browser) =>
-        (await browser.GetAsync("/api/v1/library?limit=500").JsonAsync()).GetProperty("games").EnumerateArray()
-            .ToDictionary(game => game.GetProperty("name").GetString() ?? "", game => game.GetProperty("game_id").GetGuid());
 
     private static Task<TestApp> StartAsync(FakeSteam steam, TestClock clock, Dictionary<string, string?>? settings = null) =>
         steam.StartAppAsync(settings, services => services.AddSingleton<TimeProvider>(clock));

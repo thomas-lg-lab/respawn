@@ -329,6 +329,11 @@ public sealed class SteamLinkTests
         await browser.PostAsync("/api/v1/auth/logout", null);
         back = await browser.GetAsync(FakeSteamSignIn.ComingBack(again, FakeSteamSignIn.ClaimedId(SteamId)));
         Assert.Equal("/?steam_link=failed", back.Headers.Location!.OriginalString);
+        // A Steam link never signs anyone in: no session is opened for the browser that came back.
+        Assert.DoesNotContain(
+            back.Headers.TryGetValues("Set-Cookie", out var cookies) ? cookies : [],
+            cookie => cookie.StartsWith("respawn_session=", StringComparison.Ordinal) && !cookie.Contains("expires=Thu, 01 Jan 1970", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal((HttpStatusCode.Unauthorized, "not_signed_in"), await browser.GetAsync("/api/v1/me").RefusalAsync());
         await using var scope = app.Services.CreateAsyncScope();
         Assert.Equal(0, await scope.ServiceProvider.GetRequiredService<GamesDbContext>().LinkedAccounts.CountAsync());
     }
@@ -469,16 +474,14 @@ public sealed class SteamLinkTests
         var steam = new FakeSteamSignIn();
         await using var app = await steam.StartAppAsync();
         using var browser = app.Browser();
-        var paths = (await browser.GetAsync("/api/v1/openapi.json").JsonAsync()).GetProperty("paths");
+        var api = await ApiDescription.ReadAsync(browser);
 
-        Assert.True(paths.GetProperty("/api/v1/linked-accounts").GetProperty("get").GetProperty("responses").TryGetProperty("200", out _));
-        var unlink = paths.GetProperty("/api/v1/linked-accounts/{id}").GetProperty("delete").GetProperty("responses");
-        Assert.Equal(["204", "401", "403", "404"], unlink.EnumerateObject().Select(response => response.Name).Order());
-        var link = paths.GetProperty(Start).GetProperty("get");
-        Assert.Equal(["302", "401", "403"], link.GetProperty("responses").EnumerateObject().Select(response => response.Name).Order());
-        Assert.Equal("return_to", Assert.Single(link.GetProperty("parameters").EnumerateArray()).GetProperty("name").GetString());
+        Assert.Contains("200", api.Statuses("/api/v1/linked-accounts"));
+        Assert.Equal(["204", "401", "403", "404"], api.Statuses("/api/v1/linked-accounts/{id}", "delete"));
+        Assert.Equal(["302", "401", "403"], api.Statuses(Start));
+        Assert.Equal(["return_to"], api.Parameters(Start));
         // Where Steam sends the browser back is the exchange's, not a route of the contract.
-        Assert.DoesNotContain(paths.EnumerateObject(), path => path.Name.Contains("callback", StringComparison.Ordinal));
+        Assert.DoesNotContain(api.Paths.EnumerateObject(), path => path.Name.Contains("callback", StringComparison.Ordinal));
     }
 
     /// <summary>Starts a link and gives the address at Steam the browser is sent to.</summary>

@@ -107,7 +107,6 @@ public sealed class GameDataTests
         await using var app = await StartAsync(igdb, clock);
         await AddGamesAsync(app, AppIds);
         Assert.Equal(1, await TurnAsync(app));
-        var first = clock.Now;
 
         // Nothing is due until then.
         clock.Advance(TimeSpan.FromDays(7) - TimeSpan.FromMinutes(1));
@@ -134,7 +133,6 @@ public sealed class GameDataTests
         var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
         var portal2 = await db.IgdbGames.AsNoTracking().SingleAsync(g => g.IgdbId == 72);
         Assert.Equal(("Portal 2: renamed", clock.Now), (portal2.Name, portal2.ReadAt));
-        Assert.True(clock.Now > first);
         Assert.Equal(3, await db.IgdbGames.CountAsync());
     }
 

@@ -64,11 +64,10 @@ public sealed class CoverChoiceTests : IDisposable
 
         Assert.Single(igdb.ImageRequests);
 
-        // Another account sees the game's own, and chose nothing.
-        TestDatabase.OpenRegistration();
-        using var other = app.Browser();
-        await other.RegisterAsync("second@example.org");
+        // Another account that owns the game too sees the game's own, and chose nothing.
+        using var other = await OtherAccountAsync(app, withSameLibrary: true);
         Assert.Equal(("steam,igdb", null), Covers(await GameAsync(other, portal2)));
+        Assert.Equal(JsonValueKind.Null, (await LibraryGameAsync(other, portal2)).GetProperty("cover_source").ValueKind);
 
         // Back to the game's own: by forgetting the choice, or by choosing Steam's, which is no choice.
         Assert.Equal(("steam,igdb", null), Covers(await browser.DeleteAsync($"/api/v1/games/{portal2}/cover-choice").JsonAsync()));

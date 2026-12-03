@@ -100,16 +100,15 @@ public sealed class GameTests
         Assert.Null(Rank(halfLife));
         Assert.Equal([("2024-03-01", 900L, "review")], await MonthsAsync(browser, games["70"]));
 
-        // Another account is answered the catalogue's record, and nothing of the first one's.
-        TestDatabase.OpenRegistration();
-        using var other = app.Browser();
-        await other.RegisterAsync("second@example.org");
+        // Another account that owns the same games is answered the catalogue's record, with its own
+        // entry and time, and nothing of the first one's: not its entry, not its months.
+        using var other = await OtherAccountAsync(app, withSameLibrary: true);
         var seen = await GameAsync(other, games["620"]);
         Assert.Equal("Portal 2", seen.GetProperty("name").GetString());
         Assert.Equal([("steam", "620")], Stores(seen));
-        Assert.Equal(JsonValueKind.Null, seen.GetProperty("playtime_seconds").ValueKind);
-        Assert.Empty(seen.GetProperty("entries").EnumerateArray());
-        Assert.Null(Rank(seen));
+        Assert.Equal(9000L, seen.GetProperty("playtime_seconds").GetInt64());
+        var theirs = Assert.Single(seen.GetProperty("entries").EnumerateArray());
+        Assert.NotEqual(account, theirs.GetProperty("linked_account_id").GetGuid());
         Assert.Empty(await MonthsAsync(other, games["620"]));
     }
 
@@ -176,10 +175,8 @@ public sealed class GameTests
             await MonthIsAsync(browser, month, (null, null, null));
         }
 
-        // Another account sees nothing of it.
-        TestDatabase.OpenRegistration();
-        using var other = app.Browser();
-        await other.RegisterAsync("second@example.org");
+        // Another account that owns the same games sees nothing of it: the review is the first one's.
+        using var other = await OtherAccountAsync(app, withSameLibrary: true);
         await MonthIsAsync(other, "2024-01", (null, null, null));
 
         foreach (var month in new[] { "2026-13", "2026-1", "november", "0000-01" })
@@ -195,58 +192,47 @@ public sealed class GameTests
     {
         await using var app = await StartAsync();
         using var browser = app.Browser();
-        var document = await browser.GetAsync("/api/v1/openapi.json").JsonAsync();
-        var paths = document.GetProperty("paths");
-        string[] Statuses(string path) =>
-            [.. paths.GetProperty(path).GetProperty("get").GetProperty("responses").EnumerateObject().Select(response => response.Name).Order()];
-        Assert.Equal(["200", "401", "404"], Statuses("/api/v1/games/{id}"));
-        Assert.Equal(["200", "401", "404"], Statuses("/api/v1/games/{id}/months"));
-        Assert.Equal(["200", "401", "422"], Statuses("/api/v1/library/months/{month}"));
+        var api = await ApiDescription.ReadAsync(browser);
+        Assert.Equal(["200", "401", "404"], api.Statuses("/api/v1/games/{id}"));
+        Assert.Equal(["200", "401", "404"], api.Statuses("/api/v1/games/{id}/months"));
+        Assert.Equal(["200", "401", "422"], api.Statuses("/api/v1/library/months/{month}"));
 
         // The routes that take a game out of the library and answer its return.
-        string[] StatusesOf(string path, string method) =>
-            [.. paths.GetProperty(path).GetProperty(method).GetProperty("responses").EnumerateObject().Select(response => response.Name).Order()];
-        Assert.Equal(["204", "401", "403", "404", "409"], StatusesOf("/api/v1/library/games/{id}", "delete"));
-        Assert.Equal(["204", "401", "403", "404"], StatusesOf("/api/v1/library/games/{id}", "put"));
-        Assert.Equal(["200", "401"], StatusesOf("/api/v1/library/removed", "get"));
-        Assert.Equal(["204", "401", "403", "404", "409"], StatusesOf("/api/v1/library/removed/{id}/notice", "delete"));
+        Assert.Equal(["204", "401", "403", "404", "409"], api.Statuses("/api/v1/library/games/{id}", "delete"));
+        Assert.Equal(["204", "401", "403", "404"], api.Statuses("/api/v1/library/games/{id}", "put"));
+        Assert.Equal(["200", "401"], api.Statuses("/api/v1/library/removed", "get"));
+        Assert.Equal(["204", "401", "403", "404", "409"], api.Statuses("/api/v1/library/removed/{id}/notice", "delete"));
 
-        var schemas = document.GetProperty("components").GetProperty("schemas");
-        string[] Fields(string schema) =>
-            [.. schemas.GetProperty(schema).GetProperty("properties").EnumerateObject().Select(field => field.Name)];
         Assert.Equal(
             ["game_id", "name", "stores", "playtime_seconds", "recent_playtime_seconds", "last_played_at", "entries", "rank", "removed", "game_data", "covers", "has_hero", "status", "endless_since", "not_finished", "favourite_since"],
-            Fields("GameResponse"));
-        Assert.Equal(["source", "url", "genres", "themes", "summary", "time_to_beat", "released_on", "similar"], Fields("GameDataResponse"));
-        Assert.Equal("date", schemas.GetProperty("GameDataResponse").GetProperty("properties").GetProperty("released_on").GetProperty("format").GetString());
+            api.Fields("GameResponse"));
+        Assert.Equal(["source", "url", "genres", "themes", "summary", "time_to_beat", "released_on", "similar"], api.Fields("GameDataResponse"));
+        Assert.Equal("date", api.Format("GameDataResponse", "released_on"));
         Assert.Equal(
             ["game_id", "name", "playtime_seconds", "last_played_at", "cover_source", "normally_seconds"],
-            Fields("SimilarGameResponse"));
-        Assert.Equal(["hastily_seconds", "normally_seconds", "completely_seconds", "count"], Fields("TimeToBeatResponse"));
-        Assert.Equal(["sources", "chosen"], Fields("GameCoversResponse"));
-        Assert.Equal(["source"], Fields("CoverChoiceRequest"));
-        Assert.Equal(["200", "401", "403", "404", "409", "422"], StatusesOf("/api/v1/games/{id}/cover-choice", "put"));
-        Assert.Equal(["200", "401", "403", "404"], StatusesOf("/api/v1/games/{id}/cover-choice", "delete"));
-        Assert.Equal(["200", "304", "401", "404", "429", "503"], Statuses("/api/v1/games/{id}/hero"));
-        Assert.Equal(["200", "401"], Statuses("/api/v1/credits"));
-        Assert.Equal(["credits"], Fields("CreditsResponse"));
-        Assert.Equal(["source", "label", "url"], Fields("CreditResponse"));
-        Assert.Equal(["store_entry_id", "source", "external_id"], Fields("GameStoreResponse"));
-        Assert.Equal(["position", "launched"], Fields("GameRankResponse"));
-        Assert.Equal(["games"], Fields("RemovedGamesResponse"));
-        Assert.Equal(["game_id", "name", "back_since", "entries"], Fields("RemovedGameResponse"));
+            api.Fields("SimilarGameResponse"));
+        Assert.Equal(["hastily_seconds", "normally_seconds", "completely_seconds", "count"], api.Fields("TimeToBeatResponse"));
+        Assert.Equal(["sources", "chosen"], api.Fields("GameCoversResponse"));
+        Assert.Equal(["source"], api.Fields("CoverChoiceRequest"));
+        Assert.Equal(["200", "401", "403", "404", "409", "422"], api.Statuses("/api/v1/games/{id}/cover-choice", "put"));
+        Assert.Equal(["200", "401", "403", "404"], api.Statuses("/api/v1/games/{id}/cover-choice", "delete"));
+        Assert.Equal(["200", "304", "401", "404", "429", "503"], api.Statuses("/api/v1/games/{id}/hero"));
+        Assert.Equal(["200", "401"], api.Statuses("/api/v1/credits"));
+        Assert.Equal(["credits"], api.Fields("CreditsResponse"));
+        Assert.Equal(["source", "label", "url"], api.Fields("CreditResponse"));
+        Assert.Equal(["store_entry_id", "source", "external_id"], api.Fields("GameStoreResponse"));
+        Assert.Equal(["position", "launched"], api.Fields("GameRankResponse"));
+        Assert.Equal(["games"], api.Fields("RemovedGamesResponse"));
+        Assert.Equal(["game_id", "name", "back_since", "entries"], api.Fields("RemovedGameResponse"));
         Assert.Equal(
             ["store_entry_id", "linked_account_id", "source", "external_id", "removed_at", "listed_again_since", "notice_dismissed_at"],
-            Fields("RemovedEntryResponse"));
-        Assert.Equal(["months"], Fields("GameMonthsResponse"));
-        Assert.Equal(["month", "seconds", "source"], Fields("GameMonthResponse"));
-        Assert.Equal(["month", "source", "first_day", "last_day", "games"], Fields("LibraryMonthResponse"));
-        Assert.Equal(["game_id", "name", "seconds"], Fields("MonthGameResponse"));
-        Assert.Equal("date", schemas.GetProperty("GameMonthResponse").GetProperty("properties").GetProperty("month").GetProperty("format").GetString());
+            api.Fields("RemovedEntryResponse"));
+        Assert.Equal(["months"], api.Fields("GameMonthsResponse"));
+        Assert.Equal(["month", "seconds", "source"], api.Fields("GameMonthResponse"));
+        Assert.Equal(["month", "source", "first_day", "last_day", "games"], api.Fields("LibraryMonthResponse"));
+        Assert.Equal(["game_id", "name", "seconds"], api.Fields("MonthGameResponse"));
+        Assert.Equal("date", api.Format("GameMonthResponse", "month"));
     }
-
-    /// <summary>A day of November 2026, at the hour a daily reading would be taken.</summary>
-    private static DateTimeOffset Day(int day) => new(2026, 11, day, 6, 0, 0, TimeSpan.Zero);
 
     /// <summary>The app, Steam having a review of 2024 and of no other year.</summary>
     private static Task<TestApp> StartAsync()
@@ -271,35 +257,9 @@ public sealed class GameTests
         return account;
     }
 
-    private static Task<Guid> RecordAsync(
-        TestApp app, Guid account, DateTimeOffset takenAt, params (string Id, string Name, int? Minutes)[] items) =>
-        RecordAsync(app, account, takenAt, complete: false, items);
-
-    /// <summary>A reading of a library: each game with the total its store gives, in minutes, or none.</summary>
-    private static Task<Guid> RecordAsync(
-        TestApp app, Guid account, DateTimeOffset takenAt, bool complete, params (string Id, string Name, int? Minutes)[] items)
-    {
-        var reading = new LibraryReading(
-            "owned-games",
-            takenAt,
-            "{}",
-            [.. items.Select(item => new OwnedItem(
-                item.Id, item.Name, item.Minutes is { } minutes ? TimeSpan.FromMinutes(minutes) : null, LastPlayedAt: null))],
-            complete);
-        return UseAsync(app, library => library.RecordLibraryAsync(account, reading, default));
-    }
-
     /// <summary>One turn of the import of the reviews, as the app's timer runs it.</summary>
     private static Task<int> TurnAsync(TestApp app) =>
         TurnAsync<YearReviewScheduler>(app);
-
-    /// <summary>The games of the catalogue, by the id their store entry has in the store.</summary>
-    private static async Task<Dictionary<string, Guid>> GamesAsync(TestApp app)
-    {
-        await using var scope = app.Services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
-        return await db.StoreEntries.AsNoTracking().ToDictionaryAsync(e => e.ExternalId, e => e.GameId);
-    }
 
     private static Task<JsonElement> GameAsync(HttpClient browser, Guid game) =>
         browser.GetAsync($"/api/v1/games/{game}").JsonAsync();

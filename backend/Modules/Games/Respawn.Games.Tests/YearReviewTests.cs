@@ -246,8 +246,8 @@ public sealed class YearReviewTests
         Assert.Empty(await YearsAsync(browser));
 
         // Two readings in November 2026: an hour of Portal 2 between them.
-        await RecordAsync(app, account, new DateTimeOffset(2026, 11, 1, 6, 0, 0, TimeSpan.Zero), 90);
-        await RecordAsync(app, account, new DateTimeOffset(2026, 11, 2, 6, 0, 0, TimeSpan.Zero), 150);
+        await RecordAsync(app, account, Day(1), ("620", "Portal 2", 90));
+        await RecordAsync(app, account, Day(2), ("620", "Portal 2", 150));
         Assert.Equal(
             [(2026, 3600L, "readings", "2026-11-01", "2026-11-28", false)],
             await YearsAsync(browser));
@@ -266,11 +266,9 @@ public sealed class YearReviewTests
             ],
             await YearsAsync(browser));
 
-        // Another owner sees nothing of it.
-        TestDatabase.OpenRegistration();
-        using var other = app.Browser();
-        await other.RegisterAsync("second@example.org");
-        Assert.Empty(await YearsAsync(other));
+        // Another owner of the same games sees nothing of it: no review, only what its own reading counts.
+        using var other = await OtherAccountAsync(app, withSameLibrary: true);
+        Assert.DoesNotContain(await YearsAsync(other), year => year.Source == "review");
     }
 
     [Fact]
@@ -369,8 +367,8 @@ public sealed class YearReviewTests
         await using var app = await StartAsync(steam, clock);
         using var browser = app.Browser();
         var first = await LinkAsync(app, browser);
-        await RecordAsync(app, first, new DateTimeOffset(2026, 11, 1, 6, 0, 0, TimeSpan.Zero), 90);
-        await RecordAsync(app, first, new DateTimeOffset(2026, 11, 2, 6, 0, 0, TimeSpan.Zero), 150);
+        await RecordAsync(app, first, Day(1), ("620", "Portal 2", 90));
+        await RecordAsync(app, first, Day(2), ("620", "Portal 2", 150));
         Assert.Equal(1, await TurnAsync(app));
         Assert.Contains((2026, 7200L, "review", "2026-01-01", "2026-12-31", true), await YearsAsync(browser));
 
@@ -409,16 +407,12 @@ public sealed class YearReviewTests
     {
         await using var app = await StartAsync(new FakeSteam(), new TestClock { Now = Now });
         using var browser = app.Browser();
-        var document = await browser.GetAsync("/api/v1/openapi.json").JsonAsync();
+        var api = await ApiDescription.ReadAsync(browser);
 
-        var route = document.GetProperty("paths").GetProperty("/api/v1/library/years").GetProperty("get");
-        Assert.Equal(["200", "401"], route.GetProperty("responses").EnumerateObject().Select(response => response.Name).Order());
-        var schemas = document.GetProperty("components").GetProperty("schemas");
-        string[] Fields(string schema) =>
-            [.. schemas.GetProperty(schema).GetProperty("properties").EnumerateObject().Select(field => field.Name)];
-        Assert.Equal(["years"], Fields("LibraryYearsResponse"));
-        Assert.Equal(["year", "seconds", "source", "first_day", "last_day", "whole"], Fields("YearResponse"));
-        Assert.Equal("date", schemas.GetProperty("YearResponse").GetProperty("properties").GetProperty("first_day").GetProperty("format").GetString());
+        Assert.Equal(["200", "401"], api.Statuses("/api/v1/library/years"));
+        Assert.Equal(["years"], api.Fields("LibraryYearsResponse"));
+        Assert.Equal(["year", "seconds", "source", "first_day", "last_day", "whole"], api.Fields("YearResponse"));
+        Assert.Equal("date", api.Format("YearResponse", "first_day"));
     }
 
     /// <summary>Steam's review of a year, in Steam's shape: each item a month, an app id, seconds and
@@ -488,13 +482,6 @@ public sealed class YearReviewTests
         var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
         return await db.YearReviews.AsNoTracking().Select(review => review.Year).OrderBy(year => year).ToArrayAsync();
     }
-
-    /// <summary>A reading of the library, as a sync would record it: Portal 2 and its total in minutes.</summary>
-    private static Task<Guid> RecordAsync(TestApp app, Guid account, DateTimeOffset takenAt, int minutes) =>
-        UseAsync(app, library => library.RecordLibraryAsync(
-            account,
-            new LibraryReading("owned-games", takenAt, "{}", [new OwnedItem("620", "Portal 2", TimeSpan.FromMinutes(minutes), null)]),
-            default));
 
     /// <summary>One turn of the import, as the app's timer runs it. Returns how many imports ended.</summary>
     private static Task<int> TurnAsync(TestApp app) =>

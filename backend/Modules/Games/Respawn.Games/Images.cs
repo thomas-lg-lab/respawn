@@ -71,6 +71,15 @@ public sealed class ImageGate
     /// <summary>Waits for the game's turn; disposing of what is returned ends it.</summary>
     public Task<IAsyncDisposable> EnterAsync(Guid gameId, CancellationToken ct) => EnterAsync((object)gameId, ct);
 
+    /// <summary>How many have the game's turn or wait for it: what shows that a request waits.</summary>
+    public int Waiting(Guid gameId)
+    {
+        lock (_turns)
+        {
+            return _turns.TryGetValue(gameId, out var known) ? known.Waiting : 0;
+        }
+    }
+
     /// <summary>Waits for the image's turn, whichever game asks; disposing of what is returned ends it.
     /// Taken while a game's turn is held, never the other way round.</summary>
     public Task<IAsyncDisposable> EnterAsync(ImageName image, CancellationToken ct) => EnterAsync((object)image, ct);

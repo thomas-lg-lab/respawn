@@ -6,6 +6,7 @@ using Respawn.Games.Igdb;
 using Respawn.Games.Ports;
 using Respawn.Games.Tests.Support;
 using Respawn.Testing;
+using static Respawn.Games.Tests.Support.Fixtures;
 
 namespace Respawn.Games.Tests;
 
@@ -507,16 +508,4 @@ public sealed class IgdbTests : IDisposable
             CultureInfo.InvariantCulture, $$"""{"id":{{rank + 1}},"game":{{row.Game}},"uid":"{{row.Uid}}","external_game_source":1}"""))) + "]";
 
     private static IGameDataSource Source(TestApp app) => app.Services.GetRequiredService<IGameDataSource>();
-
-    /// <summary>Waits for what another task does to show; the limit is only there so that a test that is
-    /// wrong ends.</summary>
-    private static async Task UntilAsync(Func<bool> condition)
-    {
-        var limit = DateTimeOffset.UtcNow.AddSeconds(10);
-        while (!condition())
-        {
-            Assert.True(DateTimeOffset.UtcNow < limit, "what was awaited never happened");
-            await Task.Delay(5);
-        }
-    }
 }

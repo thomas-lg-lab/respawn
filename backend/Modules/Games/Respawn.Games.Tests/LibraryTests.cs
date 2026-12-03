@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
@@ -40,26 +39,20 @@ public sealed class LibraryTests
         // must still describe its answer.
         await using var app = await StartAsync();
         using var browser = app.Browser();
-        var document = await browser.GetAsync("/api/v1/openapi.json").JsonAsync();
-        var responses = document.GetProperty("paths").GetProperty("/api/v1/library").GetProperty("get").GetProperty("responses");
+        var api = await ApiDescription.ReadAsync(browser);
 
-        Assert.True(responses.TryGetProperty("401", out _));
-        var answer = responses.GetProperty("200").GetProperty("content").GetProperty("application/json").GetProperty("schema");
-        Assert.EndsWith("/LibraryResponse", answer.GetProperty("$ref").GetString(), StringComparison.Ordinal);
-        var schemas = document.GetProperty("components").GetProperty("schemas");
-        // The fields, whatever the case the description spells them in.
-        string[] Fields(string schema) =>
-            [.. schemas.GetProperty(schema).GetProperty("properties").EnumerateObject().Select(field => field.Name.Replace("_", "", StringComparison.Ordinal).ToLowerInvariant())];
-        Assert.Equal(["total", "offset", "limit", "games"], Fields("LibraryResponse"));
-        Assert.Equal(["gameid", "name", "playtimeseconds", "recentplaytimeseconds", "lastplayedat", "entries", "coversource", "genres", "themes", "normallyseconds", "storetags", "status", "endlesssince", "notfinished", "favouritesince"], Fields("LibraryGameResponse"));
+        Assert.Equal(["200", "401", "422"], api.Statuses("/api/v1/library"));
+        Assert.Equal("LibraryResponse", api.Answer("/api/v1/library", "200"));
+        Assert.Equal(["total", "offset", "limit", "games"], api.Fields("LibraryResponse"));
         Assert.Equal(
-            ["storeentryid", "linkedaccountid", "source", "externalid", "playtimeseconds", "recentplaytimeseconds", "lastplayedat", "firstseenat", "asof", "missingsince"],
-            Fields("LibraryEntryResponse"));
+            ["game_id", "name", "playtime_seconds", "recent_playtime_seconds", "last_played_at", "entries", "cover_source", "genres", "themes", "normally_seconds", "store_tags", "status", "endless_since", "not_finished", "favourite_since"],
+            api.Fields("LibraryGameResponse"));
+        Assert.Equal(
+            ["store_entry_id", "linked_account_id", "source", "external_id", "playtime_seconds", "recent_playtime_seconds", "last_played_at", "first_seen_at", "as_of", "missing_since"],
+            api.Fields("LibraryEntryResponse"));
 
         // And how to ask for a part of it, in an order.
-        var parameters = document.GetProperty("paths").GetProperty("/api/v1/library").GetProperty("get").GetProperty("parameters");
-        Assert.Equal(["sort", "offset", "limit"], parameters.EnumerateArray().Select(parameter => parameter.GetProperty("name").GetString()!).ToArray());
-        Assert.True(responses.TryGetProperty("422", out _));
+        Assert.Equal(["sort", "offset", "limit"], api.Parameters("/api/v1/library"));
     }
 
     [Fact]
@@ -157,8 +150,8 @@ public sealed class LibraryTests
     public async Task A_missing_game_is_taken_out_by_its_owner_and_stays_out_whatever_its_store_says()
     {
         // The owner decides after every reading of the test.
-        var clock = new LibraryClock();
-        clock.Set(Day(20));
+        var clock = Clock();
+        clock.Now = Day(20);
         await using var app = await StartAsync(clock);
         using var browser = app.Browser();
         using var nobody = app.Browser();
@@ -193,9 +186,9 @@ public sealed class LibraryTests
         Assert.Equal(["Portal", "Portal 2"], await NamesAsync(browser));
 
         // Taken out an hour after the reading that left it out, before the readings that follow.
-        clock.Set(Day(2).AddHours(1));
+        clock.Now = Day(2).AddHours(1);
         Assert.Equal(HttpStatusCode.NoContent, await browser.DeleteAsync(game).StatusAsync());
-        clock.Set(Day(20));
+        clock.Now = Day(20);
         Assert.Equal(["Portal 2"], await NamesAsync(browser));
         Assert.Equal((1, 0), ((await StatsAsync(browser)).Games, (await StatsAsync(browser)).Missing));
         Assert.Equal((HttpStatusCode.NotFound, "not_in_library"), await browser.DeleteAsync(game).RefusalAsync());
@@ -284,8 +277,8 @@ public sealed class LibraryTests
     [Fact]
     public async Task A_game_owned_twice_loses_only_the_entry_its_store_no_longer_lists()
     {
-        var clock = new LibraryClock();
-        clock.Set(Day(20));
+        var clock = Clock();
+        clock.Now = Day(20);
         await using var app = await StartAsync(clock);
         using var browser = app.Browser();
         var owner = await OwnerAsync(browser);
@@ -316,8 +309,8 @@ public sealed class LibraryTests
     [Fact]
     public async Task A_notice_is_the_games_whichever_entry_is_listed_again_and_an_old_reading_raises_none()
     {
-        var clock = new LibraryClock();
-        clock.Set(Day(10));
+        var clock = Clock();
+        clock.Now = Day(10);
         await using var app = await StartAsync(clock);
         using var browser = app.Browser();
         var owner = await OwnerAsync(browser);
@@ -337,7 +330,7 @@ public sealed class LibraryTests
         // Both entries are missing: both go, on the tenth day.
         Assert.Equal(HttpStatusCode.NoContent, await browser.DeleteAsync($"/api/v1/library/games/{game}").StatusAsync());
         Assert.Equal(2, Assert.Single(await RemovedAsync(browser)).GetProperty("entries").GetArrayLength());
-        clock.Set(Day(20));
+        clock.Now = Day(20);
 
         // A reading from before that day, arriving late, lists it: nothing new to tell its owner.
         await ReadAsync(app, first.Id, Day(3), complete: false, ("400", "Portal", 35, null));
@@ -363,8 +356,8 @@ public sealed class LibraryTests
     [Fact]
     public async Task A_dismissal_with_no_notice_shown_silences_nothing_ahead_of_time()
     {
-        var clock = new LibraryClock();
-        clock.Set(Day(10));
+        var clock = Clock();
+        clock.Now = Day(10);
         await using var app = await StartAsync(clock);
         using var browser = app.Browser();
         var owner = await OwnerAsync(browser);
@@ -386,7 +379,7 @@ public sealed class LibraryTests
 
         // The first account's entry goes, its store lists it again, and that notice is dismissed.
         Assert.Equal(HttpStatusCode.NoContent, await browser.DeleteAsync(route).StatusAsync());
-        clock.Set(Day(20));
+        clock.Now = Day(20);
         await ReadAsync(app, first.Id, Day(11), complete: true, ("620", "Portal 2", 90, null), ("400", "Portal", 30, null));
         Assert.Equal(Day(11), Date(await RemovedGameAsync(), "back_since"));
         Assert.Equal(HttpStatusCode.NoContent, await browser.DeleteAsync(notice).StatusAsync());
@@ -402,7 +395,7 @@ public sealed class LibraryTests
         Assert.Null(await DismissedAsync(second.Id));
 
         // So when its store lists it again, the notice is raised.
-        clock.Set(Day(25));
+        clock.Now = Day(25);
         await ReadAsync(app, second.Id, Day(21), complete: true, ("620", "Portal 2", 90, null), ("400", "Portal", 30, null));
         Assert.Equal(Day(21), Date(await RemovedGameAsync(), "back_since"));
     }
@@ -781,7 +774,7 @@ public sealed class LibraryTests
     [Fact]
     public async Task The_library_in_figures()
     {
-        var clock = new LibraryClock();
+        var clock = Clock();
         await using var app = await StartAsync(clock);
         using var browser = app.Browser();
         Assert.Equal((HttpStatusCode.Unauthorized, "not_signed_in"), await browser.GetAsync("/api/v1/library/stats").RefusalAsync());
@@ -800,7 +793,7 @@ public sealed class LibraryTests
 
         // Two weeks after a reading, what it said was played lately is not recent any more, in the
         // figures as in the library; a younger reading still counts.
-        clock.Set(Day(15).AddHours(1));
+        clock.Now = Day(15).AddHours(1);
         Assert.Equal((4, 2, 2, 0, 130 * 60L, 45 * 60L, 1, Day(1)), await StatsAsync(browser));
         var portal2 = (await browser.GetAsync("/api/v1/library").JsonAsync()).GetProperty("games").EnumerateArray()
             .Single(game => game.GetProperty("name").GetString() == "Portal 2");
@@ -810,7 +803,7 @@ public sealed class LibraryTests
             portal2.GetProperty("entries").EnumerateArray()
                 .Select(entry => entry.GetProperty("recent_playtime_seconds") is { ValueKind: JsonValueKind.Number } recent ? recent.GetInt64() : (long?)null)
                 .OrderDescending());
-        clock.Set(Day(16).AddHours(1));
+        clock.Now = Day(16).AddHours(1);
         Assert.Equal((4, 2, 2, 0, 130 * 60L, null, 0, Day(1)), await StatsAsync(browser));
 
         // A game the store leaves out stays, flagged, and is counted as missing. Missing from one
@@ -831,42 +824,25 @@ public sealed class LibraryTests
     {
         await using var app = await StartAsync();
         using var browser = app.Browser();
-        var document = await browser.GetAsync("/api/v1/openapi.json").JsonAsync();
+        var api = await ApiDescription.ReadAsync(browser);
 
-        var responses = document.GetProperty("paths").GetProperty("/api/v1/library/stats").GetProperty("get").GetProperty("responses");
-        Assert.Equal(["200", "401"], responses.EnumerateObject().Select(response => response.Name).Order());
-        var stats = document.GetProperty("components").GetProperty("schemas").GetProperty("LibraryStatsResponse").GetProperty("properties");
+        Assert.Equal(["200", "401"], api.Statuses("/api/v1/library/stats"));
         Assert.Equal(
             ["games", "launched", "missing", "never_launched", "playtime_seconds", "recent_playtime_seconds", "recently_played", "tracking_since"],
-            stats.EnumerateObject().Select(property => property.Name).Order());
+            api.Fields("LibraryStatsResponse").Order(StringComparer.Ordinal));
     }
-
-    /// <summary>A day of the past, at the hour a daily reading would be taken.</summary>
-    private static DateTimeOffset Day(int day) => new(2026, 11, day, 6, 0, 0, TimeSpan.Zero);
 
     /// <summary>When the app's clock starts: after every reading of the tests.</summary>
     private static readonly DateTimeOffset Today = Day(8);
 
     /// <summary>The app, its clock set after the readings of <see cref="Day"/>: what they said was played
     /// lately is still recent, whatever the date the tests run.</summary>
-    private static Task<TestApp> StartAsync(LibraryClock? clock = null) =>
-        TestApp.StartAsync(services: services => services.AddSingleton<TimeProvider>(clock ?? new LibraryClock()));
+    private static Task<TestApp> StartAsync(TestClock? clock = null) =>
+        TestApp.StartAsync(services: services => services.AddSingleton<TimeProvider>(clock ?? Clock()));
 
-    /// <summary>A clock that starts on a day of the tests' and goes on: two links made one after the other
-    /// are not made at the same moment.</summary>
-    private sealed class LibraryClock : TimeProvider
-    {
-        private readonly Stopwatch _since = Stopwatch.StartNew();
-        private DateTimeOffset _start = Today;
-
-        public override DateTimeOffset GetUtcNow() => _start + _since.Elapsed;
-
-        public void Set(DateTimeOffset now)
-        {
-            _start = now;
-            _since.Restart();
-        }
-    }
+    /// <summary>A clock that starts on a day of the tests' and moves a little at each reading: two links
+    /// made one after the other are not made at the same moment.</summary>
+    private static TestClock Clock() => new() { Now = Today, Step = TimeSpan.FromMilliseconds(1) };
 
     private static async Task<(int Games, int Launched, int NeverLaunched, int Missing, long? Playtime, long? Recent, int RecentlyPlayed, DateTimeOffset? Since)> StatsAsync(HttpClient browser)
     {
@@ -888,16 +864,8 @@ public sealed class LibraryTests
         Guid account,
         DateTimeOffset takenAt,
         string payload,
-        params (string Id, string? Name, int? Minutes, DateTimeOffset? LastPlayed)[] items)
-    {
-        var reading = new LibraryReading(
-            "owned-games",
-            takenAt,
-            payload,
-            [.. items.Select(item => new OwnedItem(
-                item.Id, item.Name, item.Minutes is { } minutes ? TimeSpan.FromMinutes(minutes) : null, item.LastPlayed))]);
-        return UseAsync(app, library => library.RecordLibraryAsync(account, reading, default));
-    }
+        params (string Id, string? Name, int? Minutes, DateTimeOffset? LastPlayed)[] items) =>
+        Fixtures.RecordAsync(app, account, takenAt, [.. items.Select(item => Item(item.Id, item.Name, item.Minutes, item.LastPlayed))], payload: payload);
 
     /// <summary>A reading that says what was played lately, and whether it is the whole library.</summary>
     private static Task<Guid> ReadAsync(
@@ -905,21 +873,8 @@ public sealed class LibraryTests
         Guid account,
         DateTimeOffset takenAt,
         bool complete,
-        params (string Id, string? Name, int? Minutes, int? RecentMinutes)[] items)
-    {
-        var reading = new LibraryReading(
-            "owned-games",
-            takenAt,
-            "{}",
-            [.. items.Select(item => new OwnedItem(
-                item.Id,
-                item.Name,
-                item.Minutes is { } minutes ? TimeSpan.FromMinutes(minutes) : null,
-                LastPlayedAt: null,
-                item.RecentMinutes is { } recent ? TimeSpan.FromMinutes(recent) : null))],
-            complete);
-        return UseAsync(app, library => library.RecordLibraryAsync(account, reading, default));
-    }
+        params (string Id, string? Name, int? Minutes, int? RecentMinutes)[] items) =>
+        Fixtures.RecordAsync(app, account, takenAt, [.. items.Select(item => Item(item.Id, item.Name, item.Minutes, recentMinutes: item.RecentMinutes))], complete);
 
     private static async Task<JsonElement[]> LibraryAsync(HttpClient browser) =>
         [.. (await browser.GetAsync("/api/v1/library").JsonAsync()).GetProperty("games").EnumerateArray()];

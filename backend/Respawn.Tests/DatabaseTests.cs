@@ -20,26 +20,35 @@ public sealed class DatabaseTests
     [Fact]
     public async Task An_unreachable_database_is_given_up_quickly()
     {
-        // An address of the documentation range: nothing answers there.
-        await using var app = TestApp.Create(new()
-        {
-            ["RESPAWN_DATABASE_URL"] = "postgresql://respawn:not-in-the-log@192.0.2.1:5432/respawn_test?connect_timeout=1",
-        });
+        // An address of the documentation range: nothing answers there. The app's clock stands still, so
+        // that the pause before the next attempt lasts as long as the test needs.
+        var clock = new TestClock();
+        await using var app = TestApp.Create(
+            new() { ["RESPAWN_DATABASE_URL"] = "postgresql://respawn:not-in-the-log@192.0.2.1:5432/respawn_test?connect_timeout=1" },
+            services => services.AddSingleton<TimeProvider>(clock));
         using var client = app.Browser();
 
         var watch = Stopwatch.StartNew();
         Assert.Equal(
             (HttpStatusCode.ServiceUnavailable, "database_unavailable"),
             await client.GetAsync("/api/v1/config").RefusalAsync());
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(4), "the connection timeout, not what the network stack would wait");
+        // The connection string's timeout of one second, not Npgsql's default of fifteen nor what the
+        // network stack would wait: a bound far from both, which a slow machine does not reach.
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), $"the attempt took {watch.Elapsed}");
+        Assert.Equal(1, app.Logs.Count("database unreachable"));
 
-        // Until the next attempt is due, requests are answered at once instead of each waiting in turn.
-        watch.Restart();
+        // Until the next attempt is due, requests are answered at once, and no connection is attempted:
+        // each attempt says so in the log.
         Assert.Equal(HttpStatusCode.ServiceUnavailable, await client.GetAsync("/api/v1/config").StatusAsync());
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(0.5));
+        clock.Advance(TimeSpan.FromSeconds(4));
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, await client.GetAsync("/api/v1/config").StatusAsync());
+        Assert.Equal(1, app.Logs.Count("database unreachable"));
         Assert.Equal(HttpStatusCode.OK, await client.GetAsync("/healthz").StatusAsync());
 
-        Assert.Equal(1, app.Logs.Count("database unreachable"));
+        // Once it is due, the next request attempts again.
+        clock.Advance(TimeSpan.FromSeconds(2));
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, await client.GetAsync("/api/v1/config").StatusAsync());
+        Assert.Equal(2, app.Logs.Count("database unreachable"));
         Assert.DoesNotContain("not-in-the-log", app.Logs.Text, StringComparison.Ordinal);
     }
 
@@ -98,7 +107,7 @@ public sealed class DatabaseTests
         // Only the password is taken on the fly: no request is served from a database that was not migrated.
         await using var app = await TestApp.StartAsync(); // the test database, migrated and empty
         var other = TestDatabase.Fresh("respawn_other_test"); // empty: no table at all
-        var file = Path.Combine(Directory.CreateTempSubdirectory("respawn-secrets-").FullName, "database-url");
+        var file = Path.Combine(TestFiles.Directory("secrets"), "database-url");
         await File.WriteAllTextAsync(file, TestDatabase.Url);
         var logs = new LogCollector();
         using var loggers = new LoggerFactory([logs]);
@@ -139,7 +148,7 @@ public sealed class DatabaseTests
         try
         {
             TestDatabase.Fresh(Role, owner: Role);
-            var file = Path.Combine(Directory.CreateTempSubdirectory("respawn-secrets-").FullName, "database-url");
+            var file = Path.Combine(TestFiles.Directory("secrets"), "database-url");
             await File.WriteAllTextAsync(file, TestDatabase.UrlFor(Role, Role, "before-rotation"));
 
             await using var app = TestApp.Offline(file);

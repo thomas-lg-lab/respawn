@@ -356,15 +356,12 @@ public sealed class NextGameTests
     {
         await using var app = await StartAsync();
         using var browser = app.Browser();
-        var document = await browser.GetAsync("/api/v1/openapi.json").JsonAsync();
-        var paths = document.GetProperty("paths");
-        string[] StatusesOf(string path, string method) =>
-            [.. paths.GetProperty(path).GetProperty(method).GetProperty("responses").EnumerateObject().Select(response => response.Name).Order()];
-        Assert.Equal(["200", "401", "422"], StatusesOf("/api/v1/library/next-games", "get"));
-        Assert.Equal(["204", "401", "403", "404"], StatusesOf("/api/v1/games/{id}/set-aside", "put"));
-        Assert.Equal(["204", "401", "403", "404"], StatusesOf("/api/v1/games/{id}/set-aside", "delete"));
-        Assert.Equal(["200", "401"], StatusesOf("/api/v1/library/set-aside", "get"));
-        var parameters = paths.GetProperty("/api/v1/library/next-games").GetProperty("get").GetProperty("parameters")
+        var api = await ApiDescription.ReadAsync(browser);
+        Assert.Equal(["200", "401", "422"], api.Statuses("/api/v1/library/next-games"));
+        Assert.Equal(["204", "401", "403", "404"], api.Statuses("/api/v1/games/{id}/set-aside", "put"));
+        Assert.Equal(["204", "401", "403", "404"], api.Statuses("/api/v1/games/{id}/set-aside", "delete"));
+        Assert.Equal(["200", "401"], api.Statuses("/api/v1/library/set-aside"));
+        var parameters = api.Operation("/api/v1/library/next-games").GetProperty("parameters")
             .EnumerateArray().ToDictionary(parameter => parameter.GetProperty("name").GetString() ?? "");
         Assert.Equal(["offset", "limit", "length", "kind"], parameters.Keys);
         Assert.Equal("array", parameters["length"].GetProperty("schema").GetProperty("type").GetString());
@@ -374,16 +371,13 @@ public sealed class NextGameTests
         Assert.Equal(["short", "medium", "long", "unknown"], Words("length"));
         Assert.Equal(["never", "to_play", "paused"], Words("kind"));
 
-        var schemas = document.GetProperty("components").GetProperty("schemas");
-        string[] Fields(string schema) =>
-            [.. schemas.GetProperty(schema).GetProperty("properties").EnumerateObject().Select(field => field.Name)];
-        Assert.Equal(["total", "offset", "limit", "set_aside", "games"], Fields("NextGamesResponse"));
-        Assert.Equal(["game", "kind", "score", "reason"], Fields("NextGameResponse"));
-        Assert.Equal(["features", "like"], Fields("NextGameReasonResponse"));
-        Assert.Equal(["kind", "key", "share"], Fields("ReasonFeatureResponse"));
-        Assert.Equal(["game_id", "name", "playtime_seconds"], Fields("LikeGameResponse"));
-        Assert.Equal(["games"], Fields("SetAsideResponse"));
-        Assert.Equal(["game", "set_at", "until"], Fields("SetAsideGameResponse"));
+        Assert.Equal(["total", "offset", "limit", "set_aside", "games"], api.Fields("NextGamesResponse"));
+        Assert.Equal(["game", "kind", "score", "reason"], api.Fields("NextGameResponse"));
+        Assert.Equal(["features", "like"], api.Fields("NextGameReasonResponse"));
+        Assert.Equal(["kind", "key", "share"], api.Fields("ReasonFeatureResponse"));
+        Assert.Equal(["game_id", "name", "playtime_seconds"], api.Fields("LikeGameResponse"));
+        Assert.Equal(["games"], api.Fields("SetAsideResponse"));
+        Assert.Equal(["game", "set_at", "until"], api.Fields("SetAsideGameResponse"));
     }
 
     /// <summary>A game of the crafted library.</summary>

@@ -386,6 +386,7 @@ public sealed class SyncTests
         var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var answers = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var cut = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var ends = new RequestEnds();
         steam.Before = () =>
         {
             reached.TrySetResult();
@@ -395,6 +396,7 @@ public sealed class SyncTests
         {
             services.AddSingleton<TimeProvider>(clock);
             services.AddSingleton<IStartupFilter>(new CutConnection(reached.Task, cut));
+            services.AddSingleton<IStartupFilter>(ends);
         });
         using var browser = app.Browser();
         var account = await LinkAsync(app, browser);
@@ -412,13 +414,9 @@ public sealed class SyncTests
 
         // Steam answers at last: the library is recorded and the run kept, with nobody waiting.
         answers.SetResult();
+        await ends.Ended;
         await using var scope = app.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
-        for (var wait = 0; wait < 100 && !await db.SyncRuns.AnyAsync(); wait++)
-        {
-            await Task.Delay(50);
-        }
-
         var run = await db.SyncRuns.AsNoTracking().SingleAsync();
         Assert.Equal(("manual", "succeeded"), (run.Trigger, run.Outcome));
         Assert.Equal([("Portal 2", 5400L)], await PlaytimesAsync(browser));
@@ -717,8 +715,12 @@ public sealed class SyncTests
     [Fact]
     public async Task The_app_stopping_while_a_library_is_read_is_not_an_error()
     {
-        var (steam, clock) = (new FakeSteam(), new TestClock());
-        await using var app = await StartAsync(steam, clock);
+        var (steam, clock, ends) = (new FakeSteam(), new TestClock(), new RequestEnds());
+        await using var app = await steam.StartAppAsync(null, services =>
+        {
+            services.AddSingleton<TimeProvider>(clock);
+            services.AddSingleton<IStartupFilter>(ends);
+        });
         using var browser = app.Browser();
         var account = await LinkAsync(app, browser);
         var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -736,8 +738,10 @@ public sealed class SyncTests
         await reached.Task.WaitAsync(TimeSpan.FromSeconds(10));
         lifetime.StopApplication();
 
-        // Whoever was waiting gets no answer, the log no error, and the account is free again.
+        // Whoever was waiting gets no answer, the log no error, and the account is free again: once the
+        // server is done with the request, which the visitor's side giving up does not say.
         await Assert.ThrowsAnyAsync<Exception>(() => request);
+        await ends.Ended;
         Assert.DoesNotContain("unhandled error", app.Logs.Text, StringComparison.Ordinal);
         Assert.NotNull(gate.TryTake(account));
     }
@@ -884,21 +888,16 @@ public sealed class SyncTests
         await using var app = await TestApp.StartAsync();
         using var browser = app.Browser();
 
-        var document = await browser.GetAsync("/api/v1/openapi.json").JsonAsync();
+        var api = await ApiDescription.ReadAsync(browser);
 
-        var sync = document.GetProperty("paths").GetProperty("/api/v1/linked-accounts/{id}/sync").GetProperty("post").GetProperty("responses");
-        Assert.Equal(["200", "401", "403", "404", "409", "429"], sync.EnumerateObject().Select(response => response.Name).Order());
-        var run = document.GetProperty("components").GetProperty("schemas").GetProperty("SyncRunResponse").GetProperty("properties");
+        Assert.Equal(["200", "401", "403", "404", "409", "429"], api.Statuses("/api/v1/linked-accounts/{id}/sync", "post"));
         Assert.Equal(
             ["error", "finished_at", "id", "linked_account_id", "outcome", "own_key", "started_at", "trigger"],
-            run.EnumerateObject().Select(property => property.Name).Order());
+            api.Fields("SyncRunResponse").Order(StringComparer.Ordinal));
 
         // Where each linked account's sync stands, with the list of them.
-        var schemas = document.GetProperty("components").GetProperty("schemas");
-        Assert.True(schemas.GetProperty("LinkedAccountResponse").GetProperty("properties").TryGetProperty("sync", out _));
-        Assert.Equal(
-            ["last", "last_succeeded_at", "running"],
-            schemas.GetProperty("SyncStateResponse").GetProperty("properties").EnumerateObject().Select(property => property.Name).Order());
+        Assert.Contains("sync", api.Fields("LinkedAccountResponse"));
+        Assert.Equal(["last", "last_succeeded_at", "running"], api.Fields("SyncStateResponse").Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -1031,6 +1030,37 @@ public sealed class SyncTests
                 context.Abort();
                 cut.TrySetResult(context.RequestAborted.IsCancellationRequested);
                 await rest;
+            });
+            next(builder);
+        };
+    }
+
+    /// <summary>Says when the server is done with the first sync asked, error handling and all: what the
+    /// visitor's side cannot tell once it gave up or was cut off.</summary>
+    private sealed class RequestEnds : IStartupFilter
+    {
+        private readonly TaskCompletionSource _ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _started;
+
+        public Task Ended => _ended.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => builder =>
+        {
+            builder.Use(async (context, following) =>
+            {
+                var first = context.Request.Path.Value?.EndsWith("/sync", StringComparison.Ordinal) == true
+                    && Interlocked.Exchange(ref _started, 1) == 0;
+                try
+                {
+                    await following(context);
+                }
+                finally
+                {
+                    if (first)
+                    {
+                        _ended.TrySetResult();
+                    }
+                }
             });
             next(builder);
         };

@@ -1,5 +1,5 @@
 using System.Net;
-using Respawn.Games.Tests.Support;
+using Respawn.Testing;
 
 namespace Respawn.Games.Tests;
 

@@ -31,7 +31,12 @@ describe('routes', () => {
   const title = (screen: HTMLElement) => screen.querySelector('h1')?.textContent.trim();
 
   beforeEach(() => localStorage.clear());
-  afterEach(() => api().http.verify());
+  afterEach(() => {
+    // What a test set on the root stays off the specs that follow, whether it passed or not.
+    document.documentElement.removeAttribute('data-theme');
+    document.documentElement.removeAttribute('data-character');
+    api().http.verify();
+  });
 
   it('sends a visitor without a session to the sign-in', async () => {
     const { router, screen } = await visit('/', async (server) => {
@@ -233,9 +238,6 @@ describe('routes', () => {
     await saved();
     await vi.waitFor(() => expect(title(screen)).toBe('No game account linked'));
     expect(localStorage.getItem('respawn.language')).toBe('en');
-
-    root.removeAttribute('data-theme');
-    root.removeAttribute('data-character');
   });
 
   it('says in the menu that a language could not be loaded, until a pick works', async () => {

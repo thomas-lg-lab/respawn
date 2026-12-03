@@ -459,22 +459,16 @@ public sealed class HistoryTests
     {
         await using var app = await StartAsync();
         using var browser = app.Browser();
-        var document = await browser.GetAsync("/api/v1/openapi.json").JsonAsync();
+        var api = await ApiDescription.ReadAsync(browser);
 
-        var route = document.GetProperty("paths").GetProperty("/api/v1/library/history").GetProperty("get");
-        var responses = route.GetProperty("responses");
-        Assert.Equal(["200", "401", "422"], responses.EnumerateObject().Select(response => response.Name).Order());
-        var answer = responses.GetProperty("200").GetProperty("content").GetProperty("application/json").GetProperty("schema");
-        Assert.EndsWith("/LibraryHistoryResponse", answer.GetProperty("$ref").GetString(), StringComparison.Ordinal);
-        Assert.Equal(["from", "to"], route.GetProperty("parameters").EnumerateArray().Select(parameter => parameter.GetProperty("name").GetString()!).ToArray());
+        Assert.Equal(["200", "401", "422"], api.Statuses("/api/v1/library/history"));
+        Assert.Equal("LibraryHistoryResponse", api.Answer("/api/v1/library/history", "200"));
+        Assert.Equal(["from", "to"], api.Parameters("/api/v1/library/history"));
 
-        var schemas = document.GetProperty("components").GetProperty("schemas");
-        string[] Fields(string schema) =>
-            [.. schemas.GetProperty(schema).GetProperty("properties").EnumerateObject().Select(field => field.Name)];
-        Assert.Equal(["tracking_since", "days"], Fields("LibraryHistoryResponse"));
-        Assert.Equal(["date", "games"], Fields("HistoryDayResponse"));
-        Assert.Equal(["game_id", "seconds"], Fields("HistoryGameResponse"));
-        Assert.Equal("date", schemas.GetProperty("HistoryDayResponse").GetProperty("properties").GetProperty("date").GetProperty("format").GetString());
+        Assert.Equal(["tracking_since", "days"], api.Fields("LibraryHistoryResponse"));
+        Assert.Equal(["date", "games"], api.Fields("HistoryDayResponse"));
+        Assert.Equal(["game_id", "seconds"], api.Fields("HistoryGameResponse"));
+        Assert.Equal("date", api.Format("HistoryDayResponse", "date"));
     }
 
     /// <summary>The gains written again from the readings, as the migration that brought them wrote them:
@@ -494,41 +488,12 @@ public sealed class HistoryTests
         ];
     }
 
-    /// <summary>A day of the past, at the hour a daily reading would be taken.</summary>
-    private static DateTimeOffset Day(int day) => new(2026, 11, day, 6, 0, 0, TimeSpan.Zero);
-
     private static DateOnly Date(int day) => new(2026, 11, day);
 
     /// <summary>The app, its clock set after every reading of <see cref="Day"/>, whatever the date the
     /// tests run.</summary>
     private static Task<TestApp> StartAsync() =>
         TestApp.StartAsync(services: services => services.AddSingleton<TimeProvider>(new TestClock { Now = Day(28) }));
-
-    /// <summary>A reading of a library: each game with the total its store gives, in minutes, or none.</summary>
-    private static Task<Guid> RecordAsync(
-        TestApp app, Guid account, DateTimeOffset takenAt, params (string Id, string Name, int? Minutes)[] items) =>
-        RecordAsync(app, account, takenAt, lastPlayedAt: null, items);
-
-    /// <summary>The same, the store saying when each game was last played.</summary>
-    private static Task<Guid> RecordAsync(
-        TestApp app, Guid account, DateTimeOffset takenAt, DateTimeOffset? lastPlayedAt, params (string Id, string Name, int? Minutes)[] items)
-    {
-        var reading = new LibraryReading(
-            "owned-games",
-            takenAt,
-            "{}",
-            [.. items.Select(item => new OwnedItem(
-                item.Id, item.Name, item.Minutes is { } minutes ? TimeSpan.FromMinutes(minutes) : null, lastPlayedAt))]);
-        return UseAsync(app, library => library.RecordLibraryAsync(account, reading, default));
-    }
-
-    /// <summary>The games of the catalogue, by the id their store entry has in the store.</summary>
-    private static async Task<Dictionary<string, Guid>> GamesAsync(TestApp app)
-    {
-        await using var scope = app.Services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
-        return await db.StoreEntries.AsNoTracking().ToDictionaryAsync(e => e.ExternalId, e => e.GameId);
-    }
 
     /// <summary>The history as the API answers it, flat: one item per day and game, in its order.</summary>
     private static async Task<(DateOnly Date, Guid Game, long Seconds)[]> DaysAsync(HttpClient browser, string query = "")
