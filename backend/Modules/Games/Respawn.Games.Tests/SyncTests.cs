@@ -815,6 +815,9 @@ public sealed class SyncTests
         // After a start the schedules all look at the same moment, and one of them connects and migrates
         // while the others wait: here a request connects, held in its migration.
         TestDatabase.EnsureCreated();
+        // TestApp.Create empties nothing, and a turn counts the accounts it syncs: none may be left by
+        // the class's other tests, whatever order they ran in.
+        TestDatabase.Truncate();
         using var migration = new HeldMigration();
         await using var app = TestApp.Create(Debug, services => services.AddSingleton<ISchemaMigrator>(migration));
         using var client = app.CreateClient();
@@ -836,6 +839,7 @@ public sealed class SyncTests
     public async Task A_connection_still_under_way_at_the_next_look_is_said_once()
     {
         TestDatabase.EnsureCreated();
+        TestDatabase.Truncate();
         using var migration = new HeldMigration();
         await using var app = TestApp.Create(services: services => services.AddSingleton<ISchemaMigrator>(migration));
         using var client = app.CreateClient();
@@ -858,6 +862,7 @@ public sealed class SyncTests
     public async Task A_trouble_said_before_a_skipped_look_is_neither_repeated_nor_declared_over()
     {
         TestDatabase.EnsureCreated();
+        TestDatabase.Truncate();
         var clock = new TestClock();
         using var migration = new HeldMigration { FailFirst = true };
         await using var app = TestApp.Create(services: services => services
