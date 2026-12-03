@@ -98,4 +98,7 @@ public static class SyncSchedule
 /// it, and the runs kept in the database still say most of it.</summary>
 /// <remarks>What is remembered of a try is the account and why it was read: a sync its owner asked
 /// for and the reading of the day do not hold each other back.</remarks>
-public sealed class SyncGate : Gate<(Guid LinkedAccountId, SyncTrigger Trigger)>;
+public sealed class SyncGate : Gate<(Guid LinkedAccountId, SyncTrigger Trigger)>
+{
+    protected override Guid AccountOf((Guid LinkedAccountId, SyncTrigger Trigger) tried) => tried.LinkedAccountId;
+}

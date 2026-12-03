@@ -331,6 +331,8 @@ internal sealed class EfCatalogue(GamesDbContext db) : ICatalogue
         return new CatalogueGame(gameId, game.Name, entries);
     }
 
+    public Task<bool> HasGameAsync(Guid gameId, CancellationToken ct) => db.Games.AnyAsync(g => g.Id == gameId, ct);
+
     public async Task<IReadOnlyDictionary<Guid, GameFacts>> FindGameFactsAsync(IReadOnlyCollection<Guid> gameIds, CancellationToken ct)
     {
         Guid[] ids = [.. gameIds];

@@ -1,5 +1,4 @@
 using System.Net;
-using System.Text;
 
 namespace Respawn.Games.Steam;
 
@@ -10,10 +9,6 @@ namespace Respawn.Games.Steam;
 /// </summary>
 internal sealed class SteamClient(IHttpClientFactory http, Func<SteamOptions> options, TimeProvider clock)
 {
-    /// <summary>Steam answers in UTF-8, whatever the answer's headers say; bytes that are not UTF-8 are
-    /// refused rather than replaced.</summary>
-    private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
-
     /// <summary>Checks a SteamID as Steam writes it: the 17 digits of its 64-bit form. Nothing else goes
     /// in an address.</summary>
     public static void CheckSteamId(string externalId)
@@ -84,26 +79,11 @@ internal sealed class SteamClient(IHttpClientFactory http, Func<SteamOptions> op
     }
 
     /// <summary>Steam's answer as text.</summary>
-    private static string Text(Answer answer)
-    {
-        if (answer.Bytes is null)
-        {
-            throw new SourceException(SourceError.Unreadable, $"Steam's answer is larger than {SteamLibrarySource.MaxAnswerBytes / (1024 * 1024)} MB");
-        }
-
-        try
-        {
-            return Utf8.GetString(answer.Bytes);
-        }
-        catch (DecoderFallbackException ex)
-        {
-            throw new SourceException(SourceError.Unreadable, "Steam's answer is not text", ex);
-        }
-    }
+    private static string Text(HttpAnswer answer) => SourceHttp.Text(answer, SteamLibrarySource.MaxAnswerBytes, "Steam");
 
     /// <summary>One question to one of Steam's hosts: the key in a header when there is one, the time
     /// Steam has to answer, and the answer's bytes when it is a 200 of an accepted size.</summary>
-    private async Task<Answer> SendAsync(string clientName, string address, string? key, int maxBytes, TimeSpan patience, CancellationToken ct)
+    private async Task<HttpAnswer> SendAsync(string clientName, string address, string? key, int maxBytes, TimeSpan patience, CancellationToken ct)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, address);
         if (key is not null)
@@ -111,69 +91,12 @@ internal sealed class SteamClient(IHttpClientFactory http, Func<SteamOptions> op
             request.Headers.Add(SteamLibrarySource.KeyHeader, key);
         }
 
-        using var waiting = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        waiting.CancelAfter(patience);
-        try
-        {
-            using var client = http.CreateClient(clientName);
-            using var answer = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, waiting.Token);
-            var takenAt = clock.GetUtcNow();
-            return answer.StatusCode == HttpStatusCode.OK
-                ? new Answer(answer.StatusCode, await BodyAsync(answer, maxBytes, waiting.Token), takenAt)
-                : new Answer(answer.StatusCode, null, takenAt);
-        }
-        catch (Exception ex) when (!ct.IsCancellationRequested
-            && ex is HttpRequestException or IOException or OperationCanceledException)
-        {
-            // No connection, an answer cut short, or Steam taking too long. A caller that gave up is
-            // not a failure of Steam: its cancellation goes through as it is.
-            throw new SourceException(SourceError.Unavailable, "Steam did not answer", ex);
-        }
+        using var client = http.CreateClient(clientName);
+        return await SourceHttp.SendAsync(client, request, maxBytes, patience, clock, "Steam", ct);
     }
-
-    /// <summary>The bytes of an answer, read here rather than by the client: the size is counted on
-    /// the way, and the charset its headers name is never trusted. Null when it is larger than
-    /// allowed.</summary>
-    private static async Task<byte[]?> BodyAsync(HttpResponseMessage answer, int maxBytes, CancellationToken ct)
-    {
-        if (answer.Content.Headers.ContentLength > maxBytes)
-        {
-            return null;
-        }
-
-        await using var stream = await answer.Content.ReadAsStreamAsync(ct);
-        using var kept = new MemoryStream();
-        var buffer = new byte[81920];
-        int read;
-        while ((read = await stream.ReadAsync(buffer, ct)) > 0)
-        {
-            if (kept.Length + read > maxBytes)
-            {
-                return null;
-            }
-
-            kept.Write(buffer, 0, read);
-        }
-
-        return kept.ToArray();
-    }
-
-    /// <summary>What a host of Steam answered: the bytes when it is a 200 of an accepted size.</summary>
-    private sealed record Answer(HttpStatusCode Status, byte[]? Bytes, DateTimeOffset TakenAt);
 
     /// <summary>What an answer other than 200 means.</summary>
     /// <param name="status">Steam's answer.</param>
     /// <param name="refused">What Steam refused when it says so: a key, or the request itself.</param>
-    private static SourceException Refusal(HttpStatusCode status, string refused)
-    {
-        var code = (int)status;
-        return status switch
-        {
-            HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden =>
-                new SourceException(SourceError.Refused, $"Steam refused {refused} ({code})"),
-            HttpStatusCode.TooManyRequests or HttpStatusCode.RequestTimeout or >= HttpStatusCode.InternalServerError =>
-                new SourceException(SourceError.Unavailable, $"Steam asked to come back later ({code})"),
-            _ => new SourceException(SourceError.Unreadable, $"Steam answered {code}"),
-        };
-    }
+    private static SourceException Refusal(HttpStatusCode status, string refused) => SourceHttp.Refusal("Steam", status, refused);
 }

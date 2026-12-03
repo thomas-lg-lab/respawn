@@ -78,31 +78,13 @@ public static class StoreTagKeys
 /// <summary>The questions on their way, in this process, and when each store could last not be asked for
 /// its games' tags: one at a time per store, and not again before <see cref="StoreTagSchedule.RetryAfter"/>.
 /// A restart forgets it, and asks once more.</summary>
-public sealed class StoreTagGate
+public sealed class StoreTagGate : StoreGate
 {
-    private readonly HashSet<string> _running = [];
     private readonly Dictionary<string, DateTimeOffset> _failed = [];
 
-    public bool TryEnter(string store)
+    public override DateTimeOffset? FailedAt(string store)
     {
-        lock (_running)
-        {
-            return _running.Add(store);
-        }
-    }
-
-    public void Leave(string store)
-    {
-        lock (_running)
-        {
-            _running.Remove(store);
-        }
-    }
-
-    /// <summary>When the store could last not be read, while no turn went through since.</summary>
-    public DateTimeOffset? FailedAt(string store)
-    {
-        lock (_running)
+        lock (_failed)
         {
             return _failed.TryGetValue(store, out var at) ? at : null;
         }
@@ -110,7 +92,7 @@ public sealed class StoreTagGate
 
     public void Failed(string store, DateTimeOffset at)
     {
-        lock (_running)
+        lock (_failed)
         {
             _failed[store] = at;
         }
@@ -118,7 +100,7 @@ public sealed class StoreTagGate
 
     public void Succeeded(string store)
     {
-        lock (_running)
+        lock (_failed)
         {
             _failed.Remove(store);
         }

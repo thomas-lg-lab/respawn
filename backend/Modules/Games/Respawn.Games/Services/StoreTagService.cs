@@ -28,7 +28,14 @@ public sealed class StoreTagService(
 
     public async Task<StoreTagsRead?> ReadAsync(string store, CancellationToken ct)
     {
-        if (sources.FirstOrDefault(source => source.Source == store) is not { } source || !gate.TryEnter(store))
+        if (sources.FirstOrDefault(source => source.Source == store) is not { } source)
+        {
+            return null;
+        }
+
+        var now = clock.GetUtcNow();
+        using var turn = gate.TryBegin(store, now, StoreTagSchedule.RetryAfter);
+        if (turn is null)
         {
             return null;
         }
@@ -36,12 +43,6 @@ public sealed class StoreTagService(
         var read = 0;
         try
         {
-            var now = clock.GetUtcNow();
-            if (gate.FailedAt(store) > now - StoreTagSchedule.RetryAfter)
-            {
-                return null;
-            }
-
             var due = await catalogue.ListStoreTagsDueAsync(store, StoreTagSchedule.DueBefore(now), StoreTagSchedule.EntriesPerTurn, ct);
             if (due.Count == 0)
             {
@@ -108,10 +109,6 @@ public sealed class StoreTagService(
             // schedule does not run into it again at every turn. The schedule says what it was.
             gate.Failed(store, clock.GetUtcNow());
             throw;
-        }
-        finally
-        {
-            gate.Leave(store);
         }
     }
 
