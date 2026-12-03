@@ -6,12 +6,14 @@ using static Respawn.Games.Tests.Support.Fixtures;
 namespace Respawn.Games.Tests;
 
 /// <summary>The store of the kept images on its own, on a directory of its own for each test: what it
-/// refuses to name, and how it says that it cannot write. No app, no database.</summary>
+/// refuses to name, and how it says that it cannot write or read. No app, no database.</summary>
 public sealed class FileImageStoreTests : IDisposable
 {
     private const string Unwritable = "covers cannot be written to the data directory";
 
     private const string WritableAgain = "covers are written to the data directory again";
+
+    private const string Unreadable = "a kept image cannot be read";
 
     private readonly string _data = Directory.CreateTempSubdirectory("respawn-data-").FullName;
 
@@ -83,6 +85,33 @@ public sealed class FileImageStoreTests : IDisposable
         Assert.False(await _store.WriteAsync(cover with { Kind = "hero" }, Jpeg, default));
         Assert.Equal((2, 1), (_logs.Count(Unwritable), _logs.Count(WritableAgain)));
     }
+
+    [Fact]
+    public async Task A_kept_file_that_cannot_be_read_is_said_once_and_written_over()
+    {
+        var cover = new ImageName("cover", "steam", "620-0123456789abcdef", "image/jpeg");
+        var other = cover with { Key = "400-0123456789abcdef" };
+        Assert.True(await _store.WriteAsync(cover, Jpeg, default));
+        Assert.True(await _store.WriteAsync(other, Jpeg, default));
+
+        // Both files held by another, as files of another owner would be: neither can be read, which
+        // is said once, however many images and requests meet it.
+        using var held = Hold(cover);
+        using var heldOther = Hold(other);
+        Assert.Null(await _store.OpenAsync(cover, default));
+        Assert.Null(await _store.OpenAsync(other, default));
+        Assert.Null(await _store.OpenAsync(cover, default));
+        Assert.Equal(1, _logs.Count(Unreadable));
+
+        // Fetched again, the image is written over the file it could not read, and read from then on.
+        Assert.True(await _store.WriteAsync(cover, Jpeg, default));
+        Assert.Equal(Jpeg, await BytesAsync(cover));
+        Assert.Equal(1, _logs.Count(Unreadable));
+    }
+
+    /// <summary>A kept file opened by another that shares it with nobody, until disposed.</summary>
+    private FileStream Hold(ImageName image) =>
+        new(Path.Combine(_data, "images", image.Kind, image.Source, $"{image.Key}.jpg"), FileMode.Open, FileAccess.Read, FileShare.None);
 
     private async Task<byte[]?> BytesAsync(ImageName image)
     {

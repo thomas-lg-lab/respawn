@@ -188,6 +188,29 @@ public sealed class MigrationTests
             ((DateOnly?)new DateOnly(2011, 4, 19), 71L, false, (string?)null),
             (igdb.ReleasedOn, Assert.Single(igdb.Similar), igdb.ArtworksRead, igdb.ArtworkImageId));
         Assert.Equal(["Puzzle"], igdb.Genres);
+
+        // And back to the first schema, with a cover kept in a slot of its own: the rollback goes
+        // through, and the game missing is taken out of its library again, as it was then.
+        await db.Database.ExecuteSqlAsync(
+            $"""
+            INSERT INTO games.images (game_id, kind, slot, source, key, content_type, checked_at)
+            VALUES ({portal2Game}, 'cover', {Steam}, {Steam}, '620-0123456789abcdef', 'image/jpeg', {Day(6)})
+            """);
+        await migrator.MigrateAsync("20261116235339_Games");
+        Assert.Equal(
+            [(portal, Day(3))],
+            (await db.Database.SqlQuery<Unlisted>(
+                $"SELECT store_entry_id AS \"Entry\", unlisted_since AS \"Since\" FROM games.ownerships WHERE unlisted_since IS NOT NULL")
+                .ToListAsync())
+                .Select(row => (row.Entry, row.Since)));
+    }
+
+    /// <summary>A game taken out of a library, as the first schema said it.</summary>
+    private sealed class Unlisted
+    {
+        public Guid Entry { get; init; }
+
+        public DateTimeOffset Since { get; init; }
     }
 
     /// <summary>A day of the past, at the hour a daily reading would be taken.</summary>

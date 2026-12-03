@@ -379,11 +379,22 @@ public sealed class CoverService(
             foreach (var some in due.Chunk(Math.Max(1, source.PathsPerRequest)))
             {
                 var said = await source.ReadCoverPathsAsync([.. some.Select(entry => entry.ExternalId)], ct);
-                if (said.Count == 0)
+                if (said.Count > 0)
+                {
+                    gate.Answered(account.Id);
+                }
+                else if (gate.Empty(account.Id) < CoverSchedule.EmptyBeforeSetAside)
                 {
                     // An answer gone empty is not a batch of games without a cover: nothing is kept
                     // of it, and it is said.
                     throw new SourceException(SourceError.Unreadable, "the store's answer names none of the games it was asked about");
+                }
+                else
+                {
+                    // The same games left out of answer after answer: kept as having no place said,
+                    // asked again a month from now, so that they stop being due every hour. One batch
+                    // at a time: the next empty answer starts the count again.
+                    gate.Answered(account.Id);
                 }
 
                 // Kept batch by batch: a store that stops answering half-way does not cost what it

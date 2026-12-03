@@ -271,6 +271,30 @@ public sealed class CoverTests
     }
 
     [Fact]
+    public async Task Games_left_out_of_answer_after_answer_are_set_aside_rather_than_asked_every_hour()
+    {
+        // The store answers, and never names these games: twice it is a store that could not be read.
+        var (steam, clock) = (new FakeSteam { StoreBody = """{"response":{}}""" }, new TestClock());
+        await using var app = await StartAsync(steam, clock);
+        using var browser = app.Browser();
+        await LinkAsync(app, browser);
+
+        Assert.Equal(1, await TurnAsync(app));
+        clock.Advance(CoverSchedule.RetryAfter);
+        Assert.Equal(1, await CoversAsync(app));
+        Assert.All(await PathsAsync(app), entry => Assert.Equal((null, null), (entry.Path, entry.AskedAt)));
+
+        // The third time, they are kept as having no place said, and not due again before a month.
+        clock.Advance(CoverSchedule.RetryAfter);
+        Assert.Equal(1, await CoversAsync(app));
+        Assert.All(await PathsAsync(app), entry => Assert.Equal((null, clock.Now), (entry.Path, entry.AskedAt)));
+        Assert.Equal(3, steam.StoreRequests.Count);
+        clock.Advance(CoverSchedule.RetryAfter);
+        Assert.Equal(0, await CoversAsync(app));
+        Assert.Equal(3, steam.StoreRequests.Count);
+    }
+
+    [Fact]
     public async Task A_sync_asked_for_by_its_owner_does_not_wait_for_the_store_which_is_asked_at_the_next_turn()
     {
         var (steam, clock) = (new FakeSteam(), new TestClock());

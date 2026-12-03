@@ -1,5 +1,6 @@
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Respawn.Games.Ports;
 
 namespace Respawn.Games.Infrastructure.Persistence;
@@ -16,19 +17,48 @@ internal sealed class EfUnitOfWork(GamesDbContext db) : IUnitOfWork
             ? work()
             : RunInTransactionAsync(work, ct);
 
-    private Task<T> RunInTransactionAsync<T>(Func<Task<T>> work, CancellationToken ct) =>
+    private Task<T> RunInTransactionAsync<T>(Func<Task<T>> work, CancellationToken ct)
+    {
+        // The last attempt's transaction, and what its work returned, for when the connection is lost
+        // at its commit: PostgreSQL may have committed it all the same.
+        var attempt = (Id: (long?)null, Result: default(T)!);
+
         // The context retries on a lost connection (GamesDbContext.Configure), which EF only allows for a
         // transaction when the whole of it can be run again: hence the delegate.
-        db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
-        {
-            db.ChangeTracker.Clear(); // nothing of an attempt that failed half-way
-            await using var transaction = await db.Database.BeginTransactionAsync(ct);
-            // Released by PostgreSQL itself when the transaction ends, committed or not.
-            await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({CatalogueLock})", ct);
-            var result = await work();
-            await transaction.CommitAsync(ct);
-            return result;
-        });
+        return db.Database.CreateExecutionStrategy().ExecuteAsync(
+            work,
+            async (_, run, token) =>
+            {
+                attempt = (null, default!);
+                db.ChangeTracker.Clear(); // nothing of an attempt that failed half-way
+                await using var transaction = await db.Database.BeginTransactionAsync(token);
+                // The lock is released by PostgreSQL itself when the transaction ends, committed or not.
+                // The transaction's id is what asks it, after a commit whose answer was lost, whether it
+                // was committed.
+                var id = await db.Database
+                    .SqlQuery<long>($"SELECT pg_current_xact_id()::text::bigint AS \"Value\" FROM pg_advisory_xact_lock({CatalogueLock})")
+                    .SingleAsync(token);
+                var result = await run();
+                attempt = (id, result);
+                await transaction.CommitAsync(token);
+                return result;
+            },
+            async (_, _, token) =>
+            {
+                // Whether the last attempt was committed after all: run again, its work would keep what
+                // it wrote twice, or find gone what it removed.
+                if (attempt.Id is not { } id)
+                {
+                    return new ExecutionResult<T>(false, default!);
+                }
+
+                var status = await db.Database
+                    .SqlQuery<string?>($"SELECT pg_xact_status({id}::text::xid8) AS \"Value\"")
+                    .SingleAsync(token);
+                return new ExecutionResult<T>(status == "committed", attempt.Result);
+            },
+            ct);
+    }
 }
 
 internal sealed class EfLinkedAccountStore(GamesDbContext db) : ILinkedAccountStore
@@ -468,6 +498,11 @@ internal sealed class EfCatalogue(GamesDbContext db) : ICatalogue
         return entries.Count > 0 || await db.Games.AnyAsync(g => g.Id == gameId, ct) ? entries : null;
     }
 
+    /// <remarks>Reads every ownership and its entry, with no index, unlike the IGDB and tags turns: the
+    /// question is asked every few minutes, and is answered from a few thousand rows at most on an
+    /// instance (one per game owned per linked account). An index would serve it only in part: a
+    /// moment that moves cannot be the filter of a partial one, and the ownerships would still be read
+    /// whole for the join. Accepted until libraries are far larger.</remarks>
     public async Task<IReadOnlyList<Guid>> ListAccountsWithCoverPathsDueAsync(DateTimeOffset askedBefore, CancellationToken ct) =>
         await db.Ownerships.AsNoTracking()
             .Join(db.StoreEntries.AsNoTracking(), o => o.StoreEntryId, e => e.Id, (o, e) => new { o.LinkedAccountId, e.CoverAskedAt, e.HeroAskedAt })

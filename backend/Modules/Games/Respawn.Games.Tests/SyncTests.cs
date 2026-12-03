@@ -5,8 +5,10 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Npgsql;
 using Respawn.Games.Api;
 using Respawn.Games.Infrastructure.Persistence;
 using Respawn.Games.Ports;
@@ -473,6 +475,126 @@ public sealed class SyncTests
     }
 
     [Fact]
+    public async Task A_turn_that_throws_the_same_way_again_is_said_once_with_one_line_for_the_others_of_its_look()
+    {
+        var (steam, clock, runs) = (new FakeSteam(), new TestClock(), new RunsSwitch());
+        await using var app = await steam.StartAppAsync(null, services =>
+        {
+            services.AddSingleton<TimeProvider>(clock);
+            services.AddScoped<ISyncRunStore>(provider => runs.Failing
+                ? new FailingRuns()
+                : new EfSyncRunStore(provider.GetRequiredService<GamesDbContext>()));
+        });
+        using var browser = app.Browser();
+        using var other = app.Browser();
+        await LinkAsync(app, browser);
+        TestDatabase.OpenRegistration();
+        await LinkAsync(app, other, "76561190000000002", "second@example.org");
+        const string Thrown = "System.InvalidOperationException: the run cannot be written";
+
+        // Both turns throw the same way: what was thrown is said once, and the other turn in one line.
+        Assert.Equal(0, await TurnAsync(app));
+        Assert.Equal(2, steam.Requests.Count);
+        Assert.Equal((1, 1, 1), (app.Logs.Count("did not end;"), app.Logs.Count(Thrown), app.Logs.Count("1 more turns did not end, for the same reason")));
+
+        // An hour later, the same again: nothing more is said.
+        clock.Advance(TimeSpan.FromMinutes(61));
+        Assert.Equal(0, await TurnAsync(app));
+        Assert.Equal(4, steam.Requests.Count);
+        Assert.Equal((1, 1, 1), (app.Logs.Count("did not end;"), app.Logs.Count(Thrown), app.Logs.Count("more turns did not end")));
+
+        // The runs can be kept again: said once for each account.
+        runs.Failing = false;
+        clock.Advance(TimeSpan.FromMinutes(61));
+        Assert.Equal(2, await TurnAsync(app));
+        Assert.Equal(2, app.Logs.Count("is read again"));
+    }
+
+    [Fact]
+    public async Task The_trouble_of_an_account_unlinked_while_failing_is_forgotten()
+    {
+        var (steam, clock) = (new FakeSteam { Unreachable = true }, new TestClock());
+        await using var app = await StartAsync(steam, clock);
+        using var browser = app.Browser();
+        var gone = await LinkAsync(app, browser);
+        TestDatabase.OpenRegistration();
+        using var other = app.Browser();
+        await LinkAsync(app, other, "76561190000000002", "second@example.org");
+        var schedule = Assert.Single(app.Services.GetServices<IHostedService>().OfType<SyncScheduler>());
+
+        Assert.Equal(2, await TurnAsync(app));
+        Assert.Equal((2, 2), (schedule.Remembered, app.Logs.Count("could not be read (unavailable)")));
+
+        // One account goes while its store cannot be read; the other still fails, a week later too.
+        Assert.Equal(HttpStatusCode.NoContent, await browser.DeleteAsync($"/api/v1/linked-accounts/{gone}").StatusAsync());
+        clock.Advance(DueScheduler<Guid>.ForgetAfter + TimeSpan.FromMinutes(1));
+        Assert.Equal(1, await TurnAsync(app));
+
+        // The account gone is forgotten; the other's trouble is still known, and not said again.
+        Assert.Equal((1, 2), (schedule.Remembered, app.Logs.Count("could not be read (unavailable)")));
+    }
+
+    [Fact]
+    public async Task A_commit_whose_answer_is_lost_is_not_made_twice()
+    {
+        var (steam, clock, lost) = (new FakeSteam(), new TestClock(), new LostCommit());
+        await using var app = await steam.StartAppAsync(null, services =>
+        {
+            services.AddSingleton<TimeProvider>(clock);
+            services.ConfigureDbContext<GamesDbContext>(options => options.AddInterceptors(lost));
+        });
+        using var browser = app.Browser();
+        var account = await LinkAsync(app, browser);
+
+        // The reading is committed, and the connection is lost before PostgreSQL says so: the
+        // transaction is asked about, not made again.
+        lost.Next();
+        Assert.Equal(1, await TurnAsync(app));
+        Assert.Equal(0, lost.Left);
+        await using (var scope = app.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
+            Assert.Equal((1, 1), (await db.RawSnapshots.CountAsync(), await db.SyncRuns.CountAsync()));
+        }
+
+        // An unlinking likewise: done, and answered as done, not as an account gone meanwhile.
+        lost.Next();
+        Assert.Equal(HttpStatusCode.NoContent, await browser.DeleteAsync($"/api/v1/linked-accounts/{account}").StatusAsync());
+        Assert.Equal(0, lost.Left);
+    }
+
+    [Fact]
+    public async Task A_text_cut_to_its_column_is_cut_on_a_whole_character()
+    {
+        var (store, clock) = (new OtherStore(), new TestClock());
+        await using var app = await TestApp.StartAsync(null, services =>
+        {
+            services.AddSingleton<TimeProvider>(clock);
+            services.AddSingleton<ILibrarySource>(store);
+        });
+        using var browser = app.Browser();
+        await LinkAsync(app, browser, "player-1", source: store.Source);
+
+        // A name whose last character that fits is two UTF-16 units across the column's end: the
+        // whole character goes, never half of it, which PostgreSQL would refuse with the reading.
+        var name = new string('a', Limits.Name - 1) + "\U0001F3AE and more";
+        store.Answer = () => Task.FromResult(new LibraryReading(
+            "library", clock.Now, "{}", [new OwnedItem("1", name, TimeSpan.FromMinutes(5), null)], Complete: true));
+        Assert.Equal(1, await TurnAsync(app));
+        Assert.Equal([new string('a', Limits.Name - 1)], await NamesAsync(browser));
+
+        // Likewise what a store said when it could not be read: the run is kept, cut short of it.
+        var detail = new string('b', Limits.SyncDetail - 1) + "\U0001F3AE and more";
+        store.Answer = () => throw new SourceException(SourceError.Unavailable, detail);
+        clock.NextDay();
+        Assert.Equal(1, await TurnAsync(app));
+        await using var scope = app.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
+        var failed = await db.SyncRuns.AsNoTracking().SingleAsync(run => run.Outcome == "failed");
+        Assert.Equal(new string('b', Limits.SyncDetail - 1), failed.Detail);
+    }
+
+    [Fact]
     public async Task An_account_unlinked_while_it_is_read_keeps_nothing()
     {
         var (store, clock) = (new OtherStore(), new TestClock());
@@ -845,6 +967,30 @@ public sealed class SyncTests
     }
 
     /// <summary>The runs cannot be written, and none was ever kept.</summary>
+    /// <summary>Loses the connection once a transaction is committed, before the app hears of it, as a
+    /// network that drops at that moment would: the next commit once <see cref="Next"/> is called.</summary>
+    private sealed class LostCommit : DbTransactionInterceptor
+    {
+        private int _left;
+
+        /// <summary>How many commits are still to be lost.</summary>
+        public int Left => Volatile.Read(ref _left);
+
+        public void Next() => Interlocked.Exchange(ref _left, 1);
+
+        public override Task TransactionCommittedAsync(
+            DbTransaction transaction, TransactionEndEventData eventData, CancellationToken cancellationToken) =>
+            Interlocked.CompareExchange(ref _left, 0, 1) == 1
+                ? throw new NpgsqlException("the connection was lost at the commit", new IOException("connection reset"))
+                : Task.CompletedTask;
+    }
+
+    /// <summary>Whether the runs cannot be written, for the scopes made after it changed.</summary>
+    private sealed class RunsSwitch
+    {
+        public volatile bool Failing = true;
+    }
+
     private sealed class FailingRuns : ISyncRunStore
     {
         public Task AddAsync(SyncRun run, CancellationToken ct) => throw new InvalidOperationException("the run cannot be written");
