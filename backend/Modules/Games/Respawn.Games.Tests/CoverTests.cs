@@ -271,6 +271,55 @@ public sealed class CoverTests
     }
 
     [Fact]
+    public async Task Games_left_out_of_answer_after_answer_are_set_aside_rather_than_asked_every_hour()
+    {
+        // The store answers, and never names these games: twice it is a store that could not be read.
+        var (steam, clock) = (new FakeSteam { StoreBody = """{"response":{}}""" }, new TestClock());
+        await using var app = await StartAsync(steam, clock);
+        using var browser = app.Browser();
+        await LinkAsync(app, browser);
+
+        Assert.Equal(1, await TurnAsync(app));
+        clock.Advance(CoverSchedule.RetryAfter);
+        Assert.Equal(1, await CoversAsync(app));
+        Assert.All(await PathsAsync(app), entry => Assert.Equal((null, null), (entry.Path, entry.AskedAt)));
+
+        // The third time, they are kept as having no place said, and not due again before a month:
+        // said as a store still not read, with what was set aside, never as one read again.
+        clock.Advance(CoverSchedule.RetryAfter);
+        Assert.Equal(1, await CoversAsync(app));
+        Assert.All(await PathsAsync(app), entry => Assert.Equal((null, clock.Now), (entry.Path, entry.AskedAt)));
+        Assert.Equal(3, steam.StoreRequests.Count);
+        Assert.Equal(
+            (1, 0, 0),
+            (app.Logs.Count("games set aside after 3 answers in a row that named none of them"), app.Logs.Count("is read again"), app.Logs.Count("the store said where the covers")));
+        clock.Advance(CoverSchedule.RetryAfter);
+        Assert.Equal(0, await CoversAsync(app));
+        Assert.Equal(3, steam.StoreRequests.Count);
+    }
+
+    [Fact]
+    public async Task Empty_answers_parted_by_a_store_that_could_not_be_reached_are_not_in_a_row()
+    {
+        // Empty, unreachable, empty, empty: never three empty answers in a row.
+        var (steam, clock) = (new FakeSteam { StoreBody = """{"response":{}}""" }, new TestClock());
+        steam.StoreAnswerFor = (rank, _) => rank == 1 ? (HttpStatusCode.ServiceUnavailable, "") : null;
+        await using var app = await StartAsync(steam, clock);
+        using var browser = app.Browser();
+        await LinkAsync(app, browser);
+
+        Assert.Equal(1, await TurnAsync(app));
+        for (var look = 0; look < 3; look++)
+        {
+            clock.Advance(CoverSchedule.RetryAfter);
+            Assert.Equal(1, await CoversAsync(app));
+        }
+
+        Assert.Equal(4, steam.StoreRequests.Count);
+        Assert.All(await PathsAsync(app), entry => Assert.Equal((null, null), (entry.Path, entry.AskedAt)));
+    }
+
+    [Fact]
     public async Task A_sync_asked_for_by_its_owner_does_not_wait_for_the_store_which_is_asked_at_the_next_turn()
     {
         var (steam, clock) = (new FakeSteam(), new TestClock());

@@ -97,6 +97,11 @@ namespace Respawn.Games.Infrastructure.Persistence.Migrations
                 name: "sync_runs",
                 schema: "games");
 
+            // Written by hand: before, a complete reading took a game out of its library; a game
+            // missing goes back to being taken out, since the same date.
+            migrationBuilder.Sql(
+                "UPDATE games.ownerships SET unlisted_since = missing_since, missing_since = NULL WHERE missing_since IS NOT NULL AND unlisted_since IS NULL");
+
             migrationBuilder.DropColumn(
                 name: "missing_since",
                 schema: "games",
