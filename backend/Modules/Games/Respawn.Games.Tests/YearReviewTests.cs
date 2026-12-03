@@ -26,7 +26,7 @@ public sealed class YearReviewTests
         var steam = new FakeSteam { Body = FakeSteam.Recorded("year-in-review-2024.json") };
         await using var app = await StartAsync(steam, new TestClock { Now = Now });
 
-        var reading = await Source(app).ReadYearAsync(SteamId, 2024, credential: null, default);
+        var reading = await Source(app).ReadYearAsync(SteamId, 2024, credential: null, TestContext.Current.CancellationToken);
 
         Assert.True(reading.Exists);
         Assert.Equal((2024, "year-in-review"), (reading.Year, reading.Kind));
@@ -48,7 +48,7 @@ public sealed class YearReviewTests
 
         // A year Steam has not reviewed: an empty response, which is no failure.
         steam.Body = FakeSteam.Recorded("year-in-review-none.json");
-        var none = await Source(app).ReadYearAsync(SteamId, 2026, credential: null, default);
+        var none = await Source(app).ReadYearAsync(SteamId, 2026, credential: null, TestContext.Current.CancellationToken);
         Assert.False(none.Exists);
         Assert.Empty(none.Months);
     }
@@ -59,23 +59,23 @@ public sealed class YearReviewTests
         var steam = new FakeSteam { Body = FakeSteam.Recorded("year-in-review-2024.json") };
         await using var app = await StartAsync(steam, new TestClock { Now = Now });
 
-        var other = await Assert.ThrowsAsync<SourceException>(() => Source(app).ReadYearAsync(SteamId, 2023, null, default));
+        var other = await Assert.ThrowsAsync<SourceException>(() => Source(app).ReadYearAsync(SteamId, 2023, null, TestContext.Current.CancellationToken));
         Assert.Equal(SourceError.Unreadable, other.Error);
 
         steam.Body = Review(2024, (new DateOnly(2025, 1, 1), 620, 600, 1));
-        var stray = await Assert.ThrowsAsync<SourceException>(() => Source(app).ReadYearAsync(SteamId, 2024, null, default));
+        var stray = await Assert.ThrowsAsync<SourceException>(() => Source(app).ReadYearAsync(SteamId, 2024, null, TestContext.Current.CancellationToken));
         Assert.Equal(SourceError.Unreadable, stray.Error);
 
         steam.Body = "{\"response\":{\"stats\":{\"year\":2024,\"playtime_stats\":{\"months\":[{\"rtime_month\":\"x\",\"appid\":[]}]}}}}";
-        Assert.Equal(SourceError.Unreadable, (await Assert.ThrowsAsync<SourceException>(() => Source(app).ReadYearAsync(SteamId, 2024, null, default))).Error);
+        Assert.Equal(SourceError.Unreadable, (await Assert.ThrowsAsync<SourceException>(() => Source(app).ReadYearAsync(SteamId, 2024, null, TestContext.Current.CancellationToken))).Error);
 
         // A total with no month of it: not a year with nothing played.
         steam.Body = "{\"response\":{\"stats\":{\"year\":2024,\"playtime_stats\":{\"total_stats\":{\"total_playtime_seconds\":3600}}}}}";
-        Assert.Equal(SourceError.Unreadable, (await Assert.ThrowsAsync<SourceException>(() => Source(app).ReadYearAsync(SteamId, 2024, null, default))).Error);
+        Assert.Equal(SourceError.Unreadable, (await Assert.ThrowsAsync<SourceException>(() => Source(app).ReadYearAsync(SteamId, 2024, null, TestContext.Current.CancellationToken))).Error);
 
         // Not a SteamID: nothing is asked.
         var before = steam.Requests.Count;
-        await Assert.ThrowsAsync<ArgumentException>(() => Source(app).ReadYearAsync("not-a-steam-id", 2024, null, default));
+        await Assert.ThrowsAsync<ArgumentException>(() => Source(app).ReadYearAsync("not-a-steam-id", 2024, null, TestContext.Current.CancellationToken));
         Assert.Equal(before, steam.Requests.Count);
     }
 
@@ -97,7 +97,7 @@ public sealed class YearReviewTests
         };
         await using var app = await StartAsync(steam, new TestClock { Now = Now });
 
-        var reading = await Source(app).ReadYearAsync(SteamId, 2024, null, default);
+        var reading = await Source(app).ReadYearAsync(SteamId, 2024, null, TestContext.Current.CancellationToken);
 
         Assert.Equal(
             [("620", new DateOnly(2024, 2, 1), 600L, 0)],
@@ -126,20 +126,20 @@ public sealed class YearReviewTests
         {
             var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
             // 2022 and 2023 have no review and are settled: kept, with nothing played. 2025 may still come.
-            var kept = await db.YearReviews.AsNoTracking().OrderBy(r => r.Year).ToListAsync();
+            var kept = await db.YearReviews.AsNoTracking().OrderBy(r => r.Year).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
             Assert.Equal([2022, 2023, 2024], kept.Select(r => r.Year));
             Assert.All(kept, r => Assert.Equal(account, r.LinkedAccountId));
             var review = kept[2];
 
             // The answer kept whole, as a snapshot of the account.
-            var snapshot = await db.RawSnapshots.AsNoTracking().SingleAsync(s => s.Id == review.SnapshotId);
+            var snapshot = await db.RawSnapshots.AsNoTracking().SingleAsync(s => s.Id == review.SnapshotId, cancellationToken: TestContext.Current.CancellationToken);
             Assert.Equal(("steam", "year-in-review", account, true), (snapshot.Source, snapshot.Kind, snapshot.LinkedAccountId!.Value, snapshot.Complete));
             Assert.Equal(reviews[2024], snapshot.Payload);
 
             // Its months, by store entry; the games the catalogue did not know are in it now, unnamed.
-            var entries = await db.StoreEntries.AsNoTracking().ToDictionaryAsync(e => e.Id);
-            var months = await db.MonthlyPlaytime.AsNoTracking().ToListAsync();
-            Assert.Equal(3, await db.RawSnapshots.AsNoTracking().CountAsync(s => s.Kind == "year-in-review"));
+            var entries = await db.StoreEntries.AsNoTracking().ToDictionaryAsync(e => e.Id, cancellationToken: TestContext.Current.CancellationToken);
+            var months = await db.MonthlyPlaytime.AsNoTracking().ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
+            Assert.Equal(3, await db.RawSnapshots.AsNoTracking().CountAsync(s => s.Kind == "year-in-review", cancellationToken: TestContext.Current.CancellationToken));
             Assert.Equal(
                 [("220", "2024-01", 3600L, 2), ("620", "2024-01", 5400L, 3), ("620", "2024-03", 1800L, 1), ("70", "2024-03", 900L, 1)],
                 months
@@ -150,7 +150,7 @@ public sealed class YearReviewTests
             Assert.All(entries.Values, entry => Assert.Null(entry.Name));
 
             // No library comes of it: a review says what was played, not what is owned.
-            Assert.Empty(await db.Ownerships.AsNoTracking().ToListAsync());
+            Assert.Empty(await db.Ownerships.AsNoTracking().ToListAsync(cancellationToken: TestContext.Current.CancellationToken));
         }
 
         // Tried today: the years still missing wait for the next day.
@@ -169,7 +169,7 @@ public sealed class YearReviewTests
         await using (var scope = app.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
-            Assert.Equal([2022, 2023, 2024, 2025], await db.YearReviews.AsNoTracking().Select(r => r.Year).OrderBy(year => year).ToListAsync());
+            Assert.Equal([2022, 2023, 2024, 2025], await db.YearReviews.AsNoTracking().Select(r => r.Year).OrderBy(year => year).ToListAsync(cancellationToken: TestContext.Current.CancellationToken));
         }
 
         // Nothing left to ask.
@@ -202,7 +202,7 @@ public sealed class YearReviewTests
         YearImport? import;
         await using (var scope = app.Services.CreateAsyncScope())
         {
-            import = await scope.ServiceProvider.GetRequiredService<IYearReviewService>().ImportAsync(account, default);
+            import = await scope.ServiceProvider.GetRequiredService<IYearReviewService>().ImportAsync(account, TestContext.Current.CancellationToken);
         }
 
         Assert.NotNull(import);
@@ -211,7 +211,7 @@ public sealed class YearReviewTests
 
         // The sync of the day goes on as if nothing happened.
         Assert.Equal(1, await SyncTurnAsync(app));
-        var game = Assert.Single((await browser.GetAsync("/api/v1/library").JsonAsync()).GetProperty("games").EnumerateArray());
+        var game = Assert.Single((await browser.GetAsync("/api/v1/library", TestContext.Current.CancellationToken).JsonAsync()).GetProperty("games").EnumerateArray());
         Assert.Equal("Portal 2", game.GetProperty("name").GetString());
 
         // Not asked again the same day; the next day, Steam answers.
@@ -225,8 +225,8 @@ public sealed class YearReviewTests
         await using (var scope = app.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
-            Assert.Equal([2022, 2023, 2024, 2025], await db.YearReviews.AsNoTracking().Select(r => r.Year).OrderBy(year => year).ToListAsync());
-            Assert.Single(await db.MonthlyPlaytime.AsNoTracking().ToListAsync());
+            Assert.Equal([2022, 2023, 2024, 2025], await db.YearReviews.AsNoTracking().Select(r => r.Year).OrderBy(year => year).ToListAsync(cancellationToken: TestContext.Current.CancellationToken));
+            Assert.Single(await db.MonthlyPlaytime.AsNoTracking().ToListAsync(cancellationToken: TestContext.Current.CancellationToken));
         }
     }
 
@@ -240,7 +240,7 @@ public sealed class YearReviewTests
         };
         await using var app = await StartAsync(steam, clock);
         using var browser = app.Browser();
-        Assert.Equal((HttpStatusCode.Unauthorized, "not_signed_in"), await browser.GetAsync("/api/v1/library/years").RefusalAsync());
+        Assert.Equal((HttpStatusCode.Unauthorized, "not_signed_in"), await browser.GetAsync("/api/v1/library/years", TestContext.Current.CancellationToken).RefusalAsync());
 
         var account = await LinkAsync(app, browser);
         Assert.Empty(await YearsAsync(browser));
@@ -397,9 +397,9 @@ public sealed class YearReviewTests
 
         await using var scope = app.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
-        Assert.Empty(await db.YearReviews.AsNoTracking().ToListAsync());
-        Assert.Empty(await db.MonthlyPlaytime.AsNoTracking().ToListAsync());
-        Assert.Empty(await db.RawSnapshots.AsNoTracking().ToListAsync());
+        Assert.Empty(await db.YearReviews.AsNoTracking().ToListAsync(cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Empty(await db.MonthlyPlaytime.AsNoTracking().ToListAsync(cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Empty(await db.RawSnapshots.AsNoTracking().ToListAsync(cancellationToken: TestContext.Current.CancellationToken));
         Assert.Empty(await YearsAsync(browser));
     }
 

@@ -26,13 +26,13 @@ public sealed class GameTests
         await using var app = await StartAsync();
         using var browser = app.Browser();
         var unknown = $"/api/v1/games/{Guid.CreateVersion7()}";
-        Assert.Equal((HttpStatusCode.Unauthorized, "not_signed_in"), await browser.GetAsync(unknown).RefusalAsync());
-        Assert.Equal((HttpStatusCode.Unauthorized, "not_signed_in"), await browser.GetAsync(unknown + "/months").RefusalAsync());
-        Assert.Equal((HttpStatusCode.Unauthorized, "not_signed_in"), await browser.GetAsync("/api/v1/library/months/2026-11").RefusalAsync());
+        Assert.Equal((HttpStatusCode.Unauthorized, "not_signed_in"), await browser.GetAsync(unknown, TestContext.Current.CancellationToken).RefusalAsync());
+        Assert.Equal((HttpStatusCode.Unauthorized, "not_signed_in"), await browser.GetAsync(unknown + "/months", TestContext.Current.CancellationToken).RefusalAsync());
+        Assert.Equal((HttpStatusCode.Unauthorized, "not_signed_in"), await browser.GetAsync("/api/v1/library/months/2026-11", TestContext.Current.CancellationToken).RefusalAsync());
 
         await browser.RegisterAsync();
-        Assert.Equal((HttpStatusCode.NotFound, "unknown_game"), await browser.GetAsync(unknown).RefusalAsync());
-        Assert.Equal((HttpStatusCode.NotFound, "unknown_game"), await browser.GetAsync(unknown + "/months").RefusalAsync());
+        Assert.Equal((HttpStatusCode.NotFound, "unknown_game"), await browser.GetAsync(unknown, TestContext.Current.CancellationToken).RefusalAsync());
+        Assert.Equal((HttpStatusCode.NotFound, "unknown_game"), await browser.GetAsync(unknown + "/months", TestContext.Current.CancellationToken).RefusalAsync());
     }
 
     [Fact]
@@ -81,7 +81,7 @@ public sealed class GameTests
             await MonthsAsync(browser, games["620"]));
         Assert.Equal(
             11700L,
-            (await browser.GetAsync("/api/v1/library/years").JsonAsync()).GetProperty("years").EnumerateArray()
+            (await browser.GetAsync("/api/v1/library/years", TestContext.Current.CancellationToken).JsonAsync()).GetProperty("years").EnumerateArray()
                 .Single(year => year.GetProperty("year").GetInt32() == 2024).GetProperty("seconds").GetInt64());
 
         // A game never launched as the store counts today, and played in a year reviewed.
@@ -183,7 +183,7 @@ public sealed class GameTests
         {
             Assert.Equal(
                 (HttpStatusCode.UnprocessableEntity, "invalid_request"),
-                await browser.GetAsync("/api/v1/library/months/" + month).RefusalAsync());
+                await browser.GetAsync("/api/v1/library/months/" + month, TestContext.Current.CancellationToken).RefusalAsync());
         }
     }
 

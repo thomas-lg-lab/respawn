@@ -29,11 +29,11 @@ public sealed class IgdbTests : IDisposable
         igdb.Images["t_cover_big_2x/co0notimage.jpg"] = new("<html>not an image</html>"u8.ToArray());
         await using var app = await igdb.StartAppAsync();
 
-        Assert.Equal("image/jpeg", (await Source(app).ReadCoverAsync("co0fake72", default))?.ContentType);
-        Assert.Null(await Source(app).ReadCoverAsync("co0notimage", default));
-        Assert.Null(await Source(app).ReadCoverAsync("co0missing", default));
-        Assert.Null(await Source(app).ReadCoverAsync("../../other", default));
-        Assert.Null(await Source(app).ReadCoverAsync("", default));
+        Assert.Equal("image/jpeg", (await Source(app).ReadCoverAsync("co0fake72", TestContext.Current.CancellationToken))?.ContentType);
+        Assert.Null(await Source(app).ReadCoverAsync("co0notimage", TestContext.Current.CancellationToken));
+        Assert.Null(await Source(app).ReadCoverAsync("co0missing", TestContext.Current.CancellationToken));
+        Assert.Null(await Source(app).ReadCoverAsync("../../other", TestContext.Current.CancellationToken));
+        Assert.Null(await Source(app).ReadCoverAsync("", TestContext.Current.CancellationToken));
 
         Assert.Equal(
             ["t_cover_big_2x/co0fake72.jpg", "t_cover_big_2x/co0notimage.jpg", "t_cover_big_2x/co0missing.jpg"],
@@ -57,7 +57,7 @@ public sealed class IgdbTests : IDisposable
         await using var app = await igdb.StartAppAsync();
         var before = DateTimeOffset.UtcNow;
 
-        var reading = await Source(app).MatchAsync("steam", AppIds, default);
+        var reading = await Source(app).MatchAsync("steam", AppIds, TestContext.Current.CancellationToken);
 
         Assert.Equal("igdb", Source(app).Source);
         Assert.Equal("external-games", reading.Kind);
@@ -85,7 +85,7 @@ public sealed class IgdbTests : IDisposable
         var igdb = new FakeIgdb();
         await using var app = await igdb.StartAppAsync(new() { ["Logging:LogLevel:System.Net.Http.HttpClient"] = "Trace" });
 
-        await Source(app).MatchAsync("steam", AppIds, default);
+        await Source(app).MatchAsync("steam", AppIds, TestContext.Current.CancellationToken);
 
         // The client id and secret go to Twitch in a form, never in an address.
         var (tokenAddress, form) = Assert.Single(igdb.TokenRequests);
@@ -126,14 +126,14 @@ public sealed class IgdbTests : IDisposable
         await using var app = await igdb.StartAppAsync(services: services => services.AddSingleton<TimeProvider>(clock));
         var life = TimeSpan.FromSeconds(5039234);
 
-        await Source(app).MatchAsync("steam", AppIds, default);
+        await Source(app).MatchAsync("steam", AppIds, TestContext.Current.CancellationToken);
         clock.Advance(life - TimeSpan.FromDays(2));
-        await Source(app).MatchAsync("steam", AppIds, default);
+        await Source(app).MatchAsync("steam", AppIds, TestContext.Current.CancellationToken);
         Assert.Single(igdb.TokenRequests);
 
         // Within a day of its end, a new one.
         clock.Advance(TimeSpan.FromDays(1.5));
-        await Source(app).MatchAsync("steam", AppIds, default);
+        await Source(app).MatchAsync("steam", AppIds, TestContext.Current.CancellationToken);
 
         Assert.Equal(2, igdb.TokenRequests.Count);
         Assert.Equal(
@@ -150,7 +150,7 @@ public sealed class IgdbTests : IDisposable
         };
         await using var app = await igdb.StartAppAsync();
 
-        var reading = await Source(app).MatchAsync("steam", AppIds, default);
+        var reading = await Source(app).MatchAsync("steam", AppIds, TestContext.Current.CancellationToken);
 
         Assert.Equal(7, reading.Matches.Count);
         Assert.Equal(2, igdb.TokenRequests.Count);
@@ -158,7 +158,7 @@ public sealed class IgdbTests : IDisposable
 
         // A new token refused too: IGDB refuses the instance, and is not asked a third time.
         igdb.AnswerFor = (_, _) => (HttpStatusCode.Unauthorized, """{"message":"Authorization Failure"}""");
-        var refusal = await Assert.ThrowsAsync<SourceException>(() => Source(app).MatchAsync("steam", AppIds, default));
+        var refusal = await Assert.ThrowsAsync<SourceException>(() => Source(app).MatchAsync("steam", AppIds, TestContext.Current.CancellationToken));
 
         Assert.Equal(SourceError.Refused, refusal.Error);
         Assert.Equal(4, igdb.Requests.Count);
@@ -169,7 +169,7 @@ public sealed class IgdbTests : IDisposable
     public async Task The_client_id_and_secret_are_read_again_from_their_files()
     {
         var (id, secret) = (Path.Combine(_secrets, "igdb-client-id"), Path.Combine(_secrets, "igdb-client-secret"));
-        await File.WriteAllTextAsync(id, FakeIgdb.ClientId + "\n");
+        await File.WriteAllTextAsync(id, FakeIgdb.ClientId + "\n", TestContext.Current.CancellationToken);
         var igdb = new FakeIgdb();
         await using var app = await igdb.StartAppAsync(new()
         {
@@ -180,17 +180,17 @@ public sealed class IgdbTests : IDisposable
         });
 
         // The secret is not there yet: nothing is asked.
-        var refusal = await Assert.ThrowsAsync<SourceException>(() => Source(app).MatchAsync("steam", AppIds, default));
+        var refusal = await Assert.ThrowsAsync<SourceException>(() => Source(app).MatchAsync("steam", AppIds, TestContext.Current.CancellationToken));
         Assert.Equal(SourceError.NotConfigured, refusal.Error);
         Assert.Empty(igdb.TokenRequests);
 
-        await File.WriteAllTextAsync(secret, FakeIgdb.ClientSecret);
-        await Source(app).MatchAsync("steam", AppIds, default);
+        await File.WriteAllTextAsync(secret, FakeIgdb.ClientSecret, TestContext.Current.CancellationToken);
+        await Source(app).MatchAsync("steam", AppIds, TestContext.Current.CancellationToken);
         Assert.Contains($"client_secret={FakeIgdb.ClientSecret}&", Assert.Single(igdb.TokenRequests).Form, StringComparison.Ordinal);
 
         // Another secret, and the token of the one before is not used with it.
-        await File.WriteAllTextAsync(secret, "another0secret0nobodys0secret0");
-        await Source(app).MatchAsync("steam", AppIds, default);
+        await File.WriteAllTextAsync(secret, "another0secret0nobodys0secret0", TestContext.Current.CancellationToken);
+        await Source(app).MatchAsync("steam", AppIds, TestContext.Current.CancellationToken);
         Assert.Contains("client_secret=another0secret0nobodys0secret0&", igdb.TokenRequests[1].Form, StringComparison.Ordinal);
         Assert.Equal("Bearer " + FakeIgdb.TokenOf(1), igdb.Requests[1].Authorization);
     }
@@ -211,7 +211,7 @@ public sealed class IgdbTests : IDisposable
             ["RESPAWN_IGDB_CLIENT_SECRET_FILE"] = Path.Combine(_secrets, "none"),
         });
 
-        var refusal = await Assert.ThrowsAsync<SourceException>(() => Source(app).MatchAsync("steam", AppIds, default));
+        var refusal = await Assert.ThrowsAsync<SourceException>(() => Source(app).MatchAsync("steam", AppIds, TestContext.Current.CancellationToken));
 
         Assert.Equal(SourceError.NotConfigured, refusal.Error);
         Assert.Empty(igdb.TokenRequests);
@@ -237,7 +237,7 @@ public sealed class IgdbTests : IDisposable
         };
         await using var app = await igdb.StartAppAsync();
 
-        var refusal = await Assert.ThrowsAsync<SourceException>(() => Source(app).MatchAsync("steam", AppIds, default));
+        var refusal = await Assert.ThrowsAsync<SourceException>(() => Source(app).MatchAsync("steam", AppIds, TestContext.Current.CancellationToken));
 
         Assert.Equal(error, refusal.Error);
         Assert.Empty(igdb.Requests);
@@ -256,7 +256,7 @@ public sealed class IgdbTests : IDisposable
         var igdb = new FakeIgdb { Status = status, Body = body };
         await using var app = await igdb.StartAppAsync();
 
-        var refusal = await Assert.ThrowsAsync<SourceException>(() => Source(app).MatchAsync("steam", AppIds, default));
+        var refusal = await Assert.ThrowsAsync<SourceException>(() => Source(app).MatchAsync("steam", AppIds, TestContext.Current.CancellationToken));
 
         Assert.Equal(error, refusal.Error);
     }
@@ -275,7 +275,7 @@ public sealed class IgdbTests : IDisposable
         };
         await using var app = await igdb.StartAppAsync();
 
-        var reading = await Source(app).MatchAsync("steam", AppIds, default);
+        var reading = await Source(app).MatchAsync("steam", AppIds, TestContext.Current.CancellationToken);
 
         Assert.Equal([new GameMatch("400", "71")], reading.Matches);
     }
@@ -288,7 +288,7 @@ public sealed class IgdbTests : IDisposable
         var igdb = new FakeIgdb { TokenBody = body };
         await using var app = await igdb.StartAppAsync();
 
-        var refusal = await Assert.ThrowsAsync<SourceException>(() => Source(app).MatchAsync("steam", AppIds, default));
+        var refusal = await Assert.ThrowsAsync<SourceException>(() => Source(app).MatchAsync("steam", AppIds, TestContext.Current.CancellationToken));
 
         Assert.Equal(SourceError.Unreadable, refusal.Error);
         Assert.Empty(igdb.Requests);
@@ -302,7 +302,7 @@ public sealed class IgdbTests : IDisposable
         // The pace on a time of the test's own: however slow the machine, no turn passes unless it says.
         var pace = new ManualPace();
         app.Services.GetRequiredService<IgdbClient>().Pace = pace;
-        await Source(app).MatchAsync("steam", AppIds, default);
+        await Source(app).MatchAsync("steam", AppIds, TestContext.Current.CancellationToken);
 
         // The second waits for its turn, a quarter of a second after the first, and gives up before it.
         using var giveUp = new CancellationTokenSource();
@@ -313,13 +313,13 @@ public sealed class IgdbTests : IDisposable
         Assert.Equal(0, pace.Waiting);
 
         // The third takes the turn the second gave back, not the one after it: asked once that turn comes.
-        var third = Source(app).MatchAsync("steam", AppIds, default);
+        var third = Source(app).MatchAsync("steam", AppIds, TestContext.Current.CancellationToken);
         await UntilAsync(() => pace.Waiting == 1);
         pace.Advance(IgdbClient.Spacing - TimeSpan.FromTicks(1));
         Assert.Equal(1, pace.Waiting);
         pace.Advance(TimeSpan.FromTicks(1));
         Assert.Equal(0, pace.Waiting);
-        await third.WaitAsync(TimeSpan.FromSeconds(10));
+        await third.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         Assert.Equal(2, igdb.Requests.Count);
     }
 
@@ -329,7 +329,7 @@ public sealed class IgdbTests : IDisposable
         var igdb = new FakeIgdb { Unreachable = true };
         await using var app = await igdb.StartAppAsync();
 
-        var refusal = await Assert.ThrowsAsync<SourceException>(() => Source(app).MatchAsync("steam", AppIds, default));
+        var refusal = await Assert.ThrowsAsync<SourceException>(() => Source(app).MatchAsync("steam", AppIds, TestContext.Current.CancellationToken));
 
         Assert.Equal(SourceError.Unavailable, refusal.Error);
     }
@@ -348,7 +348,7 @@ public sealed class IgdbTests : IDisposable
         await using var app = await igdb.StartAppAsync();
 
         var watch = Stopwatch.StartNew();
-        var reading = await Source(app).MatchAsync("steam", ids, default);
+        var reading = await Source(app).MatchAsync("steam", ids, TestContext.Current.CancellationToken);
         watch.Stop();
 
         Assert.Equal(["offset 0;", "offset 500;"], igdb.Requests.Select(request => request.Query[request.Query.LastIndexOf("offset", StringComparison.Ordinal)..]));
@@ -365,13 +365,13 @@ public sealed class IgdbTests : IDisposable
         var igdb = new FakeIgdb();
         await using var app = await igdb.StartAppAsync();
 
-        await Source(app).MatchAsync("steam", ["620", "abc", "-1", " 220", "99999999999", "4294967296", "620\"); fields *; (\""], default);
+        await Source(app).MatchAsync("steam", ["620", "abc", "-1", " 220", "99999999999", "4294967296", "620\"); fields *; (\""], TestContext.Current.CancellationToken);
 
         Assert.Contains("""uid = ("620");""", Assert.Single(igdb.Requests).Query, StringComparison.Ordinal);
 
         // None left: nothing is asked, not even a token.
         igdb.TokenRequests.Clear();
-        var reading = await Source(app).MatchAsync("steam", ["abc"], default);
+        var reading = await Source(app).MatchAsync("steam", ["abc"], TestContext.Current.CancellationToken);
         Assert.Empty(reading.Payloads);
         Assert.Empty(reading.Matches);
         Assert.Single(igdb.Requests);
@@ -384,9 +384,9 @@ public sealed class IgdbTests : IDisposable
         var igdb = new FakeIgdb();
         await using var app = await igdb.StartAppAsync();
 
-        await Assert.ThrowsAsync<ArgumentException>(() => Source(app).MatchAsync("gog", ["1"], default));
+        await Assert.ThrowsAsync<ArgumentException>(() => Source(app).MatchAsync("gog", ["1"], TestContext.Current.CancellationToken));
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
-            Source(app).MatchAsync("steam", [.. Enumerable.Range(1, 501).Select(id => id.ToString(CultureInfo.InvariantCulture))], default));
+            Source(app).MatchAsync("steam", [.. Enumerable.Range(1, 501).Select(id => id.ToString(CultureInfo.InvariantCulture))], TestContext.Current.CancellationToken));
         Assert.Empty(igdb.Requests);
     }
 
@@ -396,7 +396,7 @@ public sealed class IgdbTests : IDisposable
         var igdb = new FakeIgdb();
         await using var app = await igdb.StartAppAsync();
 
-        var reading = await Source(app).ReadGamesAsync(["233", "72", "71"], default);
+        var reading = await Source(app).ReadGamesAsync(["233", "72", "71"], TestContext.Current.CancellationToken);
 
         // Two questions, each about every game at once.
         Assert.Equal(
@@ -458,7 +458,7 @@ public sealed class IgdbTests : IDisposable
         };
         await using var app = await igdb.StartAppAsync();
 
-        var reading = await Source(app).ReadGamesAsync(["71", "72", "233"], default);
+        var reading = await Source(app).ReadGamesAsync(["71", "72", "233"], TestContext.Current.CancellationToken);
 
         var games = reading.Games.ToDictionary(game => game.GameId);
         Assert.Equal(["71", "72"], games.Keys.Order(StringComparer.Ordinal));
@@ -487,19 +487,19 @@ public sealed class IgdbTests : IDisposable
         var igdb = new FakeIgdb();
         await using var app = await igdb.StartAppAsync();
 
-        await Source(app).ReadGamesAsync(["72", "abc", "-1", "0", " 71", "72); fields *; (1"], default);
+        await Source(app).ReadGamesAsync(["72", "abc", "-1", "0", " 71", "72); fields *; (1"], TestContext.Current.CancellationToken);
 
         Assert.All(igdb.Requests, request => Assert.Contains("= (72);", request.Query, StringComparison.Ordinal));
         Assert.Equal(2, igdb.Requests.Count);
 
         // None left: nothing is asked, not even a token.
         igdb.TokenRequests.Clear();
-        var reading = await Source(app).ReadGamesAsync(["abc"], default);
+        var reading = await Source(app).ReadGamesAsync(["abc"], TestContext.Current.CancellationToken);
         Assert.Empty(reading.Answers);
         Assert.Equal(2, igdb.Requests.Count);
         Assert.Empty(igdb.TokenRequests);
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
-            Source(app).ReadGamesAsync([.. Enumerable.Range(1, 501).Select(id => id.ToString(CultureInfo.InvariantCulture))], default));
+            Source(app).ReadGamesAsync([.. Enumerable.Range(1, 501).Select(id => id.ToString(CultureInfo.InvariantCulture))], TestContext.Current.CancellationToken));
     }
 
     /// <summary>An answer of <c>external_games</c> with these rows, Steam's id then IGDB's.</summary>

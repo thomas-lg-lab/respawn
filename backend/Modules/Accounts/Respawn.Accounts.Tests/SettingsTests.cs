@@ -24,7 +24,7 @@ public sealed class SettingsTests
         var registered = await browser.RegisterAsync().JsonAsync();
 
         Assert.Equal(JsonValueKind.Null, registered.GetProperty("settings").ValueKind);
-        Assert.Equal(JsonValueKind.Null, (await browser.GetAsync("/api/v1/me").JsonAsync()).GetProperty("settings").ValueKind);
+        Assert.Equal(JsonValueKind.Null, (await browser.GetAsync("/api/v1/me", TestContext.Current.CancellationToken).JsonAsync()).GetProperty("settings").ValueKind);
     }
 
     [Fact]
@@ -34,16 +34,16 @@ public sealed class SettingsTests
         using var browser = app.Browser();
         await browser.RegisterAsync();
 
-        var saved = await browser.PutAsJsonAsync(Settings, new { language = "fr", theme = "dark", character = "plain" });
+        var saved = await browser.PutAsJsonAsync(Settings, new { language = "fr", theme = "dark", character = "plain" }, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
         AssertSettings(("fr", "dark", "plain"), await saved.JsonAsync());
 
-        await browser.PostAsync("/api/v1/auth/logout", null);
+        await browser.PostAsync("/api/v1/auth/logout", null, TestContext.Current.CancellationToken);
         using var elsewhere = app.Browser();
         var signedIn = await elsewhere.LoginAsync("first@example.org", TestApp.Password).JsonAsync();
 
         AssertSettings(("fr", "dark", "plain"), signedIn);
-        AssertSettings(("fr", "dark", "plain"), await elsewhere.GetAsync("/api/v1/me").JsonAsync());
+        AssertSettings(("fr", "dark", "plain"), await elsewhere.GetAsync("/api/v1/me", TestContext.Current.CancellationToken).JsonAsync());
     }
 
     [Fact]
@@ -52,11 +52,11 @@ public sealed class SettingsTests
         await using var app = await TestApp.StartAsync();
         using var browser = app.Browser();
         await browser.RegisterAsync();
-        await browser.PutAsJsonAsync(Settings, new { language = "fr", theme = "dark", character = "plain" });
+        await browser.PutAsJsonAsync(Settings, new { language = "fr", theme = "dark", character = "plain" }, cancellationToken: TestContext.Current.CancellationToken);
 
-        await browser.PutAsJsonAsync(Settings, new { language = "en", theme = "system", character = "pixel" });
+        await browser.PutAsJsonAsync(Settings, new { language = "en", theme = "system", character = "pixel" }, cancellationToken: TestContext.Current.CancellationToken);
 
-        AssertSettings(("en", "system", "pixel"), await browser.GetAsync("/api/v1/me").JsonAsync());
+        AssertSettings(("en", "system", "pixel"), await browser.GetAsync("/api/v1/me", TestContext.Current.CancellationToken).JsonAsync());
     }
 
     [Fact]
@@ -65,19 +65,19 @@ public sealed class SettingsTests
         await using var app = await TestApp.StartAsync();
         using var browser = app.Browser();
         await browser.RegisterAsync();
-        await browser.PutAsJsonAsync(Settings, new { language = "fr", theme = "dark", character = "plain" });
+        await browser.PutAsJsonAsync(Settings, new { language = "fr", theme = "dark", character = "plain" }, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(
             (HttpStatusCode.UnprocessableEntity, "invalid_request"),
-            await browser.PutAsJsonAsync(Settings, new { language = "de", theme = "light", character = "pixel" }).RefusalAsync());
+            await browser.PutAsJsonAsync(Settings, new { language = "de", theme = "light", character = "pixel" }, cancellationToken: TestContext.Current.CancellationToken).RefusalAsync());
         Assert.Equal(
             (HttpStatusCode.UnprocessableEntity, "invalid_request"),
-            await browser.PutAsJsonAsync(Settings, new { language = "en", theme = "Light", character = "pixel" }).RefusalAsync());
+            await browser.PutAsJsonAsync(Settings, new { language = "en", theme = "Light", character = "pixel" }, cancellationToken: TestContext.Current.CancellationToken).RefusalAsync());
         Assert.Equal(
             (HttpStatusCode.UnprocessableEntity, "invalid_request"),
-            await browser.PutAsJsonAsync(Settings, new { language = "en", theme = "light" }).RefusalAsync());
+            await browser.PutAsJsonAsync(Settings, new { language = "en", theme = "light" }, cancellationToken: TestContext.Current.CancellationToken).RefusalAsync());
 
-        AssertSettings(("fr", "dark", "plain"), await browser.GetAsync("/api/v1/me").JsonAsync());
+        AssertSettings(("fr", "dark", "plain"), await browser.GetAsync("/api/v1/me", TestContext.Current.CancellationToken).JsonAsync());
     }
 
     [Fact]
@@ -88,7 +88,7 @@ public sealed class SettingsTests
 
         Assert.Equal(
             (HttpStatusCode.Unauthorized, "not_signed_in"),
-            await browser.PutAsJsonAsync(Settings, new { language = "fr", theme = "dark", character = "plain" }).RefusalAsync());
+            await browser.PutAsJsonAsync(Settings, new { language = "fr", theme = "dark", character = "plain" }, cancellationToken: TestContext.Current.CancellationToken).RefusalAsync());
     }
 
     [Fact]
@@ -110,7 +110,7 @@ public sealed class SettingsTests
 
         Assert.Equal(
             (HttpStatusCode.Unauthorized, "not_signed_in"),
-            await browser.PutAsJsonAsync(Settings, new { language = "fr", theme = "dark", character = "plain" }).RefusalAsync());
+            await browser.PutAsJsonAsync(Settings, new { language = "fr", theme = "dark", character = "plain" }, cancellationToken: TestContext.Current.CancellationToken).RefusalAsync());
     }
 
     private static void AssertSettings((string Language, string Theme, string Character) expected, JsonElement account)

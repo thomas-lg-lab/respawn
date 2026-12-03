@@ -36,9 +36,9 @@ public sealed class OwnKeyTests
         var account = await LinkAsync(app, browser);
         Assert.False(await HasOwnKeyAsync(browser));
 
-        Assert.Equal(HttpStatusCode.NoContent, await browser.PutAsJsonAsync($"/api/v1/linked-accounts/{account}/key", new { key = $" {OwnKey} " }).StatusAsync());
+        Assert.Equal(HttpStatusCode.NoContent, await browser.PutAsJsonAsync($"/api/v1/linked-accounts/{account}/key", new { key = $" {OwnKey} " }, cancellationToken: TestContext.Current.CancellationToken).StatusAsync());
 
-        var listed = await browser.GetStringAsync("/api/v1/linked-accounts");
+        var listed = await browser.GetStringAsync("/api/v1/linked-accounts", TestContext.Current.CancellationToken);
         Assert.True(await HasOwnKeyAsync(browser));
         Assert.DoesNotContain(OwnKey, listed, StringComparison.OrdinalIgnoreCase);
 
@@ -48,7 +48,7 @@ public sealed class OwnKeyTests
 
         // Stored sealed: neither the key nor its bytes are in the row, and nothing of it in the log.
         await using var scope = app.Services.CreateAsyncScope();
-        var row = await scope.ServiceProvider.GetRequiredService<GamesDbContext>().LinkedAccounts.AsNoTracking().SingleAsync();
+        var row = await scope.ServiceProvider.GetRequiredService<GamesDbContext>().LinkedAccounts.AsNoTracking().SingleAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.NotNull(row.Credential);
         Assert.NotNull(row.CredentialSetAt);
         Assert.DoesNotContain(OwnKey, Encoding.Latin1.GetString(row.Credential), StringComparison.OrdinalIgnoreCase);
@@ -71,7 +71,7 @@ public sealed class OwnKeyTests
             (run.GetProperty("outcome").GetString(), run.GetProperty("error").GetString(), run.GetProperty("own_key").GetBoolean()));
         Assert.Equal([OwnKey], steam.Requests.Select(request => request.Key));
         await using var scope = app.Services.CreateAsyncScope();
-        var kept = await scope.ServiceProvider.GetRequiredService<GamesDbContext>().SyncRuns.AsNoTracking().SingleAsync();
+        var kept = await scope.ServiceProvider.GetRequiredService<GamesDbContext>().SyncRuns.AsNoTracking().SingleAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal("Steam refused the key given on this account (403)", kept.Detail);
         Assert.True(kept.OwnCredential);
 
@@ -92,7 +92,7 @@ public sealed class OwnKeyTests
 
         Assert.Equal(("refused", false), (run.GetProperty("error").GetString(), run.GetProperty("own_key").GetBoolean()));
         await using var scope = app.Services.CreateAsyncScope();
-        var kept = await scope.ServiceProvider.GetRequiredService<GamesDbContext>().SyncRuns.AsNoTracking().SingleAsync();
+        var kept = await scope.ServiceProvider.GetRequiredService<GamesDbContext>().SyncRuns.AsNoTracking().SingleAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal("Steam refused the instance's key (401)", kept.Detail);
     }
 
@@ -106,10 +106,10 @@ public sealed class OwnKeyTests
         await SetKeyAsync(browser, account);
         await SyncNowAsync(browser, account);
 
-        Assert.Equal(HttpStatusCode.NoContent, await browser.DeleteAsync($"/api/v1/linked-accounts/{account}/key").StatusAsync());
+        Assert.Equal(HttpStatusCode.NoContent, await browser.DeleteAsync($"/api/v1/linked-accounts/{account}/key", TestContext.Current.CancellationToken).StatusAsync());
         Assert.False(await HasOwnKeyAsync(browser));
         // Taking away what is not there changes nothing.
-        Assert.Equal(HttpStatusCode.NoContent, await browser.DeleteAsync($"/api/v1/linked-accounts/{account}/key").StatusAsync());
+        Assert.Equal(HttpStatusCode.NoContent, await browser.DeleteAsync($"/api/v1/linked-accounts/{account}/key", TestContext.Current.CancellationToken).StatusAsync());
 
         clock.Advance(SyncSchedule.ManualPause);
         var run = await SyncNowAsync(browser, account);
@@ -117,7 +117,7 @@ public sealed class OwnKeyTests
         Assert.Equal([OwnKey, FakeSteam.Key], steam.Requests.Select(request => request.Key));
 
         await using var scope = app.Services.CreateAsyncScope();
-        var row = await scope.ServiceProvider.GetRequiredService<GamesDbContext>().LinkedAccounts.AsNoTracking().SingleAsync();
+        var row = await scope.ServiceProvider.GetRequiredService<GamesDbContext>().LinkedAccounts.AsNoTracking().SingleAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Null(row.Credential);
         Assert.Null(row.CredentialSetAt);
     }
@@ -143,14 +143,14 @@ public sealed class OwnKeyTests
     {
         var steam = new FakeSteam();
         var file = Path.Combine(Path.GetTempPath(), $"respawn-encryption-key-{Guid.NewGuid():N}");
-        await File.WriteAllTextAsync(file, Encryption);
+        await File.WriteAllTextAsync(file, Encryption, TestContext.Current.CancellationToken);
         await using var app = await StartAsync(steam, new() { ["RESPAWN_ENCRYPTION_KEY"] = null, ["RESPAWN_ENCRYPTION_KEY_FILE"] = file });
         using var browser = app.Browser();
         var account = await LinkAsync(app, browser);
         await SetKeyAsync(browser, account);
 
         // The instance's encryption key changes: what was sealed with the old one stays shut.
-        await File.WriteAllTextAsync(file, OtherEncryption);
+        await File.WriteAllTextAsync(file, OtherEncryption, TestContext.Current.CancellationToken);
         JsonElement run;
         try
         {
@@ -167,7 +167,7 @@ public sealed class OwnKeyTests
             (run.GetProperty("outcome").GetString(), run.GetProperty("error").GetString(), run.GetProperty("own_key").GetBoolean()));
         Assert.Empty(steam.Requests);
         await using var scope = app.Services.CreateAsyncScope();
-        var kept = await scope.ServiceProvider.GetRequiredService<GamesDbContext>().SyncRuns.AsNoTracking().SingleAsync();
+        var kept = await scope.ServiceProvider.GetRequiredService<GamesDbContext>().SyncRuns.AsNoTracking().SingleAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal("the key given on this account cannot be read: the instance's encryption key is not the one it was kept with", kept.Detail);
     }
 
@@ -182,7 +182,7 @@ public sealed class OwnKeyTests
 
         Assert.Equal(
             (HttpStatusCode.ServiceUnavailable, "keys_unavailable"),
-            await browser.PutAsJsonAsync($"/api/v1/linked-accounts/{account}/key", new { key = OwnKey }).RefusalAsync());
+            await browser.PutAsJsonAsync($"/api/v1/linked-accounts/{account}/key", new { key = OwnKey }, cancellationToken: TestContext.Current.CancellationToken).RefusalAsync());
         Assert.False(await HasOwnKeyAsync(browser));
 
         // And the instance's key still reads the account.
@@ -194,7 +194,7 @@ public sealed class OwnKeyTests
     {
         var steam = new FakeSteam();
         var file = Path.Combine(Path.GetTempPath(), $"respawn-encryption-key-{Guid.NewGuid():N}");
-        await File.WriteAllTextAsync(file, Encryption + "\n");
+        await File.WriteAllTextAsync(file, Encryption + "\n", TestContext.Current.CancellationToken);
         try
         {
             await using var app = await StartAsync(steam, new() { ["RESPAWN_ENCRYPTION_KEY"] = null, ["RESPAWN_ENCRYPTION_KEY_FILE"] = file });
@@ -221,7 +221,7 @@ public sealed class OwnKeyTests
         using var browser = app.Browser();
         var account = await LinkAsync(app, browser);
 
-        var refusal = await browser.PutAsJsonAsync($"/api/v1/linked-accounts/{account}/key", new { key }).RefusalAsync();
+        var refusal = await browser.PutAsJsonAsync($"/api/v1/linked-accounts/{account}/key", new { key }, cancellationToken: TestContext.Current.CancellationToken).RefusalAsync();
 
         Assert.Equal((status, code), refusal);
         Assert.False(await HasOwnKeyAsync(browser));
@@ -261,13 +261,13 @@ public sealed class OwnKeyTests
 
         Assert.Equal(
             (HttpStatusCode.NotFound, "unknown_linked_account"),
-            await other.PutAsJsonAsync($"/api/v1/linked-accounts/{account}/key", new { key = FakeSteam.Key }).RefusalAsync());
-        Assert.Equal((HttpStatusCode.NotFound, "unknown_linked_account"), await other.DeleteAsync($"/api/v1/linked-accounts/{account}/key").RefusalAsync());
+            await other.PutAsJsonAsync($"/api/v1/linked-accounts/{account}/key", new { key = FakeSteam.Key }, cancellationToken: TestContext.Current.CancellationToken).RefusalAsync());
+        Assert.Equal((HttpStatusCode.NotFound, "unknown_linked_account"), await other.DeleteAsync($"/api/v1/linked-accounts/{account}/key", TestContext.Current.CancellationToken).RefusalAsync());
         Assert.Equal(
             (HttpStatusCode.NotFound, "unknown_linked_account"),
-            await owner.PutAsJsonAsync($"/api/v1/linked-accounts/{Guid.NewGuid()}/key", new { key = OwnKey }).RefusalAsync());
-        Assert.Equal(HttpStatusCode.Unauthorized, await nobody.PutAsJsonAsync($"/api/v1/linked-accounts/{account}/key", new { key = OwnKey }).StatusAsync());
-        Assert.Equal(HttpStatusCode.Unauthorized, await nobody.DeleteAsync($"/api/v1/linked-accounts/{account}/key").StatusAsync());
+            await owner.PutAsJsonAsync($"/api/v1/linked-accounts/{Guid.NewGuid()}/key", new { key = OwnKey }, cancellationToken: TestContext.Current.CancellationToken).RefusalAsync());
+        Assert.Equal(HttpStatusCode.Unauthorized, await nobody.PutAsJsonAsync($"/api/v1/linked-accounts/{account}/key", new { key = OwnKey }, cancellationToken: TestContext.Current.CancellationToken).StatusAsync());
+        Assert.Equal(HttpStatusCode.Unauthorized, await nobody.DeleteAsync($"/api/v1/linked-accounts/{account}/key", TestContext.Current.CancellationToken).StatusAsync());
 
         // The owner's key is still theirs.
         Assert.True(await HasOwnKeyAsync(owner));
@@ -284,10 +284,10 @@ public sealed class OwnKeyTests
         var account = await LinkAsync(app, browser);
 
         await SetKeyAsync(browser, account);
-        Assert.Equal(HttpStatusCode.NoContent, await browser.DeleteAsync($"/api/v1/linked-accounts/{account}/key").StatusAsync());
+        Assert.Equal(HttpStatusCode.NoContent, await browser.DeleteAsync($"/api/v1/linked-accounts/{account}/key", TestContext.Current.CancellationToken).StatusAsync());
         Assert.Equal(
             (HttpStatusCode.TooManyRequests, "too_many_requests"),
-            await browser.PutAsJsonAsync($"/api/v1/linked-accounts/{account}/key", new { key = OwnKey }).RefusalAsync());
+            await browser.PutAsJsonAsync($"/api/v1/linked-accounts/{account}/key", new { key = OwnKey }, cancellationToken: TestContext.Current.CancellationToken).RefusalAsync());
         Assert.False(await HasOwnKeyAsync(browser));
 
         // A bucket of its own: the other routes of the account still answer.
@@ -303,7 +303,7 @@ public sealed class OwnKeyTests
         var account = await LinkAsync(app, browser);
         await SetKeyAsync(browser, account);
 
-        Assert.Equal(HttpStatusCode.NoContent, await browser.DeleteAsync($"/api/v1/linked-accounts/{account}").StatusAsync());
+        Assert.Equal(HttpStatusCode.NoContent, await browser.DeleteAsync($"/api/v1/linked-accounts/{account}", TestContext.Current.CancellationToken).StatusAsync());
 
         // Linked again: a new account, read with the instance's key.
         var again = await LinkAsync(app, browser, register: false);

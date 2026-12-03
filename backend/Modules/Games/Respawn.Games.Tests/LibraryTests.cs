@@ -26,10 +26,10 @@ public sealed class LibraryTests
     {
         await using var app = await StartAsync();
         using var browser = app.Browser();
-        Assert.Equal((HttpStatusCode.Unauthorized, "not_signed_in"), await browser.GetAsync("/api/v1/library").RefusalAsync());
+        Assert.Equal((HttpStatusCode.Unauthorized, "not_signed_in"), await browser.GetAsync("/api/v1/library", TestContext.Current.CancellationToken).RefusalAsync());
 
         await browser.RegisterAsync();
-        Assert.Empty((await browser.GetAsync("/api/v1/library").JsonAsync()).GetProperty("games").EnumerateArray());
+        Assert.Empty((await browser.GetAsync("/api/v1/library", TestContext.Current.CancellationToken).JsonAsync()).GetProperty("games").EnumerateArray());
     }
 
     [Fact]
@@ -76,8 +76,8 @@ public sealed class LibraryTests
         // The history keeps what each reading said.
         await using var scope = app.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
-        var portal2 = (await db.StoreEntries.AsNoTracking().SingleAsync(e => e.ExternalId == "620")).Id;
-        var said = await db.Observations.AsNoTracking().Where(o => o.StoreEntryId == portal2).ToDictionaryAsync(o => o.SnapshotId, o => o.RecentPlaytimeSeconds);
+        var portal2 = (await db.StoreEntries.AsNoTracking().SingleAsync(e => e.ExternalId == "620", cancellationToken: TestContext.Current.CancellationToken)).Id;
+        var said = await db.Observations.AsNoTracking().Where(o => o.StoreEntryId == portal2).ToDictionaryAsync(o => o.SnapshotId, o => o.RecentPlaytimeSeconds, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal([null, 2700L], said.Values.Order().ToArray());
         Assert.Null(said[silent]);
 
@@ -106,22 +106,22 @@ public sealed class LibraryTests
         await ReadAsync(app, account.Id, Day(4), complete: true, ("620", "Portal 2", 90, null), ("70", "Half-Life", 0, null));
         Assert.Equal(["Half-Life", "Portal", "Portal 2"], await NamesAsync(browser));
         Assert.Equal(new DateTimeOffset?[] { null, Day(4), null }, await MissingAsync(browser));
-        Assert.Equal(3, (await browser.GetAsync("/api/v1/library").JsonAsync()).GetProperty("total").GetInt32());
+        Assert.Equal(3, (await browser.GetAsync("/api/v1/library", TestContext.Current.CancellationToken).JsonAsync()).GetProperty("total").GetInt32());
 
         await using var scope = app.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
-        var portal = (await db.StoreEntries.AsNoTracking().SingleAsync(e => e.ExternalId == "400")).Id;
-        var missing = await db.Ownerships.AsNoTracking().SingleAsync(o => o.StoreEntryId == portal);
+        var portal = (await db.StoreEntries.AsNoTracking().SingleAsync(e => e.ExternalId == "400", cancellationToken: TestContext.Current.CancellationToken)).Id;
+        var missing = await db.Ownerships.AsNoTracking().SingleAsync(o => o.StoreEntryId == portal, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(
             (Day(4), null, 1800L, Day(1), Day(1)),
             (missing.MissingSince, missing.UnlistedSince, missing.PlaytimeSeconds, missing.FirstSeenAt, missing.AsOf));
         // What was played lately was the word of a reading that listed it: not carried over.
         Assert.Null(missing.RecentPlaytimeSeconds);
-        Assert.Equal(1, await db.Observations.CountAsync(o => o.StoreEntryId == portal));
+        Assert.Equal(1, await db.Observations.CountAsync(o => o.StoreEntryId == portal, cancellationToken: TestContext.Current.CancellationToken));
         Assert.Equal(
             [(Day(1), true), (Day(2), false), (Day(3), false), (Day(4), true)],
-            (await db.RawSnapshots.AsNoTracking().OrderBy(s => s.TakenAt).ToListAsync()).Select(s => (s.TakenAt, s.Complete)).ToArray());
-        Assert.Equal(Day(3), (await db.RawSnapshots.AsNoTracking().SingleAsync(s => s.Id == empty)).TakenAt);
+            (await db.RawSnapshots.AsNoTracking().OrderBy(s => s.TakenAt).ToListAsync(cancellationToken: TestContext.Current.CancellationToken)).Select(s => (s.TakenAt, s.Complete)).ToArray());
+        Assert.Equal(Day(3), (await db.RawSnapshots.AsNoTracking().SingleAsync(s => s.Id == empty, cancellationToken: TestContext.Current.CancellationToken)).TakenAt);
 
         // However many readings leave it out, it stays: no reading takes a game out of a library.
         await ReadAsync(app, account.Id, Day(5), complete: true, ("620", "Portal 2", 90, null), ("70", "Half-Life", 0, null));
@@ -135,14 +135,14 @@ public sealed class LibraryTests
 
         // A late reading from before that, which listed it, does not undo what is known since.
         await ReadAsync(app, account.Id, Day(1).AddMinutes(30), complete: false, ("400", "Portal", 35, 5));
-        var late = await db.Ownerships.AsNoTracking().SingleAsync(o => o.StoreEntryId == portal);
+        var late = await db.Ownerships.AsNoTracking().SingleAsync(o => o.StoreEntryId == portal, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal((Day(1).AddHours(1), 2100L, Day(1).AddMinutes(30)), (late.MissingSince, late.PlaytimeSeconds, late.AsOf));
         Assert.Null(late.RecentPlaytimeSeconds);
 
         // Listed again: no longer missing.
         await ReadAsync(app, account.Id, Day(7), complete: true, ("620", "Portal 2", 90, null), ("400", "Portal", 45, null), ("70", "Half-Life", 0, null));
         Assert.Equal(new DateTimeOffset?[] { null, null, null }, await MissingAsync(browser));
-        var back = await db.Ownerships.AsNoTracking().SingleAsync(o => o.StoreEntryId == portal);
+        var back = await db.Ownerships.AsNoTracking().SingleAsync(o => o.StoreEntryId == portal, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal((null, null, 2700L, Day(1), Day(7)), (back.MissingSince, back.UnlistedSince, back.PlaytimeSeconds, back.FirstSeenAt, back.AsOf));
     }
 
@@ -159,39 +159,39 @@ public sealed class LibraryTests
         await ReadAsync(app, account.Id, Day(1), complete: true, ("620", "Portal 2", 90, null), ("400", "Portal", 30, 5));
         await using var scope = app.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
-        var entry = await db.StoreEntries.AsNoTracking().SingleAsync(e => e.ExternalId == "400");
+        var entry = await db.StoreEntries.AsNoTracking().SingleAsync(e => e.ExternalId == "400", cancellationToken: TestContext.Current.CancellationToken);
         var (portal, game, notice) = (entry.Id, $"/api/v1/library/games/{entry.GameId}", $"/api/v1/library/removed/{entry.GameId}/notice");
         Task<OwnershipRow> RowAsync() => db.Ownerships.AsNoTracking().SingleAsync(o => o.StoreEntryId == portal && o.LinkedAccountId == account.Id);
 
         // Every route needs a session.
-        Assert.Equal((HttpStatusCode.Unauthorized, "not_signed_in"), await nobody.DeleteAsync(game).RefusalAsync());
-        Assert.Equal((HttpStatusCode.Unauthorized, "not_signed_in"), await nobody.PutAsync(game, null).RefusalAsync());
-        Assert.Equal((HttpStatusCode.Unauthorized, "not_signed_in"), await nobody.DeleteAsync(notice).RefusalAsync());
-        Assert.Equal((HttpStatusCode.Unauthorized, "not_signed_in"), await nobody.GetAsync("/api/v1/library/removed").RefusalAsync());
+        Assert.Equal((HttpStatusCode.Unauthorized, "not_signed_in"), await nobody.DeleteAsync(game, TestContext.Current.CancellationToken).RefusalAsync());
+        Assert.Equal((HttpStatusCode.Unauthorized, "not_signed_in"), await nobody.PutAsync(game, null, TestContext.Current.CancellationToken).RefusalAsync());
+        Assert.Equal((HttpStatusCode.Unauthorized, "not_signed_in"), await nobody.DeleteAsync(notice, TestContext.Current.CancellationToken).RefusalAsync());
+        Assert.Equal((HttpStatusCode.Unauthorized, "not_signed_in"), await nobody.GetAsync("/api/v1/library/removed", TestContext.Current.CancellationToken).RefusalAsync());
 
         // Only a game the library has, and its store no longer lists, is taken out.
         Assert.Equal(
             (HttpStatusCode.NotFound, "not_in_library"),
-            await browser.DeleteAsync($"/api/v1/library/games/{Guid.CreateVersion7()}").RefusalAsync());
-        Assert.Equal((HttpStatusCode.Conflict, "still_listed"), await browser.DeleteAsync(game).RefusalAsync());
-        Assert.Equal((HttpStatusCode.NotFound, "not_removed"), await browser.PutAsync(game, null).RefusalAsync());
-        Assert.Equal((HttpStatusCode.NotFound, "not_removed"), await browser.DeleteAsync(notice).RefusalAsync());
+            await browser.DeleteAsync($"/api/v1/library/games/{Guid.CreateVersion7()}", TestContext.Current.CancellationToken).RefusalAsync());
+        Assert.Equal((HttpStatusCode.Conflict, "still_listed"), await browser.DeleteAsync(game, TestContext.Current.CancellationToken).RefusalAsync());
+        Assert.Equal((HttpStatusCode.NotFound, "not_removed"), await browser.PutAsync(game, null, TestContext.Current.CancellationToken).RefusalAsync());
+        Assert.Equal((HttpStatusCode.NotFound, "not_removed"), await browser.DeleteAsync(notice, TestContext.Current.CancellationToken).RefusalAsync());
 
         // By its owner alone: another account has no such game in its library.
         await ReadAsync(app, account.Id, Day(2), complete: true, ("620", "Portal 2", 90, null));
         TestDatabase.OpenRegistration();
         using var other = app.Browser();
         var otherOwner = await OwnerAsync(other, "second@example.org");
-        Assert.Equal((HttpStatusCode.NotFound, "not_in_library"), await other.DeleteAsync(game).RefusalAsync());
+        Assert.Equal((HttpStatusCode.NotFound, "not_in_library"), await other.DeleteAsync(game, TestContext.Current.CancellationToken).RefusalAsync());
         Assert.Equal(["Portal", "Portal 2"], await NamesAsync(browser));
 
         // Taken out an hour after the reading that left it out, before the readings that follow.
         clock.Now = Day(2).AddHours(1);
-        Assert.Equal(HttpStatusCode.NoContent, await browser.DeleteAsync(game).StatusAsync());
+        Assert.Equal(HttpStatusCode.NoContent, await browser.DeleteAsync(game, TestContext.Current.CancellationToken).StatusAsync());
         clock.Now = Day(20);
         Assert.Equal(["Portal 2"], await NamesAsync(browser));
         Assert.Equal((1, 0), ((await StatsAsync(browser)).Games, (await StatsAsync(browser)).Missing));
-        Assert.Equal((HttpStatusCode.NotFound, "not_in_library"), await browser.DeleteAsync(game).RefusalAsync());
+        Assert.Equal((HttpStatusCode.NotFound, "not_in_library"), await browser.DeleteAsync(game, TestContext.Current.CancellationToken).RefusalAsync());
 
         // Said where the games taken out are listed, and on the game itself; nobody else's.
         var removed = Assert.Single(await RemovedAsync(browser));
@@ -201,15 +201,15 @@ public sealed class LibraryTests
             (portal, account.Id, "steam", "400", null, null),
             (taken.GetProperty("store_entry_id").GetGuid(), taken.GetProperty("linked_account_id").GetGuid(), taken.GetProperty("source").GetString(), taken.GetProperty("external_id").GetString(), Date(taken, "listed_again_since"), Date(taken, "notice_dismissed_at")));
         Assert.InRange(Date(taken, "removed_at")!.Value, Day(2), Day(3));
-        var seen = await browser.GetAsync($"/api/v1/games/{entry.GameId}").JsonAsync();
+        var seen = await browser.GetAsync($"/api/v1/games/{entry.GameId}", TestContext.Current.CancellationToken).JsonAsync();
         Assert.Empty(seen.GetProperty("entries").EnumerateArray());
         Assert.Equal(entry.GameId, seen.GetProperty("removed").GetProperty("game_id").GetGuid());
         Assert.Empty(await RemovedAsync(other));
-        Assert.Equal(JsonValueKind.Null, (await other.GetAsync($"/api/v1/games/{entry.GameId}").JsonAsync()).GetProperty("removed").ValueKind);
+        Assert.Equal(JsonValueKind.Null, (await other.GetAsync($"/api/v1/games/{entry.GameId}", TestContext.Current.CancellationToken).JsonAsync()).GetProperty("removed").ValueKind);
 
         // No store lists it again: no notice to dismiss. A complete reading that leaves it out
         // changes nothing of that.
-        Assert.Equal((HttpStatusCode.Conflict, "not_back"), await browser.DeleteAsync(notice).RefusalAsync());
+        Assert.Equal((HttpStatusCode.Conflict, "not_back"), await browser.DeleteAsync(notice, TestContext.Current.CancellationToken).RefusalAsync());
         await ReadAsync(app, account.Id, Day(3), complete: true, ("620", "Portal 2", 90, null));
         Assert.Equal((Day(2), null), ((await RowAsync()).MissingSince, (await RowAsync()).ListedAgainSince));
 
@@ -229,8 +229,8 @@ public sealed class LibraryTests
         var otherAccount = await LinkAsync(app, otherOwner, "76561190000000002");
         await ReadAsync(app, otherAccount.Id, Day(4), complete: true, ("620", "Portal 2", 10, null), ("400", "Portal", 20, null));
         Assert.Equal(["Portal", "Portal 2"], await NamesAsync(other));
-        Assert.Equal((HttpStatusCode.NotFound, "not_removed"), await other.PutAsync(game, null).RefusalAsync());
-        Assert.Equal((HttpStatusCode.NotFound, "not_removed"), await other.DeleteAsync(notice).RefusalAsync());
+        Assert.Equal((HttpStatusCode.NotFound, "not_removed"), await other.PutAsync(game, null, TestContext.Current.CancellationToken).RefusalAsync());
+        Assert.Equal((HttpStatusCode.NotFound, "not_removed"), await other.DeleteAsync(notice, TestContext.Current.CancellationToken).RefusalAsync());
         var untouched = await RowAsync();
         Assert.Equal(
             (back.UnlistedSince, back.MissingSince, back.ListedAgainSince, back.NoticeDismissedAt, back.PlaytimeSeconds, back.AsOf),
@@ -238,10 +238,10 @@ public sealed class LibraryTests
         Assert.Equal(Day(4), Date(Assert.Single(await RemovedAsync(browser)), "back_since"));
 
         // Dismissed, for good: the game is still listed as taken out, with nothing to tell.
-        Assert.Equal(HttpStatusCode.NoContent, await browser.DeleteAsync(notice).StatusAsync());
+        Assert.Equal(HttpStatusCode.NoContent, await browser.DeleteAsync(notice, TestContext.Current.CancellationToken).StatusAsync());
         var dismissed = (await RowAsync()).NoticeDismissedAt;
         Assert.InRange(dismissed!.Value, Day(20), Day(21));
-        Assert.Equal(HttpStatusCode.NoContent, await browser.DeleteAsync(notice).StatusAsync());
+        Assert.Equal(HttpStatusCode.NoContent, await browser.DeleteAsync(notice, TestContext.Current.CancellationToken).StatusAsync());
         Assert.Equal(dismissed, (await RowAsync()).NoticeDismissedAt);
         removed = Assert.Single(await RemovedAsync(browser));
         Assert.Null(Date(removed, "back_since"));
@@ -251,26 +251,26 @@ public sealed class LibraryTests
         // no notice.
         await ReadAsync(app, account.Id, Day(6), complete: true, ("620", "Portal 2", 90, null));
         Assert.Equal((Day(6), null), ((await RowAsync()).MissingSince, (await RowAsync()).ListedAgainSince));
-        Assert.Equal((HttpStatusCode.Conflict, "not_back"), await browser.DeleteAsync(notice).RefusalAsync());
+        Assert.Equal((HttpStatusCode.Conflict, "not_back"), await browser.DeleteAsync(notice, TestContext.Current.CancellationToken).RefusalAsync());
         await ReadAsync(app, account.Id, Day(7), complete: true, ("620", "Portal 2", 90, null), ("400", "Portal", 45, null));
         removed = Assert.Single(await RemovedAsync(browser));
         Assert.Equal((null, Day(7)), (Date(removed, "back_since"), Date(removed.GetProperty("entries")[0], "listed_again_since")));
 
         // Put back by its owner: in the library as its store last said it, with its first date.
-        Assert.Equal(HttpStatusCode.NoContent, await browser.PutAsync(game, null).StatusAsync());
+        Assert.Equal(HttpStatusCode.NoContent, await browser.PutAsync(game, null, TestContext.Current.CancellationToken).StatusAsync());
         Assert.Equal(["Portal", "Portal 2"], await NamesAsync(browser));
         Assert.Empty(await RemovedAsync(browser));
         var again = await RowAsync();
         Assert.Equal(
             (null, null, null, null, 2700L, Day(1)),
             (again.UnlistedSince, again.MissingSince, again.ListedAgainSince, again.NoticeDismissedAt, again.PlaytimeSeconds, again.FirstSeenAt));
-        Assert.Equal((HttpStatusCode.NotFound, "not_removed"), await browser.PutAsync(game, null).RefusalAsync());
+        Assert.Equal((HttpStatusCode.NotFound, "not_removed"), await browser.PutAsync(game, null, TestContext.Current.CancellationToken).RefusalAsync());
 
         // Taken out again, then put back while its store does not list it: back, flagged as missing.
         await ReadAsync(app, account.Id, Day(8), complete: true, ("620", "Portal 2", 90, null));
-        Assert.Equal(HttpStatusCode.NoContent, await browser.DeleteAsync(game).StatusAsync());
+        Assert.Equal(HttpStatusCode.NoContent, await browser.DeleteAsync(game, TestContext.Current.CancellationToken).StatusAsync());
         Assert.Null(Date(Assert.Single(await RemovedAsync(browser)), "back_since"));
-        Assert.Equal(HttpStatusCode.NoContent, await browser.PutAsync(game, null).StatusAsync());
+        Assert.Equal(HttpStatusCode.NoContent, await browser.PutAsync(game, null, TestContext.Current.CancellationToken).StatusAsync());
         Assert.Equal(new DateTimeOffset?[] { Day(8), null }, await MissingAsync(browser));
     }
 
@@ -289,20 +289,20 @@ public sealed class LibraryTests
         await ReadAsync(app, first.Id, Day(2), complete: true, ("620", "Portal 2", 90, null));
         await using var scope = app.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
-        var game = (await db.StoreEntries.AsNoTracking().SingleAsync(e => e.ExternalId == "400")).GameId;
+        var game = (await db.StoreEntries.AsNoTracking().SingleAsync(e => e.ExternalId == "400", cancellationToken: TestContext.Current.CancellationToken)).GameId;
 
         // The first account's entry goes; the game stays through the second, with its time alone.
-        Assert.Equal(HttpStatusCode.NoContent, await browser.DeleteAsync($"/api/v1/library/games/{game}").StatusAsync());
-        var seen = await browser.GetAsync($"/api/v1/games/{game}").JsonAsync();
+        Assert.Equal(HttpStatusCode.NoContent, await browser.DeleteAsync($"/api/v1/library/games/{game}", TestContext.Current.CancellationToken).StatusAsync());
+        var seen = await browser.GetAsync($"/api/v1/games/{game}", TestContext.Current.CancellationToken).JsonAsync();
         Assert.Equal(second.Id, Assert.Single(seen.GetProperty("entries").EnumerateArray()).GetProperty("linked_account_id").GetGuid());
         Assert.Equal(600L, seen.GetProperty("playtime_seconds").GetInt64());
         Assert.Equal(first.Id, Assert.Single(seen.GetProperty("removed").GetProperty("entries").EnumerateArray()).GetProperty("linked_account_id").GetGuid());
 
         // What is left is listed by its store: nothing more to take out.
-        Assert.Equal((HttpStatusCode.Conflict, "still_listed"), await browser.DeleteAsync($"/api/v1/library/games/{game}").RefusalAsync());
+        Assert.Equal((HttpStatusCode.Conflict, "still_listed"), await browser.DeleteAsync($"/api/v1/library/games/{game}", TestContext.Current.CancellationToken).RefusalAsync());
 
         // Unlinking the account forgets what was taken out of it with the rest.
-        Assert.Equal(HttpStatusCode.NoContent, await browser.DeleteAsync($"/api/v1/linked-accounts/{first.Id}").StatusAsync());
+        Assert.Equal(HttpStatusCode.NoContent, await browser.DeleteAsync($"/api/v1/linked-accounts/{first.Id}", TestContext.Current.CancellationToken).StatusAsync());
         Assert.Empty(await RemovedAsync(browser));
     }
 
@@ -324,11 +324,11 @@ public sealed class LibraryTests
 
         await using var scope = app.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
-        var game = (await db.StoreEntries.AsNoTracking().SingleAsync(e => e.ExternalId == "400")).GameId;
+        var game = (await db.StoreEntries.AsNoTracking().SingleAsync(e => e.ExternalId == "400", cancellationToken: TestContext.Current.CancellationToken)).GameId;
         async Task<DateTimeOffset?> BackSinceAsync() => Date(Assert.Single(await RemovedAsync(browser)), "back_since");
 
         // Both entries are missing: both go, on the tenth day.
-        Assert.Equal(HttpStatusCode.NoContent, await browser.DeleteAsync($"/api/v1/library/games/{game}").StatusAsync());
+        Assert.Equal(HttpStatusCode.NoContent, await browser.DeleteAsync($"/api/v1/library/games/{game}", TestContext.Current.CancellationToken).StatusAsync());
         Assert.Equal(2, Assert.Single(await RemovedAsync(browser)).GetProperty("entries").GetArrayLength());
         clock.Now = Day(20);
 
@@ -342,7 +342,7 @@ public sealed class LibraryTests
         Assert.Equal(Day(11), await BackSinceAsync());
 
         // Dismissed for the game: the other entry, listed later by its own store, raises none.
-        Assert.Equal(HttpStatusCode.NoContent, await browser.DeleteAsync($"/api/v1/library/removed/{game}/notice").StatusAsync());
+        Assert.Equal(HttpStatusCode.NoContent, await browser.DeleteAsync($"/api/v1/library/removed/{game}/notice", TestContext.Current.CancellationToken).StatusAsync());
         Assert.All(
             Assert.Single(await RemovedAsync(browser)).GetProperty("entries").EnumerateArray(),
             entry => Assert.NotNull(Date(entry, "notice_dismissed_at")));
@@ -371,26 +371,26 @@ public sealed class LibraryTests
         await ReadAsync(app, first.Id, Day(2), complete: true, ("620", "Portal 2", 90, null));
         await using var scope = app.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
-        var game = (await db.StoreEntries.AsNoTracking().SingleAsync(e => e.ExternalId == "400")).GameId;
+        var game = (await db.StoreEntries.AsNoTracking().SingleAsync(e => e.ExternalId == "400", cancellationToken: TestContext.Current.CancellationToken)).GameId;
         var (route, notice) = ($"/api/v1/library/games/{game}", $"/api/v1/library/removed/{game}/notice");
         async Task<JsonElement> RemovedGameAsync() => Assert.Single(await RemovedAsync(browser));
         async Task<DateTimeOffset?> DismissedAsync(Guid account) =>
             Date((await RemovedGameAsync()).GetProperty("entries").EnumerateArray().Single(entry => entry.GetProperty("linked_account_id").GetGuid() == account), "notice_dismissed_at");
 
         // The first account's entry goes, its store lists it again, and that notice is dismissed.
-        Assert.Equal(HttpStatusCode.NoContent, await browser.DeleteAsync(route).StatusAsync());
+        Assert.Equal(HttpStatusCode.NoContent, await browser.DeleteAsync(route, TestContext.Current.CancellationToken).StatusAsync());
         clock.Now = Day(20);
         await ReadAsync(app, first.Id, Day(11), complete: true, ("620", "Portal 2", 90, null), ("400", "Portal", 30, null));
         Assert.Equal(Day(11), Date(await RemovedGameAsync(), "back_since"));
-        Assert.Equal(HttpStatusCode.NoContent, await browser.DeleteAsync(notice).StatusAsync());
+        Assert.Equal(HttpStatusCode.NoContent, await browser.DeleteAsync(notice, TestContext.Current.CancellationToken).StatusAsync());
 
         // The second account's entry goes later, while its store does not list it: no notice to show.
         await ReadAsync(app, second.Id, Day(12), complete: true, ("620", "Portal 2", 90, null));
-        Assert.Equal(HttpStatusCode.NoContent, await browser.DeleteAsync(route).StatusAsync());
+        Assert.Equal(HttpStatusCode.NoContent, await browser.DeleteAsync(route, TestContext.Current.CancellationToken).StatusAsync());
         Assert.Null(Date(await RemovedGameAsync(), "back_since"));
 
         // Dismissing again changes nothing: the entry that is not back is not silenced ahead of time.
-        Assert.Equal(HttpStatusCode.NoContent, await browser.DeleteAsync(notice).StatusAsync());
+        Assert.Equal(HttpStatusCode.NoContent, await browser.DeleteAsync(notice, TestContext.Current.CancellationToken).StatusAsync());
         Assert.NotNull(await DismissedAsync(first.Id));
         Assert.Null(await DismissedAsync(second.Id));
 
@@ -415,12 +415,12 @@ public sealed class LibraryTests
 
         await using var scope = app.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
-        var entries = await db.StoreEntries.AsNoTracking().ToDictionaryAsync(e => e.ExternalId);
+        var entries = await db.StoreEntries.AsNoTracking().ToDictionaryAsync(e => e.ExternalId, cancellationToken: TestContext.Current.CancellationToken);
         // A merge: the beta's entry now points to Portal 2's game.
-        await db.StoreEntries.Where(e => e.ExternalId == "621").ExecuteUpdateAsync(entry => entry.SetProperty(e => e.GameId, entries["620"].GameId));
+        await db.StoreEntries.Where(e => e.ExternalId == "621").ExecuteUpdateAsync(entry => entry.SetProperty(e => e.GameId, entries["620"].GameId), cancellationToken: TestContext.Current.CancellationToken);
 
         // One item per game: its entries under it, its totals added up, its last session the latest.
-        var whole = await browser.GetAsync("/api/v1/library").JsonAsync();
+        var whole = await browser.GetAsync("/api/v1/library", TestContext.Current.CancellationToken).JsonAsync();
         Assert.Equal((4, 0, 100), (whole.GetProperty("total").GetInt32(), whole.GetProperty("offset").GetInt32(), whole.GetProperty("limit").GetInt32()));
         // By name: letters before case and accents, the game without a name last.
         Assert.Equal(["Élan", "Portal 2", "zebra", "(none)"], await NamesAsync(browser));
@@ -443,7 +443,7 @@ public sealed class LibraryTests
         Assert.Equal(["Portal 2", "Élan", "zebra", "(none)"], await Names("?sort=last_played"));
 
         // In parts: the total stays the whole library's, and the parts follow each other.
-        var part = await browser.GetAsync("/api/v1/library?sort=last_played&offset=1&limit=2").JsonAsync();
+        var part = await browser.GetAsync("/api/v1/library?sort=last_played&offset=1&limit=2", TestContext.Current.CancellationToken).JsonAsync();
         Assert.Equal((4, 1, 2), (part.GetProperty("total").GetInt32(), part.GetProperty("offset").GetInt32(), part.GetProperty("limit").GetInt32()));
         Assert.Equal(["Élan", "zebra"], await Names("?sort=last_played&offset=1&limit=2"));
         Assert.Empty(await Names("?offset=4"));
@@ -451,7 +451,7 @@ public sealed class LibraryTests
         // What cannot be asked is refused in the one error format.
         foreach (var query in new[] { "?limit=0", "?limit=501", "?offset=-1", "?sort=rating", "?limit=many" })
         {
-            Assert.Equal((HttpStatusCode.UnprocessableEntity, "invalid_request"), await browser.GetAsync("/api/v1/library" + query).RefusalAsync());
+            Assert.Equal((HttpStatusCode.UnprocessableEntity, "invalid_request"), await browser.GetAsync("/api/v1/library" + query, TestContext.Current.CancellationToken).RefusalAsync());
         }
     }
 
@@ -468,24 +468,24 @@ public sealed class LibraryTests
         // The answer, untouched, dated when the source answered, with the account it was read from.
         await using var scope = app.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
-        var stored = await db.RawSnapshots.SingleAsync();
+        var stored = await db.RawSnapshots.SingleAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(Payload, stored.Payload);
         Assert.Equal((snapshot, Store, "owned-games", Day(1)), (stored.Id, stored.Source, stored.Kind, stored.TakenAt));
         Assert.Equal(account.Id, stored.LinkedAccountId);
         Assert.InRange(stored.RecordedAt, Today, Today.AddMinutes(1));
 
         // One canonical record per new store entry, and each entry points to its own.
-        var entries = await db.StoreEntries.OrderBy(e => e.ExternalId).ToListAsync();
+        var entries = await db.StoreEntries.OrderBy(e => e.ExternalId).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal([("400", "Portal"), ("620", "Portal 2")], entries.Select(e => (e.ExternalId, e.Name!)).ToArray());
         Assert.All(entries, entry => Assert.Equal(Store, entry.Source));
-        var games = await db.Games.ToDictionaryAsync(g => g.Id);
+        var games = await db.Games.ToDictionaryAsync(g => g.Id, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(2, games.Count);
         Assert.All(entries, entry => Assert.Equal(entry.Name, games[entry.GameId].Name));
         Assert.All(entries, entry => Assert.Equal(entry.Id, games[entry.GameId].NameSourceEntryId));
         Assert.All(games.Values, game => Assert.Null(game.IgdbId));
 
         // Ownership and playtime, per store entry, traced to the snapshot.
-        var ownerships = await db.Ownerships.ToDictionaryAsync(o => o.StoreEntryId);
+        var ownerships = await db.Ownerships.ToDictionaryAsync(o => o.StoreEntryId, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(2, ownerships.Count);
         var played = ownerships[entries[1].Id];
         Assert.Equal((account.Id, 90 * 60L, snapshot), (played.LinkedAccountId, played.PlaytimeSeconds!.Value, played.SnapshotId));
@@ -494,7 +494,7 @@ public sealed class LibraryTests
         Assert.Null(ownerships[entries[0].Id].LastPlayedAt);
 
         // What the snapshot said, one row per game.
-        var said = await db.Observations.Where(o => o.SnapshotId == snapshot).ToDictionaryAsync(o => o.StoreEntryId, o => o.PlaytimeSeconds);
+        var said = await db.Observations.Where(o => o.SnapshotId == snapshot).ToDictionaryAsync(o => o.StoreEntryId, o => o.PlaytimeSeconds, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal((2, 0L, 5400L), (said.Count, said[entries[0].Id]!.Value, said[entries[1].Id]!.Value));
 
         // And the route, sorted by name.
@@ -521,9 +521,9 @@ public sealed class LibraryTests
 
         await using var scope = app.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
-        Assert.Equal(["{\"day\":1}", "{\"day\":2}"], await db.RawSnapshots.OrderBy(s => s.TakenAt).Select(s => s.Payload).ToArrayAsync());
-        Assert.Equal(3, await db.StoreEntries.CountAsync());
-        Assert.Equal(3, await db.Games.CountAsync());
+        Assert.Equal(["{\"day\":1}", "{\"day\":2}"], await db.RawSnapshots.OrderBy(s => s.TakenAt).Select(s => s.Payload).ToArrayAsync(cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal(3, await db.StoreEntries.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal(3, await db.Games.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
 
         // The history is a query: what each snapshot said of a game, by the date the source answered.
         var history = await (
@@ -533,17 +533,17 @@ public sealed class LibraryTests
             where snapshot.LinkedAccountId == account.Id && entry.ExternalId == "620"
             orderby snapshot.TakenAt
             select new { snapshot.TakenAt, observation.KnownPlaytimeSeconds })
-            .ToListAsync();
+            .ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal([(Day(1), 5400L), (Day(2), 9000L)], history.Select(h => (h.TakenAt, h.KnownPlaytimeSeconds!.Value)).ToArray());
         Assert.Equal(TimeSpan.FromHours(1), TimeSpan.FromSeconds(history[1].KnownPlaytimeSeconds!.Value - history[0].KnownPlaytimeSeconds!.Value));
-        Assert.Equal(4, await db.Observations.CountAsync());
+        Assert.Equal(4, await db.Observations.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
 
         // The library is the latest state.
         var ownerships = await (
             from ownership in db.Ownerships
             join entry in db.StoreEntries on ownership.StoreEntryId equals entry.Id
             select new { entry.ExternalId, ownership.PlaytimeSeconds, ownership.SnapshotId, ownership.FirstSeenAt, ownership.AsOf })
-            .ToDictionaryAsync(o => o.ExternalId);
+            .ToDictionaryAsync(o => o.ExternalId, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal((150 * 60L, second, Day(1), Day(2)), (ownerships["620"].PlaytimeSeconds!.Value, ownerships["620"].SnapshotId, ownerships["620"].FirstSeenAt, ownerships["620"].AsOf));
         Assert.Equal((0L, second, Day(2), Day(2)), (ownerships["70"].PlaytimeSeconds!.Value, ownerships["70"].SnapshotId, ownerships["70"].FirstSeenAt, ownerships["70"].AsOf));
         // Not listed any more: left as the first reading said.
@@ -568,22 +568,22 @@ public sealed class LibraryTests
 
         await using var scope = app.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
-        var snapshots = await db.RawSnapshots.ToDictionaryAsync(s => s.Id);
+        var snapshots = await db.RawSnapshots.ToDictionaryAsync(s => s.Id, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal((answered, TimeSpan.Zero), (snapshots[late].TakenAt, snapshots[late].TakenAt.Offset));
         Assert.Equal(Day(1), snapshots[older].TakenAt);
         Assert.All(snapshots.Values, snapshot => Assert.InRange(snapshot.RecordedAt, Today, Today.AddMinutes(1)));
 
         // Both are history, each at its date.
-        Assert.Equal(3, await db.Observations.CountAsync());
+        Assert.Equal(3, await db.Observations.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
 
         // What is known stays what the most recent answer said; the game was only owned earlier than thought.
-        var portal2 = await db.Ownerships.SingleAsync(o => o.SnapshotId == late);
+        var portal2 = await db.Ownerships.SingleAsync(o => o.SnapshotId == late, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal((9000L, played, Day(1), answered), (portal2.PlaytimeSeconds!.Value, portal2.LastPlayedAt!.Value, portal2.FirstSeenAt, portal2.AsOf));
         Assert.Equal([("Portal", 1800L), ("Portal 2", 9000L)], await PlaytimesAsync(browser));
 
         // A reading from the future is a mistake, and would make every later one look old.
         await Assert.ThrowsAsync<ArgumentException>(() => RecordAsync(app, account.Id, Today.AddHours(1), "{}", ("620", "Portal 2", 151, null)));
-        Assert.Equal(2, await db.RawSnapshots.CountAsync());
+        Assert.Equal(2, await db.RawSnapshots.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -606,10 +606,10 @@ public sealed class LibraryTests
         // The history keeps what was said that day, poor as it was, and the library says it was listed.
         await using var scope = app.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
-        var said = await db.Observations.Where(o => o.SnapshotId == poorer).ToListAsync();
+        var said = await db.Observations.Where(o => o.SnapshotId == poorer).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal([null, 0L, 0L], said.Select(o => o.PlaytimeSeconds).Order().ToArray());
         Assert.All(said, observation => Assert.Null(observation.LastPlayedAt));
-        Assert.All(await db.Ownerships.ToListAsync(), ownership => Assert.Equal((poorer, Day(2)), (ownership.SnapshotId, ownership.AsOf)));
+        Assert.All(await db.Ownerships.ToListAsync(cancellationToken: TestContext.Current.CancellationToken), ownership => Assert.Equal((poorer, Day(2)), (ownership.SnapshotId, ownership.AsOf)));
 
         // Silence again, then the store corrects a total downwards without reaching zero: taken.
         await RecordAsync(app, account.Id, Day(3), "{}", ("620", "Portal 2", null, null));
@@ -620,13 +620,13 @@ public sealed class LibraryTests
 
         // A history is read from what was known after each reading, not from what each one said: the
         // two poor days count no playtime, lost or regained, and the correction is the only step.
-        var portal2 = (await db.StoreEntries.AsNoTracking().SingleAsync(e => e.ExternalId == "620")).Id;
+        var portal2 = (await db.StoreEntries.AsNoTracking().SingleAsync(e => e.ExternalId == "620", cancellationToken: TestContext.Current.CancellationToken)).Id;
         var history = await (
             from observation in db.Observations.AsNoTracking()
             join snapshot in db.RawSnapshots on observation.SnapshotId equals snapshot.Id
             where observation.StoreEntryId == portal2
             orderby snapshot.TakenAt
-            select new { observation.PlaytimeSeconds, observation.KnownPlaytimeSeconds }).ToListAsync();
+            select new { observation.PlaytimeSeconds, observation.KnownPlaytimeSeconds }).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal([5400L, 0L, null, 3600L], history.Select(day => day.PlaytimeSeconds).ToArray());
         Assert.Equal([5400L, 5400L, 5400L, 3600L], history.Select(day => day.KnownPlaytimeSeconds).ToArray());
     }
@@ -646,17 +646,17 @@ public sealed class LibraryTests
 
         await using var scope = app.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
-        var entries = await db.StoreEntries.AsNoTracking().ToDictionaryAsync(e => e.ExternalId);
+        var entries = await db.StoreEntries.AsNoTracking().ToDictionaryAsync(e => e.ExternalId, cancellationToken: TestContext.Current.CancellationToken);
 
         // A game named by hand: the next readings leave its name alone, and the entry still follows.
         await db.Games.Where(g => g.Id == entries["620"].GameId)
-            .ExecuteUpdateAsync(game => game.SetProperty(g => g.Name, "Portal Two").SetProperty(g => g.NameSourceEntryId, (Guid?)null));
+            .ExecuteUpdateAsync(game => game.SetProperty(g => g.Name, "Portal Two").SetProperty(g => g.NameSourceEntryId, (Guid?)null), cancellationToken: TestContext.Current.CancellationToken);
         // A merge: Half-Life's entry now points to the game that Portal's entry created and named.
-        await db.StoreEntries.Where(e => e.ExternalId == "70").ExecuteUpdateAsync(entry => entry.SetProperty(e => e.GameId, entries["400"].GameId));
+        await db.StoreEntries.Where(e => e.ExternalId == "70").ExecuteUpdateAsync(entry => entry.SetProperty(e => e.GameId, entries["400"].GameId), cancellationToken: TestContext.Current.CancellationToken);
 
         await RecordAsync(app, account.Id, Day(3), "{}", ("620", "Portal 2 Remastered", 10, null), ("70", "Half-Life: Source", 10, null));
 
-        var names = await db.StoreEntries.AsNoTracking().ToDictionaryAsync(e => e.ExternalId, e => e.Name);
+        var names = await db.StoreEntries.AsNoTracking().ToDictionaryAsync(e => e.ExternalId, e => e.Name, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(("Portal 2 Remastered", "Half-Life: Source", "Portal Classic"), (names["620"], names["70"], names["400"]));
         // The merged game is in the library once, with its two entries.
         Assert.Equal(["Portal Classic", "Portal Two"], await NamesAsync(browser));
@@ -678,17 +678,17 @@ public sealed class LibraryTests
 
         await using var scope = app.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
-        var entries = await db.StoreEntries.AsNoTracking().ToDictionaryAsync(e => e.ExternalId);
-        await db.StoreEntries.Where(e => e.ExternalId == "621").ExecuteUpdateAsync(entry => entry.SetProperty(e => e.GameId, entries["620"].GameId));
+        var entries = await db.StoreEntries.AsNoTracking().ToDictionaryAsync(e => e.ExternalId, cancellationToken: TestContext.Current.CancellationToken);
+        await db.StoreEntries.Where(e => e.ExternalId == "621").ExecuteUpdateAsync(entry => entry.SetProperty(e => e.GameId, entries["620"].GameId), cancellationToken: TestContext.Current.CancellationToken);
 
         // The entry merged in is renamed: the game keeps the name of the entry that named it.
         await RecordAsync(app, account.Id, Day(2), "{}", ("621", "Portal 2 - Deluxe", 10, null));
-        Assert.Equal("Portal 2", (await db.Games.AsNoTracking().SingleAsync(g => g.Id == entries["620"].GameId)).Name);
-        Assert.Equal("Portal 2 - Deluxe", (await db.StoreEntries.AsNoTracking().SingleAsync(e => e.ExternalId == "621")).Name);
+        Assert.Equal("Portal 2", (await db.Games.AsNoTracking().SingleAsync(g => g.Id == entries["620"].GameId, cancellationToken: TestContext.Current.CancellationToken)).Name);
+        Assert.Equal("Portal 2 - Deluxe", (await db.StoreEntries.AsNoTracking().SingleAsync(e => e.ExternalId == "621", cancellationToken: TestContext.Current.CancellationToken)).Name);
 
         // That entry renamed in its turn: the game follows.
         await RecordAsync(app, account.Id, Day(3), "{}", ("620", "Portal 2 (2011)", 10, null));
-        Assert.Equal("Portal 2 (2011)", (await db.Games.AsNoTracking().SingleAsync(g => g.Id == entries["620"].GameId)).Name);
+        Assert.Equal("Portal 2 (2011)", (await db.Games.AsNoTracking().SingleAsync(g => g.Id == entries["620"].GameId, cancellationToken: TestContext.Current.CancellationToken)).Name);
     }
 
     [Fact]
@@ -706,9 +706,9 @@ public sealed class LibraryTests
 
         await using var scope = app.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
-        Assert.Equal(2, await db.StoreEntries.CountAsync());
-        Assert.Equal(2, await db.Games.CountAsync());
-        Assert.Equal(3, await db.Ownerships.CountAsync());
+        Assert.Equal(2, await db.StoreEntries.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal(2, await db.Games.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal(3, await db.Ownerships.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
 
         Assert.Equal([("Portal 2", 36000L)], await PlaytimesAsync(second));
         Assert.Equal([("Portal", 600L), ("Portal 2", 5400L)], await PlaytimesAsync(first));
@@ -734,7 +734,7 @@ public sealed class LibraryTests
         Assert.NotEqual(linked.Id, elsewhere.Id);
 
         await using var scope = app.Services.CreateAsyncScope();
-        Assert.Equal(2, await scope.ServiceProvider.GetRequiredService<GamesDbContext>().LinkedAccounts.CountAsync(a => a.OwnerId == owner));
+        Assert.Equal(2, await scope.ServiceProvider.GetRequiredService<GamesDbContext>().LinkedAccounts.CountAsync(a => a.OwnerId == owner, cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -756,7 +756,7 @@ public sealed class LibraryTests
 
         await using var scope = app.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
-        Assert.Equal((0, 0, 0), (await db.RawSnapshots.CountAsync(), await db.StoreEntries.CountAsync(), await db.Games.CountAsync()));
+        Assert.Equal((0, 0, 0), (await db.RawSnapshots.CountAsync(cancellationToken: TestContext.Current.CancellationToken), await db.StoreEntries.CountAsync(cancellationToken: TestContext.Current.CancellationToken), await db.Games.CountAsync(cancellationToken: TestContext.Current.CancellationToken)));
     }
 
     [Fact]
@@ -777,7 +777,7 @@ public sealed class LibraryTests
         var clock = Clock();
         await using var app = await StartAsync(clock);
         using var browser = app.Browser();
-        Assert.Equal((HttpStatusCode.Unauthorized, "not_signed_in"), await browser.GetAsync("/api/v1/library/stats").RefusalAsync());
+        Assert.Equal((HttpStatusCode.Unauthorized, "not_signed_in"), await browser.GetAsync("/api/v1/library/stats", TestContext.Current.CancellationToken).RefusalAsync());
         var owner = await OwnerAsync(browser);
 
         // Nothing read yet: nothing counted, and no store said any time.
@@ -789,13 +789,13 @@ public sealed class LibraryTests
         await ReadAsync(app, first.Id, Day(2), complete: true, ("620", "Portal 2", 90, 45), ("400", "Portal", 30, null), ("70", "Half-Life", 0, null));
         await ReadAsync(app, second.Id, Day(1), complete: true, ("620", "Portal 2", 10, 5), ("220", "Half-Life 2", 0, null));
         Assert.Equal((4, 2, 2, 0, 130 * 60L, 50 * 60L, 1, Day(1)), await StatsAsync(browser));
-        Assert.Equal(4, (await browser.GetAsync("/api/v1/library").JsonAsync()).GetProperty("total").GetInt32());
+        Assert.Equal(4, (await browser.GetAsync("/api/v1/library", TestContext.Current.CancellationToken).JsonAsync()).GetProperty("total").GetInt32());
 
         // Two weeks after a reading, what it said was played lately is not recent any more, in the
         // figures as in the library; a younger reading still counts.
         clock.Now = Day(15).AddHours(1);
         Assert.Equal((4, 2, 2, 0, 130 * 60L, 45 * 60L, 1, Day(1)), await StatsAsync(browser));
-        var portal2 = (await browser.GetAsync("/api/v1/library").JsonAsync()).GetProperty("games").EnumerateArray()
+        var portal2 = (await browser.GetAsync("/api/v1/library", TestContext.Current.CancellationToken).JsonAsync()).GetProperty("games").EnumerateArray()
             .Single(game => game.GetProperty("name").GetString() == "Portal 2");
         Assert.Equal(45 * 60L, portal2.GetProperty("recent_playtime_seconds").GetInt64());
         Assert.Equal(

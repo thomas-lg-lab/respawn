@@ -51,18 +51,18 @@ public sealed class SyncTests
 
         await using var scope = app.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
-        var snapshots = await db.RawSnapshots.AsNoTracking().OrderBy(s => s.TakenAt).ToListAsync();
+        var snapshots = await db.RawSnapshots.AsNoTracking().OrderBy(s => s.TakenAt).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(2, snapshots.Count);
         Assert.Equal(TimeSpan.FromHours(29), snapshots[1].TakenAt - snapshots[0].TakenAt);
         Assert.NotEqual(snapshots[0].Payload, snapshots[1].Payload);
 
         // The history: what each day's answer said of the game, and the hour between the two.
-        var portal2 = (await db.StoreEntries.AsNoTracking().SingleAsync(e => e.ExternalId == "620")).Id;
-        var said = await db.Observations.AsNoTracking().Where(o => o.StoreEntryId == portal2).ToDictionaryAsync(o => o.SnapshotId);
+        var portal2 = (await db.StoreEntries.AsNoTracking().SingleAsync(e => e.ExternalId == "620", cancellationToken: TestContext.Current.CancellationToken)).Id;
+        var said = await db.Observations.AsNoTracking().Where(o => o.StoreEntryId == portal2).ToDictionaryAsync(o => o.SnapshotId, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(3600L, said[snapshots[1].Id].KnownPlaytimeSeconds - said[snapshots[0].Id].KnownPlaytimeSeconds);
 
         // And the two runs, each with its answer.
-        var runs = await db.SyncRuns.AsNoTracking().OrderBy(r => r.StartedAt).ToListAsync();
+        var runs = await db.SyncRuns.AsNoTracking().OrderBy(r => r.StartedAt).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(
             [("scheduled", "succeeded", null, snapshots[0].Id), ("scheduled", "succeeded", null, snapshots[1].Id)],
             runs.Select(run => (run.Trigger, run.Outcome, run.Error, run.SnapshotId!.Value)).ToArray());
@@ -82,7 +82,7 @@ public sealed class SyncTests
         await LinkAsync(app, browser);
         clock.Advance(TimeSpan.FromMinutes(20));
 
-        var answer = await browser.GetAsync("/api/v1/linked-accounts").JsonAsync();
+        var answer = await browser.GetAsync("/api/v1/linked-accounts", TestContext.Current.CancellationToken).JsonAsync();
         var account = Assert.Single(answer.GetProperty("accounts").EnumerateArray());
         var answeredAt = answer.GetProperty("answered_at").GetDateTimeOffset();
         Assert.Equal(clock.Now, answeredAt);
@@ -144,7 +144,7 @@ public sealed class SyncTests
         var account = await LinkAsync(app, browser);
         var before = clock.Now;
 
-        var answer = await browser.PostAsync($"/api/v1/linked-accounts/{account}/sync", null);
+        var answer = await browser.PostAsync($"/api/v1/linked-accounts/{account}/sync", null, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
         var run = await answer.JsonAsync();
@@ -156,14 +156,14 @@ public sealed class SyncTests
 
         // Pressed again at once: Steam is not asked again.
         clock.Advance(TimeSpan.FromSeconds(30));
-        var tooSoon = await browser.PostAsync($"/api/v1/linked-accounts/{account}/sync", null);
+        var tooSoon = await browser.PostAsync($"/api/v1/linked-accounts/{account}/sync", null, TestContext.Current.CancellationToken);
         Assert.Equal("60", tooSoon.Headers.RetryAfter?.ToString());
         Assert.Equal((HttpStatusCode.TooManyRequests, "too_many_requests"), await Task.FromResult(tooSoon).RefusalAsync());
         Assert.Single(steam.Requests);
 
         // A minute later it is.
         clock.Advance(TimeSpan.FromSeconds(31));
-        Assert.Equal(HttpStatusCode.OK, await browser.PostAsync($"/api/v1/linked-accounts/{account}/sync", null).StatusAsync());
+        Assert.Equal(HttpStatusCode.OK, await browser.PostAsync($"/api/v1/linked-accounts/{account}/sync", null, TestContext.Current.CancellationToken).StatusAsync());
         Assert.Equal(2, steam.Requests.Count);
 
         // It does not stand for the reading of the day, which is still to make.
@@ -184,18 +184,18 @@ public sealed class SyncTests
 
         Assert.Equal(
             (HttpStatusCode.Unauthorized, "not_signed_in"),
-            await nobody.PostAsync($"/api/v1/linked-accounts/{mine}/sync", null).RefusalAsync());
+            await nobody.PostAsync($"/api/v1/linked-accounts/{mine}/sync", null, TestContext.Current.CancellationToken).RefusalAsync());
         // Someone else's and one that does not exist are not told apart.
         Assert.Equal(
             (HttpStatusCode.NotFound, "unknown_linked_account"),
-            await other.PostAsync($"/api/v1/linked-accounts/{mine}/sync", null).RefusalAsync());
+            await other.PostAsync($"/api/v1/linked-accounts/{mine}/sync", null, TestContext.Current.CancellationToken).RefusalAsync());
         Assert.Equal(
             (HttpStatusCode.NotFound, "unknown_linked_account"),
-            await browser.PostAsync($"/api/v1/linked-accounts/{Guid.NewGuid()}/sync", null).RefusalAsync());
+            await browser.PostAsync($"/api/v1/linked-accounts/{Guid.NewGuid()}/sync", null, TestContext.Current.CancellationToken).RefusalAsync());
         // A page of another site cannot ask in the visitor's name.
         using var forged = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/linked-accounts/{mine}/sync");
         forged.Headers.Add("Sec-Fetch-Site", "cross-site");
-        Assert.Equal((HttpStatusCode.Forbidden, "cross_site_request"), await browser.SendAsync(forged).RefusalAsync());
+        Assert.Equal((HttpStatusCode.Forbidden, "cross_site_request"), await browser.SendAsync(forged, TestContext.Current.CancellationToken).RefusalAsync());
 
         Assert.Empty(steam.Requests);
     }
@@ -214,7 +214,7 @@ public sealed class SyncTests
 
         Assert.Equal(
             (HttpStatusCode.Conflict, "sync_in_progress"),
-            await browser.PostAsync($"/api/v1/linked-accounts/{account}/sync", null).RefusalAsync());
+            await browser.PostAsync($"/api/v1/linked-accounts/{account}/sync", null, TestContext.Current.CancellationToken).RefusalAsync());
         Assert.Equal(0, await TurnAsync(app));
         Assert.Empty(steam.Requests);
 
@@ -237,15 +237,15 @@ public sealed class SyncTests
         clock.NextDay();
         Assert.Equal(1, await TurnAsync(app));
         clock.Advance(TimeSpan.FromMinutes(2));
-        var asked = await browser.PostAsync($"/api/v1/linked-accounts/{account}/sync", null).JsonAsync();
+        var asked = await browser.PostAsync($"/api/v1/linked-accounts/{account}/sync", null, TestContext.Current.CancellationToken).JsonAsync();
         Assert.Equal(("nothing_visible", JsonValueKind.Null), (asked.GetProperty("outcome").GetString(), asked.GetProperty("error").ValueKind));
 
         // The library is as it was, the answers are kept, and the runs say what happened.
         Assert.Equal([("Portal 2", 5400L)], await PlaytimesAsync(browser));
         await using var scope = app.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
-        Assert.Equal(3, await db.RawSnapshots.CountAsync());
-        var runs = await db.SyncRuns.AsNoTracking().OrderBy(r => r.StartedAt).ToListAsync();
+        Assert.Equal(3, await db.RawSnapshots.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
+        var runs = await db.SyncRuns.AsNoTracking().OrderBy(r => r.StartedAt).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(
             [("scheduled", "succeeded"), ("scheduled", "nothing_visible"), ("manual", "nothing_visible")],
             runs.Select(run => (run.Trigger, run.Outcome)).ToArray());
@@ -279,7 +279,7 @@ public sealed class SyncTests
 
         // Asked for by hand meanwhile: the answer is the sync, failed, not an error of the request.
         clock.Advance(TimeSpan.FromMinutes(5));
-        var asked = await browser.PostAsync($"/api/v1/linked-accounts/{account}/sync", null);
+        var asked = await browser.PostAsync($"/api/v1/linked-accounts/{account}/sync", null, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, asked.StatusCode);
         var run = await asked.JsonAsync();
         Assert.Equal(("failed", "unavailable"), (run.GetProperty("outcome").GetString(), run.GetProperty("error").GetString()));
@@ -293,7 +293,7 @@ public sealed class SyncTests
         Assert.Equal(0, await TurnAsync(app));
 
         await using var scope = app.Services.CreateAsyncScope();
-        var runs = await scope.ServiceProvider.GetRequiredService<GamesDbContext>().SyncRuns.AsNoTracking().OrderBy(r => r.StartedAt).ToListAsync();
+        var runs = await scope.ServiceProvider.GetRequiredService<GamesDbContext>().SyncRuns.AsNoTracking().OrderBy(r => r.StartedAt).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(
             [("scheduled", "failed", "unavailable"), ("scheduled", "failed", "unavailable"), ("manual", "failed", "unavailable"), ("scheduled", "succeeded", null)],
             runs.Select(r => (r.Trigger, r.Outcome, r.Error)).ToArray());
@@ -320,7 +320,7 @@ public sealed class SyncTests
         Assert.Equal([account], await DueAsync(app));
 
         await using var scope = app.Services.CreateAsyncScope();
-        var run = await scope.ServiceProvider.GetRequiredService<GamesDbContext>().SyncRuns.AsNoTracking().SingleAsync();
+        var run = await scope.ServiceProvider.GetRequiredService<GamesDbContext>().SyncRuns.AsNoTracking().SingleAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(("failed", error), (run.Outcome, run.Error));
     }
 
@@ -336,7 +336,7 @@ public sealed class SyncTests
         Assert.Equal(1, await TurnAsync(app));
         clock.Advance(TimeSpan.FromHours(2));
         Assert.Equal(0, await TurnAsync(app));
-        var asked = await browser.PostAsync($"/api/v1/linked-accounts/{account}/sync", null).JsonAsync();
+        var asked = await browser.PostAsync($"/api/v1/linked-accounts/{account}/sync", null, TestContext.Current.CancellationToken).JsonAsync();
 
         Assert.Equal(("failed", "not_configured"), (asked.GetProperty("outcome").GetString(), asked.GetProperty("error").GetString()));
         Assert.Empty(steam.Requests);
@@ -365,7 +365,7 @@ public sealed class SyncTests
         }
 
         clock.Advance(TimeSpan.FromMinutes(2));
-        Assert.Equal(HttpStatusCode.OK, await browser.PostAsync($"/api/v1/linked-accounts/{account}/sync", null).StatusAsync());
+        Assert.Equal(HttpStatusCode.OK, await browser.PostAsync($"/api/v1/linked-accounts/{account}/sync", null, TestContext.Current.CancellationToken).StatusAsync());
         Assert.Equal(["Portal", "Portal 2"], await NamesAsync(browser));
         Assert.Equal(first, await MissingSinceAsync(browser, "Portal"));
         Assert.Null(await MissingSinceAsync(browser, "Portal 2"));
@@ -403,28 +403,28 @@ public sealed class SyncTests
 
         using var leaving = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/linked-accounts/{account}/sync");
         leaving.Headers.Add(CutConnection.Header, "1");
-        var request = browser.SendAsync(leaving);
+        var request = browser.SendAsync(leaving, TestContext.Current.CancellationToken);
         // The request's own cancellation fired on the server, and the reading did not stop for it.
-        Assert.True(await cut.Task.WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.True(await cut.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
 
         // The reading is still on its way: asking again does not start another.
         Assert.Equal(
             (HttpStatusCode.Conflict, "sync_in_progress"),
-            await browser.PostAsync($"/api/v1/linked-accounts/{account}/sync", null).RefusalAsync());
+            await browser.PostAsync($"/api/v1/linked-accounts/{account}/sync", null, TestContext.Current.CancellationToken).RefusalAsync());
 
         // Steam answers at last: the library is recorded and the run kept, with nobody waiting.
         answers.SetResult();
         await ends.Ended;
         await using var scope = app.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
-        var run = await db.SyncRuns.AsNoTracking().SingleAsync();
+        var run = await db.SyncRuns.AsNoTracking().SingleAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(("manual", "succeeded"), (run.Trigger, run.Outcome));
         Assert.Equal([("Portal 2", 5400L)], await PlaytimesAsync(browser));
 
         // And giving up is no way around the pause: Steam was asked once.
         Assert.Equal(
             (HttpStatusCode.TooManyRequests, "too_many_requests"),
-            await browser.PostAsync($"/api/v1/linked-accounts/{account}/sync", null).RefusalAsync());
+            await browser.PostAsync($"/api/v1/linked-accounts/{account}/sync", null, TestContext.Current.CancellationToken).RefusalAsync());
         Assert.Single(steam.Requests);
 
         // The visitor who left got no answer.
@@ -448,7 +448,7 @@ public sealed class SyncTests
         Assert.Contains("did not end", app.Logs.Text, StringComparison.Ordinal);
         await using var scope = app.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
-        Assert.Equal((0, 0, 0), (await db.RawSnapshots.CountAsync(), await db.Ownerships.CountAsync(), await db.Observations.CountAsync()));
+        Assert.Equal((0, 0, 0), (await db.RawSnapshots.CountAsync(cancellationToken: TestContext.Current.CancellationToken), await db.Ownerships.CountAsync(cancellationToken: TestContext.Current.CancellationToken), await db.Observations.CountAsync(cancellationToken: TestContext.Current.CancellationToken)));
 
         // The account is still due, and Steam is not asked again at every turn for that: an hour later.
         Assert.Equal([account], await DueAsync(app));
@@ -484,10 +484,10 @@ public sealed class SyncTests
 
         await using var scope = app.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
-        var run = await db.SyncRuns.AsNoTracking().SingleAsync();
+        var run = await db.SyncRuns.AsNoTracking().SingleAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal((account, "failed", "unreadable", null), (run.LinkedAccountId, run.Outcome, run.Error, run.SnapshotId));
         Assert.StartsWith("the reading could not be recorded", run.Detail, StringComparison.Ordinal);
-        Assert.Equal(0, await db.RawSnapshots.CountAsync());
+        Assert.Equal(0, await db.RawSnapshots.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -542,7 +542,7 @@ public sealed class SyncTests
         Assert.Equal((2, 2), (schedule.Remembered, app.Logs.Count("could not be read (unavailable)")));
 
         // One account goes while its store cannot be read; the other still fails, a week later too.
-        Assert.Equal(HttpStatusCode.NoContent, await browser.DeleteAsync($"/api/v1/linked-accounts/{gone}").StatusAsync());
+        Assert.Equal(HttpStatusCode.NoContent, await browser.DeleteAsync($"/api/v1/linked-accounts/{gone}", TestContext.Current.CancellationToken).StatusAsync());
         clock.Advance(DueScheduler<Guid>.ForgetAfter + TimeSpan.FromMinutes(1));
         Assert.Equal(1, await TurnAsync(app));
 
@@ -570,12 +570,12 @@ public sealed class SyncTests
         await using (var scope = app.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
-            Assert.Equal((1, 1), (await db.RawSnapshots.CountAsync(), await db.SyncRuns.CountAsync()));
+            Assert.Equal((1, 1), (await db.RawSnapshots.CountAsync(cancellationToken: TestContext.Current.CancellationToken), await db.SyncRuns.CountAsync(cancellationToken: TestContext.Current.CancellationToken)));
         }
 
         // An unlinking likewise: done, and answered as done, not as an account gone meanwhile.
         lost.Next();
-        Assert.Equal(HttpStatusCode.NoContent, await browser.DeleteAsync($"/api/v1/linked-accounts/{account}").StatusAsync());
+        Assert.Equal(HttpStatusCode.NoContent, await browser.DeleteAsync($"/api/v1/linked-accounts/{account}", TestContext.Current.CancellationToken).StatusAsync());
         Assert.Equal(0, lost.Left);
     }
 
@@ -598,7 +598,7 @@ public sealed class SyncTests
         await underWay.Ended;
         await using var scope = app.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
-        Assert.Equal((1, 1), (await db.RawSnapshots.CountAsync(), await db.SyncRuns.CountAsync()));
+        Assert.Equal((1, 1), (await db.RawSnapshots.CountAsync(cancellationToken: TestContext.Current.CancellationToken), await db.SyncRuns.CountAsync(cancellationToken: TestContext.Current.CancellationToken)));
     }
 
     [Fact]
@@ -628,7 +628,7 @@ public sealed class SyncTests
         Assert.Equal(1, await TurnAsync(app));
         await using var scope = app.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
-        var failed = await db.SyncRuns.AsNoTracking().SingleAsync(run => run.Outcome == "failed");
+        var failed = await db.SyncRuns.AsNoTracking().SingleAsync(run => run.Outcome == "failed", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(new string('b', Limits.SyncDetail - 1), failed.Detail);
     }
 
@@ -656,7 +656,7 @@ public sealed class SyncTests
         var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
         Assert.Equal(
             (0, 0, 0, 0),
-            (await db.SyncRuns.CountAsync(), await db.RawSnapshots.CountAsync(), await db.Ownerships.CountAsync(), await db.LinkedAccounts.CountAsync()));
+            (await db.SyncRuns.CountAsync(cancellationToken: TestContext.Current.CancellationToken), await db.RawSnapshots.CountAsync(cancellationToken: TestContext.Current.CancellationToken), await db.Ownerships.CountAsync(cancellationToken: TestContext.Current.CancellationToken), await db.LinkedAccounts.CountAsync(cancellationToken: TestContext.Current.CancellationToken)));
         Assert.DoesNotContain("did not end", app.Logs.Text, StringComparison.Ordinal);
     }
 
@@ -699,16 +699,16 @@ public sealed class SyncTests
         // Steam is asked, and the run cannot be written: nothing in the database says a sync ran.
         Assert.Equal(
             (HttpStatusCode.InternalServerError, "internal_error"),
-            await browser.PostAsync($"/api/v1/linked-accounts/{account}/sync", null).RefusalAsync());
+            await browser.PostAsync($"/api/v1/linked-accounts/{account}/sync", null, TestContext.Current.CancellationToken).RefusalAsync());
         Assert.Equal(
             (HttpStatusCode.TooManyRequests, "too_many_requests"),
-            await browser.PostAsync($"/api/v1/linked-accounts/{account}/sync", null).RefusalAsync());
+            await browser.PostAsync($"/api/v1/linked-accounts/{account}/sync", null, TestContext.Current.CancellationToken).RefusalAsync());
         Assert.Single(steam.Requests);
 
         clock.Advance(TimeSpan.FromSeconds(61));
         Assert.Equal(
             (HttpStatusCode.InternalServerError, "internal_error"),
-            await browser.PostAsync($"/api/v1/linked-accounts/{account}/sync", null).RefusalAsync());
+            await browser.PostAsync($"/api/v1/linked-accounts/{account}/sync", null, TestContext.Current.CancellationToken).RefusalAsync());
         Assert.Equal(2, steam.Requests.Count);
     }
 
@@ -734,8 +734,8 @@ public sealed class SyncTests
         var gate = app.Services.GetRequiredService<SyncGate>();
         var lifetime = app.Services.GetRequiredService<IHostApplicationLifetime>();
 
-        var request = browser.PostAsync($"/api/v1/linked-accounts/{account}/sync", null);
-        await reached.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        var request = browser.PostAsync($"/api/v1/linked-accounts/{account}/sync", null, TestContext.Current.CancellationToken);
+        await reached.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         lifetime.StopApplication();
 
         // Whoever was waiting gets no answer, the log no error, and the account is free again: once the
@@ -756,13 +756,13 @@ public sealed class SyncTests
         Assert.Equal(1, await TurnAsync(app));
         steam.Unreachable = true;
         clock.Advance(TimeSpan.FromMinutes(2));
-        await browser.PostAsync($"/api/v1/linked-accounts/{account}/sync", null);
+        await browser.PostAsync($"/api/v1/linked-accounts/{account}/sync", null, TestContext.Current.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.NoContent, await browser.DeleteAsync($"/api/v1/linked-accounts/{account}").StatusAsync());
+        Assert.Equal(HttpStatusCode.NoContent, await browser.DeleteAsync($"/api/v1/linked-accounts/{account}", TestContext.Current.CancellationToken).StatusAsync());
 
         await using var scope = app.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
-        Assert.Equal((0, 0, 0), (await db.SyncRuns.CountAsync(), await db.RawSnapshots.CountAsync(), await db.LinkedAccounts.CountAsync()));
+        Assert.Equal((0, 0, 0), (await db.SyncRuns.CountAsync(cancellationToken: TestContext.Current.CancellationToken), await db.RawSnapshots.CountAsync(cancellationToken: TestContext.Current.CancellationToken), await db.LinkedAccounts.CountAsync(cancellationToken: TestContext.Current.CancellationToken)));
         Assert.Empty(await DueAsync(app));
     }
 
@@ -787,7 +787,7 @@ public sealed class SyncTests
         covers.Empty(account);
         covers.Empty(account);
 
-        Assert.Equal(HttpStatusCode.NoContent, await browser.DeleteAsync($"/api/v1/linked-accounts/{account}").StatusAsync());
+        Assert.Equal(HttpStatusCode.NoContent, await browser.DeleteAsync($"/api/v1/linked-accounts/{account}", TestContext.Current.CancellationToken).StatusAsync());
 
         Assert.Null(syncs.TriedAt((account, SyncTrigger.Manual)));
         Assert.Null(syncs.TriedAt((account, SyncTrigger.Scheduled)));
@@ -806,7 +806,7 @@ public sealed class SyncTests
 
         Assert.Equal(1, app.Logs.Count("library sync: nothing can be scheduled for now"));
         using var client = app.CreateClient();
-        Assert.Equal(HttpStatusCode.OK, await client.GetAsync("/healthz").StatusAsync());
+        Assert.Equal(HttpStatusCode.OK, await client.GetAsync("/healthz", TestContext.Current.CancellationToken).StatusAsync());
     }
 
     [Fact]
@@ -818,7 +818,7 @@ public sealed class SyncTests
         using var migration = new HeldMigration();
         await using var app = TestApp.Create(Debug, services => services.AddSingleton<ISchemaMigrator>(migration));
         using var client = app.CreateClient();
-        var connecting = client.GetAsync("/api/v1/config");
+        var connecting = client.GetAsync("/api/v1/config", TestContext.Current.CancellationToken);
         await migration.EnteredAsync();
 
         Assert.Equal(0, await TurnAsync(app));
@@ -839,7 +839,7 @@ public sealed class SyncTests
         using var migration = new HeldMigration();
         await using var app = TestApp.Create(services: services => services.AddSingleton<ISchemaMigrator>(migration));
         using var client = app.CreateClient();
-        var connecting = client.GetAsync("/api/v1/config");
+        var connecting = client.GetAsync("/api/v1/config", TestContext.Current.CancellationToken);
         await migration.EnteredAsync();
 
         Assert.Equal(0, await TurnAsync(app));
@@ -869,7 +869,7 @@ public sealed class SyncTests
         // The pause after a failed migration is over: a request connects, held in its migration.
         clock.Advance(TimeSpan.FromMinutes(2));
         using var client = app.CreateClient();
-        var connecting = client.GetAsync("/api/v1/config");
+        var connecting = client.GetAsync("/api/v1/config", TestContext.Current.CancellationToken);
         await migration.EnteredAsync();
         Assert.Equal(0, await TurnAsync(app));
         Assert.Equal(1, app.Logs.Count("nothing can be scheduled for now"));
@@ -919,7 +919,7 @@ public sealed class SyncTests
             return release.Task;
         };
         var turn = TurnAsync(app);
-        await reached.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await reached.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         Assert.Equal((true, null, null, null, null), await SyncStateAsync(browser));
         release.SetResult();
         Assert.Equal(1, await turn);
@@ -932,20 +932,20 @@ public sealed class SyncTests
         // Steam away: the last run says why, and the library is as fresh as it was.
         steam.Unreachable = true;
         clock.Advance(TimeSpan.FromMinutes(2));
-        await browser.PostAsync($"/api/v1/linked-accounts/{account}/sync", null);
+        await browser.PostAsync($"/api/v1/linked-accounts/{account}/sync", null, TestContext.Current.CancellationToken);
         Assert.Equal((false, "manual", "failed", "unavailable", read), await SyncStateAsync(browser));
 
         // Nothing visible is not a success either.
         steam.Unreachable = false;
         steam.Body = Library();
         clock.Advance(TimeSpan.FromMinutes(2));
-        await browser.PostAsync($"/api/v1/linked-accounts/{account}/sync", null);
+        await browser.PostAsync($"/api/v1/linked-accounts/{account}/sync", null, TestContext.Current.CancellationToken);
         Assert.Equal((false, "manual", "nothing_visible", null, read), await SyncStateAsync(browser));
 
         // Read again.
         steam.Body = Library((620, "Portal 2", 150));
         clock.Advance(TimeSpan.FromMinutes(2));
-        await browser.PostAsync($"/api/v1/linked-accounts/{account}/sync", null);
+        await browser.PostAsync($"/api/v1/linked-accounts/{account}/sync", null, TestContext.Current.CancellationToken);
         Assert.Equal((false, "manual", "succeeded", null, clock.Now), await SyncStateAsync(browser));
     }
 

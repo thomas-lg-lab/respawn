@@ -32,7 +32,7 @@ public sealed class MigrationTests
 
         // Written as each schema knows them, not through today's model: a column added later must not
         // reach back into this test.
-        await migrator.MigrateAsync("20261116235339_Games");
+        await migrator.MigrateAsync("20261116235339_Games", TestContext.Current.CancellationToken);
 
         // Two accounts of the instance, each with a Steam account; both own Portal 2 and Portal.
         var (first, second) = (Guid.CreateVersion7(), Guid.CreateVersion7());
@@ -42,7 +42,7 @@ public sealed class MigrationTests
                 $"""
                 INSERT INTO games.linked_accounts (id, owner_id, source, external_id, display_name, linked_at)
                 VALUES ({account}, {Guid.CreateVersion7()}, {Steam}, {steamId}, 'Before', {Day(1)})
-                """);
+                """, cancellationToken: TestContext.Current.CancellationToken);
         }
 
         var (portal2Game, portalGame) = (Guid.CreateVersion7(), Guid.CreateVersion7());
@@ -50,12 +50,12 @@ public sealed class MigrationTests
         foreach (var (game, entry, appId, name) in new[] { (portal2Game, portal2, "620", "Portal 2"), (portalGame, portal, "400", "Portal") })
         {
             await db.Database.ExecuteSqlAsync(
-                $"INSERT INTO games.games (id, name, name_source_entry_id, created_at) VALUES ({game}, {name}, {entry}, {Day(1)})");
+                $"INSERT INTO games.games (id, name, name_source_entry_id, created_at) VALUES ({game}, {name}, {entry}, {Day(1)})", cancellationToken: TestContext.Current.CancellationToken);
             await db.Database.ExecuteSqlAsync(
                 $"""
                 INSERT INTO games.store_entries (id, game_id, source, external_id, name, created_at)
                 VALUES ({entry}, {game}, {Steam}, {appId}, {name}, {Day(1)})
-                """);
+                """, cancellationToken: TestContext.Current.CancellationToken);
         }
 
         // The readings as they were recorded then: every zero a store said kept as a known total.
@@ -79,50 +79,50 @@ public sealed class MigrationTests
         await OwnershipAsync(db, second, portal, sixth, 1800, Day(6), unlistedSince: null);
 
         // Sync: a game taken out comes back, flagged as missing since the same date.
-        await migrator.MigrateAsync("20261118143759_Sync");
+        await migrator.MigrateAsync("20261118143759_Sync", TestContext.Current.CancellationToken);
         await db.Database.ExecuteSqlAsync(
             $"""
             INSERT INTO games.sync_runs (id, linked_account_id, trigger, started_at, finished_at, outcome, snapshot_id)
             VALUES ({Guid.CreateVersion7()}, {first}, 'scheduled', {Day(5)}, {Day(5)}, 'succeeded', {day5})
-            """);
+            """, cancellationToken: TestContext.Current.CancellationToken);
 
         // A cover its store said the place of, then kept as a file.
-        await migrator.MigrateAsync("20261126151948_KeptImages");
+        await migrator.MigrateAsync("20261126151948_KeptImages", TestContext.Current.CancellationToken);
         await db.Database.ExecuteSqlAsync(
-            $"UPDATE games.store_entries SET cover_path = '620/library_600x900.jpg', cover_asked_at = {Day(6)} WHERE id = {portal2}");
+            $"UPDATE games.store_entries SET cover_path = '620/library_600x900.jpg', cover_asked_at = {Day(6)} WHERE id = {portal2}", cancellationToken: TestContext.Current.CancellationToken);
         await db.Database.ExecuteSqlAsync(
             $"""
             INSERT INTO games.images (game_id, kind, source, key, content_type, checked_at)
             VALUES ({portal2Game}, 'cover', {Steam}, '620-0123456789abcdef', 'image/jpeg', {Day(6)})
-            """);
+            """, cancellationToken: TestContext.Current.CancellationToken);
 
         // IGDB asked about both games: it knows Portal 2 and not Portal.
-        await migrator.MigrateAsync("20261127091615_IgdbGameData");
+        await migrator.MigrateAsync("20261127091615_IgdbGameData", TestContext.Current.CancellationToken);
         await db.Database.ExecuteSqlAsync(
             $"""
             INSERT INTO games.igdb_games (igdb_id, name, genres, themes, read_at)
             VALUES (72, 'Portal 2', ARRAY['Puzzle'], ARRAY['Science fiction'], {Day(6)})
-            """);
-        await db.Database.ExecuteSqlAsync($"UPDATE games.store_entries SET igdb_id = 72, igdb_asked_at = {Day(6)} WHERE id = {portal2}");
-        await db.Database.ExecuteSqlAsync($"UPDATE games.store_entries SET igdb_asked_at = {Day(6)} WHERE id = {portal}");
+            """, cancellationToken: TestContext.Current.CancellationToken);
+        await db.Database.ExecuteSqlAsync($"UPDATE games.store_entries SET igdb_id = 72, igdb_asked_at = {Day(6)} WHERE id = {portal2}", cancellationToken: TestContext.Current.CancellationToken);
+        await db.Database.ExecuteSqlAsync($"UPDATE games.store_entries SET igdb_asked_at = {Day(6)} WHERE id = {portal}", cancellationToken: TestContext.Current.CancellationToken);
 
         // IgdbReleaseAndSimilar: the game IGDB knows is due again, dated long ago; the other is not.
-        await migrator.MigrateAsync("20261127230333_IgdbReleaseAndSimilar");
+        await migrator.MigrateAsync("20261127230333_IgdbReleaseAndSimilar", TestContext.Current.CancellationToken);
         Assert.Equal([LongAgo, Day(6)], await IgdbAskedAtAsync(db, portal2, portal));
         Assert.Equal(
             ["0"],
-            await db.Database.SqlQuery<string>($"SELECT cardinality(\"similar\")::text AS \"Value\" FROM games.igdb_games").ToListAsync());
+            await db.Database.SqlQuery<string>($"SELECT cardinality(\"similar\")::text AS \"Value\" FROM games.igdb_games").ToListAsync(cancellationToken: TestContext.Current.CancellationToken));
 
         // Its next turn read it again, with what it says now.
-        await db.Database.ExecuteSqlAsync($"UPDATE games.store_entries SET igdb_asked_at = {Day(7)} WHERE id = {portal2}");
+        await db.Database.ExecuteSqlAsync($"UPDATE games.store_entries SET igdb_asked_at = {Day(7)} WHERE id = {portal2}", cancellationToken: TestContext.Current.CancellationToken);
         await db.Database.ExecuteSqlAsync(
-            $"UPDATE games.igdb_games SET released_on = DATE '2011-04-19', \"similar\" = ARRAY[71]::bigint[], read_at = {Day(7)}");
+            $"UPDATE games.igdb_games SET released_on = DATE '2011-04-19', \"similar\" = ARRAY[71]::bigint[], read_at = {Day(7)}", cancellationToken: TestContext.Current.CancellationToken);
 
         // Heroes: due again for its artworks, which are not known yet.
-        await migrator.MigrateAsync("20261129145304_Heroes");
+        await migrator.MigrateAsync("20261129145304_Heroes", TestContext.Current.CancellationToken);
         Assert.Equal([LongAgo, Day(6)], await IgdbAskedAtAsync(db, portal2, portal));
 
-        await migrator.MigrateAsync();
+        await migrator.MigrateAsync(cancellationToken: TestContext.Current.CancellationToken);
         Guid[] readings = [day1, day2, day4, day5, third, sixth];
 
         // KnownZeros: the zeros that said nothing are no longer known totals; the one of a game never
@@ -137,12 +137,12 @@ public sealed class MigrationTests
                 (sixth, portal2, 600L, 600L), (sixth, portal, 1800L, 1800L),
             ],
             [
-                .. (await db.Observations.AsNoTracking().ToListAsync())
+                .. (await db.Observations.AsNoTracking().ToListAsync(cancellationToken: TestContext.Current.CancellationToken))
                     .OrderBy(o => Array.IndexOf(readings, o.SnapshotId))
                     .ThenBy(o => o.StoreEntryId == portal)
                     .Select(o => (o.SnapshotId, o.StoreEntryId, o.PlaytimeSeconds, o.KnownPlaytimeSeconds)),
             ]);
-        Assert.Equal(6, await db.RawSnapshots.CountAsync());
+        Assert.Equal(6, await db.RawSnapshots.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
 
         // PlaytimeGains: what each reading gained over the one before it, from the totals KnownZeros
         // left; on the day of the last session when the store said it fell between the two.
@@ -154,7 +154,7 @@ public sealed class MigrationTests
                 (sixth, portal2, second, new DateOnly(2026, 11, 6), 600L),
             ],
             [
-                .. (await db.PlaytimeGains.AsNoTracking().ToListAsync())
+                .. (await db.PlaytimeGains.AsNoTracking().ToListAsync(cancellationToken: TestContext.Current.CancellationToken))
                     .Select(g => (g.SnapshotId, g.StoreEntryId, g.LinkedAccountId, g.Day, g.Seconds))
                     .OrderBy(g => g.Day).ThenBy(g => g.Seconds),
             ]);
@@ -169,22 +169,22 @@ public sealed class MigrationTests
                 (second, portal, 1800L, null, null, Day(6)),
             ],
             [
-                .. (await db.Ownerships.AsNoTracking().ToListAsync())
+                .. (await db.Ownerships.AsNoTracking().ToListAsync(cancellationToken: TestContext.Current.CancellationToken))
                     .OrderBy(o => o.LinkedAccountId != first).ThenBy(o => o.StoreEntryId == portal)
                     .Select(o => (o.LinkedAccountId, o.StoreEntryId, o.PlaytimeSeconds, o.UnlistedSince, o.MissingSince, o.AsOf)),
             ]);
-        var run = await db.SyncRuns.AsNoTracking().SingleAsync();
+        var run = await db.SyncRuns.AsNoTracking().SingleAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal((first, day5, false), (run.LinkedAccountId, run.SnapshotId, run.OwnCredential));
 
         // The kept cover is the game's own; the cover's place and what IGDB said are still there, and
         // the artworks are to be read.
-        var image = await db.Images.AsNoTracking().SingleAsync();
+        var image = await db.Images.AsNoTracking().SingleAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal((portal2Game, "cover", "", "620-0123456789abcdef"), (image.GameId, image.Kind, image.Slot, image.Key));
-        var entries = await db.StoreEntries.AsNoTracking().OrderBy(e => e.ExternalId).ToListAsync();
+        var entries = await db.StoreEntries.AsNoTracking().OrderBy(e => e.ExternalId).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(
             [("400", null, null, Day(6), (string?)null), ("620", "620/library_600x900.jpg", 72L, LongAgo, null)],
             entries.Select(e => (e.ExternalId, e.CoverPath, e.IgdbId, e.IgdbAskedAt, e.HeroPath)).ToArray());
-        var igdb = await db.IgdbGames.AsNoTracking().SingleAsync();
+        var igdb = await db.IgdbGames.AsNoTracking().SingleAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(
             ((DateOnly?)new DateOnly(2011, 4, 19), 71L, false, (string?)null),
             (igdb.ReleasedOn, Assert.Single(igdb.Similar), igdb.ArtworksRead, igdb.ArtworkImageId));
@@ -196,13 +196,13 @@ public sealed class MigrationTests
             $"""
             INSERT INTO games.images (game_id, kind, slot, source, key, content_type, checked_at)
             VALUES ({portal2Game}, 'cover', {Steam}, {Steam}, '620-0123456789abcdef', 'image/jpeg', {Day(6)})
-            """);
-        await migrator.MigrateAsync("20261116235339_Games");
+            """, cancellationToken: TestContext.Current.CancellationToken);
+        await migrator.MigrateAsync("20261116235339_Games", TestContext.Current.CancellationToken);
         Assert.Equal(
             [(portal, Day(3))],
             (await db.Database.SqlQuery<Unlisted>(
                 $"SELECT store_entry_id AS \"Entry\", unlisted_since AS \"Since\" FROM games.ownerships WHERE unlisted_since IS NOT NULL")
-                .ToListAsync())
+                .ToListAsync(cancellationToken: TestContext.Current.CancellationToken))
                 .Select(row => (row.Entry, row.Since)));
     }
 

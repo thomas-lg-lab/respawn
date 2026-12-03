@@ -20,10 +20,10 @@ public sealed class HistoryTests
     {
         await using var app = await StartAsync();
         using var browser = app.Browser();
-        Assert.Equal((HttpStatusCode.Unauthorized, "not_signed_in"), await browser.GetAsync("/api/v1/library/history").RefusalAsync());
+        Assert.Equal((HttpStatusCode.Unauthorized, "not_signed_in"), await browser.GetAsync("/api/v1/library/history", TestContext.Current.CancellationToken).RefusalAsync());
 
         await browser.RegisterAsync();
-        var history = await browser.GetAsync("/api/v1/library/history").JsonAsync();
+        var history = await browser.GetAsync("/api/v1/library/history", TestContext.Current.CancellationToken).JsonAsync();
         Assert.Equal(JsonValueKind.Null, history.GetProperty("tracking_since").ValueKind);
         Assert.Empty(history.GetProperty("days").EnumerateArray());
     }
@@ -58,7 +58,7 @@ public sealed class HistoryTests
         Assert.Equal(Day(1), await SinceAsync(browser));
         Assert.Equal(
             Day(1),
-            (await browser.GetAsync("/api/v1/library/stats").JsonAsync()).GetProperty("tracking_since").GetDateTimeOffset());
+            (await browser.GetAsync("/api/v1/library/stats", TestContext.Current.CancellationToken).JsonAsync()).GetProperty("tracking_since").GetDateTimeOffset());
     }
 
     [Fact]
@@ -169,7 +169,7 @@ public sealed class HistoryTests
                 join entry in db.StoreEntries on observation.StoreEntryId equals entry.Id
                 where entry.ExternalId == "400"
                 orderby snapshot.TakenAt
-                select observation.KnownPlaytimeSeconds).ToArrayAsync());
+                select observation.KnownPlaytimeSeconds).ToArrayAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -214,7 +214,7 @@ public sealed class HistoryTests
         await using var scope = app.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
         var portal2 = (await GamesAsync(app))["620"];
-        await db.StoreEntries.Where(e => e.ExternalId == "621").ExecuteUpdateAsync(entry => entry.SetProperty(e => e.GameId, portal2));
+        await db.StoreEntries.Where(e => e.ExternalId == "621").ExecuteUpdateAsync(entry => entry.SetProperty(e => e.GameId, portal2), cancellationToken: TestContext.Current.CancellationToken);
 
         // Each entry counts from its own total: the two accounts are never compared with each other.
         await RecordAsync(app, one.Id, Day(2), ("620", "Portal 2", 100), ("621", "Portal 2", 15));
@@ -268,7 +268,7 @@ public sealed class HistoryTests
         var reading = new LibraryReading(
             "owned-games", Day(3), "{}", [new OwnedItem("620", "Portal 2", TimeSpan.FromMinutes(100), LastPlayedAt: null)], Complete: true);
         await UseAsync(app, library => library.RecordLibraryAsync(account.Id, reading, default));
-        Assert.Equal(HttpStatusCode.NoContent, await browser.DeleteAsync($"/api/v1/library/games/{games["400"]}").StatusAsync());
+        Assert.Equal(HttpStatusCode.NoContent, await browser.DeleteAsync($"/api/v1/library/games/{games["400"]}", TestContext.Current.CancellationToken).StatusAsync());
 
         Assert.Equal([(Date(2), games["620"], 600L)], await DaysAsync(browser));
         Assert.Equal(600L, await YearSecondsAsync(browser));
@@ -277,7 +277,7 @@ public sealed class HistoryTests
         Assert.Equal(Day(1), await SinceAsync(browser));
 
         // Put back, it counts again.
-        Assert.Equal(HttpStatusCode.NoContent, await browser.PutAsync($"/api/v1/library/games/{games["400"]}", null).StatusAsync());
+        Assert.Equal(HttpStatusCode.NoContent, await browser.PutAsync($"/api/v1/library/games/{games["400"]}", null, TestContext.Current.CancellationToken).StatusAsync());
         Assert.Equal([(Date(2), games["400"], 1800L), (Date(2), games["620"], 600L)], await DaysAsync(browser));
         Assert.Equal(2400L, await YearSecondsAsync(browser));
     }
@@ -326,7 +326,7 @@ public sealed class HistoryTests
         {
             Assert.Equal(
                 (HttpStatusCode.UnprocessableEntity, "invalid_request"),
-                await browser.GetAsync("/api/v1/library/history" + query).RefusalAsync());
+                await browser.GetAsync("/api/v1/library/history" + query, TestContext.Current.CancellationToken).RefusalAsync());
         }
     }
 

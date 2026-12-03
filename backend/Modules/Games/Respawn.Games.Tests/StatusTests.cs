@@ -28,7 +28,7 @@ public sealed class StatusTests
         Assert.Equal((null, null, null), Status(await GameAsync(browser, portal)));
         Assert.Equal(JsonValueKind.Null, (await LibraryGameAsync(browser, portal)).GetProperty("status").ValueKind);
 
-        var set = await browser.PutAsJsonAsync($"/api/v1/games/{portal}/status", new { status = "finished" }).JsonAsync();
+        var set = await browser.PutAsJsonAsync($"/api/v1/games/{portal}/status", new { status = "finished" }, cancellationToken: TestContext.Current.CancellationToken).JsonAsync();
         Assert.Equal(("finished", "hand"), (Status(set).Value, Status(set).SetBy));
         Assert.Equal(JsonValueKind.Null, set.GetProperty("endless_since").ValueKind);
         Assert.Equal(Status(set), Status(await GameAsync(browser, portal)));
@@ -37,10 +37,10 @@ public sealed class StatusTests
         // The same status again is no change: it keeps its date. Another one is set from now.
         Assert.Equal(Now, Status(set).Since);
         clock.Advance(TimeSpan.FromHours(1));
-        var again = await browser.PutAsJsonAsync($"/api/v1/games/{portal}/status", new { status = "finished" }).JsonAsync();
+        var again = await browser.PutAsJsonAsync($"/api/v1/games/{portal}/status", new { status = "finished" }, cancellationToken: TestContext.Current.CancellationToken).JsonAsync();
         Assert.Equal(Status(set), Status(again));
         clock.Advance(TimeSpan.FromHours(1));
-        var dropped = await browser.PutAsJsonAsync($"/api/v1/games/{portal}/status", new { status = "dropped" }).JsonAsync();
+        var dropped = await browser.PutAsJsonAsync($"/api/v1/games/{portal}/status", new { status = "dropped" }, cancellationToken: TestContext.Current.CancellationToken).JsonAsync();
         Assert.Equal(("dropped", "hand", clock.Now), Status(dropped));
 
         // Another account that owns the same game sees none.
@@ -51,7 +51,7 @@ public sealed class StatusTests
         // Taken away, twice: the second changes nothing.
         foreach (var _ in new[] { 1, 2 })
         {
-            Assert.Equal((null, null, null), Status(await browser.DeleteAsync($"/api/v1/games/{portal}/status").JsonAsync()));
+            Assert.Equal((null, null, null), Status(await browser.DeleteAsync($"/api/v1/games/{portal}/status", TestContext.Current.CancellationToken).JsonAsync()));
         }
 
         Assert.Equal((null, null, null), Status(await GameAsync(browser, portal)));
@@ -66,22 +66,22 @@ public sealed class StatusTests
         var portal = (await ReadAsync(app, browser))["Portal"];
         var earlier = Now.AddDays(-3);
 
-        var back = await browser.PutAsJsonAsync($"/api/v1/games/{portal}/status", new { status = "to_play", since = earlier }).JsonAsync();
+        var back = await browser.PutAsJsonAsync($"/api/v1/games/{portal}/status", new { status = "to_play", since = earlier }, cancellationToken: TestContext.Current.CancellationToken).JsonAsync();
         Assert.Equal(("to_play", "hand", earlier), Status(back));
         Assert.Equal(("to_play", "hand", earlier), Status(await GameAsync(browser, portal)));
 
         // A date with an offset is kept as the same moment.
         var shifted = await browser.PutAsJsonAsync(
-            $"/api/v1/games/{portal}/status", new { status = "playing", since = earlier.ToOffset(TimeSpan.FromHours(-5)) }).JsonAsync();
+            $"/api/v1/games/{portal}/status", new { status = "playing", since = earlier.ToOffset(TimeSpan.FromHours(-5)) }, cancellationToken: TestContext.Current.CancellationToken).JsonAsync();
         Assert.Equal(("playing", "hand", earlier), Status(shifted));
 
         // A date to come is taken as now; one before 1970 is refused.
-        var later = await browser.PutAsJsonAsync($"/api/v1/games/{portal}/status", new { status = "paused", since = Now.AddDays(3) }).JsonAsync();
+        var later = await browser.PutAsJsonAsync($"/api/v1/games/{portal}/status", new { status = "paused", since = Now.AddDays(3) }, cancellationToken: TestContext.Current.CancellationToken).JsonAsync();
         Assert.Equal(("paused", "hand", Now), Status(later));
         Assert.Equal(
             HttpStatusCode.UnprocessableEntity,
             await browser.PutAsJsonAsync(
-                $"/api/v1/games/{portal}/status", new { status = "dropped", since = DateTimeOffset.UnixEpoch.AddSeconds(-1) }).StatusAsync());
+                $"/api/v1/games/{portal}/status", new { status = "dropped", since = DateTimeOffset.UnixEpoch.AddSeconds(-1) }, cancellationToken: TestContext.Current.CancellationToken).StatusAsync());
     }
 
     [Fact]
@@ -110,17 +110,17 @@ public sealed class StatusTests
         Assert.Equal(("paused", "play", portal2Last.AddDays(30)), Status(await LibraryGameAsync(browser, portal2)));
 
         // A status set by hand wins over the sessions; taken away, the sessions' comes straight back.
-        var finished = await browser.PutAsJsonAsync($"/api/v1/games/{halfLife2}/status", new { status = "finished" }).JsonAsync();
+        var finished = await browser.PutAsJsonAsync($"/api/v1/games/{halfLife2}/status", new { status = "finished" }, cancellationToken: TestContext.Current.CancellationToken).JsonAsync();
         Assert.Equal(("finished", "hand"), (Status(finished).Value, Status(finished).SetBy));
         Assert.Equal("finished", Status(await LibraryGameAsync(browser, halfLife2)).Value);
         Assert.Equal(
             ("paused", "play", halfLife2Last.AddDays(30)),
-            Status(await browser.DeleteAsync($"/api/v1/games/{halfLife2}/status").JsonAsync()));
+            Status(await browser.DeleteAsync($"/api/v1/games/{halfLife2}/status", TestContext.Current.CancellationToken).JsonAsync()));
 
         // The no-end mark leaves the sessions' status as it is.
         Assert.Equal(
             ("paused", "play", halfLife2Last.AddDays(30)),
-            Status(await browser.PutAsync($"/api/v1/games/{halfLife2}/endless", null).JsonAsync()));
+            Status(await browser.PutAsync($"/api/v1/games/{halfLife2}/endless", null, TestContext.Current.CancellationToken).JsonAsync()));
 
         // An account that does not own the game has no session of it, so no status from play.
         TestDatabase.OpenRegistration();
@@ -138,7 +138,7 @@ public sealed class StatusTests
 
         foreach (var status in new[] { "to_play", "playing", "paused", "finished", "dropped" })
         {
-            var set = await browser.PutAsJsonAsync($"/api/v1/games/{portal2}/status", new { status }).JsonAsync();
+            var set = await browser.PutAsJsonAsync($"/api/v1/games/{portal2}/status", new { status }, cancellationToken: TestContext.Current.CancellationToken).JsonAsync();
             Assert.Equal(status, Status(set).Value);
         }
 
@@ -146,7 +146,7 @@ public sealed class StatusTests
         {
             Assert.Equal(
                 HttpStatusCode.UnprocessableEntity,
-                await browser.PutAsJsonAsync($"/api/v1/games/{portal2}/status", body).StatusAsync());
+                await browser.PutAsJsonAsync($"/api/v1/games/{portal2}/status", body, cancellationToken: TestContext.Current.CancellationToken).StatusAsync());
         }
 
         Assert.Equal("dropped", Status(await GameAsync(browser, portal2)).Value);
@@ -160,13 +160,13 @@ public sealed class StatusTests
         // Portal, never launched: no session gives it a status.
         var portal = (await ReadAsync(app, browser))["Portal"];
 
-        var marked = await browser.PutAsync($"/api/v1/games/{portal}/endless", null).JsonAsync();
+        var marked = await browser.PutAsync($"/api/v1/games/{portal}/endless", null, TestContext.Current.CancellationToken).JsonAsync();
         var since = marked.GetProperty("endless_since").GetDateTimeOffset();
         Assert.Equal((null, null, null), Status(marked));
 
         // Said again, it keeps its date; a status set meanwhile leaves it as it is.
-        Assert.Equal(since, (await browser.PutAsync($"/api/v1/games/{portal}/endless", null).JsonAsync()).GetProperty("endless_since").GetDateTimeOffset());
-        var playing = await browser.PutAsJsonAsync($"/api/v1/games/{portal}/status", new { status = "playing" }).JsonAsync();
+        Assert.Equal(since, (await browser.PutAsync($"/api/v1/games/{portal}/endless", null, TestContext.Current.CancellationToken).JsonAsync()).GetProperty("endless_since").GetDateTimeOffset());
+        var playing = await browser.PutAsJsonAsync($"/api/v1/games/{portal}/status", new { status = "playing" }, cancellationToken: TestContext.Current.CancellationToken).JsonAsync();
         Assert.Equal(since, playing.GetProperty("endless_since").GetDateTimeOffset());
         Assert.Equal(since, (await GameAsync(browser, portal)).GetProperty("endless_since").GetDateTimeOffset());
         Assert.Equal(since, (await LibraryGameAsync(browser, portal)).GetProperty("endless_since").GetDateTimeOffset());
@@ -174,7 +174,7 @@ public sealed class StatusTests
         // Taken back, twice; the status stays.
         foreach (var _ in new[] { 1, 2 })
         {
-            var back = await browser.DeleteAsync($"/api/v1/games/{portal}/endless").JsonAsync();
+            var back = await browser.DeleteAsync($"/api/v1/games/{portal}/endless", TestContext.Current.CancellationToken).JsonAsync();
             Assert.Equal(JsonValueKind.Null, back.GetProperty("endless_since").ValueKind);
             Assert.Equal("playing", Status(back).Value);
         }
@@ -191,15 +191,15 @@ public sealed class StatusTests
         var portal = (await ReadAsync(app, browser))["Portal"];
         Assert.Equal(JsonValueKind.Null, (await GameAsync(browser, portal)).GetProperty("favourite_since").ValueKind);
 
-        var loved = await browser.PutAsync($"/api/v1/games/{portal}/favourite", null).JsonAsync();
+        var loved = await browser.PutAsync($"/api/v1/games/{portal}/favourite", null, TestContext.Current.CancellationToken).JsonAsync();
         var since = loved.GetProperty("favourite_since").GetDateTimeOffset();
         Assert.Equal(Now, since);
         Assert.Equal((null, null, null), Status(loved));
 
         // Said again, it keeps its date; a status and an endless mark set meanwhile leave it as it is.
-        Assert.Equal(since, (await browser.PutAsync($"/api/v1/games/{portal}/favourite", null).JsonAsync()).GetProperty("favourite_since").GetDateTimeOffset());
-        await browser.PutAsync($"/api/v1/games/{portal}/endless", null);
-        var dropped = await browser.PutAsJsonAsync($"/api/v1/games/{portal}/status", new { status = "dropped" }).JsonAsync();
+        Assert.Equal(since, (await browser.PutAsync($"/api/v1/games/{portal}/favourite", null, TestContext.Current.CancellationToken).JsonAsync()).GetProperty("favourite_since").GetDateTimeOffset());
+        await browser.PutAsync($"/api/v1/games/{portal}/endless", null, TestContext.Current.CancellationToken);
+        var dropped = await browser.PutAsJsonAsync($"/api/v1/games/{portal}/status", new { status = "dropped" }, cancellationToken: TestContext.Current.CancellationToken).JsonAsync();
         Assert.Equal(since, dropped.GetProperty("favourite_since").GetDateTimeOffset());
         Assert.Equal(since, (await GameAsync(browser, portal)).GetProperty("favourite_since").GetDateTimeOffset());
         Assert.Equal(since, (await LibraryGameAsync(browser, portal)).GetProperty("favourite_since").GetDateTimeOffset());
@@ -207,7 +207,7 @@ public sealed class StatusTests
         // Taken back, twice; the status and the mark stay.
         foreach (var _ in new[] { 1, 2 })
         {
-            var back = await browser.DeleteAsync($"/api/v1/games/{portal}/favourite").JsonAsync();
+            var back = await browser.DeleteAsync($"/api/v1/games/{portal}/favourite", TestContext.Current.CancellationToken).JsonAsync();
             Assert.Equal(JsonValueKind.Null, back.GetProperty("favourite_since").ValueKind);
             Assert.Equal("dropped", Status(back).Value);
             Assert.Equal(JsonValueKind.String, back.GetProperty("endless_since").ValueKind);
@@ -217,14 +217,14 @@ public sealed class StatusTests
 
         // Put back as an earlier read gave it, with its date; a date to come is now, one before 1970 refused.
         var earlier = Now.AddDays(-40);
-        var putBack = await browser.PutAsJsonAsync($"/api/v1/games/{portal}/favourite", new { since = earlier }).JsonAsync();
+        var putBack = await browser.PutAsJsonAsync($"/api/v1/games/{portal}/favourite", new { since = earlier }, cancellationToken: TestContext.Current.CancellationToken).JsonAsync();
         Assert.Equal(earlier, putBack.GetProperty("favourite_since").GetDateTimeOffset());
-        await browser.DeleteAsync($"/api/v1/games/{portal}/favourite");
-        var later = await browser.PutAsJsonAsync($"/api/v1/games/{portal}/favourite", new { since = Now.AddDays(3) }).JsonAsync();
+        await browser.DeleteAsync($"/api/v1/games/{portal}/favourite", TestContext.Current.CancellationToken);
+        var later = await browser.PutAsJsonAsync($"/api/v1/games/{portal}/favourite", new { since = Now.AddDays(3) }, cancellationToken: TestContext.Current.CancellationToken).JsonAsync();
         Assert.Equal(Now, later.GetProperty("favourite_since").GetDateTimeOffset());
         Assert.Equal(
             HttpStatusCode.UnprocessableEntity,
-            await browser.PutAsJsonAsync($"/api/v1/games/{portal}/favourite", new { since = new DateTimeOffset(1969, 12, 31, 0, 0, 0, TimeSpan.Zero) }).StatusAsync());
+            await browser.PutAsJsonAsync($"/api/v1/games/{portal}/favourite", new { since = new DateTimeOffset(1969, 12, 31, 0, 0, 0, TimeSpan.Zero) }, cancellationToken: TestContext.Current.CancellationToken).StatusAsync());
     }
 
     [Fact]
@@ -239,9 +239,9 @@ public sealed class StatusTests
         TestDatabase.OpenRegistration();
         using var other = app.Browser();
         await other.RegisterAsync("second@example.org");
-        await other.PutAsJsonAsync($"/api/v1/games/{portal}/status", new { status = "to_play" });
-        await other.PutAsync($"/api/v1/games/{portal}/endless", null);
-        await other.PutAsync($"/api/v1/games/{portal}/favourite", null);
+        await other.PutAsJsonAsync($"/api/v1/games/{portal}/status", new { status = "to_play" }, cancellationToken: TestContext.Current.CancellationToken);
+        await other.PutAsync($"/api/v1/games/{portal}/endless", null, TestContext.Current.CancellationToken);
+        await other.PutAsync($"/api/v1/games/{portal}/favourite", null, TestContext.Current.CancellationToken);
         var game = await GameAsync(other, portal);
         Assert.Equal("to_play", Status(game).Value);
         Assert.Equal(JsonValueKind.String, game.GetProperty("endless_since").ValueKind);
@@ -261,22 +261,22 @@ public sealed class StatusTests
 
         Assert.Equal(
             (HttpStatusCode.NotFound, "unknown_game"),
-            await browser.PutAsJsonAsync($"/api/v1/games/{unknown}/status", new { status = "finished" }).RefusalAsync());
-        Assert.Equal((HttpStatusCode.NotFound, "unknown_game"), await browser.DeleteAsync($"/api/v1/games/{unknown}/status").RefusalAsync());
-        Assert.Equal((HttpStatusCode.NotFound, "unknown_game"), await browser.PutAsync($"/api/v1/games/{unknown}/endless", null).RefusalAsync());
-        Assert.Equal((HttpStatusCode.NotFound, "unknown_game"), await browser.DeleteAsync($"/api/v1/games/{unknown}/endless").RefusalAsync());
-        Assert.Equal((HttpStatusCode.NotFound, "unknown_game"), await browser.PutAsync($"/api/v1/games/{unknown}/favourite", null).RefusalAsync());
-        Assert.Equal((HttpStatusCode.NotFound, "unknown_game"), await browser.DeleteAsync($"/api/v1/games/{unknown}/favourite").RefusalAsync());
+            await browser.PutAsJsonAsync($"/api/v1/games/{unknown}/status", new { status = "finished" }, cancellationToken: TestContext.Current.CancellationToken).RefusalAsync());
+        Assert.Equal((HttpStatusCode.NotFound, "unknown_game"), await browser.DeleteAsync($"/api/v1/games/{unknown}/status", TestContext.Current.CancellationToken).RefusalAsync());
+        Assert.Equal((HttpStatusCode.NotFound, "unknown_game"), await browser.PutAsync($"/api/v1/games/{unknown}/endless", null, TestContext.Current.CancellationToken).RefusalAsync());
+        Assert.Equal((HttpStatusCode.NotFound, "unknown_game"), await browser.DeleteAsync($"/api/v1/games/{unknown}/endless", TestContext.Current.CancellationToken).RefusalAsync());
+        Assert.Equal((HttpStatusCode.NotFound, "unknown_game"), await browser.PutAsync($"/api/v1/games/{unknown}/favourite", null, TestContext.Current.CancellationToken).RefusalAsync());
+        Assert.Equal((HttpStatusCode.NotFound, "unknown_game"), await browser.DeleteAsync($"/api/v1/games/{unknown}/favourite", TestContext.Current.CancellationToken).RefusalAsync());
 
         using var stranger = app.Browser();
         Assert.Equal(
             HttpStatusCode.Unauthorized,
-            await stranger.PutAsJsonAsync($"/api/v1/games/{portal2}/status", new { status = "finished" }).StatusAsync());
-        Assert.Equal(HttpStatusCode.Unauthorized, await stranger.DeleteAsync($"/api/v1/games/{portal2}/status").StatusAsync());
-        Assert.Equal(HttpStatusCode.Unauthorized, await stranger.PutAsync($"/api/v1/games/{portal2}/endless", null).StatusAsync());
-        Assert.Equal(HttpStatusCode.Unauthorized, await stranger.DeleteAsync($"/api/v1/games/{portal2}/endless").StatusAsync());
-        Assert.Equal(HttpStatusCode.Unauthorized, await stranger.PutAsync($"/api/v1/games/{portal2}/favourite", null).StatusAsync());
-        Assert.Equal(HttpStatusCode.Unauthorized, await stranger.DeleteAsync($"/api/v1/games/{portal2}/favourite").StatusAsync());
+            await stranger.PutAsJsonAsync($"/api/v1/games/{portal2}/status", new { status = "finished" }, cancellationToken: TestContext.Current.CancellationToken).StatusAsync());
+        Assert.Equal(HttpStatusCode.Unauthorized, await stranger.DeleteAsync($"/api/v1/games/{portal2}/status", TestContext.Current.CancellationToken).StatusAsync());
+        Assert.Equal(HttpStatusCode.Unauthorized, await stranger.PutAsync($"/api/v1/games/{portal2}/endless", null, TestContext.Current.CancellationToken).StatusAsync());
+        Assert.Equal(HttpStatusCode.Unauthorized, await stranger.DeleteAsync($"/api/v1/games/{portal2}/endless", TestContext.Current.CancellationToken).StatusAsync());
+        Assert.Equal(HttpStatusCode.Unauthorized, await stranger.PutAsync($"/api/v1/games/{portal2}/favourite", null, TestContext.Current.CancellationToken).StatusAsync());
+        Assert.Equal(HttpStatusCode.Unauthorized, await stranger.DeleteAsync($"/api/v1/games/{portal2}/favourite", TestContext.Current.CancellationToken).StatusAsync());
     }
 
     [Fact]

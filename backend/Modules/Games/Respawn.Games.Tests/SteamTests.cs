@@ -19,7 +19,7 @@ public sealed class SteamTests
         await using var app = await steam.StartAppAsync();
         var before = DateTimeOffset.UtcNow;
 
-        var reading = await Source(app).ReadLibraryAsync(SteamId, null, default);
+        var reading = await Source(app).ReadLibraryAsync(SteamId, null, TestContext.Current.CancellationToken);
 
         Assert.Equal("owned-games", reading.Kind);
         Assert.InRange(reading.TakenAt, before, DateTimeOffset.UtcNow);
@@ -48,7 +48,7 @@ public sealed class SteamTests
         var steam = new FakeSteam();
         await using var app = await steam.StartAppAsync(new() { ["Logging:LogLevel:System.Net.Http.HttpClient"] = "Trace" });
 
-        await Source(app).ReadLibraryAsync(SteamId, null, default);
+        await Source(app).ReadLibraryAsync(SteamId, null, TestContext.Current.CancellationToken);
 
         var (address, key) = Assert.Single(steam.Requests);
         Assert.Equal("https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/", address.GetLeftPart(UriPartial.Path));
@@ -88,11 +88,11 @@ public sealed class SteamTests
         var owner = (await browser.RegisterAsync().JsonAsync()).GetProperty("id").GetGuid();
         var account = await UseAsync(app, library => library.LinkAccountAsync(owner, "steam", SteamId, null, default));
 
-        var reading = await Source(app).ReadLibraryAsync(SteamId, null, default);
+        var reading = await Source(app).ReadLibraryAsync(SteamId, null, TestContext.Current.CancellationToken);
         await UseAsync(app, library => library.RecordLibraryAsync(account.Id, reading, default));
 
         Assert.Equal((null, null), (reading.Items[0].Playtime, reading.Items[0].RecentPlaytime));
-        var games = (await browser.GetAsync("/api/v1/library").JsonAsync()).GetProperty("games");
+        var games = (await browser.GetAsync("/api/v1/library", TestContext.Current.CancellationToken).JsonAsync()).GetProperty("games");
         Assert.Equal(["Portal", "Portal 2"], games.EnumerateArray().Select(game => game.GetProperty("name").GetString()));
     }
 
@@ -106,13 +106,13 @@ public sealed class SteamTests
         };
         await using var app = await steam.StartAppAsync();
 
-        var reading = await Source(app).ReadLibraryAsync(SteamId, null, default);
+        var reading = await Source(app).ReadLibraryAsync(SteamId, null, TestContext.Current.CancellationToken);
         Assert.Equal("Pokémon ポータル", Assert.Single(reading.Items).Name);
         Assert.Equal(steam.Body, reading.Payload);
 
         // Bytes that are not UTF-8 are refused, not replaced: the payload is kept as it came.
         steam.Bytes = [0x7B, 0xFF, 0xFE, 0x7D];
-        var refusal = await Assert.ThrowsAsync<SourceException>(() => Source(app).ReadLibraryAsync(SteamId, null, default));
+        var refusal = await Assert.ThrowsAsync<SourceException>(() => Source(app).ReadLibraryAsync(SteamId, null, TestContext.Current.CancellationToken));
         Assert.Equal(SourceError.Unreadable, refusal.Error);
     }
 
@@ -122,7 +122,7 @@ public sealed class SteamTests
         var steam = new FakeSteam { Bytes = new byte[(16 * 1024 * 1024) + 1] };
         await using var app = await steam.StartAppAsync();
 
-        var refusal = await Assert.ThrowsAsync<SourceException>(() => Source(app).ReadLibraryAsync(SteamId, null, default));
+        var refusal = await Assert.ThrowsAsync<SourceException>(() => Source(app).ReadLibraryAsync(SteamId, null, TestContext.Current.CancellationToken));
 
         Assert.Equal(SourceError.Unreadable, refusal.Error);
     }
@@ -133,7 +133,7 @@ public sealed class SteamTests
         var steam = new FakeSteam { Body = FakeSteam.Recorded("owned-games-private.json") };
         await using var app = await steam.StartAppAsync();
 
-        var reading = await Source(app).ReadLibraryAsync(SteamId, null, default);
+        var reading = await Source(app).ReadLibraryAsync(SteamId, null, TestContext.Current.CancellationToken);
 
         Assert.Empty(reading.Items);
         Assert.False(reading.Complete);
@@ -146,7 +146,7 @@ public sealed class SteamTests
         var steam = new FakeSteam { Body = """{"response":{"game_count":3,"games":[{"appid":620,"playtime_forever":10}]}}""" };
         await using var app = await steam.StartAppAsync();
 
-        var reading = await Source(app).ReadLibraryAsync(SteamId, null, default);
+        var reading = await Source(app).ReadLibraryAsync(SteamId, null, TestContext.Current.CancellationToken);
 
         Assert.Equal("620", Assert.Single(reading.Items).ExternalId);
         Assert.False(reading.Complete);
@@ -161,10 +161,10 @@ public sealed class SteamTests
         var owner = (await browser.RegisterAsync().JsonAsync()).GetProperty("id").GetGuid();
         var account = await UseAsync(app, library => library.LinkAccountAsync(owner, Source(app).Source, SteamId, "player", default));
 
-        var reading = await Source(app).ReadLibraryAsync(account.ExternalId, null, default);
+        var reading = await Source(app).ReadLibraryAsync(account.ExternalId, null, TestContext.Current.CancellationToken);
         await UseAsync(app, library => library.RecordLibraryAsync(account.Id, reading, default));
 
-        var games = (await browser.GetAsync("/api/v1/library?sort=playtime").JsonAsync()).GetProperty("games");
+        var games = (await browser.GetAsync("/api/v1/library?sort=playtime", TestContext.Current.CancellationToken).JsonAsync()).GetProperty("games");
         Assert.Equal(
             [("Portal 2", 1843 * 60L, (long?)95 * 60), ("Half-Life 2", 734 * 60L, null), (null, 7 * 60L, null), ("Portal", 0L, null)],
             games.EnumerateArray().Select(game => (
@@ -185,15 +185,15 @@ public sealed class SteamTests
         await using var app = await steam.StartAppAsync();
         await using var keyless = await steam.StartAppAsync(new() { ["RESPAWN_STEAM_API_KEY"] = null, ["RESPAWN_STEAM_API_KEY_FILE"] = nowhere });
 
-        await Source(app).ReadLibraryAsync(SteamId, null, default);
-        await Source(app).ReadLibraryAsync(SteamId, Own, default);
+        await Source(app).ReadLibraryAsync(SteamId, null, TestContext.Current.CancellationToken);
+        await Source(app).ReadLibraryAsync(SteamId, Own, TestContext.Current.CancellationToken);
         // An instance without a key of its own reads with the one it is handed.
-        await Source(keyless).ReadLibraryAsync(SteamId, Own + "\n", default);
+        await Source(keyless).ReadLibraryAsync(SteamId, Own + "\n", TestContext.Current.CancellationToken);
 
         Assert.Equal([FakeSteam.Key, Own, Own], steam.Requests.Select(request => request.Key));
 
         // What cannot be a key is not sent anywhere, and the instance's is not used in its place.
-        var refusal = await Assert.ThrowsAsync<SourceException>(() => Source(app).ReadLibraryAsync(SteamId, "not a key\r\nx-other: header", default));
+        var refusal = await Assert.ThrowsAsync<SourceException>(() => Source(app).ReadLibraryAsync(SteamId, "not a key\r\nx-other: header", TestContext.Current.CancellationToken));
         Assert.Equal(SourceError.NotConfigured, refusal.Error);
         Assert.DoesNotContain("x-other", refusal.ToString(), StringComparison.Ordinal);
         Assert.Equal(3, steam.Requests.Count);
@@ -206,7 +206,7 @@ public sealed class SteamTests
         var nowhere = Path.Combine(Path.GetTempPath(), $"respawn-no-steam-key-{Guid.NewGuid():N}");
         await using var app = await steam.StartAppAsync(new() { ["RESPAWN_STEAM_API_KEY"] = null, ["RESPAWN_STEAM_API_KEY_FILE"] = nowhere });
 
-        var refusal = await Assert.ThrowsAsync<SourceException>(() => Source(app).ReadLibraryAsync(SteamId, null, default));
+        var refusal = await Assert.ThrowsAsync<SourceException>(() => Source(app).ReadLibraryAsync(SteamId, null, TestContext.Current.CancellationToken));
 
         Assert.Equal(SourceError.NotConfigured, refusal.Error);
         Assert.Empty(steam.Requests);
@@ -222,7 +222,7 @@ public sealed class SteamTests
         var steam = new FakeSteam();
         await using var app = await steam.StartAppAsync(new() { ["RESPAWN_STEAM_API_KEY"] = null, ["RESPAWN_STEAM_API_KEY_FILE"] = file });
 
-        var refusal = await Assert.ThrowsAsync<SourceException>(() => Source(app).ReadLibraryAsync(SteamId, null, default));
+        var refusal = await Assert.ThrowsAsync<SourceException>(() => Source(app).ReadLibraryAsync(SteamId, null, TestContext.Current.CancellationToken));
 
         Assert.Equal(SourceError.NotConfigured, refusal.Error);
         Assert.Empty(steam.Requests);
@@ -238,16 +238,16 @@ public sealed class SteamTests
             await using var app = await steam.StartAppAsync(new() { ["RESPAWN_STEAM_API_KEY"] = null, ["RESPAWN_STEAM_API_KEY_FILE"] = file });
 
             // The file appears after the app has started, with the line break an editor leaves.
-            await File.WriteAllTextAsync(file, "FIRSTKEY00000000000000000000000A\n");
-            await Source(app).ReadLibraryAsync(SteamId, null, default);
-            await File.WriteAllTextAsync(file, "SECONDKEY0000000000000000000000B\n");
-            await Source(app).ReadLibraryAsync(SteamId, null, default);
+            await File.WriteAllTextAsync(file, "FIRSTKEY00000000000000000000000A\n", TestContext.Current.CancellationToken);
+            await Source(app).ReadLibraryAsync(SteamId, null, TestContext.Current.CancellationToken);
+            await File.WriteAllTextAsync(file, "SECONDKEY0000000000000000000000B\n", TestContext.Current.CancellationToken);
+            await Source(app).ReadLibraryAsync(SteamId, null, TestContext.Current.CancellationToken);
 
             Assert.Equal(["FIRSTKEY00000000000000000000000A", "SECONDKEY0000000000000000000000B"], steam.Requests.Select(request => request.Key));
 
             // What cannot be a key is not sent anywhere, and is said without being quoted.
-            await File.WriteAllTextAsync(file, "not a key\r\nx-other: header");
-            var refusal = await Assert.ThrowsAsync<SourceException>(() => Source(app).ReadLibraryAsync(SteamId, null, default));
+            await File.WriteAllTextAsync(file, "not a key\r\nx-other: header", TestContext.Current.CancellationToken);
+            var refusal = await Assert.ThrowsAsync<SourceException>(() => Source(app).ReadLibraryAsync(SteamId, null, TestContext.Current.CancellationToken));
             Assert.Equal(SourceError.NotConfigured, refusal.Error);
             Assert.Contains("is not one", refusal.Message, StringComparison.Ordinal);
             Assert.DoesNotContain("x-other", refusal.ToString(), StringComparison.Ordinal);
@@ -273,7 +273,7 @@ public sealed class SteamTests
         var steam = new FakeSteam { Status = status, Body = "<html><body><h1>Refused</h1></body></html>" };
         await using var app = await steam.StartAppAsync();
 
-        var refusal = await Assert.ThrowsAsync<SourceException>(() => Source(app).ReadLibraryAsync(SteamId, null, default));
+        var refusal = await Assert.ThrowsAsync<SourceException>(() => Source(app).ReadLibraryAsync(SteamId, null, TestContext.Current.CancellationToken));
 
         Assert.Equal(expected, refusal.Error);
         Assert.DoesNotContain(FakeSteam.Key, refusal.ToString(), StringComparison.OrdinalIgnoreCase);
@@ -287,7 +287,7 @@ public sealed class SteamTests
         var steam = new FakeSteam { TimesOut = timesOut, Unreachable = unreachable };
         await using var app = await steam.StartAppAsync();
 
-        var refusal = await Assert.ThrowsAsync<SourceException>(() => Source(app).ReadLibraryAsync(SteamId, null, default));
+        var refusal = await Assert.ThrowsAsync<SourceException>(() => Source(app).ReadLibraryAsync(SteamId, null, TestContext.Current.CancellationToken));
 
         Assert.Equal(SourceError.Unavailable, refusal.Error);
         Assert.DoesNotContain(FakeSteam.Key, refusal.ToString(), StringComparison.OrdinalIgnoreCase);
@@ -321,7 +321,7 @@ public sealed class SteamTests
         var steam = new FakeSteam { Body = body };
         await using var app = await steam.StartAppAsync();
 
-        var refusal = await Assert.ThrowsAsync<SourceException>(() => Source(app).ReadLibraryAsync(SteamId, null, default));
+        var refusal = await Assert.ThrowsAsync<SourceException>(() => Source(app).ReadLibraryAsync(SteamId, null, TestContext.Current.CancellationToken));
 
         Assert.Equal(SourceError.Unreadable, refusal.Error);
     }
@@ -339,7 +339,7 @@ public sealed class SteamTests
         var steam = new FakeSteam();
         await using var app = await steam.StartAppAsync();
 
-        await Assert.ThrowsAsync<ArgumentException>(() => Source(app).ReadLibraryAsync(id, null, default));
+        await Assert.ThrowsAsync<ArgumentException>(() => Source(app).ReadLibraryAsync(id, null, TestContext.Current.CancellationToken));
 
         Assert.Empty(steam.Requests);
     }
@@ -351,7 +351,7 @@ public sealed class SteamTests
         await using var app = TestApp.Offline();
         using var browser = app.Browser();
 
-        Assert.Equal(HttpStatusCode.OK, await browser.GetAsync("/healthz").StatusAsync());
+        Assert.Equal(HttpStatusCode.OK, await browser.GetAsync("/healthz", TestContext.Current.CancellationToken).StatusAsync());
         Assert.Equal("steam", Source(app).Source);
     }
 

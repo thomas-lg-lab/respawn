@@ -21,7 +21,7 @@ public sealed class ContractTests
     {
         await using var app = TestApp.Offline();
         using var client = app.Browser();
-        var body = await client.GetAsync("/healthz").JsonAsync();
+        var body = await client.GetAsync("/healthz", TestContext.Current.CancellationToken).JsonAsync();
         Assert.Equal("ok", body.GetProperty("status").GetString());
     }
 
@@ -33,7 +33,7 @@ public sealed class ContractTests
     {
         await using var app = TestApp.Offline();
         using var client = app.Browser();
-        Assert.Equal(HttpStatusCode.OK, await client.GetAsync("/healthz").StatusAsync());
+        Assert.Equal(HttpStatusCode.OK, await client.GetAsync("/healthz", TestContext.Current.CancellationToken).StatusAsync());
 
         var repository = Assert.IsType<KeysInMemory.MemoryXmlRepository>(
             app.Services.GetRequiredService<IOptions<KeyManagementOptions>>().Value.XmlRepository);
@@ -48,9 +48,9 @@ public sealed class ContractTests
     {
         await using var app = TestApp.Offline();
         using var client = app.Browser();
-        var response = await client.GetAsync("/");
+        var response = await client.GetAsync("/", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Contains("respawn", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.Contains("respawn", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.Ordinal);
         Assert.StartsWith("default-src 'self'", response.Headers.GetValues("Content-Security-Policy").Single(), StringComparison.Ordinal);
     }
 
@@ -64,10 +64,10 @@ public sealed class ContractTests
     {
         await using var app = TestApp.Offline();
         using var client = app.Browser();
-        var response = await client.GetAsync(path);
+        var response = await client.GetAsync(path, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("text/html", response.Content.Headers.ContentType?.MediaType);
-        Assert.Contains("<rs-root", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.Contains("<rs-root", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.Ordinal);
     }
 
     // What is a file is what the build ships, not what an address looks like: a screen may end like
@@ -84,9 +84,9 @@ public sealed class ContractTests
         using var request = new HttpRequestMessage(HttpMethod.Get, path);
         request.Headers.TryAddWithoutValidation("Accept", accept);
 
-        var response = await client.SendAsync(request);
+        var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Contains("<rs-root", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.Contains("<rs-root", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.Ordinal);
         Assert.Contains("'nonce-", response.Headers.GetValues("Content-Security-Policy").Single(), StringComparison.Ordinal);
         Assert.Empty(response.Headers.Vary);
     }
@@ -105,7 +105,7 @@ public sealed class ContractTests
         using var request = new HttpRequestMessage(HttpMethod.Get, path);
         request.Headers.TryAddWithoutValidation("Accept", "text/html");
 
-        Assert.Equal((HttpStatusCode.NotFound, "http_error"), await client.SendAsync(request).RefusalAsync());
+        Assert.Equal((HttpStatusCode.NotFound, "http_error"), await client.SendAsync(request, TestContext.Current.CancellationToken).RefusalAsync());
     }
 
     // A file the build ships is served as it is, to a browser that goes to it too.
@@ -117,7 +117,7 @@ public sealed class ContractTests
         using var request = new HttpRequestMessage(HttpMethod.Get, "/favicon.svg");
         request.Headers.TryAddWithoutValidation("Accept", "text/html");
 
-        var response = await client.SendAsync(request);
+        var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
         Assert.Equal("image/svg+xml", response.Content.Headers.ContentType?.MediaType);
     }
 
@@ -132,13 +132,13 @@ public sealed class ContractTests
         await using var app = TestApp.Offline();
         using var client = app.Browser();
 
-        var response = await client.GetAsync(path);
+        var response = await client.GetAsync(path, TestContext.Current.CancellationToken);
         var policy = response.Headers.GetValues("Content-Security-Policy").Single();
         var nonce = Regex.Match(policy, "'nonce-([A-Za-z0-9+/=]+)'").Groups[1].Value;
 
         Assert.Equal($"default-src 'self'; style-src 'self' 'nonce-{nonce}'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'", policy);
         Assert.Equal(16, Convert.FromBase64String(nonce).Length);
-        var document = await response.Content.ReadAsStringAsync();
+        var document = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         Assert.Contains($"ngCspNonce=\"{nonce}\"", document, StringComparison.Ordinal);
         Assert.DoesNotContain("RESPAWN_CSP_NONCE", document, StringComparison.Ordinal);
     }
@@ -149,8 +149,8 @@ public sealed class ContractTests
         await using var app = TestApp.Offline();
         using var client = app.Browser();
 
-        var first = await client.GetAsync("/");
-        var second = await client.GetAsync("/");
+        var first = await client.GetAsync("/", TestContext.Current.CancellationToken);
+        var second = await client.GetAsync("/", TestContext.Current.CancellationToken);
 
         Assert.NotEqual(
             first.Headers.GetValues("Content-Security-Policy").Single(),
@@ -168,10 +168,10 @@ public sealed class ContractTests
         using var client = app.Browser();
 
         using var request = new HttpRequestMessage(HttpMethod.Head, "/sign-in");
-        var response = await client.SendAsync(request);
+        var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal("", await response.Content.ReadAsStringAsync());
+        Assert.Equal("", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Contains("'nonce-", response.Headers.GetValues("Content-Security-Policy").Single(), StringComparison.Ordinal);
     }
 
@@ -186,7 +186,7 @@ public sealed class ContractTests
         await using var app = TestApp.Offline();
         using var client = app.Browser();
 
-        var response = await client.GetAsync(path);
+        var response = await client.GetAsync(path, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'", response.Headers.GetValues("Content-Security-Policy").Single());
     }
@@ -202,7 +202,7 @@ public sealed class ContractTests
         await using var app = TestApp.Offline();
         using var client = app.Browser();
 
-        var response = await client.GetAsync(path);
+        var response = await client.GetAsync(path, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(caching, response.Headers.CacheControl?.ToString());
         Assert.StartsWith("default-src 'self'", response.Headers.GetValues("Content-Security-Policy").Single(), StringComparison.Ordinal);
@@ -218,10 +218,10 @@ public sealed class ContractTests
         await using var app = TestApp.Offline();
         using var client = app.Browser();
 
-        var response = await client.GetAsync(path);
+        var response = await client.GetAsync(path, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("text/html", response.Content.Headers.ContentType?.MediaType);
-        Assert.Contains("swagger-ui", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.Contains("swagger-ui", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.Ordinal);
         Assert.Equal(
             "default-src 'self'; img-src 'self' data:; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
             response.Headers.GetValues("Content-Security-Policy").Single());
@@ -235,14 +235,14 @@ public sealed class ContractTests
         await using var app = TestApp.Offline();
         using var client = app.Browser();
 
-        var licence = await client.GetAsync("/docs/LICENSE");
+        var licence = await client.GetAsync("/docs/LICENSE", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, licence.StatusCode);
         Assert.Equal("text/plain", licence.Content.Headers.ContentType?.MediaType);
         Assert.Equal("utf-8", licence.Content.Headers.ContentType?.CharSet);
         Assert.Equal("nosniff", licence.Headers.GetValues("X-Content-Type-Options").Single());
-        Assert.Contains("licence", await licence.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.Contains("licence", await licence.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.Ordinal);
 
-        Assert.Equal(HttpStatusCode.NotFound, await client.GetAsync("/docs/bundle.unknown").StatusAsync());
+        Assert.Equal(HttpStatusCode.NotFound, await client.GetAsync("/docs/bundle.unknown", TestContext.Current.CancellationToken).StatusAsync());
     }
 
     [Theory]
@@ -256,7 +256,7 @@ public sealed class ContractTests
         await using var app = TestApp.Offline();
         using var client = app.Browser();
 
-        var response = await client.GetAsync(path);
+        var response = await client.GetAsync(path, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.DoesNotContain("data:", response.Headers.GetValues("Content-Security-Policy").Single(), StringComparison.Ordinal);
     }
@@ -278,7 +278,7 @@ public sealed class ContractTests
         await using var app = TestApp.Offline();
         using var client = app.Browser();
         using var request = new HttpRequestMessage(new HttpMethod(method), path);
-        Assert.Equal((status, "http_error"), await client.SendAsync(request).RefusalAsync());
+        Assert.Equal((status, "http_error"), await client.SendAsync(request, TestContext.Current.CancellationToken).RefusalAsync());
     }
 
     [Theory]
@@ -288,7 +288,7 @@ public sealed class ContractTests
     {
         await using var app = TestApp.Offline();
         using var client = app.Browser();
-        using var response = await client.GetAsync(path);
+        using var response = await client.GetAsync(path, TestContext.Current.CancellationToken);
         Assert.Equal("no-store", response.Headers.CacheControl?.ToString());
     }
 
@@ -299,15 +299,15 @@ public sealed class ContractTests
         using var client = app.Browser();
         Assert.Equal(
             (HttpStatusCode.ServiceUnavailable, "database_unavailable"),
-            await client.GetAsync("/api/v1/config").RefusalAsync());
+            await client.GetAsync("/api/v1/config", TestContext.Current.CancellationToken).RefusalAsync());
 
         // Someone who says they are signed in cannot be told otherwise without the database.
         using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/me");
         request.Headers.Add("Cookie", "respawn_session=anything");
-        Assert.Equal((HttpStatusCode.ServiceUnavailable, "database_unavailable"), await client.SendAsync(request).RefusalAsync());
+        Assert.Equal((HttpStatusCode.ServiceUnavailable, "database_unavailable"), await client.SendAsync(request, TestContext.Current.CancellationToken).RefusalAsync());
 
         // Without a session there is nothing to look up: the answer does not wait for the database.
-        Assert.Equal((HttpStatusCode.Unauthorized, "not_signed_in"), await client.GetAsync("/api/v1/me").RefusalAsync());
+        Assert.Equal((HttpStatusCode.Unauthorized, "not_signed_in"), await client.GetAsync("/api/v1/me", TestContext.Current.CancellationToken).RefusalAsync());
     }
 
     [Fact]
@@ -317,11 +317,11 @@ public sealed class ContractTests
         var file = Path.Combine(TestFiles.Directory("secrets"), "database-url");
         await using var app = TestApp.Offline(file);
         using var client = app.Browser();
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, await client.GetAsync("/api/v1/config").StatusAsync());
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, await client.GetAsync("/api/v1/config", TestContext.Current.CancellationToken).StatusAsync());
 
         // The plain URI a managed database hands out.
-        await File.WriteAllTextAsync(file, TestDatabase.Url + "\n");
-        Assert.Equal(HttpStatusCode.OK, await client.GetAsync("/api/v1/config").StatusAsync());
+        await File.WriteAllTextAsync(file, TestDatabase.Url + "\n", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, await client.GetAsync("/api/v1/config", TestContext.Current.CancellationToken).StatusAsync());
     }
 
     [Fact]
@@ -335,7 +335,7 @@ public sealed class ContractTests
         using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/me");
         request.Headers.Add("Remote-User", "first@example.org");
         request.Headers.Add("Remote-Groups", "admins");
-        Assert.Equal((HttpStatusCode.Unauthorized, "not_signed_in"), await stranger.SendAsync(request).RefusalAsync());
+        Assert.Equal((HttpStatusCode.Unauthorized, "not_signed_in"), await stranger.SendAsync(request, TestContext.Current.CancellationToken).RefusalAsync());
     }
 
     /// <summary>The routes anyone may reach. A route of the API is added here on purpose, with
@@ -381,7 +381,7 @@ public sealed class ContractTests
             // An address the route answers: an id where it wants one, any word elsewhere.
             var path = Regex.Replace(route.Path, @"\{[^}]*\}", part => part.Value.Contains(":guid", StringComparison.Ordinal) ? Guid.Empty.ToString() : "x");
             using var request = new HttpRequestMessage(new HttpMethod(route.Method), path);
-            using var response = await client.SendAsync(request);
+            using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
 
             // A navigation never answers an error to the browser it was sent through: it goes back to the
             // app, which is told it failed.

@@ -39,9 +39,9 @@ public sealed class IgdbCoverTests : IDisposable
         var games = await ReadAllAsync(app, browser);
 
         // Steam has Portal 2's: IGDB's is never asked for.
-        using (var cover = await browser.GetAsync($"/api/v1/games/{games["Portal 2"]}/cover"))
+        using (var cover = await browser.GetAsync($"/api/v1/games/{games["Portal 2"]}/cover", TestContext.Current.CancellationToken))
         {
-            Assert.Equal(Jpeg, await cover.Content.ReadAsByteArrayAsync());
+            Assert.Equal(Jpeg, await cover.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
             Assert.Equal($"\"steam-620-{Hash(Jpeg)}\"", cover.Headers.ETag?.Tag);
         }
 
@@ -49,10 +49,10 @@ public sealed class IgdbCoverTests : IDisposable
 
         // Steam's store names none for Portal, and nothing is at its usual addresses: IGDB's, kept a week
         // by the browser and as a file of its own, asked with neither the token nor the client id.
-        using (var cover = await browser.GetAsync($"/api/v1/games/{games["Portal"]}/cover"))
+        using (var cover = await browser.GetAsync($"/api/v1/games/{games["Portal"]}/cover", TestContext.Current.CancellationToken))
         {
             Assert.Equal(HttpStatusCode.OK, cover.StatusCode);
-            Assert.Equal(IgdbJpeg, await cover.Content.ReadAsByteArrayAsync());
+            Assert.Equal(IgdbJpeg, await cover.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
             Assert.Equal("image/jpeg", cover.Content.Headers.ContentType?.ToString());
             Assert.Equal(KeptAWeek, cover.Headers.CacheControl?.ToString());
             Assert.Equal($"\"igdb-co0fake71-{Hash(IgdbJpeg)}\"", cover.Headers.ETag?.Tag);
@@ -62,9 +62,9 @@ public sealed class IgdbCoverTests : IDisposable
         Assert.Contains($"cover/igdb/co0fake71-{Hash(IgdbJpeg)}.jpg", Files());
 
         // From the file afterwards.
-        using (var again = await browser.GetAsync($"/api/v1/games/{games["Portal"]}/cover"))
+        using (var again = await browser.GetAsync($"/api/v1/games/{games["Portal"]}/cover", TestContext.Current.CancellationToken))
         {
-            Assert.Equal(IgdbJpeg, await again.Content.ReadAsByteArrayAsync());
+            Assert.Equal(IgdbJpeg, await again.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
         }
 
         Assert.Single(igdb.ImageRequests);
@@ -83,15 +83,15 @@ public sealed class IgdbCoverTests : IDisposable
         var portal = (await GamesAsync(browser))["Portal"];
 
         // No cover yet, and a browser does not keep that it has none.
-        using (var none = await browser.GetAsync($"/api/v1/games/{portal}/cover"))
+        using (var none = await browser.GetAsync($"/api/v1/games/{portal}/cover", TestContext.Current.CancellationToken))
         {
             Assert.Equal(HttpStatusCode.NotFound, none.StatusCode);
             Assert.Equal("no-store", none.Headers.CacheControl?.ToString());
         }
 
         await GameDataAsync(app);
-        using var cover = await browser.GetAsync($"/api/v1/games/{portal}/cover");
-        Assert.Equal(IgdbJpeg, await cover.Content.ReadAsByteArrayAsync());
+        using var cover = await browser.GetAsync($"/api/v1/games/{portal}/cover", TestContext.Current.CancellationToken);
+        Assert.Equal(IgdbJpeg, await cover.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -102,9 +102,9 @@ public sealed class IgdbCoverTests : IDisposable
         await using var app = await StartAsync(steam, igdb, clock);
         using var browser = app.Browser();
         var portal = (await ReadAllAsync(app, browser))["Portal"];
-        using (var first = await browser.GetAsync($"/api/v1/games/{portal}/cover"))
+        using (var first = await browser.GetAsync($"/api/v1/games/{portal}/cover", TestContext.Current.CancellationToken))
         {
-            Assert.Equal(IgdbJpeg, await first.Content.ReadAsByteArrayAsync());
+            Assert.Equal(IgdbJpeg, await first.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
         }
 
         // A month on, the store names a cover for Portal: it is the game's, and IGDB's file goes.
@@ -116,8 +116,8 @@ public sealed class IgdbCoverTests : IDisposable
         clock.Advance(TimeSpan.FromDays(31));
         await CoversAsync(app);
 
-        using var cover = await browser.GetAsync($"/api/v1/games/{portal}/cover");
-        Assert.Equal(Jpeg, await cover.Content.ReadAsByteArrayAsync());
+        using var cover = await browser.GetAsync($"/api/v1/games/{portal}/cover", TestContext.Current.CancellationToken);
+        Assert.Equal(Jpeg, await cover.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
         Assert.Equal($"\"steam-400-{Hash(Jpeg)}\"", cover.Headers.ETag?.Tag);
         Assert.DoesNotContain(Files(), file => file.StartsWith("cover/igdb/", StringComparison.Ordinal));
     }
@@ -131,9 +131,9 @@ public sealed class IgdbCoverTests : IDisposable
         await using var app = await StartAsync(steam, igdb, clock);
         using var browser = app.Browser();
         var portal2 = (await ReadAllAsync(app, browser))["Portal 2"];
-        using (var first = await browser.GetAsync($"/api/v1/games/{portal2}/cover"))
+        using (var first = await browser.GetAsync($"/api/v1/games/{portal2}/cover", TestContext.Current.CancellationToken))
         {
-            Assert.Equal(Jpeg, await first.Content.ReadAsByteArrayAsync());
+            Assert.Equal(Jpeg, await first.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
         }
 
         // A month on, Steam's store names no cover for Portal 2 any more, and its image is gone.
@@ -145,8 +145,8 @@ public sealed class IgdbCoverTests : IDisposable
         clock.Advance(TimeSpan.FromDays(31));
         await CoversAsync(app);
 
-        using var cover = await browser.GetAsync($"/api/v1/games/{portal2}/cover");
-        Assert.Equal(Jpeg, await cover.Content.ReadAsByteArrayAsync());
+        using var cover = await browser.GetAsync($"/api/v1/games/{portal2}/cover", TestContext.Current.CancellationToken);
+        Assert.Equal(Jpeg, await cover.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
         Assert.Equal($"\"steam-620-{Hash(Jpeg)}\"", cover.Headers.ETag?.Tag);
         Assert.Empty(igdb.ImageRequests);
         Assert.Contains($"cover/steam/620-{Hash(Jpeg)}.jpg", Files());
@@ -160,9 +160,9 @@ public sealed class IgdbCoverTests : IDisposable
         await using var app = await StartAsync(steam, igdb, clock);
         using var browser = app.Browser();
         var portal = (await ReadAllAsync(app, browser))["Portal"];
-        using (var first = await browser.GetAsync($"/api/v1/games/{portal}/cover"))
+        using (var first = await browser.GetAsync($"/api/v1/games/{portal}/cover", TestContext.Current.CancellationToken))
         {
-            Assert.Equal(IgdbJpeg, await first.Content.ReadAsByteArrayAsync());
+            Assert.Equal(IgdbJpeg, await first.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
         }
 
         // A month on, IGDB gives Portal another cover, which its image host does not have.
@@ -172,18 +172,18 @@ public sealed class IgdbCoverTests : IDisposable
         await GameDataAsync(app);
 
         // Looked for once: the kept image stays the game's.
-        using (var looked = await browser.GetAsync($"/api/v1/games/{portal}/cover"))
+        using (var looked = await browser.GetAsync($"/api/v1/games/{portal}/cover", TestContext.Current.CancellationToken))
         {
-            Assert.Equal(IgdbJpeg, await looked.Content.ReadAsByteArrayAsync());
+            Assert.Equal(IgdbJpeg, await looked.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
         }
 
         Assert.Contains(igdb.ImageRequests, request => request.Path == "t_cover_big_2x/co0gone71.jpg");
         var (igdbAsked, steamAsked) = (igdb.ImageRequests.Count, steam.ImageRequests.Count);
 
         // Then served from the file, asking no host.
-        using (var again = await browser.GetAsync($"/api/v1/games/{portal}/cover"))
+        using (var again = await browser.GetAsync($"/api/v1/games/{portal}/cover", TestContext.Current.CancellationToken))
         {
-            Assert.Equal(IgdbJpeg, await again.Content.ReadAsByteArrayAsync());
+            Assert.Equal(IgdbJpeg, await again.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
             Assert.Equal($"\"igdb-co0fake71-{Hash(IgdbJpeg)}\"", again.Headers.ETag?.Tag);
         }
 
@@ -199,12 +199,12 @@ public sealed class IgdbCoverTests : IDisposable
         using var browser = app.Browser();
         var portal = (await ReadAllAsync(app, browser))["Portal"];
 
-        Assert.Equal((HttpStatusCode.ServiceUnavailable, "cover_unavailable"), await browser.GetAsync($"/api/v1/games/{portal}/cover").RefusalAsync());
+        Assert.Equal((HttpStatusCode.ServiceUnavailable, "cover_unavailable"), await browser.GetAsync($"/api/v1/games/{portal}/cover", TestContext.Current.CancellationToken).RefusalAsync());
         Assert.Empty(Files());
 
         // Nothing there: the game has no cover, and a browser keeps that an hour.
         igdb.Images.Remove(PortalCover);
-        using var none = await browser.GetAsync($"/api/v1/games/{portal}/cover");
+        using var none = await browser.GetAsync($"/api/v1/games/{portal}/cover", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, none.StatusCode);
         Assert.Equal("max-age=3600, private", none.Headers.CacheControl?.ToString());
     }
@@ -217,7 +217,7 @@ public sealed class IgdbCoverTests : IDisposable
         using var browser = app.Browser();
         var games = await ReadAllAsync(app, browser);
 
-        var portal2 = await browser.GetAsync($"/api/v1/games/{games["Portal 2"]}").JsonAsync();
+        var portal2 = await browser.GetAsync($"/api/v1/games/{games["Portal 2"]}", TestContext.Current.CancellationToken).JsonAsync();
         var said = portal2.GetProperty("game_data");
         Assert.Equal("igdb", said.GetProperty("source").GetString());
         Assert.Equal("https://www.igdb.com/games/portal-2", said.GetProperty("url").GetString());
@@ -246,23 +246,23 @@ public sealed class IgdbCoverTests : IDisposable
         Assert.Equal(System.Text.Json.JsonValueKind.Null, similar[1].GetProperty("cover_source").ValueKind);
 
         // A game IGDB gives neither for has neither.
-        var halfLife2 = (await browser.GetAsync($"/api/v1/games/{games["Half-Life 2"]}").JsonAsync()).GetProperty("game_data");
+        var halfLife2 = (await browser.GetAsync($"/api/v1/games/{games["Half-Life 2"]}", TestContext.Current.CancellationToken).JsonAsync()).GetProperty("game_data");
         Assert.Equal(System.Text.Json.JsonValueKind.Null, halfLife2.GetProperty("released_on").ValueKind);
         Assert.Empty(halfLife2.GetProperty("similar").EnumerateArray());
 
         // A game IGDB knows with no duration said has none.
-        var portal = await browser.GetAsync($"/api/v1/games/{games["Portal"]}").JsonAsync();
+        var portal = await browser.GetAsync($"/api/v1/games/{games["Portal"]}", TestContext.Current.CancellationToken).JsonAsync();
         Assert.Equal(System.Text.Json.JsonValueKind.Null, portal.GetProperty("game_data").GetProperty("time_to_beat").ValueKind);
 
         // The library says each game's genres, themes and normal pace, and none for a game IGDB does not know.
-        var library = (await browser.GetAsync("/api/v1/library").JsonAsync()).GetProperty("games").EnumerateArray()
+        var library = (await browser.GetAsync("/api/v1/library", TestContext.Current.CancellationToken).JsonAsync()).GetProperty("games").EnumerateArray()
             .ToDictionary(game => game.GetProperty("name").GetString() ?? "");
         Assert.Equal(["Shooter", "Puzzle", "Adventure"], Words(library["Portal 2"].GetProperty("genres")));
         Assert.Equal(["Science fiction", "Comedy"], Words(library["Portal 2"].GetProperty("themes")));
         Assert.Empty(library[""].GetProperty("genres").EnumerateArray());
         Assert.Empty(library[""].GetProperty("themes").EnumerateArray());
         Assert.Equal(
-            (await browser.GetAsync($"/api/v1/games/{games["Portal 2"]}").JsonAsync())
+            (await browser.GetAsync($"/api/v1/games/{games["Portal 2"]}", TestContext.Current.CancellationToken).JsonAsync())
                 .GetProperty("game_data").GetProperty("time_to_beat").GetProperty("normally_seconds").GetInt32(),
             library["Portal 2"].GetProperty("normally_seconds").GetInt32());
         Assert.Equal(System.Text.Json.JsonValueKind.Null, library["Portal"].GetProperty("normally_seconds").ValueKind);
@@ -276,23 +276,23 @@ public sealed class IgdbCoverTests : IDisposable
                 .SetProperty(x => x.Url, (string?)null)
                 .SetProperty(x => x.HastilySeconds, 0)
                 .SetProperty(x => x.NormallySeconds, 0)
-                .SetProperty(x => x.CompletelySeconds, 0));
+                .SetProperty(x => x.CompletelySeconds, 0), cancellationToken: TestContext.Current.CancellationToken);
         }
 
-        var bare = (await browser.GetAsync($"/api/v1/games/{games["Portal 2"]}").JsonAsync()).GetProperty("game_data");
+        var bare = (await browser.GetAsync($"/api/v1/games/{games["Portal 2"]}", TestContext.Current.CancellationToken).JsonAsync()).GetProperty("game_data");
         Assert.Equal(System.Text.Json.JsonValueKind.Null, bare.GetProperty("url").ValueKind);
         Assert.Equal(["Shooter", "Puzzle", "Adventure"], Words(bare.GetProperty("genres")));
         Assert.StartsWith("More test chambers", bare.GetProperty("summary").GetString(), StringComparison.Ordinal);
         Assert.Equal(System.Text.Json.JsonValueKind.Null, bare.GetProperty("time_to_beat").ValueKind);
-        var bareRow = (await browser.GetAsync("/api/v1/library").JsonAsync()).GetProperty("games").EnumerateArray()
+        var bareRow = (await browser.GetAsync("/api/v1/library", TestContext.Current.CancellationToken).JsonAsync()).GetProperty("games").EnumerateArray()
             .Single(game => game.GetProperty("name").GetString() == "Portal 2");
         Assert.Equal(System.Text.Json.JsonValueKind.Null, bareRow.GetProperty("normally_seconds").ValueKind);
 
         // A game IGDB does not know has no page there.
-        var unknown = await browser.GetAsync($"/api/v1/games/{games[""]}").JsonAsync();
+        var unknown = await browser.GetAsync($"/api/v1/games/{games[""]}", TestContext.Current.CancellationToken).JsonAsync();
         Assert.Equal(System.Text.Json.JsonValueKind.Null, unknown.GetProperty("game_data").ValueKind);
 
-        var credit = Assert.Single((await browser.GetAsync("/api/v1/credits").JsonAsync()).GetProperty("credits").EnumerateArray());
+        var credit = Assert.Single((await browser.GetAsync("/api/v1/credits", TestContext.Current.CancellationToken).JsonAsync()).GetProperty("credits").EnumerateArray());
         Assert.Equal(
             ("igdb", "IGDB", "https://www.igdb.com/"),
             (credit.GetProperty("source").GetString(), credit.GetProperty("label").GetString(), credit.GetProperty("url").GetString()));
@@ -310,11 +310,11 @@ public sealed class IgdbCoverTests : IDisposable
         await SyncAsync(app);
         await CoversAsync(app);
 
-        Assert.Empty((await browser.GetAsync("/api/v1/credits").JsonAsync()).GetProperty("credits").EnumerateArray());
-        Assert.Equal(HttpStatusCode.Unauthorized, await app.Browser().GetAsync("/api/v1/credits").StatusAsync());
+        Assert.Empty((await browser.GetAsync("/api/v1/credits", TestContext.Current.CancellationToken).JsonAsync()).GetProperty("credits").EnumerateArray());
+        Assert.Equal(HttpStatusCode.Unauthorized, await app.Browser().GetAsync("/api/v1/credits", TestContext.Current.CancellationToken).StatusAsync());
 
         // No store cover and no IGDB: settled, as before IGDB.
-        using var none = await browser.GetAsync($"/api/v1/games/{(await GamesAsync(browser))["Portal"]}/cover");
+        using var none = await browser.GetAsync($"/api/v1/games/{(await GamesAsync(browser))["Portal"]}/cover", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, none.StatusCode);
         Assert.Equal("max-age=3600, private", none.Headers.CacheControl?.ToString());
         Assert.Empty(igdb.ImageRequests);

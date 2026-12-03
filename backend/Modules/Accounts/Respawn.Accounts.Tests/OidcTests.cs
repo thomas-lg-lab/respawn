@@ -17,7 +17,7 @@ public sealed class OidcTests
         var issuer = new FakeIssuer();
         await using var app = await issuer.StartAppAsync(new() { ["RESPAWN_OIDC_PROVIDERS"] = FakeIssuer.Providers(FakeIssuer.Issuer, "Test SSO") });
         using var browser = app.Browser();
-        var provider = (await browser.GetAsync("/api/v1/config").JsonAsync()).GetProperty("oidc_providers").EnumerateArray().Single();
+        var provider = (await browser.GetAsync("/api/v1/config", TestContext.Current.CancellationToken).JsonAsync()).GetProperty("oidc_providers").EnumerateArray().Single();
         Assert.Equal("""{"name":"test","label":"Test SSO"}""", provider.GetRawText());
     }
 
@@ -79,7 +79,7 @@ public sealed class OidcTests
         var back = await browser.SignInAsync(issuer, "/sign-in?returnTo=%2Flibrary");
         Assert.Equal("/sign-in?returnTo=%2Flibrary", back.Landing());
 
-        var account = await browser.GetAsync("/api/v1/me").JsonAsync();
+        var account = await browser.GetAsync("/api/v1/me", TestContext.Current.CancellationToken).JsonAsync();
         Assert.True(account.GetProperty("is_admin").GetBoolean());
         Assert.Equal("Player One", account.GetProperty("display_name").GetString());
         Assert.Equal("player@example.org", account.GetProperty("email").GetString());
@@ -97,12 +97,12 @@ public sealed class OidcTests
         await using var app = await issuer.StartAppAsync();
         using var first = app.Browser();
         await first.SignInAsync(issuer);
-        var account = await first.GetAsync("/api/v1/me").JsonAsync();
+        var account = await first.GetAsync("/api/v1/me", TestContext.Current.CancellationToken).JsonAsync();
 
         // Another sign-in of the same subject, the e-mail changed meanwhile: resolved by issuer and subject.
         using var again = app.Browser();
         Assert.Equal("/", (await again.SignInAsync(issuer, "/", ("email", "renamed@example.org"))).Landing());
-        Assert.Equal(account.GetProperty("id").GetString(), (await again.GetAsync("/api/v1/me").JsonAsync()).GetProperty("id").GetString());
+        Assert.Equal(account.GetProperty("id").GetString(), (await again.GetAsync("/api/v1/me", TestContext.Current.CancellationToken).JsonAsync()).GetProperty("id").GetString());
     }
 
     [Fact]
@@ -116,7 +116,7 @@ public sealed class OidcTests
         using var stranger = app.Browser();
         var back = await stranger.SignInAsync(issuer, "/sign-in", ("sub", "someone-else"), ("email", "other@example.org"));
         Assert.Equal("/sign-in?provider_sign_in=registration_closed", back.Landing());
-        Assert.Equal(HttpStatusCode.Unauthorized, await stranger.GetAsync("/api/v1/me").StatusAsync());
+        Assert.Equal(HttpStatusCode.Unauthorized, await stranger.GetAsync("/api/v1/me", TestContext.Current.CancellationToken).StatusAsync());
     }
 
     [Fact]
@@ -131,12 +131,12 @@ public sealed class OidcTests
         // The provider's own policy said who may come in: a member account, not an administrator.
         using var member = app.Browser();
         Assert.Equal("/", (await member.SignInAsync(issuer, "/", ("sub", "someone-else"), ("email", "other@example.org"))).Landing());
-        var account = await member.GetAsync("/api/v1/me").JsonAsync();
+        var account = await member.GetAsync("/api/v1/me", TestContext.Current.CancellationToken).JsonAsync();
         Assert.False(account.GetProperty("is_admin").GetBoolean());
         Assert.Equal("other@example.org", account.GetProperty("email").GetString());
 
         // Local registration stays closed.
-        Assert.False((await member.GetAsync("/api/v1/config").JsonAsync()).GetProperty("registration_open").GetBoolean());
+        Assert.False((await member.GetAsync("/api/v1/config", TestContext.Current.CancellationToken).JsonAsync()).GetProperty("registration_open").GetBoolean());
     }
 
     [Fact]
@@ -163,7 +163,7 @@ public sealed class OidcTests
         await using var app = await issuer.StartAppAsync();
         using var browser = app.Browser();
         await browser.SignInAsync(issuer, "/", ("email_verified", verified));
-        var account = await browser.GetAsync("/api/v1/me").JsonAsync();
+        var account = await browser.GetAsync("/api/v1/me", TestContext.Current.CancellationToken).JsonAsync();
         Assert.Equal(expected, account.GetProperty("email").GetString());
         Assert.Equal("Player One", account.GetProperty("display_name").GetString());
     }
@@ -180,7 +180,7 @@ public sealed class OidcTests
         // Same address, not verified by the provider: a separate account, without the address.
         using var stranger = app.Browser();
         Assert.Equal("/", (await stranger.SignInAsync(issuer, "/", ("email_verified", false))).Landing());
-        var account = await stranger.GetAsync("/api/v1/me").JsonAsync();
+        var account = await stranger.GetAsync("/api/v1/me", TestContext.Current.CancellationToken).JsonAsync();
         Assert.Equal(JsonValueKind.Null, account.GetProperty("email").ValueKind);
         Assert.False(account.GetProperty("is_admin").GetBoolean());
     }
@@ -197,7 +197,7 @@ public sealed class OidcTests
         var name = new string('a', 99) + "\U0001F3AE and more";
         Assert.Equal("/", (await browser.SignInAsync(issuer, "/", ("name", name))).Landing());
 
-        var account = await browser.GetAsync("/api/v1/me").JsonAsync();
+        var account = await browser.GetAsync("/api/v1/me", TestContext.Current.CancellationToken).JsonAsync();
         Assert.Equal(new string('a', 99), account.GetProperty("display_name").GetString());
     }
 
@@ -211,12 +211,12 @@ public sealed class OidcTests
         var back = await browser.LinkAsync(issuer, "/library?tab=all", ("email", "different@example.org"));
         Assert.Equal("/library?tab=all&provider_sign_in=linked", back.Landing());
         // Still the same session, of the same account.
-        Assert.Equal(account.GetProperty("id").GetString(), (await browser.GetAsync("/api/v1/me").JsonAsync()).GetProperty("id").GetString());
+        Assert.Equal(account.GetProperty("id").GetString(), (await browser.GetAsync("/api/v1/me", TestContext.Current.CancellationToken).JsonAsync()).GetProperty("id").GetString());
 
         // From now on the provider signs in to that account.
         using var later = app.Browser();
         await later.SignInAsync(issuer);
-        Assert.Equal(account.GetProperty("id").GetString(), (await later.GetAsync("/api/v1/me").JsonAsync()).GetProperty("id").GetString());
+        Assert.Equal(account.GetProperty("id").GetString(), (await later.GetAsync("/api/v1/me", TestContext.Current.CancellationToken).JsonAsync()).GetProperty("id").GetString());
 
         // Linking it again changes nothing.
         Assert.Equal("/?provider_sign_in=linked", (await browser.LinkAsync(issuer)).Landing());
@@ -232,25 +232,25 @@ public sealed class OidcTests
             """;
         await using var app = await issuer.StartAppAsync(new() { ["RESPAWN_OIDC_PROVIDERS"] = providers });
         using var browser = app.Browser();
-        Assert.Equal(HttpStatusCode.Unauthorized, await browser.GetAsync("/api/v1/me/providers").StatusAsync());
+        Assert.Equal(HttpStatusCode.Unauthorized, await browser.GetAsync("/api/v1/me/providers", TestContext.Current.CancellationToken).StatusAsync());
 
         await browser.RegisterAsync();
         Assert.Equal(
             """[{"name":"test","label":"Test SSO","linked":false},{"name":"other","label":"other","linked":false}]""",
-            (await browser.GetAsync("/api/v1/me/providers").JsonAsync()).GetRawText());
+            (await browser.GetAsync("/api/v1/me/providers", TestContext.Current.CancellationToken).JsonAsync()).GetRawText());
 
         // Linked under the issuer as configured, trailing slash or not.
         await browser.LinkAsync(issuer);
         Assert.Equal(
             """[{"name":"test","label":"Test SSO","linked":true},{"name":"other","label":"other","linked":false}]""",
-            (await browser.GetAsync("/api/v1/me/providers").JsonAsync()).GetRawText());
+            (await browser.GetAsync("/api/v1/me/providers", TestContext.Current.CancellationToken).JsonAsync()).GetRawText());
 
         // Another account of the instance is not.
         TestDatabase.OpenRegistration();
         using var someone = app.Browser();
         await someone.RegisterAsync("someone@example.org");
         Assert.All(
-            (await someone.GetAsync("/api/v1/me/providers").JsonAsync()).EnumerateArray(),
+            (await someone.GetAsync("/api/v1/me/providers", TestContext.Current.CancellationToken).JsonAsync()).EnumerateArray(),
             provider => Assert.False(provider.GetProperty("linked").GetBoolean()));
     }
 
@@ -278,13 +278,13 @@ public sealed class OidcTests
 
         // Someone else signs in through the provider in the same browser: the cookie now names their session.
         Assert.Equal("/", (await browser.SignInAsync(issuer, "/", ("email", "other@example.org"))).Landing());
-        Assert.Equal("other@example.org", (await browser.GetAsync("/api/v1/me").JsonAsync()).GetProperty("email").GetString());
+        Assert.Equal("other@example.org", (await browser.GetAsync("/api/v1/me", TestContext.Current.CancellationToken).JsonAsync()).GetProperty("email").GetString());
 
         // The session it replaced is closed, not left good until it expires.
         using var elsewhere = app.Browser();
         var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/me");
         request.Headers.Add("Cookie", carried);
-        Assert.Equal(HttpStatusCode.Unauthorized, await elsewhere.SendAsync(request).StatusAsync());
+        Assert.Equal(HttpStatusCode.Unauthorized, await elsewhere.SendAsync(request, TestContext.Current.CancellationToken).StatusAsync());
     }
 
     [Theory]
@@ -299,7 +299,7 @@ public sealed class OidcTests
         using var browser = app.Browser();
         var email = claimed == "long" ? new string('a', 320) + "@example.org" : claimed;
         Assert.Equal("/", (await browser.SignInAsync(issuer, "/", ("email", email))).Landing());
-        var account = await browser.GetAsync("/api/v1/me").JsonAsync();
+        var account = await browser.GetAsync("/api/v1/me", TestContext.Current.CancellationToken).JsonAsync();
         Assert.Equal(JsonValueKind.Null, account.GetProperty("email").ValueKind);
         Assert.Equal("Player One", account.GetProperty("display_name").GetString());
         Assert.Equal(0, app.Logs.Count("unhandled error"));
@@ -321,17 +321,17 @@ public sealed class OidcTests
         Assert.Equal("no-store", third.Headers.CacheControl?.ToString());
 
         // The returns are counted apart: the starts did not use them up.
-        Assert.Equal("/sign-in", (await browser.GetAsync(new Uri(issuer.Authorize(first.Headers.Location!, [])).PathAndQuery)).Landing());
+        Assert.Equal("/sign-in", (await browser.GetAsync(new Uri(issuer.Authorize(first.Headers.Location!, [])).PathAndQuery, TestContext.Current.CancellationToken)).Landing());
         var asked = issuer.Requests;
 
         // Returns nobody started, written by hand: two are answered, the next ones are not even read, so
         // they cost neither a question to the provider nor a line of the log.
         using var other = app.Browser();
-        Assert.Equal("/?provider_sign_in=failed", (await other.GetAsync(ProviderCalls.Start + "/callback?error=x&error_description=y&state=z")).Landing());
+        Assert.Equal("/?provider_sign_in=failed", (await other.GetAsync(ProviderCalls.Start + "/callback?error=x&error_description=y&state=z", TestContext.Current.CancellationToken)).Landing());
         var said = app.Logs.Count("did not complete");
         for (var i = 0; i < 3; i++)
         {
-            Assert.Equal("/?provider_sign_in=failed", (await other.GetAsync(ProviderCalls.Start + "/callback?error=x&error_description=y&state=z")).Landing());
+            Assert.Equal("/?provider_sign_in=failed", (await other.GetAsync(ProviderCalls.Start + "/callback?error=x&error_description=y&state=z", TestContext.Current.CancellationToken)).Landing());
         }
 
         Assert.Equal(said, app.Logs.Count("did not complete"));
@@ -354,7 +354,7 @@ public sealed class OidcTests
         TestDatabase.OpenRegistration();
         using var victim = app.Browser();
         await victim.SignInAsync(issuer);
-        Assert.NotEqual(attacker, (await victim.GetAsync("/api/v1/me").JsonAsync()).GetProperty("id").GetString());
+        Assert.NotEqual(attacker, (await victim.GetAsync("/api/v1/me", TestContext.Current.CancellationToken).JsonAsync()).GetProperty("id").GetString());
     }
 
     [Fact]
@@ -364,7 +364,7 @@ public sealed class OidcTests
         await using var app = await issuer.StartAppAsync();
         using var first = app.Browser();
         await first.SignInAsync(issuer);
-        var owner = (await first.GetAsync("/api/v1/me").JsonAsync()).GetProperty("id").GetString();
+        var owner = (await first.GetAsync("/api/v1/me", TestContext.Current.CancellationToken).JsonAsync()).GetProperty("id").GetString();
         TestDatabase.OpenRegistration();
 
         using var second = app.Browser();
@@ -373,7 +373,7 @@ public sealed class OidcTests
 
         using var again = app.Browser();
         await again.SignInAsync(issuer);
-        Assert.Equal(owner, (await again.GetAsync("/api/v1/me").JsonAsync()).GetProperty("id").GetString());
+        Assert.Equal(owner, (await again.GetAsync("/api/v1/me", TestContext.Current.CancellationToken).JsonAsync()).GetProperty("id").GetString());
     }
 
     [Fact]
@@ -387,22 +387,22 @@ public sealed class OidcTests
         using var browser = app.Browser();
         await browser.RegisterAsync();
         var start = await browser.StartAsync(link: true);
-        await browser.PostAsync("/api/v1/auth/logout", null);
-        var back = await browser.GetAsync(new Uri(issuer.Authorize(start.Headers.Location!, [])).PathAndQuery);
+        await browser.PostAsync("/api/v1/auth/logout", null, TestContext.Current.CancellationToken);
+        var back = await browser.GetAsync(new Uri(issuer.Authorize(start.Headers.Location!, [])).PathAndQuery, TestContext.Current.CancellationToken);
         Assert.Equal("/?provider_sign_in=failed", back.Landing());
-        Assert.Equal(HttpStatusCode.Unauthorized, await browser.GetAsync("/api/v1/me").StatusAsync());
+        Assert.Equal(HttpStatusCode.Unauthorized, await browser.GetAsync("/api/v1/me", TestContext.Current.CancellationToken).StatusAsync());
 
         // Another account signed in while at the provider: not linked to either.
         using var first = app.Browser();
         await first.RegisterAsync("a@example.org", "A");
         start = await first.StartAsync(link: true);
-        await first.PostAsync("/api/v1/auth/logout", null);
+        await first.PostAsync("/api/v1/auth/logout", null, TestContext.Current.CancellationToken);
         await first.LoginAsync("first@example.org", TestApp.Password);
-        back = await first.GetAsync(new Uri(issuer.Authorize(start.Headers.Location!, [])).PathAndQuery);
+        back = await first.GetAsync(new Uri(issuer.Authorize(start.Headers.Location!, [])).PathAndQuery, TestContext.Current.CancellationToken);
         Assert.Equal("/?provider_sign_in=failed", back.Landing());
         using var nobody = app.Browser();
         await nobody.SignInAsync(issuer, "/", ("email", "fresh@example.org"));
-        var created = await nobody.GetAsync("/api/v1/me").JsonAsync();
+        var created = await nobody.GetAsync("/api/v1/me", TestContext.Current.CancellationToken).JsonAsync();
         Assert.Equal("fresh@example.org", created.GetProperty("email").GetString());
     }
 
@@ -431,9 +431,9 @@ public sealed class OidcTests
             using var browser = app.Browser();
             var start = await browser.StartAsync("/sign-in");
             var back = await browser.GetAsync(
-                new Uri(issuer.Authorize(start.Headers.Location!, claims, signature)).PathAndQuery);
+                new Uri(issuer.Authorize(start.Headers.Location!, claims, signature)).PathAndQuery, TestContext.Current.CancellationToken);
             Assert.True(back.Landing() == "/sign-in?provider_sign_in=failed", $"{reason}: {back.Headers.Location}");
-            Assert.Equal(HttpStatusCode.Unauthorized, await browser.GetAsync("/api/v1/me").StatusAsync());
+            Assert.Equal(HttpStatusCode.Unauthorized, await browser.GetAsync("/api/v1/me", TestContext.Current.CancellationToken).StatusAsync());
         }
     }
 
@@ -461,8 +461,8 @@ public sealed class OidcTests
         // The address the provider sent back to, followed by a browser that did not start: no correlation
         // cookie, no sign-in. It still lands where the start asked.
         using var other = app.Browser();
-        Assert.Equal("/library?provider_sign_in=failed", (await other.GetAsync(comingBack)).Landing());
-        Assert.Equal(HttpStatusCode.Unauthorized, await other.GetAsync("/api/v1/me").StatusAsync());
+        Assert.Equal("/library?provider_sign_in=failed", (await other.GetAsync(comingBack, TestContext.Current.CancellationToken)).Landing());
+        Assert.Equal(HttpStatusCode.Unauthorized, await other.GetAsync("/api/v1/me", TestContext.Current.CancellationToken).StatusAsync());
     }
 
     [Fact]
@@ -473,7 +473,7 @@ public sealed class OidcTests
         using var browser = app.Browser();
         var start = await browser.StartAsync();
         var comingBack = new Uri(issuer.Authorize(start.Headers.Location!, [])).PathAndQuery;
-        var returned = await browser.GetAsync(comingBack);
+        var returned = await browser.GetAsync(comingBack, TestContext.Current.CancellationToken);
         Assert.Equal("/", returned.Landing());
 
         // A state is good once in the browser that started, because the return takes away the cookies that
@@ -482,7 +482,7 @@ public sealed class OidcTests
         Assert.Equal(2, started.Length);
         var cleared = returned.Headers.GetValues("Set-Cookie").Where(cookie => cookie.Contains("expires=Thu, 01 Jan 1970", StringComparison.OrdinalIgnoreCase));
         Assert.Equal(started.Order(), cleared.Select(cookie => cookie.Split('=')[0]).Order());
-        await browser.PostAsync("/api/v1/auth/logout", null);
+        await browser.PostAsync("/api/v1/auth/logout", null, TestContext.Current.CancellationToken);
         var redeemed = issuer.Redemptions.Count;
 
         // The same address again, then the same state with a new code the provider would still redeem:
@@ -490,9 +490,9 @@ public sealed class OidcTests
         var withNewCode = new Uri(issuer.Authorize(start.Headers.Location!, [])).PathAndQuery;
         foreach (var replayed in new[] { comingBack, withNewCode })
         {
-            Assert.Equal("/?provider_sign_in=failed", (await browser.GetAsync(replayed)).Landing());
+            Assert.Equal("/?provider_sign_in=failed", (await browser.GetAsync(replayed, TestContext.Current.CancellationToken)).Landing());
             Assert.Equal(redeemed, issuer.Redemptions.Count);
-            Assert.Equal(HttpStatusCode.Unauthorized, await browser.GetAsync("/api/v1/me").StatusAsync());
+            Assert.Equal(HttpStatusCode.Unauthorized, await browser.GetAsync("/api/v1/me", TestContext.Current.CancellationToken).StatusAsync());
         }
     }
 
@@ -515,15 +515,15 @@ public sealed class OidcTests
         {
             ["code"] = answered["code"].ToString(),
             ["state"] = changed,
-        }));
+        }), TestContext.Current.CancellationToken);
 
         // Nothing can be read of it, not even where to go back to, and the code is not redeemed.
         Assert.Equal("/?provider_sign_in=failed", back.Landing());
         Assert.Empty(issuer.Redemptions);
-        Assert.Equal(HttpStatusCode.Unauthorized, await browser.GetAsync("/api/v1/me").StatusAsync());
+        Assert.Equal(HttpStatusCode.Unauthorized, await browser.GetAsync("/api/v1/me", TestContext.Current.CancellationToken).StatusAsync());
 
         // The return as the provider wrote it still goes through: the change alone was refused.
-        Assert.Equal("/library", (await browser.GetAsync(comingBack.PathAndQuery)).Landing());
+        Assert.Equal("/library", (await browser.GetAsync(comingBack.PathAndQuery, TestContext.Current.CancellationToken)).Landing());
     }
 
     [Fact]
@@ -533,7 +533,7 @@ public sealed class OidcTests
         await using var app = await issuer.StartAppAsync();
         using var browser = app.Browser();
         var start = await browser.StartAsync("/sign-in?returnTo=%2Flibrary");
-        var back = await browser.GetAsync(new Uri(FakeIssuer.Deny(start.Headers.Location!)).PathAndQuery);
+        var back = await browser.GetAsync(new Uri(FakeIssuer.Deny(start.Headers.Location!)).PathAndQuery, TestContext.Current.CancellationToken);
         Assert.Equal("/sign-in?returnTo=%2Flibrary&provider_sign_in=denied", back.Landing());
     }
 
@@ -553,7 +553,7 @@ public sealed class OidcTests
         var start = await browser.StartAsync("/sign-in");
         var comingBack = new Uri(issuer.Authorize(start.Headers.Location!, [])).PathAndQuery;
         issuer.TimesOut = true;
-        Assert.Equal("/sign-in?provider_sign_in=unavailable", (await browser.GetAsync(comingBack)).Landing());
+        Assert.Equal("/sign-in?provider_sign_in=unavailable", (await browser.GetAsync(comingBack, TestContext.Current.CancellationToken)).Landing());
         Assert.Equal(0, app.Logs.Count("unhandled error"));
     }
 
@@ -585,7 +585,7 @@ public sealed class OidcTests
         var start = await browser.StartAsync("/sign-in");
         var comingBack = new Uri(issuer.Authorize(start.Headers.Location!, [])).PathAndQuery;
         issuer.TokenEndpointDown = HttpStatusCode.ServiceUnavailable;
-        Assert.Equal("/sign-in?provider_sign_in=unavailable", (await browser.GetAsync(comingBack)).Landing());
+        Assert.Equal("/sign-in?provider_sign_in=unavailable", (await browser.GetAsync(comingBack, TestContext.Current.CancellationToken)).Landing());
 
         // Its discovery document is not one (a captive portal, a mistyped issuer): nothing could be done.
         var broken = new FakeIssuer { DiscoveryBody = "<html>not a document</html>" };
@@ -606,12 +606,12 @@ public sealed class OidcTests
 
         // The same code and state, posted as a form: refused before the handler reads it.
         var posted = await browser.PostAsync(comingBack.AbsolutePath, new FormUrlEncodedContent(QueryHelpers.ParseQuery(comingBack.Query)
-            .ToDictionary(pair => pair.Key, pair => pair.Value.ToString())));
+            .ToDictionary(pair => pair.Key, pair => pair.Value.ToString())), TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.MethodNotAllowed, posted.StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, await browser.GetAsync("/api/v1/me").StatusAsync());
+        Assert.Equal(HttpStatusCode.Unauthorized, await browser.GetAsync("/api/v1/me", TestContext.Current.CancellationToken).StatusAsync());
 
         // The navigation itself still goes through.
-        Assert.Equal("/", (await browser.GetAsync(comingBack.PathAndQuery)).Landing());
+        Assert.Equal("/", (await browser.GetAsync(comingBack.PathAndQuery, TestContext.Current.CancellationToken)).Landing());
     }
 
     [Fact]
@@ -621,7 +621,7 @@ public sealed class OidcTests
         var issuer = new FakeIssuer();
         await using var app = await issuer.StartAppAsync();
         using var browser = app.Browser();
-        var start = await browser.GetAsync(ProviderCalls.Start);
+        var start = await browser.GetAsync(ProviderCalls.Start, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Found, start.StatusCode);
         Assert.StartsWith(FakeIssuer.Issuer + "/authorize?", start.Headers.Location!.OriginalString, StringComparison.Ordinal);
     }
@@ -653,7 +653,7 @@ public sealed class OidcTests
         // own sign-in): not sent to the provider, and back in the app, where the visitor asks again.
         var request = new HttpRequestMessage(HttpMethod.Get, ProviderCalls.Start + "?return_to=%2Fsign-in");
         request.Headers.Add("Sec-Fetch-Site", from);
-        Assert.Equal("/sign-in?provider_sign_in=failed", (await browser.SendAsync(request)).Landing());
+        Assert.Equal("/sign-in?provider_sign_in=failed", (await browser.SendAsync(request, TestContext.Current.CancellationToken)).Landing());
         Assert.Equal(0, issuer.Requests);
     }
 
@@ -665,7 +665,7 @@ public sealed class OidcTests
         var issuer = new FakeIssuer();
         await using var app = await issuer.StartAppAsync();
         using var browser = app.Browser();
-        var back = await browser.GetAsync("/api/v1/auth/oidc/nope/callback?return_to=%2Flibrary&state=z");
+        var back = await browser.GetAsync("/api/v1/auth/oidc/nope/callback?return_to=%2Flibrary&state=z", TestContext.Current.CancellationToken);
         Assert.Equal("/?provider_sign_in=failed", back.Landing());
         Assert.Equal(0, issuer.Requests);
     }
@@ -675,7 +675,7 @@ public sealed class OidcTests
     {
         await using var app = await TestApp.StartAsync();
         using var browser = app.Browser();
-        Assert.Empty((await browser.GetAsync("/api/v1/config").JsonAsync()).GetProperty("oidc_providers").EnumerateArray());
+        Assert.Empty((await browser.GetAsync("/api/v1/config", TestContext.Current.CancellationToken).JsonAsync()).GetProperty("oidc_providers").EnumerateArray());
         Assert.Equal("/?provider_sign_in=failed", (await browser.StartAsync()).Landing());
     }
 
@@ -698,7 +698,7 @@ public sealed class OidcTests
         using var first = app.Browser();
         await first.SignInAsync(issuer);
         var asked = issuer.Requests; // discovery, keys, the code
-        await first.PostAsync("/api/v1/auth/logout", null);
+        await first.PostAsync("/api/v1/auth/logout", null, TestContext.Current.CancellationToken);
         await first.SignInAsync(issuer);
         Assert.Equal(asked + 1, issuer.Requests); // the code only
 

@@ -53,7 +53,7 @@ public sealed class GroupsTests
         await using var app = await issuer.StartAppAsync();
         using var browser = app.Browser();
         Assert.Equal("/", (await browser.SignInAsync(issuer)).Landing());
-        var account = (await browser.GetAsync("/api/v1/me").JsonAsync()).GetProperty("id").GetGuid();
+        var account = (await browser.GetAsync("/api/v1/me", TestContext.Current.CancellationToken).JsonAsync()).GetProperty("id").GetGuid();
 
         var group = Assert.Single(await GroupsAsync(app));
         Assert.Equal(account, group.OwnerId);
@@ -92,7 +92,7 @@ public sealed class GroupsTests
                 DisplayName = "Created elsewhere",
                 CreatedAt = DateTimeOffset.UtcNow,
             });
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
         // A sign-in restores its own account's membership only: it reads no other account's, and so
@@ -172,7 +172,7 @@ public sealed class GroupsTests
 
         Assert.Empty(await GroupsAsync(app));
         using var scope = app.Services.CreateScope();
-        Assert.False(await scope.ServiceProvider.GetRequiredService<AccountsDbContext>().Users.AnyAsync());
+        Assert.False(await scope.ServiceProvider.GetRequiredService<AccountsDbContext>().Users.AnyAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -186,7 +186,7 @@ public sealed class GroupsTests
         using var scope = app.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AccountsDbContext>();
         db.Groups.Add(new UserGroup { Id = Guid.CreateVersion7(), Name = "Another", OwnerId = owner, IsDefault = true, CreatedAt = now });
-        var refused = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+        var refused = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync(TestContext.Current.CancellationToken));
         Assert.Equal(PostgresErrorCodes.UniqueViolation, Assert.IsType<PostgresException>(refused.InnerException).SqlState);
 
         // Any number of other groups, and an account is in a group once.
@@ -194,11 +194,11 @@ public sealed class GroupsTests
         var other = new UserGroup { Id = Guid.CreateVersion7(), Name = "Another", OwnerId = owner, CreatedAt = now };
         db.Groups.Add(other);
         db.GroupMemberships.Add(new GroupMembership { GroupId = other.Id, UserId = owner, JoinedAt = now });
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         Assert.Equal(2, (await GroupsAsync(app)).Count);
 
         var twice = await Assert.ThrowsAsync<PostgresException>(() => db.Database.ExecuteSqlAsync(
-            $"INSERT INTO accounts.group_memberships (group_id, user_id, joined_at) VALUES ({other.Id}, {owner}, now())"));
+            $"INSERT INTO accounts.group_memberships (group_id, user_id, joined_at) VALUES ({other.Id}, {owner}, now())", cancellationToken: TestContext.Current.CancellationToken));
         Assert.Equal(PostgresErrorCodes.UniqueViolation, twice.SqlState);
     }
 
@@ -218,11 +218,11 @@ public sealed class GroupsTests
 
         // A group does not vanish with its owner's account: the database refuses, until it is handed over.
         var refused = await Assert.ThrowsAsync<PostgresException>(() => db.Database.ExecuteSqlAsync(
-            $"DELETE FROM accounts.users WHERE id = {owner}"));
+            $"DELETE FROM accounts.users WHERE id = {owner}", cancellationToken: TestContext.Current.CancellationToken));
         Assert.Equal(PostgresErrorCodes.RestrictViolation, refused.SqlState);
 
         // Any other account goes, and its memberships with it.
-        await db.Database.ExecuteSqlAsync($"DELETE FROM accounts.users WHERE id = {member}");
+        await db.Database.ExecuteSqlAsync($"DELETE FROM accounts.users WHERE id = {member}", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal([owner], await MembersAsync(app, group.Id));
     }
 
@@ -237,7 +237,7 @@ public sealed class GroupsTests
         AccountsDbContext.Configure(options, dataSource);
         await using var db = new AccountsDbContext(options.Options);
         var migrator = db.GetService<IMigrator>();
-        await migrator.MigrateAsync("Accounts");
+        await migrator.MigrateAsync("Accounts", TestContext.Current.CancellationToken);
 
         // Written as that schema knows them, not through today's model: a column added to the accounts
         // later must not reach back into this test.
@@ -252,17 +252,17 @@ public sealed class GroupsTests
                     (id, display_name, is_admin, created_at, email_confirmed, phone_number_confirmed,
                      two_factor_enabled, lockout_enabled, access_failed_count)
                 VALUES ({id}, 'Before groups', {isAdmin}, {createdAt}, FALSE, FALSE, FALSE, TRUE, 0)
-                """);
+                """, cancellationToken: TestContext.Current.CancellationToken);
         }
 
-        await migrator.MigrateAsync();
+        await migrator.MigrateAsync(cancellationToken: TestContext.Current.CancellationToken);
 
-        var group = await db.Groups.SingleAsync();
+        var group = await db.Groups.SingleAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.True(group.IsDefault);
         Assert.Equal(administrator, group.OwnerId); // the administrator, not the oldest account
         Assert.Equal(
             new[] { member, administrator }.Order(),
-            await db.GroupMemberships.Where(m => m.GroupId == group.Id).Select(m => m.UserId).OrderBy(id => id).ToListAsync());
+            await db.GroupMemberships.Where(m => m.GroupId == group.Id).Select(m => m.UserId).OrderBy(id => id).ToListAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     private static async Task<List<UserGroup>> GroupsAsync(TestApp app)
