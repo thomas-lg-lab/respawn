@@ -16,17 +16,9 @@
          would grow over its neighbours. -->
       <button
         type="button"
-        class="absolute flex min-h-1 min-w-1 flex-col items-start justify-end gap-0.5 overflow-hidden border-r-2 border-b-2 border-transparent bg-clip-padding text-left transition-[scale,box-shadow] duration-hover ease-out hover:brightness-110 focus-visible:-outline-offset-4 aria-pressed:z-10 aria-pressed:scale-pop aria-pressed:shadow-raised"
+        class="absolute flex min-h-1 min-w-1 flex-col items-start justify-end gap-0.5 overflow-hidden border-r-2 border-b-2 border-transparent bg-clip-padding text-left transition-[scale,box-shadow] duration-hover ease-out hover:brightness-110 focus-visible:-outline-offset-4 aria-pressed:z-10 aria-pressed:scale-pop aria-pressed:shadow-raised recency-bg recency-text"
         [class.px-3]="tile.named || tile.timed"
         [class.py-2]="tile.named || tile.timed"
-        [class.bg-recency-1]="tile.item.recency === 1"
-        [class.text-on-recency-1]="tile.item.recency === 1"
-        [class.bg-recency-2]="tile.item.recency === 2"
-        [class.text-on-recency-2]="tile.item.recency === 2"
-        [class.bg-recency-3]="tile.item.recency === 3"
-        [class.text-on-recency-3]="tile.item.recency === 3"
-        [class.bg-recency-4]="tile.item.recency === 4"
-        [class.text-on-recency-4]="tile.item.recency === 4"
         [style.left.%]="tile.x"
         [style.top.%]="tile.y"
         [style.width.%]="tile.width"

@@ -4,7 +4,7 @@ import { TranslocoDirective } from '@jsverse/transloco';
 import { LucideChevronRight } from '@lucide/angular';
 import { GameLink } from '@app/games/game-link';
 import { Card, SegmentedBar } from '@respawn/ui';
-import { formatCount, isOne, saidPlaytime } from '@app/format/format';
+import { saidCount, saidPlaytime } from '@app/format/format';
 import { libraryWords } from '@app/games/game-list';
 import type { Ranking } from '../library-blocks';
 
@@ -47,8 +47,7 @@ export class TimeRanking {
     if (count === 0) return null;
     const language = this.language();
     return {
-      one: isOne(count, language),
-      count: formatCount(count, language),
+      ...saidCount(count, language),
       time: saidPlaytime(seconds, language),
     };
   });

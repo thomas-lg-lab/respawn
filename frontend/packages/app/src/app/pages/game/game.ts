@@ -4,7 +4,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, NavigationEnd, Router } from '@angular/router';
 import { filter, map, startWith } from 'rxjs';
 import { TranslocoDirective } from '@jsverse/transloco';
-import { ApiFailure, GameQueries, LibraryQueries, type StatusValue } from '@respawn/data';
+import { ApiFailure, GameQueries, LibraryQueries, type StatusValue, readAt } from '@respawn/data';
 import { BackLink, Banner, Placeholder, Skeleton, StatTile } from '@respawn/ui';
 import { QueryFailure } from '@app/components/query-failure/query-failure';
 import { injectMutation, injectQuery } from '@tanstack/angular-query';
@@ -18,7 +18,8 @@ import {
   ordinalForm,
   saidPlaytime,
 } from '@app/format/format';
-import { gameTags, igdbPage } from '@app/games/game-list';
+import { gameTags } from '@app/games/game-list';
+import { igdbPage } from '@app/games/game-traits';
 import { ORIGINS, type Origin, gamePageOrigin } from '@app/games/game-page';
 import { LanguageSetting } from '@app/i18n/language';
 import { ScreenTitle } from '@app/layout/screen-title';
@@ -141,7 +142,7 @@ export class Game {
   );
 
   /** "Ago" is counted from the moment the game was read, so it follows each new reading. */
-  protected readonly now = computed(() => this.game.dataUpdatedAt() || Date.now());
+  protected readonly now = readAt(this.game);
 
   /** The game does not exist: an address made by hand, or a game the catalogue forgot. */
   protected readonly unknown = computed(() => {

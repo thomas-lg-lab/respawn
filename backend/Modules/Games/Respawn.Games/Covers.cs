@@ -144,6 +144,14 @@ public sealed class CoverGate : Gate<Guid>
             _empty.Remove(linkedAccountId);
         }
     }
+
+    public override void ForgetAccount(Guid linkedAccountId)
+    {
+        base.ForgetAccount(linkedAccountId);
+        Answered(linkedAccountId);
+    }
+
+    protected override Guid AccountOf(Guid tried) => tried;
 }
 
 /// <summary>The image of a kind the game database gives a game, as far as the catalogue knows it: its

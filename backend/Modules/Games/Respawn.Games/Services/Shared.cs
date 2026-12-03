@@ -14,6 +14,19 @@ internal static class LinkedAccounts
         await linkedAccounts.FindByIdAsync(linkedAccountId, ct) is { } account && account.OwnerId == ownerId
             ? account
             : throw new GamesException(GamesError.UnknownLinkedAccount);
+
+    /// <summary>The accounts of the stores a schedule's sources read.</summary>
+    /// <param name="accounts">The linked accounts.</param>
+    /// <param name="stores">The stores the sources read.</param>
+    public static IEnumerable<LinkedAccount> ReadableBy(this IEnumerable<LinkedAccount> accounts, IEnumerable<string> stores)
+    {
+        var readable = stores.ToHashSet(StringComparer.Ordinal);
+        return accounts.Where(account => readable.Contains(account.Source));
+    }
+
+    /// <summary>The accounts' ids in the order a schedule reads them: the first linked first.</summary>
+    public static IReadOnlyList<Guid> InReadingOrder(this IEnumerable<LinkedAccount> accounts) =>
+        [.. accounts.OrderBy(account => account.LinkedAt).ThenBy(account => account.Id).Select(account => account.Id)];
 }
 
 internal static class Details

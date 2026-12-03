@@ -18,12 +18,7 @@ public sealed class SyncService(
     public async Task<SyncRun> SyncNowAsync(Guid ownerId, Guid linkedAccountId, CancellationToken ct)
     {
         var account = await linkedAccounts.OwnedAsync(ownerId, linkedAccountId, ct);
-        if (!gate.TryEnter(account.Id))
-        {
-            throw new GamesException(GamesError.SyncInProgress);
-        }
-
-        try
+        using (gate.TryTake(account.Id) ?? throw new GamesException(GamesError.SyncInProgress))
         {
             // A button pressed again and again asks the store nothing more. Looked at once nothing
             // else reads the account: the run that just ended is seen. The last start is also
@@ -43,10 +38,6 @@ public sealed class SyncService(
             gate.Forget((account.Id, SyncTrigger.Manual));
             return run;
         }
-        finally
-        {
-            gate.Leave(account.Id);
-        }
     }
 
     public async Task<IReadOnlyDictionary<Guid, SyncState>> GetStatesAsync(IReadOnlyCollection<LinkedAccount> accounts, CancellationToken ct)
@@ -63,36 +54,30 @@ public sealed class SyncService(
         var today = (await runs.ListSinceAsync(SyncSchedule.DayOf(now), ct))
             .Where(run => run.Trigger == SyncTrigger.Scheduled)
             .ToLookup(run => run.LinkedAccountId);
-        var readable = sources.Select(source => source.Source).ToHashSet(StringComparer.Ordinal);
-
-        return
-        [
-            .. (await linkedAccounts.ListAllAsync(ct))
-                .Where(account => readable.Contains(account.Source) && Due([.. today[account.Id]], now))
-                .OrderBy(account => account.LinkedAt)
-                .ThenBy(account => account.Id)
-                .Select(account => account.Id),
-        ];
+        return (await linkedAccounts.ListAllAsync(ct))
+            .ReadableBy(sources.Select(source => source.Source))
+            .Where(account => Due([.. today[account.Id]], now))
+            .InReadingOrder();
     }
 
     public async Task<SyncRun?> RunScheduledAsync(Guid linkedAccountId, CancellationToken ct)
     {
-        if (await linkedAccounts.FindByIdAsync(linkedAccountId, ct) is not { } account || !gate.TryEnter(account.Id))
+        if (await linkedAccounts.FindByIdAsync(linkedAccountId, ct) is not { } account)
+        {
+            return null;
+        }
+
+        // An account is due until a run says otherwise. When the last reading left no run (it could
+        // not be kept, or was given up), the store is not asked again at every turn.
+        var now = clock.GetUtcNow();
+        using var turn = gate.TryBegin(account.Id, (account.Id, SyncTrigger.Scheduled), now, SyncSchedule.RetryAfter);
+        if (turn is null)
         {
             return null;
         }
 
         try
         {
-            // An account is due until a run says otherwise. When the last reading left no run (it
-            // could not be kept, or was given up), the store is not asked again at every turn.
-            var now = clock.GetUtcNow();
-            if (gate.TriedAt((account.Id, SyncTrigger.Scheduled)) > now - SyncSchedule.RetryAfter)
-            {
-                return null;
-            }
-
-            gate.Tried((account.Id, SyncTrigger.Scheduled), now);
             var run = await RunAsync(account, SyncTrigger.Scheduled, now, ct);
 
             // Kept: from here the runs say when the next one is due, and a reading made late in a
@@ -104,10 +89,6 @@ public sealed class SyncService(
         {
             // Unlinked while it was read: nothing of it is kept, the run included.
             return null;
-        }
-        finally
-        {
-            gate.Leave(account.Id);
         }
     }
 

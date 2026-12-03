@@ -52,14 +52,14 @@ public sealed class GameService(
     public async Task<GameStanding> SetStatusAsync(
         Guid ownerId, Guid gameId, GameStatus? status, DateTimeOffset? since, CancellationToken ct)
     {
-        _ = await catalogue.FindGameAsync(gameId, ct) ?? throw new GamesException(GamesError.UnknownGame);
+        await EnsureGameAsync(gameId, ct);
         await library.SetStatusAsync(ownerId, gameId, status, NotAfterNow(since), ct);
         return await StandingAsync(ownerId, gameId, ct);
     }
 
     public async Task<GameStanding> SetEndlessAsync(Guid ownerId, Guid gameId, bool endless, CancellationToken ct)
     {
-        _ = await catalogue.FindGameAsync(gameId, ct) ?? throw new GamesException(GamesError.UnknownGame);
+        await EnsureGameAsync(gameId, ct);
         await library.SetEndlessAsync(ownerId, gameId, endless, clock.GetUtcNow(), ct);
         return await StandingAsync(ownerId, gameId, ct);
     }
@@ -67,20 +67,20 @@ public sealed class GameService(
     public async Task<GameStanding> SetFavouriteAsync(
         Guid ownerId, Guid gameId, bool favourite, DateTimeOffset? since, CancellationToken ct)
     {
-        _ = await catalogue.FindGameAsync(gameId, ct) ?? throw new GamesException(GamesError.UnknownGame);
+        await EnsureGameAsync(gameId, ct);
         await library.SetFavouriteAsync(ownerId, gameId, favourite, NotAfterNow(since), ct);
         return await StandingAsync(ownerId, gameId, ct);
     }
 
     public async Task SetAsideAsync(Guid ownerId, Guid gameId, bool setAside, CancellationToken ct)
     {
-        _ = await catalogue.FindGameAsync(gameId, ct) ?? throw new GamesException(GamesError.UnknownGame);
+        await EnsureGameAsync(gameId, ct);
         await library.SetAsideAsync(ownerId, gameId, setAside, clock.GetUtcNow(), ct);
     }
 
     public async Task<GameStanding> SetNotFinishedAsync(Guid ownerId, Guid gameId, bool notFinished, CancellationToken ct)
     {
-        _ = await catalogue.FindGameAsync(gameId, ct) ?? throw new GamesException(GamesError.UnknownGame);
+        await EnsureGameAsync(gameId, ct);
         var playtime = notFinished ? await PlayedAsync(ownerId, gameId, ct) : (TimeSpan?)null;
         await library.SetNotFinishedAsync(ownerId, gameId, playtime, clock.GetUtcNow(), ct);
         return await StandingAsync(ownerId, gameId, ct);
@@ -89,12 +89,22 @@ public sealed class GameService(
     public async Task<GameStanding> PutBackNotFinishedAsync(
         Guid ownerId, Guid gameId, NotFinishedAnswer answer, CancellationToken ct)
     {
-        _ = await catalogue.FindGameAsync(gameId, ct) ?? throw new GamesException(GamesError.UnknownGame);
+        await EnsureGameAsync(gameId, ct);
         // Kept as an answer of now would be: of a game of the library, played, and never more than it was.
         var played = await PlayedAsync(ownerId, gameId, ct);
         var playtime = answer.Playtime < played ? answer.Playtime : played;
         await library.SetNotFinishedAsync(ownerId, gameId, playtime, NotAfterNow(answer.At), ct);
         return await StandingAsync(ownerId, gameId, ct);
+    }
+
+    /// <summary>Checks the catalogue has the game.</summary>
+    /// <exception cref="GamesException"><see cref="GamesError.UnknownGame"/>.</exception>
+    private async Task EnsureGameAsync(Guid gameId, CancellationToken ct)
+    {
+        if (!await catalogue.HasGameAsync(gameId, ct))
+        {
+            throw new GamesException(GamesError.UnknownGame);
+        }
     }
 
     /// <summary>The time the owner played a game of their library, which an answer not finished keeps.</summary>
@@ -167,7 +177,7 @@ public sealed class GameService(
 
     public async Task<GameCovers> ChooseCoverAsync(Guid ownerId, Guid gameId, string? source, CancellationToken ct)
     {
-        _ = await catalogue.FindGameAsync(gameId, ct) ?? throw new GamesException(GamesError.UnknownGame);
+        await EnsureGameAsync(gameId, ct);
         var sources = await CoverSourcesAsync(gameId, ct);
         if (source is not null && !sources.Contains(source, StringComparer.Ordinal))
         {

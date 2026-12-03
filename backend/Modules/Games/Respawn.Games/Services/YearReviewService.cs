@@ -25,15 +25,14 @@ public sealed class YearReviewService(
             return [];
         }
 
-        var readable = sources.Select(source => source.Source).ToHashSet(StringComparer.Ordinal);
         var accounts = await linkedAccounts.ListAllAsync(ct);
         var synced = await runs.FindLatestAsync([.. accounts.Select(account => account.Id)], ct);
 
         // Not before its first sync ended: that is what says whether the store shows this account.
         LinkedAccount[] askable =
         [
-            .. accounts.Where(account => readable.Contains(account.Source)
-                && synced.GetValueOrDefault(account.Id)?.Last is not null
+            .. accounts.ReadableBy(sources.Select(source => source.Source)).Where(account =>
+                synced.GetValueOrDefault(account.Id)?.Last is not null
                 && !(gate.TriedAt(account.Id) > now - YearInReviewSchedule.RetryAfter)),
         ];
         if (askable.Length == 0)
@@ -43,34 +42,28 @@ public sealed class YearReviewService(
 
         // The years kept of all of them, asked once.
         var kept = await reviews.ListYearsAsync([.. askable.Select(account => account.Id)], ct);
-        return
-        [
-            .. askable
-                .Where(account => !kept.TryGetValue(account.Id, out var has) || years.Any(year => !has.Contains(year)))
-                .OrderBy(account => account.LinkedAt)
-                .ThenBy(account => account.Id)
-                .Select(account => account.Id),
-        ];
+        return askable
+            .Where(account => !kept.TryGetValue(account.Id, out var has) || years.Any(year => !has.Contains(year)))
+            .InReadingOrder();
     }
 
     public async Task<YearImport?> ImportAsync(Guid linkedAccountId, CancellationToken ct)
     {
         if (await linkedAccounts.FindByIdAsync(linkedAccountId, ct) is not { } account
-            || sources.FirstOrDefault(source => source.Source == account.Source) is not { } source
-            || !gate.TryEnter(account.Id))
+            || sources.FirstOrDefault(source => source.Source == account.Source) is not { } source)
+        {
+            return null;
+        }
+
+        var now = clock.GetUtcNow();
+        using var turn = gate.TryBegin(account.Id, account.Id, now, YearInReviewSchedule.RetryAfter);
+        if (turn is null)
         {
             return null;
         }
 
         try
         {
-            var now = clock.GetUtcNow();
-            if (gate.TriedAt(account.Id) > now - YearInReviewSchedule.RetryAfter)
-            {
-                return null;
-            }
-
-            gate.Tried(account.Id, now);
             var kept = (await reviews.ListYearsAsync([account.Id], ct)).GetValueOrDefault(account.Id);
             var imported = new List<int>();
 
@@ -136,10 +129,6 @@ public sealed class YearReviewService(
         {
             // Unlinked while it was read: nothing of it is kept.
             return null;
-        }
-        finally
-        {
-            gate.Leave(account.Id);
         }
     }
 

@@ -18,7 +18,11 @@
   <!-- The hours by length, one share each: a drawing, the rows under it say the same in words. -->
   <div class="flex h-3.5 gap-1" aria-hidden="true">
     @for (row of rows().known; track row.length) {
-      <span class="rounded-thumb" [class]="row.shade" [style.width.%]="row.share"></span>
+      <span
+        class="rounded-thumb data-[length=long]:bg-recency-3 data-[length=medium]:bg-recency-2 data-[length=short]:bg-recency-1"
+        [attr.data-length]="row.length"
+        [style.width.%]="row.share"
+      ></span>
     }
   </div>
 
@@ -32,8 +36,8 @@
           [attr.data-backlog-length]="row.length"
         >
           <span
-            class="size-3.5 shrink-0 rounded-thumb"
-            [class]="row.shade"
+            class="size-3.5 shrink-0 rounded-thumb data-[length=long]:bg-recency-3 data-[length=medium]:bg-recency-2 data-[length=short]:bg-recency-1"
+            [attr.data-length]="row.length"
             aria-hidden="true"
           ></span>
           <span class="flex flex-1 flex-col">

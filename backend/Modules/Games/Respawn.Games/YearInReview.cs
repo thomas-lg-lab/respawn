@@ -85,7 +85,10 @@ public static class YearInReviewSchedule
 /// <summary>The imports on their way, in this process, and when each linked account was last tried: one
 /// import of an account at a time, and the years still missing not asked again before
 /// <see cref="YearInReviewSchedule.RetryAfter"/>. A restart forgets it, and asks once more.</summary>
-public sealed class YearInReviewGate : Gate<Guid>;
+public sealed class YearInReviewGate : Gate<Guid>
+{
+    protected override Guid AccountOf(Guid tried) => tried;
+}
 
 /// <summary>How the import of one linked account's reviews ended.</summary>
 /// <param name="Imported">The years imported by this run, those kept with nothing played included.</param>

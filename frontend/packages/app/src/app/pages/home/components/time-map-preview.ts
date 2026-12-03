@@ -1,18 +1,8 @@
-import {
-  Component,
-  DestroyRef,
-  type ElementRef,
-  afterNextRender,
-  computed,
-  inject,
-  input,
-  signal,
-  viewChild,
-} from '@angular/core';
+import { Component, type ElementRef, computed, input, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { LucideChevronRight } from '@lucide/angular';
-import { Card } from '@respawn/ui';
+import { Card, followSize } from '@respawn/ui';
 import { treemap } from '@app/games/time-map';
 import type { TimeMap } from '@app/games/time-tiles';
 
@@ -46,17 +36,9 @@ export class TimeMapPreview {
   );
 
   constructor() {
-    const destroyed = inject(DestroyRef);
-    afterNextRender(() => {
-      const drawing = this.drawing()?.nativeElement;
-      // A browser always has one; where there is none, the map keeps the shape it assumes.
-      if (!drawing || typeof ResizeObserver === 'undefined') return;
-      const observer = new ResizeObserver(([entry]) => {
-        const { width, height } = entry?.contentRect ?? { width: 0, height: 0 };
-        if (width > 0 && height > 0) this.ratio.set(Math.round((width / height) * 10) / 10);
-      });
-      observer.observe(drawing);
-      destroyed.onDestroy(() => observer.disconnect());
-    });
+    followSize(
+      () => this.drawing()?.nativeElement,
+      ({ width, height }) => this.ratio.set(Math.round((width / height) * 10) / 10),
+    );
   }
 }

@@ -31,11 +31,8 @@
           @for (step of recencies; track step) {
             <li class="flex items-center gap-1.5">
               <span
-                class="size-3.5 rounded-thumb border border-control-line"
-                [class.bg-recency-1]="step === 1"
-                [class.bg-recency-2]="step === 2"
-                [class.bg-recency-3]="step === 3"
-                [class.bg-recency-4]="step === 4"
+                class="size-3.5 rounded-thumb border border-control-line recency-bg"
+                [attr.data-recency]="step"
                 aria-hidden="true"
               ></span>
               {{ t('time.legend.' + step) }}

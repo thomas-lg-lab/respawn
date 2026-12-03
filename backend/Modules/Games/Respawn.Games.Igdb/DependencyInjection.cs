@@ -17,7 +17,8 @@ public static class DependencyInjection
             provider.GetRequiredService<IHttpClientFactory>(),
             () => options(provider),
             provider.GetRequiredService<TimeProvider>()));
-        services.AddSingleton(provider => new IgdbImages(provider.GetRequiredService<IHttpClientFactory>()));
+        services.AddSingleton(provider => new IgdbImages(
+            provider.GetRequiredService<IHttpClientFactory>(), provider.GetRequiredService<TimeProvider>()));
         services.AddSingleton<IGameDataSource>(provider => new IgdbGameDataSource(
             provider.GetRequiredService<IgdbClient>(),
             provider.GetRequiredService<IgdbImages>(),

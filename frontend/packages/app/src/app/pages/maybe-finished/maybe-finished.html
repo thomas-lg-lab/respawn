@@ -103,7 +103,7 @@
             @for (each of counted(); track each.answer) {
               <li [attr.data-count]="each.answer">
                 {{
-                  t('deck.done.' + each.answer + (each.count === 1 ? 'One' : 'Many'), {
+                  t('deck.done.' + each.answer + (each.one ? 'One' : 'Many'), {
                     count: each.count,
                   })
                 }}

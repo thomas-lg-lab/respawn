@@ -4,46 +4,35 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, NavigationEnd, type ParamMap, Router, RouterLink } from '@angular/router';
 import { filter, map, scan } from 'rxjs';
 import { TranslocoDirective } from '@jsverse/transloco';
-import { GameQueries, LibraryQueries, type StatusValue } from '@respawn/data';
+import { GameQueries, LibraryQueries, Waiting, readAt } from '@respawn/data';
 import { Banner, Button, Placeholder, Skeleton } from '@respawn/ui';
 import { QueryFailure } from '@app/components/query-failure/query-failure';
 import { readChoice, writeChoice } from '@respawn/util';
 import { injectMutation, injectQuery } from '@tanstack/angular-query';
 import { withoutSaidOnce } from '@app/session/said-once';
-import { formatCount, isOne } from '@app/format/format';
+import { formatCount, saidCount } from '@app/format/format';
 import { LanguageSetting } from '@app/i18n/language';
 import { GameGrid } from './components/game-grid';
 import { GameTable } from './components/game-table';
-import type { FilterChoice } from './components/filter-menu';
+import type { FilterChoice, FilterChoices } from './components/filter-menu';
 import { LibraryToolbar } from './components/library-toolbar';
 import {
-  LIBRARY_FAVOURITES,
-  LIBRARY_FILTER,
-  LIBRARY_GENRE,
-  LIBRARY_LENGTH,
   LIBRARY_SEARCH,
   LIBRARY_SORT,
-  LIBRARY_STATUS,
-  LIBRARY_TAG,
-  type LibraryFilter,
-  type LibraryLength,
+  type LibraryFilters,
   type LibrarySort,
   type LibraryView,
   VIEWS,
   LENGTHS,
   STATUSES,
-  askedFilter,
-  askedLengths,
+  askedFilters,
   askedSort,
-  askedStatuses,
-  askedTags,
   favouriteCount,
   filterCounts,
+  filterWords,
   kept,
   lengthCounts,
-  letters,
   longestPlaytime,
-  matching,
   sorted,
   statusCounts,
   storeTagCounts,
@@ -55,6 +44,7 @@ import {
   withStoreTags,
   withTags,
 } from '@app/games/game-list';
+import { letters, matching } from '@app/games/title-search';
 
 /** How many games a "show more" adds: a list of a thousand rows is not drawn at once. */
 const STEP = 100;
@@ -120,7 +110,7 @@ export class Library {
   }));
   private readonly settingFavourite = injectMutation(() => this.gameQueries.setFavourite());
   /** The games whose ribbon was pressed and the API has not answered: each waits for its own. */
-  protected readonly favouritesSent = signal<ReadonlySet<string>>(new Set());
+  protected readonly favouritesSent = new Waiting();
   /** A ribbon's press the API refused, whichever: said until the next press, filter or view. */
   protected readonly favouriteRefused = signal(false);
 
@@ -129,23 +119,15 @@ export class Library {
    * answered, it waits: two requests on their way could be kept in either order.
    */
   protected setFavourite(change: { id: string; favourite: boolean }): void {
-    if (this.favouritesSent().has(change.id)) return;
+    if (this.favouritesSent.has(change.id)) return;
     this.favouriteRefused.set(false);
-    this.favouritesSent.update((sent) => new Set(sent).add(change.id));
-    void this.settingFavourite
-      .mutateAsync(change)
-      .catch(() => this.favouriteRefused.set(true))
-      .finally(() =>
-        this.favouritesSent.update((sent) => {
-          const left = new Set(sent);
-          left.delete(change.id);
-          return left;
-        }),
-      );
+    void this.favouritesSent.during(change.id, () =>
+      this.settingFavourite.mutateAsync(change).catch(() => this.favouriteRefused.set(true)),
+    );
   }
 
   /** "Ago" is counted from the moment the games were read, so it follows each new reading. */
-  protected readonly now = computed(() => this.games.dataUpdatedAt() || Date.now());
+  protected readonly now = readAt(this.games);
 
   /**
    * What is searched: the title on the address, which the header's search wrote there. It
@@ -154,25 +136,15 @@ export class Library {
    */
   protected readonly search = this.asked((words) => searched(words.get(LIBRARY_SEARCH)));
   /**
-   * The filter and the order, on the address too. A title searched from the header writes
-   * neither: every game that bears it is shown, since a filter left on would hide the very
-   * game that was asked for. Clearing the search asks for nothing new: they stay. When the
-   * browser's history leads back, each address shows what it said.
+   * The filters and the order, on the address too: the filter of the row, the genres and themes
+   * (as the game database names them) and the stores' tags a game bears all of, the lengths and
+   * the statuses it has one of, whether it is a favourite. A game's page leads here with one of
+   * its genres. A title searched from the header writes none of them: every game that bears it
+   * is shown, since a filter left on would hide the very game that was asked for. Clearing the
+   * search asks for nothing new: they stay. When the browser's history leads back, each address
+   * shows what it said.
    */
-  protected readonly filter = this.asked((words) => askedFilter(words.get(LIBRARY_FILTER)));
-  /**
-   * The genres and themes the library is narrowed to, as the game database names them: the games
-   * that bear them all. A game's page leads there with one of its own.
-   */
-  protected readonly tags = this.asked((words) => askedTags(words.getAll(LIBRARY_GENRE)));
-  /** The stores' tags the library is narrowed to, by key: the games that bear them all. */
-  protected readonly storeTags = this.asked((words) => askedTags(words.getAll(LIBRARY_TAG)));
-  /** The lengths the library is narrowed to: the games in any of them. */
-  protected readonly lengths = this.asked((words) => askedLengths(words.getAll(LIBRARY_LENGTH)));
-  /** The statuses the library is narrowed to: the games with any of them. */
-  protected readonly statuses = this.asked((words) => askedStatuses(words.getAll(LIBRARY_STATUS)));
-  /** Whether the library is narrowed to the account's favourites. */
-  protected readonly favourites = this.asked((words) => words.get(LIBRARY_FAVOURITES) === '1');
+  protected readonly filters = this.asked(askedFilters);
   protected readonly sort = this.asked((words) => askedSort(words.get(LIBRARY_SORT)));
   protected readonly view = signal<LibraryView>(readChoice(VIEW_KEY, VIEWS) ?? 'covers');
   /**
@@ -193,22 +165,14 @@ export class Library {
    */
   private readonly steps = linkedSignal({
     source: () =>
-      [
-        this.search(),
-        this.tags().join(','),
-        this.storeTags().join(','),
-        this.lengths().join(','),
-        this.statuses().join(','),
-        this.favourites(),
-        this.filter(),
-        this.sort(),
-        this.arrivals(),
-      ].join('\n'),
+      [this.search(), JSON.stringify(this.filters()), this.sort(), this.arrivals()].join('\n'),
     computation: () => keptSteps(this.location.getState()),
   });
 
   /** How many games the library holds, in the reader's language, and whether that is one. */
-  protected readonly owned = computed(() => this.counted(this.games.data()?.length ?? 0));
+  protected readonly owned = computed(() =>
+    saidCount(this.games.data()?.length ?? 0, this.language.current()),
+  );
 
   /** What the search keeps: everything else narrows it. */
   private readonly found = computed(() => matching(this.games.data() ?? [], this.search()));
@@ -216,34 +180,35 @@ export class Library {
    * What the tags, the favourites, the statuses and the lengths keep of it: the filters count among
    * these.
    */
-  protected readonly counts = computed(() =>
-    filterCounts(
+  protected readonly counts = computed(() => {
+    const { tags, storeTags, favourites, statuses, lengths } = this.filters();
+    return filterCounts(
       withLengths(
         withStatuses(
-          withFavourites(
-            withStoreTags(withTags(this.found(), this.tags()), this.storeTags()),
-            this.favourites(),
-          ),
-          this.statuses(),
+          withFavourites(withStoreTags(withTags(this.found(), tags), storeTags), favourites),
+          statuses,
         ),
-        this.lengths(),
+        lengths,
       ),
-    ),
-  );
+    );
+  });
   /** What the filter keeps; then the tags; then the statuses and the lengths: the list. */
-  private readonly filtered = computed(() => kept(this.found(), this.filter()));
+  private readonly filtered = computed(() => kept(this.found(), this.filters().filter));
   /** The games of the filter and the tags, before the favourites narrow them: what their count counts. */
   private readonly beforeFavourites = computed(() =>
-    withStoreTags(withTags(this.filtered(), this.tags()), this.storeTags()),
+    withStoreTags(withTags(this.filtered(), this.filters().tags), this.filters().storeTags),
   );
   private readonly tagged = computed(() =>
-    withFavourites(this.beforeFavourites(), this.favourites()),
+    withFavourites(this.beforeFavourites(), this.filters().favourites),
   );
   /** How many favourites the other filters keep: the toggle's count, whether it is on or off. */
   protected readonly favouritesCount = computed(() =>
     formatCount(
       favouriteCount(
-        withLengths(withStatuses(this.beforeFavourites(), this.statuses()), this.lengths()),
+        withLengths(
+          withStatuses(this.beforeFavourites(), this.filters().statuses),
+          this.filters().lengths,
+        ),
       ),
       this.language.current(),
     ),
@@ -253,68 +218,70 @@ export class Library {
    * other's menu counts among. A game has one of each, so a menu's picks never narrow its own
    * counts.
    */
-  private readonly ofStatuses = computed(() => withStatuses(this.tagged(), this.statuses()));
-  private readonly ofLengths = computed(() => withLengths(this.tagged(), this.lengths()));
-  private readonly narrowed = computed(() => withLengths(this.ofStatuses(), this.lengths()));
+  private readonly ofStatuses = computed(() =>
+    withStatuses(this.tagged(), this.filters().statuses),
+  );
+  private readonly ofLengths = computed(() => withLengths(this.tagged(), this.filters().lengths));
+  private readonly narrowed = computed(() =>
+    withLengths(this.ofStatuses(), this.filters().lengths),
+  );
 
   private readonly listed = computed(() =>
     sorted(this.narrowed(), this.sort(), this.language.current()),
   );
 
-  /** Each genre or theme the games listed bear, with how many; the picked ones first. */
-  protected readonly genreChoices = computed(() => this.tagChoices('genres'));
-  protected readonly themeChoices = computed(() => this.tagChoices('themes'));
   /** Each name of the stores' tags, by key, in each language the store gave. */
   private readonly namesByKey = computed(
     () =>
       new Map((this.storeTagNames.data()?.tags ?? []).map((tag) => [tag.key, tag.names] as const)),
   );
-  /** Each tag of the stores the games listed bear, named in the reader's language. */
-  protected readonly storeTagChoices = computed<FilterChoice[]>(() => {
+  /**
+   * What each menu offers, with how many games the other filters keep for each choice: the
+   * genres and the themes the games listed bear, the picked ones first; the stores' tags,
+   * named in the reader's language; the lengths, counted among the statuses picked, and the
+   * statuses among the lengths picked: a game has one of each, so a menu's picks never narrow
+   * its own counts.
+   */
+  protected readonly choices = computed<FilterChoices>(() => {
     const language = this.language.current();
+    const { tags, storeTags, lengths, statuses } = this.filters();
     const names = this.namesByKey();
     const name = (key: string) => storeTagName(key, names, language);
-    return storeTagCounts(this.narrowed(), this.storeTags(), name).map((each) => ({
-      id: each.tag,
-      label: name(each.tag),
-      count: formatCount(each.count, language),
-      picked: this.storeTags().includes(each.tag),
-    }));
-  });
-  /** The picked tags of the stores, as their chips name them. */
-  protected readonly storeTagLabels = computed(() => {
-    const language = this.language.current();
-    const names = this.namesByKey();
-    return this.storeTags().map((key) => ({ key, label: storeTagName(key, names, language) }));
-  });
-  /**
-   * Each length with how many games the other filters keep in it: a game has one, so the
-   * lengths picked do not narrow one another's count.
-   */
-  protected readonly lengthChoices = computed<FilterChoice[]>(() => {
-    const language = this.language.current();
-    const counts = lengthCounts(this.ofStatuses());
-    return LENGTHS.map((id) => ({
-      id,
-      label: id,
-      count: formatCount(counts[id], language),
-      picked: this.lengths().includes(id),
-    }));
-  });
-  /** Each status with how many games the other filters keep with it; a game has one at most. */
-  protected readonly statusChoices = computed<FilterChoice[]>(() => {
-    const language = this.language.current();
-    const counts = statusCounts(this.ofLengths());
-    return STATUSES.map((id) => ({
-      id,
-      label: id,
-      count: formatCount(counts[id], language),
-      picked: this.statuses().includes(id),
-    }));
+    const ofTags = (kind: 'genres' | 'themes'): FilterChoice[] =>
+      tagCounts(this.narrowed(), this.games.data() ?? [], kind, tags, language).map((each) => ({
+        id: each.tag,
+        label: each.tag,
+        count: formatCount(each.count, language),
+        picked: tags.includes(each.tag),
+      }));
+    const lengthsKept = lengthCounts(this.ofStatuses());
+    const statusesKept = statusCounts(this.ofLengths());
+    return {
+      genres: ofTags('genres'),
+      themes: ofTags('themes'),
+      tags: storeTagCounts(this.narrowed(), storeTags, language, name).map((each) => ({
+        id: each.tag,
+        label: name(each.tag),
+        count: formatCount(each.count, language),
+        picked: storeTags.includes(each.tag),
+      })),
+      lengths: LENGTHS.map((id) => ({
+        id,
+        label: id,
+        count: formatCount(lengthsKept[id], language),
+        picked: lengths.includes(id),
+      })),
+      statuses: STATUSES.map((id) => ({
+        id,
+        label: id,
+        count: formatCount(statusesKept[id], language),
+        picked: statuses.includes(id),
+      })),
+    };
   });
   /** How many games the list holds, as a phone's menu says it on its last button. */
   protected readonly listedCount = computed(() => ({
-    ...this.counted(this.listed().length),
+    ...saidCount(this.listed().length, this.language.current()),
     none: this.listed().length === 0,
   }));
   protected readonly shown = computed(() => this.listed().slice(0, this.steps() * STEP));
@@ -322,7 +289,7 @@ export class Library {
 
   /** "100 games shown out of 457": the words follow the first count. */
   protected readonly progress = computed(() => ({
-    ...this.counted(this.shown().length),
+    ...saidCount(this.shown().length, this.language.current()),
     total: formatCount(this.listed().length, this.language.current()),
   }));
 
@@ -341,101 +308,12 @@ export class Library {
     this.rewrite({ [LIBRARY_SEARCH]: null });
   }
 
-  /** A genre or a theme picked, or unpicked: the address says it, the history gains no step. */
-  protected toggleTag(tag: string): void {
-    const tags = this.tags();
-    this.rewrite(
-      {
-        [LIBRARY_GENRE]: tags.includes(tag) ? tags.filter((each) => each !== tag) : [...tags, tag],
-      },
-      true,
-    );
-  }
-
-  /** Some of the genres and themes taken off. */
-  protected dropTags(dropped: readonly string[]): void {
-    this.rewrite({ [LIBRARY_GENRE]: this.tags().filter((tag) => !dropped.includes(tag)) }, true);
-  }
-
-  /** The genres, or the themes, all taken off. */
-  protected clearTags(kind: 'genres' | 'themes'): void {
-    const ofKind = new Set((this.games.data() ?? []).flatMap((game) => game[kind]));
-    this.dropTags(this.tags().filter((tag) => ofKind.has(tag)));
-  }
-
-  /** A tag of the stores picked, or unpicked. */
-  protected toggleStoreTag(key: string): void {
-    const keys = this.storeTags();
-    this.rewrite(
-      {
-        [LIBRARY_TAG]: keys.includes(key) ? keys.filter((each) => each !== key) : [...keys, key],
-      },
-      true,
-    );
-  }
-
-  /** Some of the stores' tags taken off; all of them for none given. */
-  protected dropStoreTags(dropped?: readonly string[]): void {
-    this.rewrite(
-      { [LIBRARY_TAG]: dropped ? this.storeTags().filter((key) => !dropped.includes(key)) : [] },
-      true,
-    );
-  }
-
-  /** A length picked, or unpicked; the address keeps them in their own order. */
-  protected toggleLength(length: string): void {
-    this.toggleFixed(LIBRARY_LENGTH, LENGTHS, this.lengths(), length);
-  }
-
-  /** Some of the lengths taken off. */
-  protected dropLengths(dropped: readonly LibraryLength[]): void {
-    const kept = this.lengths().filter((length) => !dropped.includes(length));
-    this.rewrite({ [LIBRARY_LENGTH]: kept }, true);
-  }
-
-  /** A status picked, or unpicked; the address keeps them in their own order. */
-  protected toggleStatus(status: string): void {
-    this.toggleFixed(LIBRARY_STATUS, STATUSES, this.statuses(), status);
-  }
-
   /**
-   * A choice of a menu of a few fixed ones picked, or unpicked: the address keeps the picked ones
-   * in the menu's order, and leaves out one it does not know.
+   * Other filters, or another order: the address says them in place, the history gains no
+   * step, and the window stays where it is.
    */
-  private toggleFixed(
-    word: string,
-    all: readonly string[],
-    picked: readonly string[],
-    choice: string,
-  ): void {
-    if (!all.includes(choice)) return;
-    this.rewrite(
-      {
-        [word]: picked.includes(choice)
-          ? picked.filter((each) => each !== choice)
-          : all.filter((each) => each === choice || picked.includes(each)),
-      },
-      true,
-    );
-  }
-
-  /** The favourites alone, or every game again. */
-  protected toggleFavourites(): void {
-    this.rewrite({ [LIBRARY_FAVOURITES]: this.favourites() ? null : '1' }, true);
-  }
-
-  /** Some of the statuses taken off. */
-  protected dropStatuses(dropped: readonly StatusValue[]): void {
-    const kept = this.statuses().filter((status) => !dropped.includes(status));
-    this.rewrite({ [LIBRARY_STATUS]: kept }, true);
-  }
-
-  /**
-   * Another filter or order: the address says it in place, the history gains no step, and
-   * the window stays where it is.
-   */
-  protected pickFilter(filter: LibraryFilter): void {
-    this.rewrite({ [LIBRARY_FILTER]: filter === 'all' ? null : filter }, true);
+  protected changeFilters(filters: LibraryFilters): void {
+    this.rewrite(filterWords(filters), true);
   }
 
   protected pickSort(sort: LibrarySort): void {
@@ -478,25 +356,5 @@ export class Library {
       ...(this.location.getState() as object | null),
       [STEPS_KEPT]: steps,
     });
-  }
-
-  /** The genres or the themes of the games listed, as a menu offers them. */
-  private tagChoices(kind: 'genres' | 'themes'): FilterChoice[] {
-    const language = this.language.current();
-    return tagCounts(this.narrowed(), this.games.data() ?? [], kind, this.tags()).map((each) => ({
-      id: each.tag,
-      label: each.tag,
-      count: formatCount(each.count, language),
-      picked: this.tags().includes(each.tag),
-    }));
-  }
-
-  /** One game or several is the language's to say: French counts none as one. */
-  private counted(count: number): { one: boolean; count: string } {
-    const language = this.language.current();
-    return {
-      one: isOne(count, language),
-      count: formatCount(count, language),
-    };
   }
 }

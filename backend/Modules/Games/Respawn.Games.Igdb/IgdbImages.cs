@@ -13,7 +13,7 @@ namespace Respawn.Games.Igdb;
 /// one host; an image is one by its first bytes, whatever its headers say. A place the host says has
 /// nothing (404) is no cover; any other answer is a host that could not be read.
 /// </summary>
-internal sealed partial class IgdbImages(IHttpClientFactory http)
+internal sealed partial class IgdbImages(IHttpClientFactory http, TimeProvider clock)
 {
     /// <summary>The client that asks the image host: it never carries a token.</summary>
     public const string ClientName = "igdb-images";
@@ -57,68 +57,31 @@ internal sealed partial class IgdbImages(IHttpClientFactory http)
         await _turns.WaitAsync(ct);
         try
         {
-            using var waiting = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            waiting.CancelAfter(Patience);
-            try
+            using var request = new HttpRequestMessage(HttpMethod.Get, $"{size}/{imageId}.jpg");
+            using var client = http.CreateClient(ClientName);
+            var answer = await SourceHttp.SendAsync(client, request, MaxImageBytes, Patience, clock, "IGDB's image host", ct);
+            if (answer.Status is HttpStatusCode.NotFound or HttpStatusCode.Gone)
             {
-                using var client = http.CreateClient(ClientName);
-                using var answer = await client.GetAsync($"{size}/{imageId}.jpg", HttpCompletionOption.ResponseHeadersRead, waiting.Token);
-                if (answer.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone)
-                {
-                    return null;
-                }
-
-                if (answer.StatusCode != HttpStatusCode.OK)
-                {
-                    var status = answer.StatusCode;
-                    throw new SourceException(
-                        status is HttpStatusCode.TooManyRequests or HttpStatusCode.RequestTimeout or >= HttpStatusCode.InternalServerError
-                            ? SourceError.Unavailable
-                            : SourceError.Unreadable,
-                        string.Create(CultureInfo.InvariantCulture, $"IGDB's image host answered {(int)status}"));
-                }
-
-                // What is there and is no image is no cover: too large, or bytes that are not an image
-                // whatever their headers say.
-                return await BodyAsync(answer, waiting.Token) is { } bytes && Cover.MediaTypeOf(bytes) is { } type
-                    ? new Cover(type, bytes)
-                    : null;
+                return null;
             }
-            catch (Exception ex) when (!ct.IsCancellationRequested
-                && ex is HttpRequestException or IOException or OperationCanceledException)
+
+            if (answer.Status != HttpStatusCode.OK)
             {
-                throw new SourceException(SourceError.Unavailable, "IGDB's image host did not answer", ex);
+                throw new SourceException(
+                    SourceHttp.ErrorOf(answer.Status, accessSent: false),
+                    string.Create(CultureInfo.InvariantCulture, $"IGDB's image host answered {(int)answer.Status}"));
             }
+
+            // What is there and is no image is no cover: too large, or bytes that are not an image
+            // whatever their headers say.
+            return answer.Bytes is { } bytes && Cover.MediaTypeOf(bytes) is { } type
+                ? new Cover(type, bytes)
+                : null;
         }
         finally
         {
             _turns.Release();
         }
-    }
-
-    /// <summary>The bytes of an answer, counted on the way; null when it is larger than allowed.</summary>
-    private static async Task<byte[]?> BodyAsync(HttpResponseMessage answer, CancellationToken ct)
-    {
-        if (answer.Content.Headers.ContentLength > MaxImageBytes)
-        {
-            return null;
-        }
-
-        await using var stream = await answer.Content.ReadAsStreamAsync(ct);
-        using var kept = new MemoryStream();
-        var buffer = new byte[81920];
-        int read;
-        while ((read = await stream.ReadAsync(buffer, ct)) > 0)
-        {
-            if (kept.Length + read > MaxImageBytes)
-            {
-                return null;
-            }
-
-            kept.Write(buffer, 0, read);
-        }
-
-        return kept.ToArray();
     }
 
     /// <summary>IGDB's image ids: letters and digits, such as <c>co1wyy</c>.</summary>
