@@ -39,12 +39,12 @@ describe('App', () => {
 
 @Component({
   imports: [RouterLink],
-  template: `<main tabindex="-1"><a routerLink="/two">two</a></main>`,
+  template: `<main><a routerLink="/two">two</a></main>`,
 })
 class ScreenOne {}
 
 @Component({
-  template: `<main tabindex="-1"><button type="button">filter</button></main>`,
+  template: `<main><button type="button">filter</button></main>`,
 })
 class ScreenTwo {}
 
@@ -71,7 +71,14 @@ describe('App, from one screen to another', () => {
 
     screen.querySelector<HTMLElement>('a')!.focus();
     await arrive(fixture, '/two');
-    expect(document.activeElement).toBe(screen.querySelector('main'));
+    const main = screen.querySelector('main')!;
+    expect(document.activeElement).toBe(main);
+
+    // Focusable for that moment only: a click on plain text in the screen must not focus it.
+    screen.querySelector('button')!.focus();
+    expect(main.hasAttribute('tabindex')).toBe(false);
+    main.focus();
+    expect(document.activeElement).not.toBe(main);
     screen.remove();
   });
 

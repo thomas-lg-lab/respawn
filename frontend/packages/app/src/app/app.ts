@@ -3,6 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
 import { TranslocoDirective } from '@jsverse/transloco';
+import { focusScreen } from './layout/screen-focus';
 
 /**
  * The root: the screen the address names, and nothing else. It is the `app` container every
@@ -48,9 +49,8 @@ export class App {
       });
   }
 
-  /** Where the way back restores the scroll, it stays: the focus does not scroll to the top. */
   private focusScreen(): void {
-    this.host.querySelector<HTMLElement>('main')?.focus({ preventScroll: true });
+    focusScreen(this.host.querySelector<HTMLElement>('main'));
   }
 }
 

@@ -998,6 +998,24 @@ describe('Library', () => {
       expect(TestBed.inject(Location).path()).toBe('/library');
     });
 
+    it('stays open, and picks, when a row is clicked by its text', async () => {
+      const { harness, screen } = await open(library(), 'fr', '/library?sort=name');
+      const trigger = menu(screen, 'genres');
+      trigger.focus();
+      trigger.click();
+      await harness.fixture.whenStable();
+
+      // A press on text the browser cannot focus moves the focus to the nearest focusable
+      // ancestor: the screen's `main` must not be one, or the menu sees the focus leave.
+      const row = panel(screen, 'genres').querySelector<HTMLElement>('[data-choice="Platform"]')!;
+      screen.querySelector<HTMLElement>('main')!.focus();
+      row.querySelector('input')!.click();
+      await harness.fixture.whenStable();
+
+      expect(panel(screen, 'genres').hidden).toBe(false);
+      expect(names(screen)).toEqual(['Celeste']);
+    });
+
     it('keeps the rows of a menu in their places while it is open', async () => {
       const { harness, screen } = await open(library(), 'fr', '/library?sort=name');
       menu(screen, 'genres').click();

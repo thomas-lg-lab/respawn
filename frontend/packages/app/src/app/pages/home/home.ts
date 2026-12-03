@@ -27,6 +27,7 @@ import { injectMutation, injectQuery } from '@tanstack/angular-query';
 import { formatMoment } from '@app/format/format';
 import { timeTiles } from '@app/games/time-tiles';
 import { LanguageSetting } from '@app/i18n/language';
+import { focusScreen } from '@app/layout/screen-focus';
 import { saidOnce } from '@app/session/said-once';
 import { Activity } from './components/activity';
 import { Backlog, hasBacklog } from './components/backlog';
@@ -332,8 +333,8 @@ export class Home {
    * the sync, or to the screen when that is gone too.
    */
   protected dismissRefusal(): void {
-    const back = this.asker?.isConnected ? this.asker : this.host.closest('main');
-    back?.focus();
+    if (this.asker?.isConnected) this.asker.focus();
+    else focusScreen(this.host.closest('main'));
     this.refused.set(null);
   }
 
