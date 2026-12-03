@@ -10,14 +10,10 @@
     <!-- The tests of the host and of the solution as a whole (the architecture rules); a module's
          tests live in the module. Starts the real app in-process, against a real PostgreSQL. -->
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="11.0.0" />
-    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
     <!-- Reads the compiled assemblies to check which project depends on which. -->
     <PackageReference Include="NetArchTest.Rules" Version="1.3.2" />
-    <!-- xunit.v3 without Microsoft Testing Platform: `dotnet test` runs the suites through VSTest
-         (Microsoft.NET.Test.Sdk, xunit.runner.visualstudio), which the .NET 10+ SDK refuses for a
-         project that enables the platform. -->
-    <PackageReference Include="xunit.v3.mtp-off" Version="4.0.3" />
-    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.1" />
+    <!-- xunit.v3 on Microsoft Testing Platform, which `dotnet test` runs (global.json). -->
+    <PackageReference Include="xunit.v3" Version="4.0.3" />
   </ItemGroup>
 
   <ItemGroup>

@@ -83,7 +83,9 @@ internal sealed class TestApp : WebApplicationFactory<Program>
     {
         builder.UseWebRoot(FrontBuild.Value);
         builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(_settings));
-        builder.ConfigureLogging(logging => logging.AddProvider(Logs));
+        // The app's log is collected for the tests to read, not written to the console: the test run
+        // prints the test programs' output, and the log of every app started would bury the results.
+        builder.ConfigureLogging(logging => logging.ClearProviders().AddProvider(Logs));
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton<IStartupFilter>(new PeerFilter(this));

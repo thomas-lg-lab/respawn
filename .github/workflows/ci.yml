@@ -42,6 +42,8 @@ jobs:
       # The base name of the databases the test projects create, one each (respawn_accounts_test, ...):
       # they refuse a name that does not end in _test.
       RESPAWN_TEST_DATABASE_URL: postgresql://respawn:respawn@db:5432/respawn_test
+      # Microsoft Testing Platform sends telemetry by default; the test runs send none.
+      TESTINGPLATFORM_TELEMETRY_OPTOUT: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -54,8 +56,10 @@ jobs:
         run: dotnet format Respawn.slnx --verify-no-changes --no-restore
       - name: Build
         run: dotnet build Respawn.slnx --no-restore --configuration Release
+      # Each test program must run at least one test: one whose tests were lost (discovery, build) fails
+      # the run (exit code 9) instead of passing beside the others.
       - name: Tests
-        run: dotnet test Respawn.slnx --no-build --configuration Release
+        run: dotnet test --solution Respawn.slnx --no-build --configuration Release -- --minimum-expected-tests 1
       # The front's types are generated from frontend/openapi.json: it must be, byte for byte, the
       # description this build serves. The app starts with no database, which is all this needs.
       - name: The committed API description is current
