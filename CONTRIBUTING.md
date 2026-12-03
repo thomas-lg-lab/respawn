@@ -9,6 +9,7 @@ docker compose up -d db
 # The network is named after the checkout's directory: <directory>_default.
 docker run --rm --network respawn_default -v "$PWD:/work" -w /work \
   -e RESPAWN_TEST_DATABASE_URL=postgresql://respawn:respawn@db:5432/respawn_test \
+  -e TESTINGPLATFORM_TELEMETRY_OPTOUT=1 \
   mcr.microsoft.com/dotnet/sdk:11.0 sh -c '
     dotnet restore Respawn.slnx --locked-mode &&
     dotnet format Respawn.slnx --verify-no-changes --no-restore &&
@@ -20,6 +21,8 @@ docker build -t respawn .
 The tests run on Microsoft Testing Platform (`global.json`): `dotnet test` takes the solution with `--solution`
 and hands the options it does not know to xUnit.net, so `--filter-class Respawn.Tests.ContractTests` runs one
 class. A failing test prints its message and stack, and `dotnet test` exits with code 2.
+`TESTINGPLATFORM_TELEMETRY_OPTOUT=1` turns off the platform's telemetry, as above, in the CI and in the compose
+file's `sdk` service.
 
 Each test class runs in a database of its own, beside the `respawn` database the compose app uses: the
 classes run side by side, the tests of one class one after the other, and each test empties its tables
