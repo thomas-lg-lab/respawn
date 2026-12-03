@@ -69,6 +69,9 @@ public interface ICatalogue
     /// <summary>A game with its store entries, in no order. Null when the catalogue has no such game.</summary>
     Task<CatalogueGame?> FindGameAsync(Guid gameId, CancellationToken ct);
 
+    /// <summary>Whether the catalogue has this game.</summary>
+    Task<bool> HasGameAsync(Guid gameId, CancellationToken ct);
+
     /// <summary>The names of these games, by game; null for one no source has named. A game the
     /// catalogue does not have is left out.</summary>
     Task<IReadOnlyDictionary<Guid, string?>> FindNamesAsync(IReadOnlyCollection<Guid> gameIds, CancellationToken ct);

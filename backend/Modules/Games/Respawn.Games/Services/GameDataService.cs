@@ -30,21 +30,22 @@ public sealed class GameDataService(
 
     public async Task<GameDataRead?> ReadAsync(string store, CancellationToken ct)
     {
-        if (!source.Stores.Contains(store) || !source.HasAccess || !gate.TryEnter(store))
+        if (!source.Stores.Contains(store) || !source.HasAccess)
+        {
+            return null;
+        }
+
+        var now = clock.GetUtcNow();
+        using var turn = gate.TryBegin(store, now, GameDataSchedule.RetryAfter);
+        if (turn is null)
         {
             return null;
         }
 
         var (matched, unknown) = (0, 0);
-        var now = clock.GetUtcNow();
         GameDataEntry[]? asking = null;
         try
         {
-            if (gate.FailedAt(store) > now - GameDataSchedule.RetryAfter)
-            {
-                return null;
-            }
-
             var due = await catalogue.ListGameDataDueAsync(store, GameDataSchedule.DueAt(now), Math.Max(1, options.GamesPerTurn), ct);
             if (due.Count == 0)
             {
@@ -135,10 +136,6 @@ public sealed class GameDataService(
             // the schedule does not run into it again at every turn. The schedule says what it was.
             gate.Failed(store, clock.GetUtcNow(), unreadable: false);
             throw;
-        }
-        finally
-        {
-            gate.Leave(store);
         }
     }
 

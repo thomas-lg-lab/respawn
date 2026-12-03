@@ -345,24 +345,25 @@ public sealed class CoverService(
             return [];
         }
 
-        var readable = sources.Select(source => source.Source).ToHashSet(StringComparer.Ordinal);
-        return
-        [
-            .. (await linkedAccounts.ListAllAsync(ct))
-                .Where(account => due.Contains(account.Id)
-                    && readable.Contains(account.Source)
-                    && !(gate.TriedAt(account.Id) > now - CoverSchedule.RetryAfter))
-                .OrderBy(account => account.LinkedAt)
-                .ThenBy(account => account.Id)
-                .Select(account => account.Id),
-        ];
+        return (await linkedAccounts.ListAllAsync(ct))
+            .ReadableBy(sources.Select(source => source.Source))
+            .Where(account => due.Contains(account.Id) && !(gate.TriedAt(account.Id) > now - CoverSchedule.RetryAfter))
+            .InReadingOrder();
     }
 
     public async Task<CoverPathsRead?> ReadCoverPathsAsync(Guid linkedAccountId, CancellationToken ct)
     {
         if (await linkedAccounts.FindByIdAsync(linkedAccountId, ct) is not { } account
-            || sources.FirstOrDefault(source => source.Source == account.Source) is not { } source
-            || !gate.TryEnter(account.Id))
+            || sources.FirstOrDefault(source => source.Source == account.Source) is not { } source)
+        {
+            return null;
+        }
+
+        // Whatever comes of it: a store that fails, or leaves games out, is not asked again at every
+        // turn of the schedule.
+        var now = clock.GetUtcNow();
+        using var turn = gate.TryBegin(account.Id, account.Id, now, CoverSchedule.RetryAfter);
+        if (turn is null)
         {
             return null;
         }
@@ -370,15 +371,6 @@ public sealed class CoverService(
         var learnt = 0;
         try
         {
-            var now = clock.GetUtcNow();
-            if (gate.TriedAt(account.Id) > now - CoverSchedule.RetryAfter)
-            {
-                return null;
-            }
-
-            // Whatever comes of it: a store that fails, or leaves games out, is not asked again at
-            // every turn of the schedule.
-            gate.Tried(account.Id, now);
             var due = await catalogue.ListCoverPathsDueAsync(account.Id, now - CoverSchedule.AskAgainAfter, ct);
             foreach (var some in due.Chunk(Math.Max(1, source.PathsPerRequest)))
             {
@@ -448,10 +440,6 @@ public sealed class CoverService(
         catch (SourceException ex)
         {
             return new CoverPathsRead(learnt, ex.Error, Details.Cut(ex.Message));
-        }
-        finally
-        {
-            gate.Leave(account.Id);
         }
     }
 }

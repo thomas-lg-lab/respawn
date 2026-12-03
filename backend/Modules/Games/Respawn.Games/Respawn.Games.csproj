@@ -1,7 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!-- The core of the Games module: the catalogue, the libraries and what the sources said, as use cases
-       and the ports they need. No package reference on purpose: nothing here knows about HTTP, the
-       database or a store. -->
+       and the ports they need. No package reference on purpose: nothing here knows the database or a
+       store, and nothing is served from here. The connectors read their sources over HTTP the same way
+       (SourceHttp), with the .NET base library alone. -->
 
 </Project>

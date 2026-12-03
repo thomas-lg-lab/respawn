@@ -99,9 +99,7 @@ internal sealed partial class SteamCoverSource(SteamClient steam) : ICoverSource
                 // Refused, sent elsewhere, asked to come back: the host's trouble, or the
                 // instance's with it. Saying "no cover" would be kept by every browser.
                 throw new SourceException(
-                    status is HttpStatusCode.TooManyRequests or HttpStatusCode.RequestTimeout or >= HttpStatusCode.InternalServerError
-                        ? SourceError.Unavailable
-                        : SourceError.Unreadable,
+                    SourceHttp.ErrorOf(status, accessSent: false),
                     string.Create(CultureInfo.InvariantCulture, $"Steam's image host answered {(int)status}"));
             }
         }

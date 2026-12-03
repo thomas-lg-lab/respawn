@@ -41,7 +41,7 @@ internal sealed class IgdbClient(IHttpClientFactory http, Func<IgdbOptions> opti
     /// that is shorter. Twitch gives about 60 days.</summary>
     private static readonly TimeSpan Renewal = TimeSpan.FromDays(1);
 
-    /// <summary>Twitch and IGDB answer in UTF-8; bytes that are not are refused rather than replaced.</summary>
+    /// <summary>What a question to IGDB is written in.</summary>
     private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
     private readonly SemaphoreSlim _tokenTurn = new(1, 1);
@@ -181,7 +181,7 @@ internal sealed class IgdbClient(IHttpClientFactory http, Func<IgdbOptions> opti
     }
 
     /// <summary>One question to IGDB, at its pace: the client id and the token in their headers.</summary>
-    private async Task<Answer> AskAsync(string endpoint, string query, string clientId, string token, CancellationToken ct)
+    private async Task<HttpAnswer> AskAsync(string endpoint, string query, string clientId, string token, CancellationToken ct)
     {
         await _open.WaitAsync(ct);
         try
@@ -247,97 +247,29 @@ internal sealed class IgdbClient(IHttpClientFactory http, Func<IgdbOptions> opti
     }
 
     /// <summary>One POST, and the answer's bytes when it is a 200 of an accepted size.</summary>
-    private async Task<Answer> SendAsync(
+    private async Task<HttpAnswer> SendAsync(
         string clientName, string address, HttpContent content, Action<HttpRequestMessage>? headers, CancellationToken ct)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, address) { Content = content };
         request.Headers.Accept.ParseAdd("application/json");
         headers?.Invoke(request);
 
-        using var waiting = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        waiting.CancelAfter(Patience);
-        try
-        {
-            using var client = http.CreateClient(clientName);
-            using var answer = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, waiting.Token);
-            var takenAt = clock.GetUtcNow();
-            return answer.StatusCode == HttpStatusCode.OK
-                ? new Answer(answer.StatusCode, await BodyAsync(answer, waiting.Token), takenAt)
-                : new Answer(answer.StatusCode, null, takenAt);
-        }
-        catch (Exception ex) when (!ct.IsCancellationRequested
-            && ex is HttpRequestException or IOException or OperationCanceledException)
-        {
-            // No connection, an answer cut short, or too long to come. A caller that gave up is not a
-            // failure of the source: its cancellation goes through as it is.
-            throw new SourceException(
-                SourceError.Unavailable, clientName == TokenClientName ? "Twitch did not answer" : "IGDB did not answer", ex);
-        }
+        using var client = http.CreateClient(clientName);
+        return await SourceHttp.SendAsync(
+            client, request, MaxAnswerBytes, Patience, clock, clientName == TokenClientName ? "Twitch" : "IGDB", ct);
     }
 
-    /// <summary>The bytes of an answer, counted on the way; null when it is larger than allowed.</summary>
-    private static async Task<byte[]?> BodyAsync(HttpResponseMessage answer, CancellationToken ct)
-    {
-        if (answer.Content.Headers.ContentLength > MaxAnswerBytes)
-        {
-            return null;
-        }
-
-        await using var stream = await answer.Content.ReadAsStreamAsync(ct);
-        using var kept = new MemoryStream();
-        var buffer = new byte[81920];
-        int read;
-        while ((read = await stream.ReadAsync(buffer, ct)) > 0)
-        {
-            if (kept.Length + read > MaxAnswerBytes)
-            {
-                return null;
-            }
-
-            kept.Write(buffer, 0, read);
-        }
-
-        return kept.ToArray();
-    }
-
-    private static string Text(Answer answer, string host)
-    {
-        if (answer.Bytes is null)
-        {
-            throw new SourceException(
-                SourceError.Unreadable,
-                string.Create(CultureInfo.InvariantCulture, $"{host}'s answer is larger than {MaxAnswerBytes / (1024 * 1024)} MB"));
-        }
-
-        try
-        {
-            return Utf8.GetString(answer.Bytes);
-        }
-        catch (DecoderFallbackException ex)
-        {
-            throw new SourceException(SourceError.Unreadable, $"{host}'s answer is not text", ex);
-        }
-    }
+    private static string Text(HttpAnswer answer, string host) => SourceHttp.Text(answer, MaxAnswerBytes, host);
 
     /// <summary>What an answer other than 200 means. Twitch says 400 for a client id it does not know
     /// and 403 for a wrong secret; IGDB says 401 for a token it does not take.</summary>
     /// <param name="host">Who answered.</param>
     /// <param name="status">Its answer.</param>
     /// <param name="refused">What it refused when it says so.</param>
-    private static SourceException Refusal(string host, HttpStatusCode status, string refused)
-    {
-        var code = (int)status;
-        return status switch
-        {
-            HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden =>
-                new SourceException(SourceError.Refused, $"{host} refused {refused} ({code})"),
-            HttpStatusCode.BadRequest when host == "Twitch" =>
-                new SourceException(SourceError.Refused, $"{host} refused {refused} ({code})"),
-            HttpStatusCode.TooManyRequests or HttpStatusCode.RequestTimeout or >= HttpStatusCode.InternalServerError =>
-                new SourceException(SourceError.Unavailable, $"{host} asked to come back later ({code})"),
-            _ => new SourceException(SourceError.Unreadable, $"{host} answered {code}"),
-        };
-    }
+    private static SourceException Refusal(string host, HttpStatusCode status, string refused) =>
+        status == HttpStatusCode.BadRequest && host == "Twitch"
+            ? new SourceException(SourceError.Refused, string.Create(CultureInfo.InvariantCulture, $"{host} refused {refused} ({(int)status})"))
+            : SourceHttp.Refusal(host, status, refused);
 
     /// <summary>A token, the access it was given for, and when to ask for a new one. Written out, it
     /// shows neither the secret nor the token.</summary>
@@ -347,5 +279,4 @@ internal sealed class IgdbClient(IHttpClientFactory http, Func<IgdbOptions> opti
             string.Create(CultureInfo.InvariantCulture, $"Token {{ RenewAt = {RenewAt:O} }}");
     }
 
-    private sealed record Answer(HttpStatusCode Status, byte[]? Bytes, DateTimeOffset TakenAt);
 }

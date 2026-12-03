@@ -8,9 +8,6 @@ public sealed class EncryptionOptions
     /// <summary>The length of the key: 32 bytes, written in base64.</summary>
     public const int KeyBytes = 32;
 
-    /// <summary>The most a key file may weigh: a key is 44 characters.</summary>
-    private const int MaxFileBytes = 4096;
-
     /// <summary>The fewest different bytes a key may hold. 32 random bytes hold about 30 different
     /// values, and fewer than 16 practically never happens; a placeholder (all zeros, one repeated
     /// letter, a short pattern) holds a handful. A placeholder is a key anyone can guess.</summary>
@@ -25,7 +22,7 @@ public sealed class EncryptionOptions
     /// base64, or it is a placeholder rather than random bytes. The message never quotes it.</exception>
     public byte[] Resolve()
     {
-        var text = Given() ?? throw new CredentialException("the instance has no encryption key");
+        var text = SecretText.Read(Key, KeyFile) ?? throw new CredentialException("the instance has no encryption key");
         var key = new byte[KeyBytes];
         if (!Convert.TryFromBase64String(text, key, out var written) || written != KeyBytes)
         {
@@ -40,35 +37,5 @@ public sealed class EncryptionOptions
         }
 
         return key;
-    }
-
-    private string? Given()
-    {
-        if (!string.IsNullOrWhiteSpace(Key))
-        {
-            return Key.Trim();
-        }
-
-        if (string.IsNullOrWhiteSpace(KeyFile))
-        {
-            return null;
-        }
-
-        try
-        {
-            var file = new FileInfo(KeyFile);
-            if (!file.Exists || file.Length > MaxFileBytes)
-            {
-                return null;
-            }
-
-            var text = File.ReadAllText(file.FullName).Trim();
-            return text.Length == 0 ? null : text;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException
-            or NotSupportedException or System.Security.SecurityException)
-        {
-            return null;
-        }
     }
 }
