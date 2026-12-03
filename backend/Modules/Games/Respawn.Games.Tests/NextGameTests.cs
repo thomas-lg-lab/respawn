@@ -182,12 +182,20 @@ public sealed class NextGameTests
         Assert.Equal(2, (await NextAsync(browser)).GetProperty("set_aside").GetInt32());
         await browser.DeleteAsync($"/api/v1/games/{second}/set-aside");
 
-        // Another account's proposals are its own.
+        // Another account's proposals are its own, even of the same library: what one sets aside, the other
+        // is still proposed.
         TestDatabase.OpenRegistration();
         using var other = app.Browser();
-        await other.RegisterAsync("second@example.org");
-        Assert.Equal(0, (await NextAsync(other)).GetProperty("set_aside").GetInt32());
+        await LinkAsync(app, other, "76561190000000002", "second@example.org");
+        await TurnAsync<SyncScheduler>(app);
+        var theirs = await NextAsync(other);
+        Assert.Equal((total, 0), (theirs.GetProperty("total").GetInt32(), theirs.GetProperty("set_aside").GetInt32()));
+        Assert.Contains(id, Proposals(theirs).Select(next => next.GetProperty("game").GetProperty("game_id").GetGuid()));
         Assert.Empty(await SetAsideAsync(other));
+        await other.PutAsync($"/api/v1/games/{second}/set-aside", null);
+        Assert.Equal(1, (await NextAsync(browser)).GetProperty("set_aside").GetInt32());
+        Assert.Equal([id], (await SetAsideAsync(browser)).Select(game => game.GetProperty("game").GetProperty("game_id").GetGuid()));
+        await other.DeleteAsync($"/api/v1/games/{second}/set-aside");
 
         // Taken back, twice: proposed again at once.
         foreach (var _ in new[] { 1, 2 })
@@ -200,6 +208,19 @@ public sealed class NextGameTests
         Assert.Equal(0, back.GetProperty("set_aside").GetInt32());
         Assert.Equal(id, Proposals(back)[0].GetProperty("game").GetProperty("game_id").GetGuid());
         Assert.Empty(await SetAsideAsync(browser));
+
+        // Set aside again, its 30 days start again: 29 days into them, it is set aside from today.
+        await browser.PutAsync($"/api/v1/games/{id}/set-aside", null);
+        await using (var scope = app.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
+            await db.SetAside.ExecuteUpdateAsync(row => row.SetProperty(s => s.SetAt, s => s.SetAt.AddDays(-29)));
+        }
+
+        var waiting = Assert.Single(await SetAsideAsync(browser)).GetProperty("until").GetDateTimeOffset();
+        await browser.PutAsync($"/api/v1/games/{id}/set-aside", null);
+        var again = Assert.Single(await SetAsideAsync(browser)).GetProperty("until").GetDateTimeOffset();
+        Assert.True(again - waiting > TimeSpan.FromDays(28), $"set aside again until {again}, was until {waiting}");
 
         // Set aside 30 days ago or more: proposed again.
         await browser.PutAsync($"/api/v1/games/{id}/set-aside", null);

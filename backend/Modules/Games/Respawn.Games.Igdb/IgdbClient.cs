@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Text;
@@ -50,6 +49,10 @@ internal sealed class IgdbClient(IHttpClientFactory http, Func<IgdbOptions> opti
     private readonly Lock _pace = new();
     private long _nextStart;
     private Token? _token;
+
+    /// <summary>The machine's own time, which IGDB's pace is measured by, never the app's clock, which a
+    /// test or a setting may move. A test of the pace gives one that moves only when it says.</summary>
+    internal TimeProvider Pace { get; set; } = TimeProvider.System;
 
     /// <summary>Whether the instance has a client id and secret that can be sent, as they are now.</summary>
     public bool HasAccess =>
@@ -182,8 +185,8 @@ internal sealed class IgdbClient(IHttpClientFactory http, Func<IgdbOptions> opti
         }
     }
 
-    /// <summary>Waits for this request's turn: one starts every <see cref="Spacing"/> at most, by the
-    /// machine's own time, which is IGDB's measure, whatever the app's clock says. A caller that gives up
+    /// <summary>Waits for this request's turn: one starts every <see cref="Spacing"/> at most, by
+    /// <see cref="Pace"/>, which is IGDB's measure, whatever the app's clock says. A caller that gives up
     /// while it waits gives its turn back when no one took the next one yet.</summary>
     private async Task PaceAsync(CancellationToken ct)
     {
@@ -191,11 +194,11 @@ internal sealed class IgdbClient(IHttpClientFactory http, Func<IgdbOptions> opti
         long start, next;
         lock (_pace)
         {
-            var now = Stopwatch.GetTimestamp();
+            var now = Pace.GetTimestamp();
             start = Math.Max(now, _nextStart);
-            next = start + (long)(Spacing.TotalSeconds * Stopwatch.Frequency);
+            next = start + (long)(Spacing.TotalSeconds * Pace.TimestampFrequency);
             _nextStart = next;
-            wait = Stopwatch.GetElapsedTime(now, start);
+            wait = Pace.GetElapsedTime(now, start);
         }
 
         if (wait <= TimeSpan.Zero)
@@ -205,7 +208,7 @@ internal sealed class IgdbClient(IHttpClientFactory http, Func<IgdbOptions> opti
 
         try
         {
-            await Task.Delay(wait, ct);
+            await Task.Delay(wait, Pace, ct);
         }
         catch (OperationCanceledException)
         {
