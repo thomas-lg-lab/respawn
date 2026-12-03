@@ -13,11 +13,17 @@ import { TranslocoService } from '@jsverse/transloco';
 import { LanguageSetting } from '@app/i18n/language';
 
 /**
+ * What a screen calls itself in place of its route's word: a name read from the API, said as it
+ * is, or the key of a sentence, said in the language shown.
+ */
+export type ScreenName = { readonly name: string } | { readonly key: string };
+
+/**
  * The title of the document: the screen's name, then the app's, as each tab, history entry and
  * bookmark shows it. A route's `title` is the key of the screen's name among the translations,
- * so the title follows the language as the screen does. A screen whose name is known only once
- * it is read (a game's page) gives it with {@link named}, and the route's word stands until it
- * comes.
+ * so the title follows the language as the screen does. A screen whose name depends on what it
+ * shows (a game's page, the sign-in's forms) gives it with {@link named}, and the route's word
+ * stands while it gives none.
  *
  * The router calls it once each navigation has ended; the document is written in one place,
  * from the three it depends on.
@@ -33,7 +39,7 @@ export class ScreenTitle extends TitleStrategy {
   /** The key of the screen's name, as its route says it. */
   private readonly key = signal<string | undefined>(undefined);
   /** The name the screen shown gives itself, when it does. */
-  private readonly name = signal<Signal<string | null | undefined> | null>(null);
+  private readonly name = signal<Signal<ScreenName | null | undefined> | null>(null);
 
   constructor() {
     super();
@@ -41,7 +47,14 @@ export class ScreenTitle extends TitleStrategy {
       // Read for its change: the translations of the language shown are there by then.
       this.language.current();
       const key = this.key();
-      const screen = this.name()?.() || (key ? this.transloco.translate(key) : null);
+      const named = this.name()?.();
+      const screen = named
+        ? 'name' in named
+          ? named.name
+          : this.transloco.translate(named.key)
+        : key
+          ? this.transloco.translate(key)
+          : null;
       if (!screen) this.title.setTitle(this.served);
       else if (!this.served) this.title.setTitle(screen);
       else this.title.setTitle(this.transloco.translate('app.title', { screen, app: this.served }));
@@ -54,9 +67,9 @@ export class ScreenTitle extends TitleStrategy {
 
   /**
    * The screen calling it names itself `name` for as long as it is shown, in place of its
-   * route's word whenever `name` says something. Called from the screen's injection context.
+   * route's word whenever `name` gives one. Called from the screen's injection context.
    */
-  named(name: Signal<string | null | undefined>): void {
+  named(name: Signal<ScreenName | null | undefined>): void {
     this.name.set(name);
     inject(DestroyRef).onDestroy(() => {
       if (this.name() === name) this.name.set(null);

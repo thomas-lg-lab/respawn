@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import type { Routes } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
@@ -18,7 +18,12 @@ class Named {
   static readonly name$ = signal<string | undefined>(undefined);
 
   constructor() {
-    inject(ScreenTitle).named(Named.name$);
+    inject(ScreenTitle).named(
+      computed(() => {
+        const name = Named.name$();
+        return name ? { name } : null;
+      }),
+    );
   }
 }
 

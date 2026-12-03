@@ -330,10 +330,14 @@ export class Home {
 
   /**
    * The refusal leaves with the button that put it away: the focus goes back to what asked for
-   * the sync, or to the screen when that is gone too.
+   * the sync, or else to the screen's "sync now" (a click does not focus a button in every
+   * browser), or else to the screen.
    */
   protected dismissRefusal(): void {
-    if (this.asker?.isConnected) this.asker.focus();
+    const back = this.asker?.isConnected
+      ? this.asker
+      : this.host.querySelector<HTMLElement>('[data-sync-now]');
+    if (back) back.focus();
     else focusScreen(this.host.closest('main'));
     this.refused.set(null);
   }

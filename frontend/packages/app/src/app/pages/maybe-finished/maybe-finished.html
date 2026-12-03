@@ -121,12 +121,18 @@
 
     <!-- The last answer, said, and the way to take it back; a game said finished may be made a
          favourite there too, the deck going on meanwhile. -->
-    @if (last(); as said) {
-      <!-- What is said is the sentence alone: the buttons beside it are not read again at each answer. -->
+    @let lastGiven = last();
+    @let sentence =
+      lastGiven
+        ? t('deck.said.' + lastGiven.answer, { name: lastGiven.game.name ?? t('game.unnamed') })
+        : '';
+    <!-- What is heard at each answer: the sentence alone, not the buttons beside it. The region is
+         there before the first answer, so that one is heard too. -->
+    <p class="sr-only" role="status" data-last-said>{{ sentence }}</p>
+    @if (lastGiven; as said) {
       <div class="flex items-center justify-between gap-3 type-caption text-muted" data-last-answer>
-        <span role="status">{{
-          t('deck.said.' + said.answer, { name: said.game.name ?? t('game.unnamed') })
-        }}</span>
+        <!-- Heard from the region above; drawn here. -->
+        <span aria-hidden="true">{{ sentence }}</span>
         <span class="flex shrink-0 items-center gap-4">
           @if (said.answer === 'finished') {
             <button

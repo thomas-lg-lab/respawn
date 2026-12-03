@@ -499,6 +499,22 @@ describe('Home', () => {
     expect(document.activeElement).toBe(screen.querySelector('[data-sync-now]'));
   });
 
+  it('gives the focus to "sync now" when the press that asked did not focus it', async () => {
+    const linked = linkedAccount();
+    const { harness, server, screen } = await open([linked]);
+    // As in a browser where a click leaves a button unfocused.
+    screen.querySelector<HTMLButtonElement>('[data-sync-now]')!.click();
+    await server.refuse(SYNC, 429, 'too_many_requests');
+    await settled(harness, server, [linked]);
+
+    const dismiss = screen.querySelector<HTMLButtonElement>('[data-refusal-dismiss]')!;
+    dismiss.focus();
+    dismiss.click();
+    await harness.fixture.whenStable();
+
+    expect(document.activeElement).toBe(screen.querySelector('[data-sync-now]'));
+  });
+
   it('stops saying a sync was refused once a sync ended, or when it is put away', async () => {
     const linked = linkedAccount();
     const { harness, server, screen } = await open([linked]);

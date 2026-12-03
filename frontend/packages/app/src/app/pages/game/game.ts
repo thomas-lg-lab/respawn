@@ -312,8 +312,14 @@ export class Game {
   protected readonly historyRefusal = computed(() => this.months.error() ?? this.years.error());
 
   constructor() {
-    // The document is named after the game once it is read.
-    inject(ScreenTitle).named(computed(() => this.game.data()?.name));
+    // The document is named as the page heads itself: after the game once it is read.
+    inject(ScreenTitle).named(
+      computed(() => {
+        const game = this.game.data();
+        if (game) return game.name ? { name: game.name } : { key: 'game.unnamed' };
+        return this.unknown() ? { key: 'game.notFound.title' } : null;
+      }),
+    );
   }
 
   /**

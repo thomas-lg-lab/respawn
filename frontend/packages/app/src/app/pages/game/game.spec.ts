@@ -1068,7 +1068,9 @@ describe('Game', () => {
     expect(screen.querySelector('[data-notice="removed"]')).not.toBeNull();
   });
 
-  it('says a game is unknown', async () => {
+  it('says a game is unknown, in the title of the document too', async () => {
+    // The document as it is served, before the app names it.
+    document.title = 'respawn';
     const { harness, server, screen } = await open(null);
     await server.refuse(`/games/${ID}`, 404, 'unknown_game');
     await server.answer(`/games/${ID}/months`, { months: [] });
@@ -1077,6 +1079,14 @@ describe('Game', () => {
     await harness.fixture.whenStable();
 
     expect(text(screen, 'h1')).toBe('Ce jeu est introuvable');
+    expect(document.title).toBe('Ce jeu est introuvable · respawn');
+  });
+
+  it('names the document of a game with no name as its page heads it', async () => {
+    document.title = 'respawn';
+    await open(eldenRing({ name: null }));
+
+    expect(document.title).toBe('Jeu sans nom · respawn');
   });
 
   it('names the screen it was reached from, and leads back to it as it was', async () => {

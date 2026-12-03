@@ -64,7 +64,6 @@ describe('App, from one screen to another', () => {
     configureApp('fr', [], SCREENS);
     const fixture = TestBed.createComponent(App);
     const screen = fixture.nativeElement as HTMLElement;
-    document.body.append(screen);
 
     await arrive(fixture, '/one');
     expect(document.activeElement).toBe(document.body);
@@ -79,14 +78,12 @@ describe('App, from one screen to another', () => {
     expect(main.hasAttribute('tabindex')).toBe(false);
     main.focus();
     expect(document.activeElement).not.toBe(main);
-    screen.remove();
   });
 
   it('leaves the focus where it is when the screen stays, its address saying another thing', async () => {
     configureApp('fr', [], SCREENS);
     const fixture = TestBed.createComponent(App);
     const screen = fixture.nativeElement as HTMLElement;
-    document.body.append(screen);
 
     await arrive(fixture, '/one');
     await arrive(fixture, '/two');
@@ -94,6 +91,5 @@ describe('App, from one screen to another', () => {
     pressed.focus();
     await arrive(fixture, '/two?filter=played');
     expect(document.activeElement).toBe(pressed);
-    screen.remove();
   });
 });
