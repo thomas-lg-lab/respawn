@@ -1,7 +1,7 @@
 import { type Signal, computed, inject } from '@angular/core';
 import { DomSanitizer, type SafeUrl } from '@angular/platform-browser';
 import type { LibraryGame } from '@respawn/data';
-import { steamLaunchAddress } from './game-list';
+import { steamLaunchAddress } from './game-traits';
 
 /**
  * The link that launches a game in the Steam client, for the component that shows it; none

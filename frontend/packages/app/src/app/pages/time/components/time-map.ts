@@ -1,17 +1,15 @@
 import {
   Component,
-  DestroyRef,
   type ElementRef,
-  afterNextRender,
   computed,
-  inject,
   input,
   output,
   signal,
   viewChild,
 } from '@angular/core';
 import { TranslocoDirective } from '@jsverse/transloco';
-import { formatCount, isOne, saidPlaytime } from '@app/format/format';
+import { followSize } from '@respawn/ui';
+import { saidCount, saidPlaytime } from '@app/format/format';
 import { treemap } from '@app/games/time-map';
 import type { GameTile, OthersTile } from '@app/games/time-tiles';
 
@@ -136,28 +134,17 @@ export class TimeMap {
     const language = this.language();
     return others
       ? {
-          one: isOne(others.count, language),
-          count: formatCount(others.count, language),
+          ...saidCount(others.count, language),
           time: saidPlaytime(others.seconds, language),
         }
       : null;
   });
 
   constructor() {
-    const destroyed = inject(DestroyRef);
-    afterNextRender(() => {
-      const drawing = this.drawing()?.nativeElement;
-      // A browser always has one; where there is none, the map keeps the size it assumes.
-      if (!drawing || typeof ResizeObserver === 'undefined') return;
-      const observer = new ResizeObserver(([entry]) => {
-        const { width, height } = entry?.contentRect ?? { width: 0, height: 0 };
-        if (width > 0 && height > 0) {
-          this.size.set({ width: Math.round(width), height: Math.round(height) });
-        }
-      });
-      observer.observe(drawing);
-      destroyed.onDestroy(() => observer.disconnect());
-    });
+    followSize(
+      () => this.drawing()?.nativeElement,
+      (size) => this.size.set(size),
+    );
   }
 }
 

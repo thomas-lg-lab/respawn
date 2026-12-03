@@ -8,6 +8,7 @@ import {
   type LinkedAccount as LinkedStoreAccount,
   LinkedAccountQueries,
   STEAM_LINK_OUTCOME,
+  Waiting,
   answeredAt,
   awaitsSync,
   steamLinkAddress,
@@ -80,7 +81,7 @@ export class Account {
    * What the cards wait for, as `what:account`. Kept here and not read from the mutations:
    * each of them follows its last call only, and two cards may wait at once.
    */
-  private readonly pending = signal<ReadonlySet<string>>(new Set());
+  private readonly pending = new Waiting();
 
   /** What came of the last thing asked of each account, by its id. */
   private readonly notices = signal<ReadonlyMap<string, AccountNotice>>(new Map());
@@ -178,7 +179,7 @@ export class Account {
   }
 
   private waits(what: Asked, accountId: string): boolean {
-    return this.pending().has(`${what}:${accountId}`);
+    return this.pending.has(`${what}:${accountId}`);
   }
 
   /**
@@ -197,19 +198,18 @@ export class Account {
     }: { done?: () => void; refusal?: (failure: unknown) => string | null } = {},
   ): Promise<void> {
     const word = `${what}:${accountId}`;
-    if (this.pending().has(word)) return;
+    if (this.pending.has(word)) return;
 
     this.say(accountId, null);
     this.screenNotice.set(null);
-    this.pending.update((all) => new Set(all).add(word));
-    try {
-      await work();
-      done?.();
-    } catch (failure) {
-      this.refused(accountId, refusal(failure));
-    } finally {
-      this.pending.update((all) => new Set([...all].filter((other) => other !== word)));
-    }
+    await this.pending.during(word, async () => {
+      try {
+        await work();
+        done?.();
+      } catch (failure) {
+        this.refused(accountId, refusal(failure));
+      }
+    });
   }
 
   /** Says this of the account on its card, in place of what was said there; `null` says nothing. */

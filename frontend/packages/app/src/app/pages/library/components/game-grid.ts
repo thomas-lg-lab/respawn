@@ -4,7 +4,7 @@ import { type LibraryGame, type StatusValue, coverAddress } from '@respawn/data'
 import { Cover, Ribbon, Skeleton } from '@respawn/ui';
 import { type SaidPlaytime, saidPlaytime } from '@app/format/format';
 import { GameLink } from '@app/games/game-link';
-import { coverHue, isMissing } from '@app/games/game-list';
+import { coverHue, isMissing } from '@app/games/game-traits';
 
 /** The blocks shown while the games load: whole rows of three, four or six. */
 const PLACEHOLDERS = 12;

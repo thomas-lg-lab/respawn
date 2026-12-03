@@ -20,6 +20,7 @@ import {
 import type { Character, Theme } from '@respawn/util';
 import { SettingsChoices } from '@app/components/settings-choices/settings-choices';
 import type { Language } from '@app/i18n/language';
+import { SLOT, aroundSlot } from '@app/i18n/slot';
 
 /**
  * A provider of the instance: its label, whether the account signs in with it already, and
@@ -75,6 +76,9 @@ export class AccountMenu {
   readonly providers = input<readonly LinkableProvider[]>([]);
   /** The sources whose data the instance shows, credited under the settings. */
   readonly credits = input<readonly Credit[]>([]);
+
+  protected readonly slot = SLOT;
+  protected readonly around = aroundSlot;
   /** While the sign-out is on its way: its button waits. */
   readonly signingOut = input(false);
   /**

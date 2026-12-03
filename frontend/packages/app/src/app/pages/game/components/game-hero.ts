@@ -3,15 +3,15 @@ import { TranslocoDirective } from '@jsverse/transloco';
 import { LucideArrowUpRight, LucidePlay } from '@lucide/angular';
 import { type Game, type StatusValue, coverAddress, heroAddress } from '@respawn/data';
 import { Band, Button, Cover, Ribbon } from '@respawn/ui';
-import { formatAgo, formatMoment } from '@app/format/format';
+import { agoInSentence, formatMoment } from '@app/format/format';
+import { gameTags } from '@app/games/game-list';
 import {
   coverHue,
-  gameTags,
   igdbPage,
   isMissing,
   steamStoreAddress,
   titleInitial,
-} from '@app/games/game-list';
+} from '@app/games/game-traits';
 import { steamLaunchLink } from '@app/games/steam-launch';
 import { CoverChoice } from './cover-choice';
 import { GameTags } from './game-tags';
@@ -128,11 +128,10 @@ export class GameHero {
     if (!game.entries.length) return { kind: 'notOwned' };
     if (game.playtime_seconds === 0) return { kind: 'never' };
     if (!game.last_played_at) return { kind: 'unknown' };
-    const ago = formatAgo(game.last_played_at, this.now(), this.language());
     return {
       kind: 'last',
       // It goes on after "Last session": it is not the start of the sentence.
-      ago: ago.charAt(0).toLocaleLowerCase(this.language()) + ago.slice(1),
+      ago: agoInSentence(game.last_played_at, this.now(), this.language()),
       moment: formatMoment(game.last_played_at, this.language()),
     };
   });

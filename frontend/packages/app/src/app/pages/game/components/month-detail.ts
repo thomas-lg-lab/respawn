@@ -1,7 +1,7 @@
 import { Component, computed, input, output } from '@angular/core';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { Button, Label, SegmentedBar } from '@respawn/ui';
-import { formatCount, formatShare, isOne, ordinalForm, saidPlaytime } from '@app/format/format';
+import { formatCount, formatShare, ordinalForm, saidCount, saidPlaytime } from '@app/format/format';
 import { GameLink } from '@app/games/game-link';
 import type { Origin } from '@app/games/game-page';
 import type { MonthDetail as Detail, MonthKey } from '../game-view';
@@ -69,8 +69,7 @@ export class MonthDetail {
     const others = this.detail()?.others;
     if (!others) return null;
     return {
-      one: isOne(others.count, this.language()),
-      count: formatCount(others.count, this.language()),
+      ...saidCount(others.count, this.language()),
       time: saidPlaytime(others.seconds, this.language()),
     };
   });

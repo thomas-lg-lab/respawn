@@ -106,7 +106,7 @@
     "menu": "Account and settings",
     "administrator": "Administrator",
     "settingsKept": "These settings are kept on your account.",
-    "gameDataFrom": "Game data from",
+    "gameDataFrom": "Game data from {{ source }}",
     "settingsNotKept": "Your account could not keep this setting: for now it holds in this browser only.",
     "signOut": "Sign out",
     "providers": "Sign-in providers",
@@ -316,8 +316,7 @@
       "bucketOne": "{{ count }} game · about {{ time }}",
       "bucketMany": "{{ count }} games · about {{ time }}",
       "unknownOne": "{{ count }} game · not counted",
-      "unknownMany": "{{ count }} games · not counted",
-      "bar": "Left to play, by length"
+      "unknownMany": "{{ count }} games · not counted"
     }
   },
   "library": {
@@ -384,7 +383,6 @@
       "ruleLengths": "Several: any of them",
       "ruleStatuses": "Several: any of them",
       "clear": "Clear",
-      "close": "Close",
       "seeNone": "No game",
       "seeOne": "See {{ count }} game",
       "seeMany": "See {{ count }} games",
@@ -598,7 +596,7 @@
     "title": "Maybe finished",
     "intro": "Nothing becomes “Finished” without you. Swipe the card right if you finished it, left if not, up if it has no end.",
     "position": "{{ position }} of {{ total }}",
-    "played": "played",
+    "played": "{{ time }} played",
     "normally": "usually {{ time }}",
     "source": "Usual length, as IGDB’s players say.",
     "stamp": {

@@ -14,8 +14,9 @@ import { TranslocoDirective } from '@jsverse/transloco';
 import { LucideSearch, LucideX } from '@lucide/angular';
 import { type LibraryGame, coverAddress } from '@respawn/data';
 import { Button, Cover, SearchField } from '@respawn/ui';
-import { formatCount, isOne, type SaidPlaytime, saidPlaytime } from '@app/format/format';
-import { coverHue, type FoundTitle, foundIn, letters, suggested } from '@app/games/game-list';
+import { type SaidPlaytime, saidCount, saidPlaytime } from '@app/format/format';
+import { coverHue } from '@app/games/game-traits';
+import { type FoundTitle, foundIn, letters, suggested } from '@app/games/title-search';
 
 /** How many letters before games are suggested: one alone names half of a library. */
 const SUGGESTS_FROM = 2;
@@ -115,10 +116,7 @@ export class GameSearch {
   );
 
   /** How many games the Library would show for what was typed, and whether that is one. */
-  protected readonly all = computed(() => {
-    const count = this.found()?.length ?? 0;
-    return { one: isOne(count, this.language()), count: formatCount(count, this.language()) };
-  });
+  protected readonly all = computed(() => saidCount(this.found()?.length ?? 0, this.language()));
 
   protected readonly shown = computed(() => this.focused() && this.found() !== null);
   /**

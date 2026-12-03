@@ -63,6 +63,19 @@ export function formatCount(count: number, language: string): string {
   return counts(language).format(count);
 }
 
+/**
+ * A count as a sentence takes it: written in the language, and whether the sentence says one
+ * or several. The language decides, not the figure: French says "0 jeu", English "0 games".
+ */
+export interface SaidCount {
+  readonly one: boolean;
+  readonly count: string;
+}
+
+export function saidCount(count: number, language: string): SaidCount {
+  return { one: isOne(count, language), count: formatCount(count, language) };
+}
+
 /** A playtime as the app says it: whole hours, or minutes under one hour. */
 export interface Playtime {
   readonly unit: 'hours' | 'minutes';
@@ -124,6 +137,15 @@ function dayOf(moment: number): number {
  * is today.
  */
 export function formatAgo(moment: string, now: number, language: string): string {
+  const text = agoInSentence(moment, now, language);
+  return text.charAt(0).toLocaleUpperCase(language) + text.slice(1);
+}
+
+/**
+ * How long ago a moment was, as {@link formatAgo} says it, but as it reads inside a sentence:
+ * "yesterday", "3 days ago", with no capital the sentence did not ask for.
+ */
+export function agoInSentence(moment: string, now: number, language: string): string {
   // Rounded: a day is an hour short or long when the clocks change.
   const days = Math.max(0, Math.round((dayOf(now) - dayOf(Date.parse(moment))) / DAY));
   const said = agoInWords(language);
@@ -135,7 +157,7 @@ export function formatAgo(moment: string, now: number, language: string): string
         : days < 365
           ? said.format(-Math.round(days / 30), 'month')
           : agoInFigures(language).format(-Math.floor(days / 365), 'year');
-  return text.charAt(0).toLocaleUpperCase(language) + text.slice(1);
+  return text.charAt(0).toLocaleLowerCase(language) + text.slice(1);
 }
 
 const utcDates = perLanguage(

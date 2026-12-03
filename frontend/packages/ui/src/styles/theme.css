@@ -134,6 +134,37 @@
   scale: var(--rs-pop);
 }
 
+/* A tile of the time played, or its key, coloured by how long ago its game was played, as its
+   `data-recency` says, 1 the latest to 4 the oldest; its text in the colour that reads on it. */
+@utility recency-bg {
+  &[data-recency='1'] {
+    background-color: var(--rs-recency-1);
+  }
+  &[data-recency='2'] {
+    background-color: var(--rs-recency-2);
+  }
+  &[data-recency='3'] {
+    background-color: var(--rs-recency-3);
+  }
+  &[data-recency='4'] {
+    background-color: var(--rs-recency-4);
+  }
+}
+@utility recency-text {
+  &[data-recency='1'] {
+    color: var(--rs-on-recency-1);
+  }
+  &[data-recency='2'] {
+    color: var(--rs-on-recency-2);
+  }
+  &[data-recency='3'] {
+    color: var(--rs-on-recency-3);
+  }
+  &[data-recency='4'] {
+    color: var(--rs-on-recency-4);
+  }
+}
+
 /* The type styles. One class sets the face, the size, the line height and the tracking. */
 @utility type-hero {
   font-family: var(--rs-font-display);

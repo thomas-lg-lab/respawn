@@ -44,9 +44,16 @@
 
   <div class="flex flex-col gap-2">
     <div class="flex flex-wrap items-baseline justify-between gap-x-3 tabular-nums">
+      <!-- The time, drawn larger, goes where the sentence of the language puts it. -->
+      @let words = around(t('deck.played', { time: slot }));
       <span class="flex items-baseline gap-1.5" data-played>
+        @if (words.before.trim()) {
+          <span class="text-muted">{{ words.before.trim() }}</span>
+        }
         <span class="type-figure">{{ t(played().key, { count: played().count }) }}</span>
-        <span class="text-muted">{{ t('deck.played') }}</span>
+        @if (words.after.trim()) {
+          <span class="text-muted">{{ words.after.trim() }}</span>
+        }
       </span>
       @if (normally(); as usual) {
         <span class="type-caption text-muted" data-normally>{{

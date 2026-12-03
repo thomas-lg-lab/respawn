@@ -3,8 +3,8 @@ import { TranslocoDirective } from '@jsverse/transloco';
 import { LucidePlay } from '@lucide/angular';
 import { type LibraryGame, heroAddress } from '@respawn/data';
 import { Button, Hero, Label } from '@respawn/ui';
-import { formatAgo, formatMoment, saidPlaytime } from '@app/format/format';
-import { coverHue, titleInitial } from '@app/games/game-list';
+import { agoInSentence, formatMoment, saidPlaytime } from '@app/format/format';
+import { coverHue, titleInitial } from '@app/games/game-traits';
 import { GameLink } from '@app/games/game-link';
 import { steamLaunchLink } from '@app/games/steam-launch';
 
@@ -42,9 +42,8 @@ export class Resume {
   protected readonly last = computed(() => {
     const moment = this.game().last_played_at;
     if (!moment) return null;
-    const ago = formatAgo(moment, this.now(), this.language());
     return {
-      ago: ago.charAt(0).toLocaleLowerCase(this.language()) + ago.slice(1),
+      ago: agoInSentence(moment, this.now(), this.language()),
       moment: formatMoment(moment, this.language()),
     };
   });

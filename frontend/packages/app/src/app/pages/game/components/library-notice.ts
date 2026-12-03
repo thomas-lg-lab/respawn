@@ -3,7 +3,7 @@ import { TranslocoDirective } from '@jsverse/transloco';
 import type { Game } from '@respawn/data';
 import { Button } from '@respawn/ui';
 import { formatDate } from '@app/format/format';
-import { isMissing } from '@app/games/game-list';
+import { isMissing } from '@app/games/game-traits';
 
 /**
  * Where the game stands in the library, when that asks its owner something: its store no

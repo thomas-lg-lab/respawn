@@ -1,5 +1,6 @@
 import type { LibraryGame } from '@respawn/data';
-import { isMissing, kept, sorted } from '@app/games/game-list';
+import { kept, sorted } from '@app/games/game-list';
+import { isMissing } from '@app/games/game-traits';
 
 /**
  * What the home's blocks make of the games the browser holds: the one to resume, the ones

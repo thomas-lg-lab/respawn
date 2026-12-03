@@ -1,15 +1,14 @@
 import {
   Component,
-  DestroyRef,
   ElementRef,
   afterNextRender,
   computed,
-  inject,
   input,
   output,
   viewChild,
 } from '@angular/core';
 import { TranslocoDirective } from '@jsverse/transloco';
+import { followSize } from '@respawn/ui';
 import { saidPlaytime } from '@app/format/format';
 import type { Calendar, CalendarCell, MonthKey } from '../game-view';
 
@@ -76,21 +75,19 @@ export class MonthCalendar {
     // Opened on the latest months: where it slides, the current one is at its end. Again
     // whenever it changes width, so a window narrowed to a phone's opens it there too; never
     // when only its height does (a row more after a sync), which would undo the reader's slide.
-    const destroyed = inject(DestroyRef);
-    afterNextRender(() => {
+    const toEnd = () => {
       const slider = this.slider().nativeElement;
-      const toEnd = () => (slider.scrollLeft = slider.scrollWidth);
-      toEnd();
-      if (typeof ResizeObserver === 'undefined') return;
-      let width = slider.clientWidth;
-      const resized = new ResizeObserver(() => {
-        if (slider.clientWidth === width) return;
-        width = slider.clientWidth;
-        toEnd();
-      });
-      resized.observe(slider);
-      destroyed.onDestroy(() => resized.disconnect());
-    });
+      slider.scrollLeft = slider.scrollWidth;
+    };
+    afterNextRender(toEnd);
+    let width: number | null = null;
+    followSize(
+      () => this.slider().nativeElement,
+      (size) => {
+        if (width !== null && size.width !== width) toEnd();
+        width = size.width;
+      },
+    );
   }
 
   protected said(seconds: number) {

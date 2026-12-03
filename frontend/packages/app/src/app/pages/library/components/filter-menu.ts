@@ -2,6 +2,8 @@ import { Component, ElementRef, computed, input, output, signal, viewChild } fro
 import { TranslocoDirective } from '@jsverse/transloco';
 import { LucideChevronDown, LucideSearch } from '@lucide/angular';
 import { Button, Disclosure, DisclosurePanel, DisclosureTrigger, Overlay } from '@respawn/ui';
+import { saidCount } from '@app/format/format';
+import type { FilterDimension } from '@app/games/game-list';
 
 /** What a filter menu offers: one row per choice, with how many games it would keep. */
 export interface FilterChoice {
@@ -34,9 +36,24 @@ const KINDS = {
   tags: { said: null, rule: 'ruleTags', of: 'Tags' },
   lengths: { said: 'length.', rule: 'ruleLengths', of: null },
   statuses: { said: 'status.', rule: 'ruleStatuses', of: null },
-} as const satisfies Record<string, { said: string | null; rule: string; of: string | null }>;
+} as const satisfies Record<
+  FilterDimension,
+  { said: string | null; rule: string; of: string | null }
+>;
 
-export type FilterKind = keyof typeof KINDS;
+export type FilterKind = FilterDimension;
+
+/** The kinds of menu, in the order the toolbar shows them. */
+export const FILTER_KINDS: readonly FilterKind[] = [
+  'genres',
+  'themes',
+  'tags',
+  'lengths',
+  'statuses',
+];
+
+/** What each menu offers. */
+export type FilterChoices = Readonly<Record<FilterKind, readonly FilterChoice[]>>;
 
 /**
  * One dimension of the library's filters (the genres, the themes, the stores' tags, the lengths, the
@@ -64,6 +81,7 @@ export class FilterMenu {
   readonly choices = input.required<readonly FilterChoice[]>();
   /** How many games the list would show, as "See N games" says it. */
   readonly shown = input.required<{ one: boolean; none: boolean; count: string }>();
+  readonly language = input.required<string>();
 
   readonly toggled = output<string>();
   readonly cleared = output<void>();
@@ -99,6 +117,8 @@ export class FilterMenu {
   protected readonly picked = computed(
     () => this.choices().filter((choice) => choice.picked).length,
   );
+  /** How many are picked, as the button says it to a screen reader. */
+  protected readonly pickedSaid = computed(() => saidCount(this.picked(), this.language()));
 
   protected readonly listed = computed(() => {
     const needle = plain(this.typed().trim());

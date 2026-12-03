@@ -55,15 +55,17 @@
       />
       <p class="type-caption text-muted">{{ t('settingsKept') }}</p>
       @for (credit of credits(); track credit.source) {
+        <!-- The source's link goes where the sentence of the language puts it. -->
+        @let words = around(t('gameDataFrom', { source: slot }));
         <p class="type-caption text-muted" [attr.data-credit]="credit.source">
-          {{ t('gameDataFrom') }}
-          <a
+          {{ words.before
+          }}<a
             class="font-semibold text-text hover:underline"
             target="_blank"
             rel="noopener noreferrer"
             [href]="credit.url"
             >{{ credit.label }}</a
-          >
+          >{{ words.after }}
         </p>
       }
     </div>
