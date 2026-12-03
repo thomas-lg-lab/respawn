@@ -9,7 +9,7 @@ namespace Respawn.Testing;
 [AttributeUsage(AttributeTargets.Assembly)]
 internal sealed class DatabasePerClassAttribute : BeforeAfterTestAttribute
 {
-    public override void Before(MethodInfo methodUnderTest, IXunitTest test) => TestDatabase.Enter(methodUnderTest.ReflectedType!);
+    public override void Before(MethodInfo methodUnderTest, IXunitTest test) => TestDatabase.Enter(test.TestMethod.TestClass.Class);
 
     public override void After(MethodInfo methodUnderTest, IXunitTest test) => TestDatabase.Leave();
 }
