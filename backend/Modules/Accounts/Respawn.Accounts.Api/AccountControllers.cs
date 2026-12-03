@@ -169,8 +169,7 @@ public sealed class ProviderSignInController(AccountOptions options, ILogger<Pro
     [EnableRateLimiting(AccountsApi.ProviderReturnRateLimit)]
     [Navigation(ProviderSignIn.OutcomeParameter)]
     [ApiExplorerSettings(IgnoreApi = true)]
-    public IActionResult BackFromProvider(string provider) =>
-        Redirect(Navigation.WithOutcome("/", ProviderSignIn.OutcomeParameter, Navigation.Failed));
+    public Task<IActionResult> BackFromProvider(string provider) => BackAsync(returnTo: null, Navigation.Failed);
 
     /// <summary>Sends the browser to the provider: a sign-in, or, with <paramref name="link"/>, a link to
     /// the account signed in. Which of the two is said by the route the visitor chose, never by a session
@@ -180,7 +179,6 @@ public sealed class ProviderSignInController(AccountOptions options, ILogger<Pro
     /// an error, which the visitor would see as a page of JSON.</summary>
     private async Task<IActionResult> StartAsync(string provider, string? returnTo, bool link)
     {
-        var back = Navigation.ReturnPath(returnTo);
         Response.Headers.CacheControl = "no-store";
 
         // Another site's page must not send a visitor to a provider in the app's name. The browser says
@@ -189,16 +187,16 @@ public sealed class ProviderSignInController(AccountOptions options, ILogger<Pro
         // visitor asks again, from its own page this time.
         if (Request.Headers["Sec-Fetch-Site"].ToString() is { Length: > 0 } from && !Navigation.OwnPage(from))
         {
-            return NotStarted(back);
+            return await BackAsync(returnTo, Navigation.Failed);
         }
 
         // From here on, the provider as the settings name it, never the word of the address.
         if (options.OidcProviders.FirstOrDefault(each => each.Name == provider) is not { } configured)
         {
-            return NotStarted(back);
+            return await BackAsync(returnTo, Navigation.Failed);
         }
 
-        var properties = new AuthenticationProperties { RedirectUri = back };
+        var properties = new AuthenticationProperties { RedirectUri = Navigation.ReturnPath(returnTo) };
         if (link)
         {
             // The route asks for no session of the pipeline, whose refusal would be an error: it looks
@@ -214,12 +212,12 @@ public sealed class ProviderSignInController(AccountOptions options, ILogger<Pro
             catch (Exception ex) when (DatabaseUnavailableException.Among(ex))
             {
                 logger.LogWarning("a link through {Provider} could not start: {Reason}", configured.Name, ex.Message);
-                return Unavailable(back);
+                return await BackAsync(returnTo, ProviderSignIn.Unavailable);
             }
 
             if (owner is null)
             {
-                return NotStarted(back);
+                return await BackAsync(returnTo, Navigation.Failed);
             }
 
             properties.Items[ProviderSignIn.LinkItem] = owner.Id.ToString();
@@ -237,19 +235,19 @@ public sealed class ProviderSignInController(AccountOptions options, ILogger<Pro
             var unavailable = Navigation.NotAnswering(ex);
             logger.LogWarning(
                 "the provider {Provider} could not be asked to start a sign-in: {Reason}", configured.Name, ProviderSignIn.Cause(ex));
-            return unavailable ? Unavailable(back) : NotStarted(back);
+            return await BackAsync(returnTo, unavailable ? ProviderSignIn.Unavailable : Navigation.Failed);
         }
 
         return new EmptyResult();
     }
 
-    /// <summary>Back to the app, a path of it (Navigation.ReturnPath) which LocalRedirect checks once more.</summary>
-    private LocalRedirectResult NotStarted(string back) =>
-        LocalRedirect(Navigation.WithOutcome(back, ProviderSignIn.OutcomeParameter, Navigation.Failed));
-
-    /// <summary>Back to the app too: what was needed could not be asked, and trying again may work.</summary>
-    private LocalRedirectResult Unavailable(string back) =>
-        LocalRedirect(Navigation.WithOutcome(back, ProviderSignIn.OutcomeParameter, ProviderSignIn.Unavailable));
+    /// <summary>Back to the app with the navigation's outcome, the way every navigation goes back
+    /// (<see cref="ProviderSignIn.GoBack"/>).</summary>
+    private async Task<IActionResult> BackAsync(string? returnTo, string outcome)
+    {
+        await ProviderSignIn.GoBack(HttpContext, Navigation.Back(returnTo, ProviderSignIn.OutcomeParameter, outcome));
+        return new EmptyResult();
+    }
 }
 
 [ApiController]
