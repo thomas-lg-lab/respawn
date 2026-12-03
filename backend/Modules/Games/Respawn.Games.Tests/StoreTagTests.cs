@@ -43,23 +43,23 @@ public sealed class StoreTagTests
 
         // Each game's tags in the store's order, the heaviest first; none for the games without, and every
         // game marked as asked.
-        var tags = (await db.StoreEntryTags.AsNoTracking().ToListAsync())
+        var tags = (await db.StoreEntryTags.AsNoTracking().ToListAsync(cancellationToken: TestContext.Current.CancellationToken))
             .GroupBy(tag => tag.StoreEntryId)
             .ToDictionary(game => game.Key, game => game.OrderBy(tag => tag.Rank).Select(tag => tag.TagId).ToArray());
         Assert.Equal(["1664", "1685", "3839", "5923", "4182"], tags[entries["620"]]);
         Assert.Equal(["1663", "19", "3942", "3839"], tags[entries["220"]]);
         Assert.False(tags.ContainsKey(entries["400"]));
         Assert.False(tags.ContainsKey(entries["3999990"]));
-        Assert.All(await db.StoreEntries.AsNoTracking().ToListAsync(), entry => Assert.Equal(clock.Now, entry.TagsAskedAt));
+        Assert.All(await db.StoreEntries.AsNoTracking().ToListAsync(cancellationToken: TestContext.Current.CancellationToken), entry => Assert.Equal(clock.Now, entry.TagsAskedAt));
 
         // The names, in English alone, once for the instance.
-        var names = await db.StoreTagNames.AsNoTracking().ToDictionaryAsync(name => (name.TagId, name.Language), name => name.Name);
+        var names = await db.StoreTagNames.AsNoTracking().ToDictionaryAsync(name => (name.TagId, name.Language), name => name.Name, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(7, names.Count);
         Assert.Equal("Puzzle", names[("1664", "en")]);
-        Assert.All(await db.StoreTagNames.AsNoTracking().ToListAsync(), name => Assert.Equal("steam", name.Source));
+        Assert.All(await db.StoreTagNames.AsNoTracking().ToListAsync(cancellationToken: TestContext.Current.CancellationToken), name => Assert.Equal("steam", name.Source));
 
         // The answers, untouched and the instance's, not an account's.
-        var snapshots = await db.RawSnapshots.AsNoTracking().OrderBy(s => s.Kind).ToListAsync();
+        var snapshots = await db.RawSnapshots.AsNoTracking().OrderBy(s => s.Kind).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(["store-tags", "tag-names-en"], snapshots.Select(s => s.Kind));
         Assert.All(snapshots, snapshot => Assert.Equal(("steam", (Guid?)null), (snapshot.Source, snapshot.LinkedAccountId)));
         Assert.Equal(FakeSteam.Recorded("store-tags.json"), snapshots[0].Payload);
@@ -78,7 +78,7 @@ public sealed class StoreTagTests
 
         // Before the store was asked: no tag, and no name.
         Assert.All(await LibraryAsync(browser), game => Assert.Empty(game.Value.GetProperty("store_tags").EnumerateArray()));
-        Assert.Empty((await browser.GetAsync("/api/v1/store-tags").JsonAsync()).GetProperty("tags").EnumerateArray());
+        Assert.Empty((await browser.GetAsync("/api/v1/store-tags", TestContext.Current.CancellationToken).JsonAsync()).GetProperty("tags").EnumerateArray());
 
         Assert.Equal(1, await TagsAsync(app));
 
@@ -89,7 +89,7 @@ public sealed class StoreTagTests
         Assert.Empty(library["Portal"].GetProperty("store_tags").EnumerateArray());
 
         // Every tag named, in English alone.
-        var named = (await browser.GetAsync("/api/v1/store-tags").JsonAsync()).GetProperty("tags").EnumerateArray()
+        var named = (await browser.GetAsync("/api/v1/store-tags", TestContext.Current.CancellationToken).JsonAsync()).GetProperty("tags").EnumerateArray()
             .ToDictionary(tag => tag.GetProperty("key").GetString()!, tag => tag.GetProperty("names"));
         Assert.Equal(7, named.Count);
         Assert.Equal("Puzzle", named["steam:1664"].GetProperty("en").GetString());
@@ -98,7 +98,7 @@ public sealed class StoreTagTests
 
         // Only for someone signed in.
         using var stranger = app.Browser();
-        Assert.Equal((HttpStatusCode.Unauthorized, "not_signed_in"), await stranger.GetAsync("/api/v1/store-tags").RefusalAsync());
+        Assert.Equal((HttpStatusCode.Unauthorized, "not_signed_in"), await stranger.GetAsync("/api/v1/store-tags", TestContext.Current.CancellationToken).RefusalAsync());
     }
 
     [Fact]
@@ -124,7 +124,7 @@ public sealed class StoreTagTests
 
         await using var scope = app.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
-        var tags = await db.StoreEntryTags.AsNoTracking().OrderBy(tag => tag.Rank).ToListAsync();
+        var tags = await db.StoreEntryTags.AsNoTracking().OrderBy(tag => tag.Rank).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal([(entries["620"], "1685", 0), (entries["620"], "1664", 1)], tags.Select(tag => (tag.StoreEntryId, tag.TagId, tag.Rank)));
     }
 
@@ -144,9 +144,9 @@ public sealed class StoreTagTests
         await using (var scope = app.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
-            Assert.Empty(await db.StoreEntryTags.AsNoTracking().ToListAsync());
-            Assert.Empty(await db.StoreTagNames.AsNoTracking().ToListAsync());
-            Assert.All(await db.StoreEntries.AsNoTracking().ToListAsync(), entry => Assert.Null(entry.TagsAskedAt));
+            Assert.Empty(await db.StoreEntryTags.AsNoTracking().ToListAsync(cancellationToken: TestContext.Current.CancellationToken));
+            Assert.Empty(await db.StoreTagNames.AsNoTracking().ToListAsync(cancellationToken: TestContext.Current.CancellationToken));
+            Assert.All(await db.StoreEntries.AsNoTracking().ToListAsync(cancellationToken: TestContext.Current.CancellationToken), entry => Assert.Null(entry.TagsAskedAt));
         }
 
         Assert.Equal(1, app.Logs.Count("store tags: store steam"));
@@ -158,7 +158,7 @@ public sealed class StoreTagTests
         await using (var scope = app.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
-            Assert.Equal(9, await db.StoreEntryTags.CountAsync());
+            Assert.Equal(9, await db.StoreEntryTags.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
         }
     }
 
@@ -174,7 +174,7 @@ public sealed class StoreTagTests
 
         await using var scope = app.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
-        Assert.All(await db.StoreEntries.AsNoTracking().ToListAsync(), entry => Assert.Null(entry.TagsAskedAt));
+        Assert.All(await db.StoreEntries.AsNoTracking().ToListAsync(cancellationToken: TestContext.Current.CancellationToken), entry => Assert.Null(entry.TagsAskedAt));
         Assert.Contains("has no store_items", app.Logs.Text, StringComparison.Ordinal);
     }
 
@@ -197,12 +197,12 @@ public sealed class StoreTagTests
         await using (var scope = app.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
-            var tags = (await db.StoreEntryTags.AsNoTracking().ToListAsync())
+            var tags = (await db.StoreEntryTags.AsNoTracking().ToListAsync(cancellationToken: TestContext.Current.CancellationToken))
                 .GroupBy(tag => tag.StoreEntryId)
                 .ToDictionary(game => game.Key, game => game.OrderBy(tag => tag.Rank).Select(tag => tag.TagId).ToArray());
             Assert.Equal(["1664", "1685", "3839", "5923", "4182"], tags[entries["620"]]);
             Assert.Equal(["19"], tags[entries["220"]]);
-            Assert.All(await db.StoreEntries.AsNoTracking().ToListAsync(), entry => Assert.Equal(clock.Now, entry.TagsAskedAt));
+            Assert.All(await db.StoreEntries.AsNoTracking().ToListAsync(cancellationToken: TestContext.Current.CancellationToken), entry => Assert.Equal(clock.Now, entry.TagsAskedAt));
         }
 
         // Games the answers never name do not come back first at each turn: a new one is asked about.
@@ -215,7 +215,7 @@ public sealed class StoreTagTests
         await using (var scope = app.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
-            Assert.Equal(clock.Now - TimeSpan.FromMinutes(5), (await db.StoreEntries.AsNoTracking().SingleAsync(e => e.Id == added["70"])).TagsAskedAt);
+            Assert.Equal(clock.Now - TimeSpan.FromMinutes(5), (await db.StoreEntries.AsNoTracking().SingleAsync(e => e.Id == added["70"], cancellationToken: TestContext.Current.CancellationToken)).TagsAskedAt);
         }
     }
 
@@ -243,8 +243,8 @@ public sealed class StoreTagTests
 
         await using var scope = app.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
-        Assert.All(await db.StoreTagNames.AsNoTracking().ToListAsync(), name => Assert.Equal(clock.Now, name.ReadAt));
-        Assert.Equal(2, await db.RawSnapshots.CountAsync(s => s.Kind.StartsWith("tag-names")));
+        Assert.All(await db.StoreTagNames.AsNoTracking().ToListAsync(cancellationToken: TestContext.Current.CancellationToken), name => Assert.Equal(clock.Now, name.ReadAt));
+        Assert.Equal(2, await db.RawSnapshots.CountAsync(s => s.Kind.StartsWith("tag-names"), cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -269,7 +269,7 @@ public sealed class StoreTagTests
         await using var scope = app.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
         Assert.Equal(1, steam.StoreRequests.Count(request => request.Address.AbsolutePath.Contains("GetTagList", StringComparison.Ordinal)));
-        Assert.Equal(1, await db.RawSnapshots.CountAsync(s => s.Kind.StartsWith("tag-names")));
+        Assert.Equal(1, await db.RawSnapshots.CountAsync(s => s.Kind.StartsWith("tag-names"), cancellationToken: TestContext.Current.CancellationToken));
     }
 
     /// <summary>Steam's store answering the questions of the tags as recorded.</summary>

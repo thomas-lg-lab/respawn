@@ -35,14 +35,14 @@ public sealed class GameDataTests
         var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
 
         // Which IGDB game each one is, and that IGDB was asked: the one it does not know included.
-        var asked = await db.StoreEntries.AsNoTracking().ToDictionaryAsync(e => e.ExternalId, e => (e.IgdbId, e.IgdbAskedAt));
+        var asked = await db.StoreEntries.AsNoTracking().ToDictionaryAsync(e => e.ExternalId, e => (e.IgdbId, e.IgdbAskedAt), cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal((72L, clock.Now), asked["620"]);
         Assert.Equal((233L, clock.Now), asked["220"]);
         Assert.Equal((71L, clock.Now), asked["400"]);
         Assert.Equal(((long?)null, clock.Now), asked["3999990"]);
 
         // What IGDB says of its games, once each.
-        var games = await db.IgdbGames.AsNoTracking().ToDictionaryAsync(g => g.IgdbId);
+        var games = await db.IgdbGames.AsNoTracking().ToDictionaryAsync(g => g.IgdbId, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal([71L, 72L, 233L], games.Keys.Order());
         var portal2 = games[72];
         Assert.Equal(
@@ -54,14 +54,14 @@ public sealed class GameDataTests
         Assert.Equal(((int?)null, (int?)null, (int?)null, (int?)null), (games[71].HastilySeconds, games[71].NormallySeconds, games[71].CompletelySeconds, games[71].TimeToBeatCount));
 
         // Its answers, untouched and the instance's, not an account's.
-        var snapshots = (await db.RawSnapshots.AsNoTracking().ToListAsync()).OrderBy(s => s.Kind, StringComparer.Ordinal).ToList();
+        var snapshots = (await db.RawSnapshots.AsNoTracking().ToListAsync(cancellationToken: TestContext.Current.CancellationToken)).OrderBy(s => s.Kind, StringComparer.Ordinal).ToList();
         Assert.Equal(["external-games", "game-time-to-beats", "games"], snapshots.Select(s => s.Kind));
         Assert.All(snapshots, snapshot => Assert.Equal(("igdb", (Guid?)null), (snapshot.Source, snapshot.LinkedAccountId)));
         Assert.Equal(FakeIgdb.Recorded("games.json"), snapshots[2].Payload);
 
         // The catalogue's games are left as they were: their names, and one record each.
-        Assert.Equal(4, await db.Games.CountAsync());
-        Assert.All(await db.Games.AsNoTracking().ToListAsync(), game => Assert.Null(game.IgdbId));
+        Assert.Equal(4, await db.Games.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
+        Assert.All(await db.Games.AsNoTracking().ToListAsync(cancellationToken: TestContext.Current.CancellationToken), game => Assert.Null(game.IgdbId));
         Assert.Equal(4, entries.Count);
 
         Assert.Contains("game data: store steam: the game database knows 3 of the games asked about, and not 1", app.Logs.Text, StringComparison.Ordinal);
@@ -87,7 +87,7 @@ public sealed class GameDataTests
 
         await using var scope = app.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
-        var matched = await db.StoreEntries.AsNoTracking().ToDictionaryAsync(e => e.ExternalId, e => e.IgdbId);
+        var matched = await db.StoreEntries.AsNoTracking().ToDictionaryAsync(e => e.ExternalId, e => e.IgdbId, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(72L, matched["620"]);
         Assert.Equal(72L, matched["1620"]);
         // The smallest of the two, the same at every turn.
@@ -95,9 +95,9 @@ public sealed class GameDataTests
         Assert.Contains("where id = (71,72);", igdb.Requests[1].Query, StringComparison.Ordinal);
 
         // One record of Portal 2 for both, and still three games in the catalogue: nothing is merged.
-        Assert.Equal([71L, 72L], (await db.IgdbGames.AsNoTracking().Select(g => g.IgdbId).ToListAsync()).Order());
-        Assert.Equal(3, await db.Games.CountAsync());
-        Assert.Equal(3, await db.StoreEntries.Select(e => e.GameId).Distinct().CountAsync());
+        Assert.Equal([71L, 72L], (await db.IgdbGames.AsNoTracking().Select(g => g.IgdbId).ToListAsync(cancellationToken: TestContext.Current.CancellationToken)).Order());
+        Assert.Equal(3, await db.Games.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal(3, await db.StoreEntries.Select(e => e.GameId).Distinct().CountAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -131,9 +131,9 @@ public sealed class GameDataTests
 
         await using var scope = app.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
-        var portal2 = await db.IgdbGames.AsNoTracking().SingleAsync(g => g.IgdbId == 72);
+        var portal2 = await db.IgdbGames.AsNoTracking().SingleAsync(g => g.IgdbId == 72, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(("Portal 2: renamed", clock.Now), (portal2.Name, portal2.ReadAt));
-        Assert.Equal(3, await db.IgdbGames.CountAsync());
+        Assert.Equal(3, await db.IgdbGames.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -188,9 +188,9 @@ public sealed class GameDataTests
         await using (var scope = app.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
-            Assert.All(await db.StoreEntries.AsNoTracking().ToListAsync(), entry => Assert.Equal(((long?)null, (DateTimeOffset?)null), (entry.IgdbId, entry.IgdbAskedAt)));
-            Assert.Empty(await db.IgdbGames.ToListAsync());
-            Assert.Empty(await db.RawSnapshots.ToListAsync());
+            Assert.All(await db.StoreEntries.AsNoTracking().ToListAsync(cancellationToken: TestContext.Current.CancellationToken), entry => Assert.Equal(((long?)null, (DateTimeOffset?)null), (entry.IgdbId, entry.IgdbAskedAt)));
+            Assert.Empty(await db.IgdbGames.ToListAsync(cancellationToken: TestContext.Current.CancellationToken));
+            Assert.Empty(await db.RawSnapshots.ToListAsync(cancellationToken: TestContext.Current.CancellationToken));
         }
 
         Assert.Equal(1, app.Logs.Count("game data: store steam could not be read (unavailable)"));
@@ -208,7 +208,7 @@ public sealed class GameDataTests
         Assert.Equal(1, app.Logs.Count("game data: store steam is read again"));
         await using (var scope = app.Services.CreateAsyncScope())
         {
-            Assert.Equal(3, await scope.ServiceProvider.GetRequiredService<GamesDbContext>().IgdbGames.CountAsync());
+            Assert.Equal(3, await scope.ServiceProvider.GetRequiredService<GamesDbContext>().IgdbGames.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
         }
     }
 
@@ -226,10 +226,10 @@ public sealed class GameDataTests
         await using (var scope = app.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
-            var asked = await db.StoreEntries.AsNoTracking().ToDictionaryAsync(e => e.ExternalId, e => e.IgdbId);
+            var asked = await db.StoreEntries.AsNoTracking().ToDictionaryAsync(e => e.ExternalId, e => e.IgdbId, cancellationToken: TestContext.Current.CancellationToken);
             Assert.Null(asked["400"]);
             Assert.Equal(72L, asked["620"]);
-            Assert.Equal([72L, 233L], (await db.IgdbGames.AsNoTracking().Select(g => g.IgdbId).ToListAsync()).Order());
+            Assert.Equal([72L, 233L], (await db.IgdbGames.AsNoTracking().Select(g => g.IgdbId).ToListAsync(cancellationToken: TestContext.Current.CancellationToken)).Order());
         }
 
         Assert.Contains("the game database knows 2 of the games asked about, and not 2", app.Logs.Text, StringComparison.Ordinal);
@@ -264,7 +264,7 @@ public sealed class GameDataTests
         await using var scope = app.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
         // Portal is no store game's any more; Portal 2 is still 620's.
-        Assert.Equal([72L, 233L], (await db.IgdbGames.AsNoTracking().Select(g => g.IgdbId).ToListAsync()).Order());
+        Assert.Equal([72L, 233L], (await db.IgdbGames.AsNoTracking().Select(g => g.IgdbId).ToListAsync(cancellationToken: TestContext.Current.CancellationToken)).Order());
     }
 
     [Fact]
@@ -282,7 +282,7 @@ public sealed class GameDataTests
         await using (var scope = app.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
-            Assert.All(await db.StoreEntries.AsNoTracking().ToListAsync(), entry => Assert.Null(entry.IgdbAskedAt));
+            Assert.All(await db.StoreEntries.AsNoTracking().ToListAsync(cancellationToken: TestContext.Current.CancellationToken), entry => Assert.Null(entry.IgdbAskedAt));
         }
 
         // The third time, they are set aside as unknown, and the log says so.
@@ -293,7 +293,7 @@ public sealed class GameDataTests
         await using (var scope = app.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
-            var asked = await db.StoreEntries.AsNoTracking().ToDictionaryAsync(e => e.ExternalId, e => (e.IgdbId, e.IgdbAskedAt));
+            var asked = await db.StoreEntries.AsNoTracking().ToDictionaryAsync(e => e.ExternalId, e => (e.IgdbId, e.IgdbAskedAt), cancellationToken: TestContext.Current.CancellationToken);
             Assert.All(firstThree, id => Assert.Equal(((long?)null, (DateTimeOffset?)clock.Now), asked[id]));
         }
 

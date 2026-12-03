@@ -19,7 +19,7 @@ public sealed class AccountsTests
     {
         await using var app = await TestApp.StartAsync();
         using var browser = app.Browser();
-        var config = await browser.GetAsync("/api/v1/config").JsonAsync();
+        var config = await browser.GetAsync("/api/v1/config", TestContext.Current.CancellationToken).JsonAsync();
         Assert.True(config.GetProperty("registration_open").GetBoolean());
         Assert.True(config.GetProperty("first_account").GetBoolean());
         Assert.Equal(12, config.GetProperty("password_min_length").GetInt32());
@@ -29,7 +29,7 @@ public sealed class AccountsTests
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         Assert.True((await response.JsonAsync()).GetProperty("is_admin").GetBoolean());
         Assert.Contains("httponly", string.Join(';', response.Headers.GetValues("Set-Cookie")), StringComparison.OrdinalIgnoreCase);
-        var me = await browser.GetAsync("/api/v1/me").JsonAsync();
+        var me = await browser.GetAsync("/api/v1/me", TestContext.Current.CancellationToken).JsonAsync();
         Assert.Equal("first@example.org", me.GetProperty("email").GetString());
         Assert.Equal("First", me.GetProperty("display_name").GetString());
     }
@@ -42,7 +42,7 @@ public sealed class AccountsTests
         await first.RegisterAsync();
 
         using var second = app.Browser();
-        var config = await second.GetAsync("/api/v1/config").JsonAsync();
+        var config = await second.GetAsync("/api/v1/config", TestContext.Current.CancellationToken).JsonAsync();
         Assert.False(config.GetProperty("registration_open").GetBoolean());
         Assert.False(config.GetProperty("first_account").GetBoolean());
         Assert.Equal(
@@ -57,13 +57,13 @@ public sealed class AccountsTests
         using var browser = app.Browser();
         const string register = "/api/v1/auth/register";
 
-        var weak = browser.PostAsJsonAsync(register, new { email = "a@example.org", display_name = "A", password = "short" });
+        var weak = browser.PostAsJsonAsync(register, new { email = "a@example.org", display_name = "A", password = "short" }, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal((HttpStatusCode.UnprocessableEntity, "weak_password"), await weak.RefusalAsync());
 
-        var bad = browser.PostAsJsonAsync(register, new { email = "not-an-email", display_name = "A", password = TestApp.Password });
+        var bad = browser.PostAsJsonAsync(register, new { email = "not-an-email", display_name = "A", password = TestApp.Password }, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal((HttpStatusCode.UnprocessableEntity, "invalid_email"), await bad.RefusalAsync());
 
-        var missing = await browser.PostAsJsonAsync(register, new { email = "a@example.org" });
+        var missing = await browser.PostAsJsonAsync(register, new { email = "a@example.org" }, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, missing.StatusCode);
         var error = (await missing.JsonAsync()).GetProperty("error");
         Assert.Equal("invalid_request", error.GetProperty("code").GetString());
@@ -76,8 +76,8 @@ public sealed class AccountsTests
         await using var app = await TestApp.StartAsync();
         using var browser = app.Browser();
         await browser.RegisterAsync();
-        Assert.Equal(HttpStatusCode.NoContent, await browser.PostAsync("/api/v1/auth/logout", null).StatusAsync());
-        Assert.Equal(HttpStatusCode.Unauthorized, await browser.GetAsync("/api/v1/me").StatusAsync());
+        Assert.Equal(HttpStatusCode.NoContent, await browser.PostAsync("/api/v1/auth/logout", null, TestContext.Current.CancellationToken).StatusAsync());
+        Assert.Equal(HttpStatusCode.Unauthorized, await browser.GetAsync("/api/v1/me", TestContext.Current.CancellationToken).StatusAsync());
 
         Assert.Equal(
             (HttpStatusCode.Unauthorized, "invalid_credentials"),
@@ -85,7 +85,7 @@ public sealed class AccountsTests
         Assert.Equal(HttpStatusCode.Unauthorized, await browser.LoginAsync("nobody@example.org", TestApp.Password).StatusAsync());
 
         Assert.Equal(HttpStatusCode.OK, await browser.LoginAsync(" First@Example.org ", TestApp.Password).StatusAsync());
-        Assert.Equal(HttpStatusCode.OK, await browser.GetAsync("/api/v1/me").StatusAsync());
+        Assert.Equal(HttpStatusCode.OK, await browser.GetAsync("/api/v1/me", TestContext.Current.CancellationToken).StatusAsync());
     }
 
     [Fact]
@@ -99,11 +99,11 @@ public sealed class AccountsTests
         await browser.RegisterAsync();
 
         clock.Now += TimeSpan.FromDays(2) - TimeSpan.FromMinutes(1);
-        Assert.Equal(HttpStatusCode.OK, await browser.GetAsync("/api/v1/me").StatusAsync());
+        Assert.Equal(HttpStatusCode.OK, await browser.GetAsync("/api/v1/me", TestContext.Current.CancellationToken).StatusAsync());
 
         // Using it did not make it last longer.
         clock.Now += TimeSpan.FromMinutes(2);
-        Assert.Equal((HttpStatusCode.Unauthorized, "not_signed_in"), await browser.GetAsync("/api/v1/me").RefusalAsync());
+        Assert.Equal((HttpStatusCode.Unauthorized, "not_signed_in"), await browser.GetAsync("/api/v1/me", TestContext.Current.CancellationToken).RefusalAsync());
     }
 
     [Fact]
@@ -129,12 +129,12 @@ public sealed class AccountsTests
         TestDatabase.Run("INSERT INTO accounts.settings (key, value) VALUES ('local_sign_in_enabled', 'false')");
 
         using var other = app.Browser();
-        Assert.False((await other.GetAsync("/api/v1/config").JsonAsync()).GetProperty("local_sign_in").GetBoolean());
+        Assert.False((await other.GetAsync("/api/v1/config", TestContext.Current.CancellationToken).JsonAsync()).GetProperty("local_sign_in").GetBoolean());
         Assert.Equal(
             (HttpStatusCode.Forbidden, "local_sign_in_disabled"),
             await other.LoginAsync("first@example.org", TestApp.Password).RefusalAsync());
         // The session opened before stays.
-        Assert.Equal(HttpStatusCode.OK, await browser.GetAsync("/api/v1/me").StatusAsync());
+        Assert.Equal(HttpStatusCode.OK, await browser.GetAsync("/api/v1/me", TestContext.Current.CancellationToken).StatusAsync());
     }
 
     [Theory]
@@ -147,7 +147,7 @@ public sealed class AccountsTests
         using var browser = app.Browser();
         using var content = new StringContent(body, System.Text.Encoding.UTF8, type);
 
-        var answer = await browser.PostAsync("/api/v1/auth/login", content);
+        var answer = await browser.PostAsync("/api/v1/auth/login", content, TestContext.Current.CancellationToken);
 
         Assert.Equal(status, answer.StatusCode);
         var error = (await answer.JsonAsync()).GetProperty("error");
@@ -308,7 +308,7 @@ public sealed class AccountsTests
             }
 
             // A request that reads the database is answered meanwhile.
-            Assert.Equal(HttpStatusCode.OK, await browser.GetAsync("/api/v1/config").StatusAsync());
+            Assert.Equal(HttpStatusCode.OK, await browser.GetAsync("/api/v1/config", TestContext.Current.CancellationToken).StatusAsync());
         }
         finally
         {
@@ -346,7 +346,7 @@ public sealed class AccountsTests
             }
 
             // A request that reads the database, and the account itself, is answered meanwhile.
-            Assert.Equal(HttpStatusCode.OK, await owner.GetAsync("/api/v1/me").StatusAsync());
+            Assert.Equal(HttpStatusCode.OK, await owner.GetAsync("/api/v1/me", TestContext.Current.CancellationToken).StatusAsync());
         }
         finally
         {
@@ -379,7 +379,7 @@ public sealed class AccountsTests
             var other = new Argon2PasswordHasher().HashPassword(new AppUser(), "another password, set meanwhile");
             using var scope = app.Services.CreateScope();
             await scope.ServiceProvider.GetRequiredService<AccountsDbContext>().Users
-                .ExecuteUpdateAsync(set => set.SetProperty(u => u.PasswordHash, other));
+                .ExecuteUpdateAsync(set => set.SetProperty(u => u.PasswordHash, other), cancellationToken: TestContext.Current.CancellationToken);
         }
         finally
         {
@@ -493,13 +493,13 @@ public sealed class AccountsTests
         var registered = await browser.RegisterAsync();
         var cookie = registered.Headers.GetValues("Set-Cookie").Single().Split(';')[0];
         Assert.StartsWith("respawn_session=", cookie, StringComparison.Ordinal);
-        await browser.PostAsync("/api/v1/auth/logout", null);
+        await browser.PostAsync("/api/v1/auth/logout", null, TestContext.Current.CancellationToken);
 
         // The cookie as it was before signing out, sent again by someone who kept it.
         using var replay = app.Browser();
         using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/me");
         request.Headers.Add("Cookie", cookie);
-        Assert.Equal(HttpStatusCode.Unauthorized, await replay.SendAsync(request).StatusAsync());
+        Assert.Equal(HttpStatusCode.Unauthorized, await replay.SendAsync(request, TestContext.Current.CancellationToken).StatusAsync());
     }
 
     [Fact]
@@ -512,20 +512,20 @@ public sealed class AccountsTests
         using var second = app.Browser();
 
         // Nobody signed in, then a word that says neither.
-        Assert.Equal((HttpStatusCode.Unauthorized, "not_signed_in"), await second.PutAsJsonAsync(Registration, new { open = true }).RefusalAsync());
-        Assert.Equal((HttpStatusCode.UnprocessableEntity, "invalid_request"), await admin.PutAsJsonAsync(Registration, new { }).RefusalAsync());
+        Assert.Equal((HttpStatusCode.Unauthorized, "not_signed_in"), await second.PutAsJsonAsync(Registration, new { open = true }, cancellationToken: TestContext.Current.CancellationToken).RefusalAsync());
+        Assert.Equal((HttpStatusCode.UnprocessableEntity, "invalid_request"), await admin.PutAsJsonAsync(Registration, new { }, cancellationToken: TestContext.Current.CancellationToken).RefusalAsync());
 
-        Assert.Equal(HttpStatusCode.NoContent, await admin.PutAsJsonAsync(Registration, new { open = true }).StatusAsync());
-        Assert.True((await second.GetAsync("/api/v1/config").JsonAsync()).GetProperty("registration_open").GetBoolean());
+        Assert.Equal(HttpStatusCode.NoContent, await admin.PutAsJsonAsync(Registration, new { open = true }, cancellationToken: TestContext.Current.CancellationToken).StatusAsync());
+        Assert.True((await second.GetAsync("/api/v1/config", TestContext.Current.CancellationToken).JsonAsync()).GetProperty("registration_open").GetBoolean());
         Assert.Equal(HttpStatusCode.Created, await second.RegisterAsync("second@example.org", "Second").StatusAsync());
 
         // The second account is no administrator: it changes nothing.
-        Assert.Equal((HttpStatusCode.Forbidden, "forbidden"), await second.PutAsJsonAsync(Registration, new { open = false }).RefusalAsync());
-        Assert.True((await second.GetAsync("/api/v1/config").JsonAsync()).GetProperty("registration_open").GetBoolean());
+        Assert.Equal((HttpStatusCode.Forbidden, "forbidden"), await second.PutAsJsonAsync(Registration, new { open = false }, cancellationToken: TestContext.Current.CancellationToken).RefusalAsync());
+        Assert.True((await second.GetAsync("/api/v1/config", TestContext.Current.CancellationToken).JsonAsync()).GetProperty("registration_open").GetBoolean());
 
         // Said twice, it is said once; closed, the next one is refused as before.
-        Assert.Equal(HttpStatusCode.NoContent, await admin.PutAsJsonAsync(Registration, new { open = true }).StatusAsync());
-        Assert.Equal(HttpStatusCode.NoContent, await admin.PutAsJsonAsync(Registration, new { open = false }).StatusAsync());
+        Assert.Equal(HttpStatusCode.NoContent, await admin.PutAsJsonAsync(Registration, new { open = true }, cancellationToken: TestContext.Current.CancellationToken).StatusAsync());
+        Assert.Equal(HttpStatusCode.NoContent, await admin.PutAsJsonAsync(Registration, new { open = false }, cancellationToken: TestContext.Current.CancellationToken).StatusAsync());
         using var third = app.Browser();
         Assert.Equal(
             (HttpStatusCode.Forbidden, "registration_closed"),
@@ -561,7 +561,7 @@ public sealed class AccountsTests
         // Signing out takes it away as it was set: a browser ignores a prefixed cookie told without Secure.
         using var signOut = new HttpRequestMessage(HttpMethod.Post, "/api/v1/auth/logout");
         signOut.Headers.Add("Cookie", $"__Host-respawn_session={token}");
-        var cleared = (await browser.SendAsync(signOut)).Headers.GetValues("Set-Cookie").Single();
+        var cleared = (await browser.SendAsync(signOut, TestContext.Current.CancellationToken)).Headers.GetValues("Set-Cookie").Single();
         Assert.StartsWith("__Host-respawn_session=;", cleared, StringComparison.Ordinal);
         Assert.Contains("; secure", cleared, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(HttpStatusCode.Unauthorized, await Me($"__Host-respawn_session={token}"));
@@ -583,7 +583,7 @@ public sealed class AccountsTests
             Content = JsonContent.Create(new { email = "first@example.org", password = TestApp.Password }),
         };
         signIn.Headers.Add("Cookie", old);
-        var signedIn = await updated.SendAsync(signIn);
+        var signedIn = await updated.SendAsync(signIn, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, signedIn.StatusCode);
 
         // The new session under the prefixed name, and the old cookie told to go.
@@ -595,7 +595,7 @@ public sealed class AccountsTests
         using var replay = before.Browser();
         using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/me");
         request.Headers.Add("Cookie", old);
-        Assert.Equal(HttpStatusCode.Unauthorized, await replay.SendAsync(request).StatusAsync());
+        Assert.Equal(HttpStatusCode.Unauthorized, await replay.SendAsync(request, TestContext.Current.CancellationToken).StatusAsync());
     }
 
     [Fact]
@@ -610,12 +610,12 @@ public sealed class AccountsTests
         var signedIn = await browser.LoginAsync("first@example.org", TestApp.Password);
         Assert.Equal(HttpStatusCode.OK, signedIn.StatusCode);
         Assert.NotEqual(carried, signedIn.Headers.GetValues("Set-Cookie").Single().Split(';')[0]);
-        Assert.Equal(HttpStatusCode.OK, await browser.GetAsync("/api/v1/me").StatusAsync());
+        Assert.Equal(HttpStatusCode.OK, await browser.GetAsync("/api/v1/me", TestContext.Current.CancellationToken).StatusAsync());
 
         using var replay = app.Browser();
         using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/me");
         request.Headers.Add("Cookie", carried);
-        Assert.Equal(HttpStatusCode.Unauthorized, await replay.SendAsync(request).StatusAsync());
+        Assert.Equal(HttpStatusCode.Unauthorized, await replay.SendAsync(request, TestContext.Current.CancellationToken).StatusAsync());
     }
 
     [Fact]
@@ -774,7 +774,7 @@ public sealed class AccountsTests
     {
         await using var app = await TestApp.StartAsync();
         using var browser = app.Browser();
-        Assert.Equal((HttpStatusCode.NotFound, "http_error"), await browser.GetAsync("/api/v1/nothing-here").RefusalAsync());
+        Assert.Equal((HttpStatusCode.NotFound, "http_error"), await browser.GetAsync("/api/v1/nothing-here", TestContext.Current.CancellationToken).RefusalAsync());
     }
 
     private static async Task<HttpStatusCode[]> LoginCodesAsync(HttpClient browser, string?[] forwardedFor)

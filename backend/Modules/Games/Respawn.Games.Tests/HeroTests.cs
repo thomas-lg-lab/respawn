@@ -33,7 +33,7 @@ public sealed class HeroTests : IDisposable
 
         await using var scope = app.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
-        var heroes = await db.StoreEntries.AsNoTracking().OrderBy(e => e.ExternalId).Select(e => new { e.ExternalId, e.HeroPath }).ToListAsync();
+        var heroes = await db.StoreEntries.AsNoTracking().OrderBy(e => e.ExternalId).Select(e => new { e.ExternalId, e.HeroPath }).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(
             [
                 ("220", "33445566778899aabbccddeeff00112233445566/library_hero.jpg"),
@@ -63,9 +63,9 @@ public sealed class HeroTests : IDisposable
                 (game.Key, (await browser.GetAsync($"/api/v1/games/{game.Value}").JsonAsync()).GetProperty("has_hero").GetBoolean()))));
 
         // Steam has Portal 2's: kept a week by the browser and as a file of its own, IGDB's never asked for.
-        using (var hero = await browser.GetAsync($"/api/v1/games/{games["Portal 2"]}/hero"))
+        using (var hero = await browser.GetAsync($"/api/v1/games/{games["Portal 2"]}/hero", TestContext.Current.CancellationToken))
         {
-            Assert.Equal(Jpeg, await hero.Content.ReadAsByteArrayAsync());
+            Assert.Equal(Jpeg, await hero.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
             Assert.Equal(KeptAWeek, hero.Headers.CacheControl?.ToString());
             Assert.Equal($"\"steam-620-{Hash(Jpeg)}\"", hero.Headers.ETag?.Tag);
         }
@@ -74,9 +74,9 @@ public sealed class HeroTests : IDisposable
         Assert.Empty(igdb.ImageRequests);
 
         // Steam names none for Portal: IGDB's first artwork, in the width of a page.
-        using (var hero = await browser.GetAsync($"/api/v1/games/{games["Portal"]}/hero"))
+        using (var hero = await browser.GetAsync($"/api/v1/games/{games["Portal"]}/hero", TestContext.Current.CancellationToken))
         {
-            Assert.Equal(IgdbJpeg, await hero.Content.ReadAsByteArrayAsync());
+            Assert.Equal(IgdbJpeg, await hero.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
             Assert.Equal($"\"igdb-ar0fake71-{Hash(IgdbJpeg)}\"", hero.Headers.ETag?.Tag);
         }
 
@@ -84,9 +84,9 @@ public sealed class HeroTests : IDisposable
         Assert.Contains($"hero/igdb/ar0fake71-{Hash(IgdbJpeg)}.jpg", Files());
 
         // From the files afterwards, and apart from the covers.
-        using (var again = await browser.GetAsync($"/api/v1/games/{games["Portal 2"]}/hero"))
+        using (var again = await browser.GetAsync($"/api/v1/games/{games["Portal 2"]}/hero", TestContext.Current.CancellationToken))
         {
-            Assert.Equal(Jpeg, await again.Content.ReadAsByteArrayAsync());
+            Assert.Equal(Jpeg, await again.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
         }
 
         Assert.Single(steam.ImageRequests, request => request.Path == "620/library_hero.jpg");
@@ -99,7 +99,7 @@ public sealed class HeroTests : IDisposable
         Assert.True(await HasHeroAsync(browser, games["Portal 2"]));
 
         // Nothing where Steam said Half-Life 2's is, and no artwork: none, which the browser keeps an hour.
-        using var none = await browser.GetAsync($"/api/v1/games/{games["Half-Life 2"]}/hero");
+        using var none = await browser.GetAsync($"/api/v1/games/{games["Half-Life 2"]}/hero", TestContext.Current.CancellationToken);
         Assert.Equal("max-age=3600, private", none.Headers.CacheControl?.ToString());
         Assert.Equal((HttpStatusCode.NotFound, "no_hero"), await Task.FromResult(none).RefusalAsync());
 
@@ -120,12 +120,12 @@ public sealed class HeroTests : IDisposable
         // Steam names none for Portal, and IGDB's host has nothing for its artwork.
         Assert.Equal(
             (HttpStatusCode.NotFound, "no_hero"),
-            await browser.GetAsync($"/api/v1/games/{games["Portal"]}/hero").RefusalAsync());
+            await browser.GetAsync($"/api/v1/games/{games["Portal"]}/hero", TestContext.Current.CancellationToken).RefusalAsync());
 
         Assert.False(await HasHeroAsync(browser, games["Portal"]));
         await using var scope = app.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
-        Assert.Null((await db.IgdbGames.AsNoTracking().SingleAsync(g => g.IgdbId == 71)).ArtworkImageId);
+        Assert.Null((await db.IgdbGames.AsNoTracking().SingleAsync(g => g.IgdbId == 71, cancellationToken: TestContext.Current.CancellationToken)).ArtworkImageId);
     }
 
     [Fact]
@@ -146,9 +146,9 @@ public sealed class HeroTests : IDisposable
 
         // While Steam was not asked, IGDB's artwork is passed on, and neither kept nor settled: Steam
         // may have its own.
-        using (var hero = await browser.GetAsync($"/api/v1/games/{games["Portal"]}/hero"))
+        using (var hero = await browser.GetAsync($"/api/v1/games/{games["Portal"]}/hero", TestContext.Current.CancellationToken))
         {
-            Assert.Equal(IgdbJpeg, await hero.Content.ReadAsByteArrayAsync());
+            Assert.Equal(IgdbJpeg, await hero.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
             Assert.Equal("max-age=3600, private", hero.Headers.CacheControl?.ToString());
         }
 
@@ -160,15 +160,15 @@ public sealed class HeroTests : IDisposable
         await TurnAsync<CoverScheduler>(app);
         await using var scope = app.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
-        var entries = await db.StoreEntries.AsNoTracking().OrderBy(e => e.ExternalId).ToListAsync();
+        var entries = await db.StoreEntries.AsNoTracking().OrderBy(e => e.ExternalId).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(
             [("220", true), ("3999990", false), ("400", false), ("620", true)],
             entries.Select(e => (e.ExternalId, e.HeroPath is not null)));
         Assert.All(entries, entry => Assert.Equal((coversAskedAt, clock.Now), (entry.CoverAskedAt!.Value, entry.HeroAskedAt!.Value)));
 
         // Portal 2's hero is now Steam's, settled and kept.
-        using var steams = await browser.GetAsync($"/api/v1/games/{games["Portal 2"]}/hero");
-        Assert.Equal(Jpeg, await steams.Content.ReadAsByteArrayAsync());
+        using var steams = await browser.GetAsync($"/api/v1/games/{games["Portal 2"]}/hero", TestContext.Current.CancellationToken);
+        Assert.Equal(Jpeg, await steams.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
         Assert.Equal(KeptAWeek, steams.Headers.CacheControl?.ToString());
     }
 
@@ -185,7 +185,7 @@ public sealed class HeroTests : IDisposable
             .SetProperty(g => g.ArtworkImageId, (string?)null)
             .SetProperty(g => g.ArtworksRead, false)));
 
-        using var none = await browser.GetAsync($"/api/v1/games/{games["Portal"]}/hero");
+        using var none = await browser.GetAsync($"/api/v1/games/{games["Portal"]}/hero", TestContext.Current.CancellationToken);
         Assert.Equal("no-store", none.Headers.CacheControl?.ToString());
         Assert.Equal((HttpStatusCode.NotFound, "no_hero"), await Task.FromResult(none).RefusalAsync());
     }
@@ -208,7 +208,7 @@ public sealed class HeroTests : IDisposable
         using var browser = app.Browser();
         var games = await ReadAllAsync(app, browser);
 
-        using var hero = await browser.GetAsync($"/api/v1/games/{games["Portal 2"]}/hero");
+        using var hero = await browser.GetAsync($"/api/v1/games/{games["Portal 2"]}/hero", TestContext.Current.CancellationToken);
         Assert.Equal("no-store", hero.Headers.CacheControl?.ToString());
         Assert.Equal((HttpStatusCode.ServiceUnavailable, "hero_unavailable"), await Task.FromResult(hero).RefusalAsync());
     }
@@ -223,7 +223,7 @@ public sealed class HeroTests : IDisposable
 
         Assert.Equal(
             (HttpStatusCode.NotFound, "unknown_game"),
-            await browser.GetAsync($"/api/v1/games/{Guid.NewGuid()}/hero").RefusalAsync());
+            await browser.GetAsync($"/api/v1/games/{Guid.NewGuid()}/hero", TestContext.Current.CancellationToken).RefusalAsync());
     }
 
     /// <summary>The kept files, by their path under <c>images/</c>.</summary>

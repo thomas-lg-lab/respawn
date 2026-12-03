@@ -31,7 +31,7 @@ public sealed class DatabaseTests
         var watch = Stopwatch.StartNew();
         Assert.Equal(
             (HttpStatusCode.ServiceUnavailable, "database_unavailable"),
-            await client.GetAsync("/api/v1/config").RefusalAsync());
+            await client.GetAsync("/api/v1/config", TestContext.Current.CancellationToken).RefusalAsync());
         // The connection string's timeout of one second, not Npgsql's default of fifteen nor what the
         // network stack would wait: a bound far from both, which a slow machine does not reach.
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), $"the attempt took {watch.Elapsed}");
@@ -39,15 +39,15 @@ public sealed class DatabaseTests
 
         // Until the next attempt is due, requests are answered at once, and no connection is attempted:
         // each attempt says so in the log.
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, await client.GetAsync("/api/v1/config").StatusAsync());
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, await client.GetAsync("/api/v1/config", TestContext.Current.CancellationToken).StatusAsync());
         clock.Advance(TimeSpan.FromSeconds(4));
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, await client.GetAsync("/api/v1/config").StatusAsync());
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, await client.GetAsync("/api/v1/config", TestContext.Current.CancellationToken).StatusAsync());
         Assert.Equal(1, app.Logs.Count("database unreachable"));
-        Assert.Equal(HttpStatusCode.OK, await client.GetAsync("/healthz").StatusAsync());
+        Assert.Equal(HttpStatusCode.OK, await client.GetAsync("/healthz", TestContext.Current.CancellationToken).StatusAsync());
 
         // Once it is due, the next request attempts again.
         clock.Advance(TimeSpan.FromSeconds(2));
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, await client.GetAsync("/api/v1/config").StatusAsync());
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, await client.GetAsync("/api/v1/config", TestContext.Current.CancellationToken).StatusAsync());
         Assert.Equal(2, app.Logs.Count("database unreachable"));
         Assert.DoesNotContain("not-in-the-log", app.Logs.Text, StringComparison.Ordinal);
     }
@@ -92,10 +92,10 @@ public sealed class DatabaseTests
         {
             Assert.Equal(
                 (HttpStatusCode.ServiceUnavailable, "database_unavailable"),
-                await client.GetAsync("/api/v1/config").RefusalAsync());
+                await client.GetAsync("/api/v1/config", TestContext.Current.CancellationToken).RefusalAsync());
         }
 
-        Assert.Equal(HttpStatusCode.OK, await client.GetAsync("/healthz").StatusAsync());
+        Assert.Equal(HttpStatusCode.OK, await client.GetAsync("/healthz", TestContext.Current.CancellationToken).StatusAsync());
         Assert.Equal(1, migrator.Attempts);
         Assert.Contains("schema migration failed", app.Logs.Text, StringComparison.Ordinal);
         Assert.Contains("the migration says what went wrong", app.Logs.Text, StringComparison.Ordinal);
@@ -108,13 +108,13 @@ public sealed class DatabaseTests
         await using var app = await TestApp.StartAsync(); // the test database, migrated and empty
         var other = TestDatabase.Fresh("respawn_other_test"); // empty: no table at all
         var file = Path.Combine(TestFiles.Directory("secrets"), "database-url");
-        await File.WriteAllTextAsync(file, TestDatabase.Url);
+        await File.WriteAllTextAsync(file, TestDatabase.Url, TestContext.Current.CancellationToken);
         var logs = new LogCollector();
         using var loggers = new LoggerFactory([logs]);
         using var database = new Database(
             new DatabaseOptions { UrlFile = file }, [new AccountsSchemaMigrator()], TimeProvider.System, loggers.CreateLogger<Database>());
         var dataSource = database.DataSource();
-        await File.WriteAllTextAsync(file, other);
+        await File.WriteAllTextAsync(file, other, TestContext.Current.CancellationToken);
 
         // Three connections at once: the pool has to open new ones, with the file naming the other database.
         var connections = new[] { dataSource.OpenConnection(), dataSource.OpenConnection(), dataSource.OpenConnection() };
@@ -149,20 +149,20 @@ public sealed class DatabaseTests
         {
             TestDatabase.Fresh(Role, owner: Role);
             var file = Path.Combine(TestFiles.Directory("secrets"), "database-url");
-            await File.WriteAllTextAsync(file, TestDatabase.UrlFor(Role, Role, "before-rotation"));
+            await File.WriteAllTextAsync(file, TestDatabase.UrlFor(Role, Role, "before-rotation"), TestContext.Current.CancellationToken);
 
             await using var app = TestApp.Offline(file);
             using var client = app.Browser();
-            Assert.Equal(HttpStatusCode.OK, await client.GetAsync("/api/v1/config").StatusAsync());
+            Assert.Equal(HttpStatusCode.OK, await client.GetAsync("/api/v1/config", TestContext.Current.CancellationToken).StatusAsync());
 
             // The operator rotates the password: the database first, then the mounted file; connections drop.
             TestDatabase.Admin(
                 $"ALTER ROLE \"{Role}\" PASSWORD 'after-rotation'",
                 $"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = '{Role}'");
-            await File.WriteAllTextAsync(file, TestDatabase.UrlFor(Role, Role, "after-rotation"));
+            await File.WriteAllTextAsync(file, TestDatabase.UrlFor(Role, Role, "after-rotation"), TestContext.Current.CancellationToken);
 
             // The broken connection is replaced, and the new one reads the file again.
-            Assert.Equal(HttpStatusCode.OK, await client.GetAsync("/api/v1/config").StatusAsync());
+            Assert.Equal(HttpStatusCode.OK, await client.GetAsync("/api/v1/config", TestContext.Current.CancellationToken).StatusAsync());
         }
         finally
         {

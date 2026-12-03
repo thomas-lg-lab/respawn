@@ -25,7 +25,7 @@ public sealed class UnitOfWorkTests
         using var browser = app.Browser();
         Assert.Equal(HttpStatusCode.Created, await browser.RegisterAsync().StatusAsync());
         Assert.Equal(0, lost.Left);
-        Assert.Equal(HttpStatusCode.OK, await browser.GetAsync("/api/v1/me").StatusAsync());
+        Assert.Equal(HttpStatusCode.OK, await browser.GetAsync("/api/v1/me", TestContext.Current.CancellationToken).StatusAsync());
         Assert.Equal((1, 1), await CountAsync(app));
 
         // A sign-in likewise: one session more, not two.

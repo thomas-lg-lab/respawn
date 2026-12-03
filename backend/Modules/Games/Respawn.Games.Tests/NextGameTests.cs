@@ -50,12 +50,12 @@ public sealed class NextGameTests
         await using var app = await StartAsync();
         using var browser = app.Browser();
         var games = await ReadAsync(app, browser);
-        await browser.PutAsJsonAsync($"/api/v1/games/{games["Rogue Finished"]}/status", new { status = "finished" });
-        await browser.PutAsJsonAsync($"/api/v1/games/{games["Hollow Loved"]}/status", new { status = "finished" });
-        await browser.PutAsync($"/api/v1/games/{games["Hollow Loved"]}/favourite", null);
-        await browser.PutAsJsonAsync($"/api/v1/games/{games["Farm Dropped"]}/status", new { status = "dropped" });
-        await browser.PutAsJsonAsync($"/api/v1/games/{games["World To Play"]}/status", new { status = "to_play" });
-        await browser.PutAsync($"/api/v1/games/{games["Rogue Endless"]}/endless", null);
+        await browser.PutAsJsonAsync($"/api/v1/games/{games["Rogue Finished"]}/status", new { status = "finished" }, cancellationToken: TestContext.Current.CancellationToken);
+        await browser.PutAsJsonAsync($"/api/v1/games/{games["Hollow Loved"]}/status", new { status = "finished" }, cancellationToken: TestContext.Current.CancellationToken);
+        await browser.PutAsync($"/api/v1/games/{games["Hollow Loved"]}/favourite", null, TestContext.Current.CancellationToken);
+        await browser.PutAsJsonAsync($"/api/v1/games/{games["Farm Dropped"]}/status", new { status = "dropped" }, cancellationToken: TestContext.Current.CancellationToken);
+        await browser.PutAsJsonAsync($"/api/v1/games/{games["World To Play"]}/status", new { status = "to_play" }, cancellationToken: TestContext.Current.CancellationToken);
+        await browser.PutAsync($"/api/v1/games/{games["Rogue Endless"]}/endless", null, TestContext.Current.CancellationToken);
 
         var answer = await NextAsync(browser);
         var proposed = Proposals(answer);
@@ -124,7 +124,7 @@ public sealed class NextGameTests
         Assert.Equal(10, (await NextAsync(browser)).GetProperty("limit").GetInt32());
         foreach (var query in new[] { "?limit=0", "?limit=101", "?offset=-1" })
         {
-            Assert.Equal(HttpStatusCode.UnprocessableEntity, await browser.GetAsync("/api/v1/library/next-games" + query).StatusAsync());
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, await browser.GetAsync("/api/v1/library/next-games" + query, TestContext.Current.CancellationToken).StatusAsync());
         }
 
         // Another account sees none of it.
@@ -147,7 +147,7 @@ public sealed class NextGameTests
         // Set aside, twice: left out, and counted.
         foreach (var _ in new[] { 1, 2 })
         {
-            Assert.Equal(HttpStatusCode.NoContent, await browser.PutAsync($"/api/v1/games/{id}/set-aside", null).StatusAsync());
+            Assert.Equal(HttpStatusCode.NoContent, await browser.PutAsync($"/api/v1/games/{id}/set-aside", null, TestContext.Current.CancellationToken).StatusAsync());
         }
 
         var aside = await NextAsync(browser);
@@ -166,21 +166,21 @@ public sealed class NextGameTests
 
         // Two set aside: the last first.
         var second = Proposals(aside)[0].GetProperty("game").GetProperty("game_id").GetGuid();
-        await browser.PutAsync($"/api/v1/games/{second}/set-aside", null);
+        await browser.PutAsync($"/api/v1/games/{second}/set-aside", null, TestContext.Current.CancellationToken);
         Assert.Equal([second, id], (await SetAsideAsync(browser)).Select(game => game.GetProperty("game").GetProperty("game_id").GetGuid()));
         Assert.Equal(2, (await NextAsync(browser)).GetProperty("set_aside").GetInt32());
 
         // One finished, or said to have no end, since: it would not be proposed anyway, so it waits for nothing.
-        await browser.PutAsJsonAsync($"/api/v1/games/{second}/status", new { status = "finished" });
+        await browser.PutAsJsonAsync($"/api/v1/games/{second}/status", new { status = "finished" }, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal([id], (await SetAsideAsync(browser)).Select(game => game.GetProperty("game").GetProperty("game_id").GetGuid()));
         Assert.Equal(1, (await NextAsync(browser)).GetProperty("set_aside").GetInt32());
-        await browser.DeleteAsync($"/api/v1/games/{second}/status");
-        await browser.PutAsync($"/api/v1/games/{second}/endless", null);
+        await browser.DeleteAsync($"/api/v1/games/{second}/status", TestContext.Current.CancellationToken);
+        await browser.PutAsync($"/api/v1/games/{second}/endless", null, TestContext.Current.CancellationToken);
         Assert.Equal([id], (await SetAsideAsync(browser)).Select(game => game.GetProperty("game").GetProperty("game_id").GetGuid()));
         Assert.Equal(1, (await NextAsync(browser)).GetProperty("set_aside").GetInt32());
-        await browser.DeleteAsync($"/api/v1/games/{second}/endless");
+        await browser.DeleteAsync($"/api/v1/games/{second}/endless", TestContext.Current.CancellationToken);
         Assert.Equal(2, (await NextAsync(browser)).GetProperty("set_aside").GetInt32());
-        await browser.DeleteAsync($"/api/v1/games/{second}/set-aside");
+        await browser.DeleteAsync($"/api/v1/games/{second}/set-aside", TestContext.Current.CancellationToken);
 
         // Another account's proposals are its own, even of the same library: what one sets aside, the other
         // is still proposed.
@@ -192,17 +192,17 @@ public sealed class NextGameTests
         Assert.Equal((total, 0), (theirs.GetProperty("total").GetInt32(), theirs.GetProperty("set_aside").GetInt32()));
         Assert.Contains(id, Proposals(theirs).Select(next => next.GetProperty("game").GetProperty("game_id").GetGuid()));
         Assert.Empty(await SetAsideAsync(other));
-        Assert.Equal(HttpStatusCode.NoContent, await other.PutAsync($"/api/v1/games/{second}/set-aside", null).StatusAsync());
+        Assert.Equal(HttpStatusCode.NoContent, await other.PutAsync($"/api/v1/games/{second}/set-aside", null, TestContext.Current.CancellationToken).StatusAsync());
         Assert.Equal(1, (await NextAsync(other)).GetProperty("set_aside").GetInt32());
         Assert.Equal([second], (await SetAsideAsync(other)).Select(game => game.GetProperty("game").GetProperty("game_id").GetGuid()));
         Assert.Equal(1, (await NextAsync(browser)).GetProperty("set_aside").GetInt32());
         Assert.Equal([id], (await SetAsideAsync(browser)).Select(game => game.GetProperty("game").GetProperty("game_id").GetGuid()));
-        Assert.Equal(HttpStatusCode.NoContent, await other.DeleteAsync($"/api/v1/games/{second}/set-aside").StatusAsync());
+        Assert.Equal(HttpStatusCode.NoContent, await other.DeleteAsync($"/api/v1/games/{second}/set-aside", TestContext.Current.CancellationToken).StatusAsync());
 
         // Taken back, twice: proposed again at once.
         foreach (var _ in new[] { 1, 2 })
         {
-            Assert.Equal(HttpStatusCode.NoContent, await browser.DeleteAsync($"/api/v1/games/{id}/set-aside").StatusAsync());
+            Assert.Equal(HttpStatusCode.NoContent, await browser.DeleteAsync($"/api/v1/games/{id}/set-aside", TestContext.Current.CancellationToken).StatusAsync());
         }
 
         var back = await NextAsync(browser);
@@ -212,24 +212,24 @@ public sealed class NextGameTests
         Assert.Empty(await SetAsideAsync(browser));
 
         // Set aside again, its 30 days start again: 29 days into them, it is set aside from today.
-        await browser.PutAsync($"/api/v1/games/{id}/set-aside", null);
+        await browser.PutAsync($"/api/v1/games/{id}/set-aside", null, TestContext.Current.CancellationToken);
         await using (var scope = app.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
-            await db.SetAside.ExecuteUpdateAsync(row => row.SetProperty(s => s.SetAt, s => s.SetAt.AddDays(-29)));
+            await db.SetAside.ExecuteUpdateAsync(row => row.SetProperty(s => s.SetAt, s => s.SetAt.AddDays(-29)), cancellationToken: TestContext.Current.CancellationToken);
         }
 
         var waiting = Assert.Single(await SetAsideAsync(browser)).GetProperty("until").GetDateTimeOffset();
-        await browser.PutAsync($"/api/v1/games/{id}/set-aside", null);
+        await browser.PutAsync($"/api/v1/games/{id}/set-aside", null, TestContext.Current.CancellationToken);
         var again = Assert.Single(await SetAsideAsync(browser)).GetProperty("until").GetDateTimeOffset();
         Assert.True(again - waiting > TimeSpan.FromDays(28), $"set aside again until {again}, was until {waiting}");
 
         // Set aside 30 days ago or more: proposed again.
-        await browser.PutAsync($"/api/v1/games/{id}/set-aside", null);
+        await browser.PutAsync($"/api/v1/games/{id}/set-aside", null, TestContext.Current.CancellationToken);
         await using (var scope = app.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
-            await db.SetAside.ExecuteUpdateAsync(row => row.SetProperty(s => s.SetAt, DateTimeOffset.UtcNow.AddDays(-30).AddMinutes(-1)));
+            await db.SetAside.ExecuteUpdateAsync(row => row.SetProperty(s => s.SetAt, DateTimeOffset.UtcNow.AddDays(-30).AddMinutes(-1)), cancellationToken: TestContext.Current.CancellationToken);
         }
 
         Assert.Equal(total, (await NextAsync(browser)).GetProperty("total").GetInt32());
@@ -238,15 +238,15 @@ public sealed class NextGameTests
         // Whatever the game, a game the catalogue does not know is refused; a stranger, before anything.
         Assert.Equal(
             (HttpStatusCode.NotFound, "unknown_game"),
-            await browser.PutAsync($"/api/v1/games/{Guid.CreateVersion7()}/set-aside", null).RefusalAsync());
+            await browser.PutAsync($"/api/v1/games/{Guid.CreateVersion7()}/set-aside", null, TestContext.Current.CancellationToken).RefusalAsync());
         Assert.Equal(
             (HttpStatusCode.NotFound, "unknown_game"),
-            await browser.DeleteAsync($"/api/v1/games/{Guid.CreateVersion7()}/set-aside").RefusalAsync());
+            await browser.DeleteAsync($"/api/v1/games/{Guid.CreateVersion7()}/set-aside", TestContext.Current.CancellationToken).RefusalAsync());
         using var stranger = app.Browser();
-        Assert.Equal(HttpStatusCode.Unauthorized, await stranger.GetAsync("/api/v1/library/next-games").StatusAsync());
-        Assert.Equal(HttpStatusCode.Unauthorized, await stranger.GetAsync("/api/v1/library/set-aside").StatusAsync());
-        Assert.Equal(HttpStatusCode.Unauthorized, await stranger.PutAsync($"/api/v1/games/{games["Rogue New"]}/set-aside", null).StatusAsync());
-        Assert.Equal(HttpStatusCode.Unauthorized, await stranger.DeleteAsync($"/api/v1/games/{games["Rogue New"]}/set-aside").StatusAsync());
+        Assert.Equal(HttpStatusCode.Unauthorized, await stranger.GetAsync("/api/v1/library/next-games", TestContext.Current.CancellationToken).StatusAsync());
+        Assert.Equal(HttpStatusCode.Unauthorized, await stranger.GetAsync("/api/v1/library/set-aside", TestContext.Current.CancellationToken).StatusAsync());
+        Assert.Equal(HttpStatusCode.Unauthorized, await stranger.PutAsync($"/api/v1/games/{games["Rogue New"]}/set-aside", null, TestContext.Current.CancellationToken).StatusAsync());
+        Assert.Equal(HttpStatusCode.Unauthorized, await stranger.DeleteAsync($"/api/v1/games/{games["Rogue New"]}/set-aside", TestContext.Current.CancellationToken).StatusAsync());
     }
 
     [Fact]
@@ -287,8 +287,8 @@ public sealed class NextGameTests
         await using var app = await StartAsync(library);
         using var browser = app.Browser();
         var games = await ReadAsync(app, browser, library);
-        await browser.PutAsJsonAsync($"/api/v1/games/{games["Farm Dropped"]}/status", new { status = "dropped" });
-        await browser.PutAsJsonAsync($"/api/v1/games/{games["Farm Rogue A Paused"]}/status", new { status = "paused" });
+        await browser.PutAsJsonAsync($"/api/v1/games/{games["Farm Dropped"]}/status", new { status = "dropped" }, cancellationToken: TestContext.Current.CancellationToken);
+        await browser.PutAsJsonAsync($"/api/v1/games/{games["Farm Rogue A Paused"]}/status", new { status = "paused" }, cancellationToken: TestContext.Current.CancellationToken);
 
         var proposed = Proposals(await NextAsync(browser));
         Assert.Equal(["Farm Rogue B New", "Farm Rogue A Paused"], proposed.Select(Name));
@@ -347,7 +347,7 @@ public sealed class NextGameTests
 
         foreach (var query in new[] { "?length=huge", "?length=short&length=", "?kind=finished", "?kind=Never" })
         {
-            Assert.Equal(HttpStatusCode.UnprocessableEntity, await browser.GetAsync("/api/v1/library/next-games" + query).StatusAsync());
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, await browser.GetAsync("/api/v1/library/next-games" + query, TestContext.Current.CancellationToken).StatusAsync());
         }
     }
 

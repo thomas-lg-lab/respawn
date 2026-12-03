@@ -29,7 +29,7 @@ public sealed class UpkeepTests
                 CreatedAt = DateTimeOffset.UtcNow.AddDays(-40),
                 ExpiresAt = DateTimeOffset.UtcNow.AddDays(-10),
             });
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
         // A sign-in reads no other session than its own: the expired one stays until the schedule's turn.
@@ -41,8 +41,8 @@ public sealed class UpkeepTests
         var left = await SessionsAsync(app);
         Assert.DoesNotContain(expired, left);
         Assert.Equal(2, left.Count);
-        Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("/api/v1/me")).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await other.GetAsync("/api/v1/me")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("/api/v1/me", TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await other.GetAsync("/api/v1/me", TestContext.Current.CancellationToken)).StatusCode);
     }
 
     [Fact]
@@ -50,13 +50,13 @@ public sealed class UpkeepTests
     {
         await using var app = TestApp.Offline();
         using var browser = app.Browser();
-        Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("/healthz")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("/healthz", TestContext.Current.CancellationToken)).StatusCode);
 
         Assert.False(await UpkeepAsync(app));
         Assert.False(await UpkeepAsync(app));
 
         Assert.Equal(1, app.Logs.Count("accounts upkeep: did not end"));
-        Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("/healthz")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("/healthz", TestContext.Current.CancellationToken)).StatusCode);
     }
 
     internal static Task<bool> UpkeepAsync(TestApp app) =>

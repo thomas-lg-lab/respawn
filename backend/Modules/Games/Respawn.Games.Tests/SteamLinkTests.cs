@@ -26,11 +26,11 @@ public sealed class SteamLinkTests
         await using var app = await steam.StartAppAsync();
         using var browser = app.Browser();
 
-        Assert.Equal((HttpStatusCode.Unauthorized, "not_signed_in"), await browser.GetAsync("/api/v1/linked-accounts").RefusalAsync());
-        Assert.Equal((HttpStatusCode.Unauthorized, "not_signed_in"), await browser.GetAsync(Start).RefusalAsync());
+        Assert.Equal((HttpStatusCode.Unauthorized, "not_signed_in"), await browser.GetAsync("/api/v1/linked-accounts", TestContext.Current.CancellationToken).RefusalAsync());
+        Assert.Equal((HttpStatusCode.Unauthorized, "not_signed_in"), await browser.GetAsync(Start, TestContext.Current.CancellationToken).RefusalAsync());
         Assert.Equal(
             (HttpStatusCode.Unauthorized, "not_signed_in"),
-            await browser.DeleteAsync($"/api/v1/linked-accounts/{Guid.NewGuid()}").RefusalAsync());
+            await browser.DeleteAsync($"/api/v1/linked-accounts/{Guid.NewGuid()}", TestContext.Current.CancellationToken).RefusalAsync());
 
         await browser.RegisterAsync();
         Assert.Empty(await AccountsAsync(browser));
@@ -53,7 +53,7 @@ public sealed class SteamLinkTests
         Assert.StartsWith("http://localhost" + Start + "/callback?state=", asked["openid.return_to"].ToString(), StringComparison.Ordinal);
 
         // Back from Steam: the answer is checked with Steam, then the account is linked.
-        var back = await browser.GetAsync(FakeSteamSignIn.ComingBack(toSteam, FakeSteamSignIn.ClaimedId(SteamId)));
+        var back = await browser.GetAsync(FakeSteamSignIn.ComingBack(toSteam, FakeSteamSignIn.ClaimedId(SteamId)), TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Redirect, back.StatusCode);
         Assert.Equal("/library?sort=playtime&steam_link=linked", back.Headers.Location!.OriginalString);
@@ -132,7 +132,7 @@ public sealed class SteamLinkTests
         await browser.RegisterAsync();
 
         var toSteam = await StartAsync(browser);
-        var back = await browser.GetAsync(FakeSteamSignIn.ComingBack(toSteam, claimedId));
+        var back = await browser.GetAsync(FakeSteamSignIn.ComingBack(toSteam, claimedId), TestContext.Current.CancellationToken);
 
         Assert.Equal("/?steam_link=failed", back.Headers.Location!.OriginalString);
         Assert.Empty(await AccountsAsync(browser));
@@ -147,7 +147,7 @@ public sealed class SteamLinkTests
         await browser.RegisterAsync();
 
         var toSteam = await StartAsync(browser, "/library");
-        var back = await browser.GetAsync(FakeSteamSignIn.ComingBack(toSteam, FakeSteamSignIn.ClaimedId(SteamId), mode: "cancel"));
+        var back = await browser.GetAsync(FakeSteamSignIn.ComingBack(toSteam, FakeSteamSignIn.ClaimedId(SteamId), mode: "cancel"), TestContext.Current.CancellationToken);
 
         Assert.Equal("/library?steam_link=failed", back.Headers.Location!.OriginalString);
         Assert.Empty(steam.Asked);
@@ -167,7 +167,7 @@ public sealed class SteamLinkTests
         Assert.Equal(HttpStatusCode.OK, await other.LoginAsync("first@example.org", TestApp.Password).StatusAsync());
 
         var toSteam = await StartAsync(asker);
-        var back = await other.GetAsync(FakeSteamSignIn.ComingBack(toSteam, FakeSteamSignIn.ClaimedId(SteamId)));
+        var back = await other.GetAsync(FakeSteamSignIn.ComingBack(toSteam, FakeSteamSignIn.ClaimedId(SteamId)), TestContext.Current.CancellationToken);
 
         Assert.Equal("/?steam_link=failed", back.Headers.Location!.OriginalString);
         Assert.Empty(steam.Asked);
@@ -184,12 +184,12 @@ public sealed class SteamLinkTests
         var toSteam = await StartAsync(browser);
         var comingBack = FakeSteamSignIn.ComingBack(toSteam, FakeSteamSignIn.ClaimedId(SteamId));
 
-        Assert.Equal("/?steam_link=linked", (await browser.GetAsync(comingBack)).Headers.Location!.OriginalString);
+        Assert.Equal("/?steam_link=linked", (await browser.GetAsync(comingBack, TestContext.Current.CancellationToken)).Headers.Location!.OriginalString);
         var mine = (await AccountsAsync(browser))[0].GetProperty("id").GetGuid();
-        Assert.Equal(HttpStatusCode.NoContent, await browser.DeleteAsync($"/api/v1/linked-accounts/{mine}").StatusAsync());
+        Assert.Equal(HttpStatusCode.NoContent, await browser.DeleteAsync($"/api/v1/linked-accounts/{mine}", TestContext.Current.CancellationToken).StatusAsync());
 
         // The same address again, in the same browser: the exchange is over.
-        Assert.Equal("/?steam_link=failed", (await browser.GetAsync(comingBack)).Headers.Location!.OriginalString);
+        Assert.Equal("/?steam_link=failed", (await browser.GetAsync(comingBack, TestContext.Current.CancellationToken)).Headers.Location!.OriginalString);
         Assert.Empty(await AccountsAsync(browser));
     }
 
@@ -206,7 +206,7 @@ public sealed class SteamLinkTests
         for (var attempt = 0; attempt < 3; attempt++)
         {
             var toSteam = await StartAsync(browser);
-            var back = await browser.GetAsync(FakeSteamSignIn.ComingBack(toSteam, FakeSteamSignIn.ClaimedId(SteamId)));
+            var back = await browser.GetAsync(FakeSteamSignIn.ComingBack(toSteam, FakeSteamSignIn.ClaimedId(SteamId)), TestContext.Current.CancellationToken);
             outcomes.Add(back.Headers.Location!.OriginalString);
         }
 
@@ -224,7 +224,7 @@ public sealed class SteamLinkTests
 
         var toSteam = await StartAsync(browser);
         var back = await browser.GetAsync(FakeSteamSignIn.ComingBack(
-            toSteam, FakeSteamSignIn.ClaimedId(SteamId), signed: "signed,op_endpoint,return_to,response_nonce,assoc_handle"));
+            toSteam, FakeSteamSignIn.ClaimedId(SteamId), signed: "signed,op_endpoint,return_to,response_nonce,assoc_handle"), TestContext.Current.CancellationToken);
 
         Assert.Equal("/?steam_link=failed", back.Headers.Location!.OriginalString);
         Assert.Empty(await AccountsAsync(browser));
@@ -248,7 +248,7 @@ public sealed class SteamLinkTests
             request.Headers.Add("Sec-Fetch-Site", from);
         }
 
-        var answer = await browser.SendAsync(request);
+        var answer = await browser.SendAsync(request, TestContext.Current.CancellationToken);
 
         Assert.Equal(expected, answer.StatusCode);
         if (expected == HttpStatusCode.Forbidden)
@@ -266,7 +266,7 @@ public sealed class SteamLinkTests
         using var browser = app.Browser();
         await browser.RegisterAsync();
 
-        var cookie = Assert.Single((await browser.GetAsync(Start)).Headers.GetValues("Set-Cookie")).ToLowerInvariant();
+        var cookie = Assert.Single((await browser.GetAsync(Start, TestContext.Current.CancellationToken)).Headers.GetValues("Set-Cookie")).ToLowerInvariant();
 
         Assert.Contains("path=/api/v1/linked-accounts/steam/link/callback", cookie, StringComparison.Ordinal);
         Assert.Contains("samesite=lax", cookie, StringComparison.Ordinal);
@@ -284,7 +284,7 @@ public sealed class SteamLinkTests
         await browser.RegisterAsync();
 
         var toSteam = await StartAsync(browser, "/library?steam_link=linked&sort=name#top");
-        var back = await browser.GetAsync(FakeSteamSignIn.ComingBack(toSteam, FakeSteamSignIn.ClaimedId(SteamId), mode: "cancel"));
+        var back = await browser.GetAsync(FakeSteamSignIn.ComingBack(toSteam, FakeSteamSignIn.ClaimedId(SteamId), mode: "cancel"), TestContext.Current.CancellationToken);
 
         Assert.Equal("/library?sort=name&steam_link=failed#top", back.Headers.Location!.OriginalString);
     }
@@ -300,7 +300,7 @@ public sealed class SteamLinkTests
         var toSteam = await StartAsync(browser);
         var forged = new Uri(FakeSteamSignIn.ComingBack(toSteam, FakeSteamSignIn.ClaimedId(SteamId)));
         var state = QueryHelpers.ParseQuery(forged.Query)["state"].ToString();
-        var back = await browser.GetAsync(forged.PathAndQuery.Replace(Uri.EscapeDataString(state), "forged", StringComparison.Ordinal));
+        var back = await browser.GetAsync(forged.PathAndQuery.Replace(Uri.EscapeDataString(state), "forged", StringComparison.Ordinal), TestContext.Current.CancellationToken);
 
         Assert.EndsWith("steam_link=failed", back.Headers.Location!.OriginalString, StringComparison.Ordinal);
         Assert.Empty(await AccountsAsync(browser));
@@ -316,26 +316,26 @@ public sealed class SteamLinkTests
         await browser.RegisterAsync();
         var toSteam = await StartAsync(browser);
 
-        await browser.PostAsync("/api/v1/auth/logout", null);
+        await browser.PostAsync("/api/v1/auth/logout", null, TestContext.Current.CancellationToken);
         TestDatabase.OpenRegistration();
         await browser.RegisterAsync("second@example.org", "Second");
-        var back = await browser.GetAsync(FakeSteamSignIn.ComingBack(toSteam, FakeSteamSignIn.ClaimedId(SteamId)));
+        var back = await browser.GetAsync(FakeSteamSignIn.ComingBack(toSteam, FakeSteamSignIn.ClaimedId(SteamId)), TestContext.Current.CancellationToken);
 
         Assert.Equal("/?steam_link=failed", back.Headers.Location!.OriginalString);
         Assert.Empty(await AccountsAsync(browser));
 
         // And with nobody signed in at all.
         var again = await StartAsync(browser);
-        await browser.PostAsync("/api/v1/auth/logout", null);
-        back = await browser.GetAsync(FakeSteamSignIn.ComingBack(again, FakeSteamSignIn.ClaimedId(SteamId)));
+        await browser.PostAsync("/api/v1/auth/logout", null, TestContext.Current.CancellationToken);
+        back = await browser.GetAsync(FakeSteamSignIn.ComingBack(again, FakeSteamSignIn.ClaimedId(SteamId)), TestContext.Current.CancellationToken);
         Assert.Equal("/?steam_link=failed", back.Headers.Location!.OriginalString);
         // A Steam link never signs anyone in: no session is opened for the browser that came back.
         Assert.DoesNotContain(
             back.Headers.TryGetValues("Set-Cookie", out var cookies) ? cookies : [],
             cookie => cookie.StartsWith("respawn_session=", StringComparison.Ordinal) && !cookie.Contains("expires=Thu, 01 Jan 1970", StringComparison.OrdinalIgnoreCase));
-        Assert.Equal((HttpStatusCode.Unauthorized, "not_signed_in"), await browser.GetAsync("/api/v1/me").RefusalAsync());
+        Assert.Equal((HttpStatusCode.Unauthorized, "not_signed_in"), await browser.GetAsync("/api/v1/me", TestContext.Current.CancellationToken).RefusalAsync());
         await using var scope = app.Services.CreateAsyncScope();
-        Assert.Equal(0, await scope.ServiceProvider.GetRequiredService<GamesDbContext>().LinkedAccounts.CountAsync());
+        Assert.Equal(0, await scope.ServiceProvider.GetRequiredService<GamesDbContext>().LinkedAccounts.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -348,7 +348,7 @@ public sealed class SteamLinkTests
         await browser.RegisterAsync();
 
         var toSteam = await StartAsync(browser, "/library");
-        var back = await browser.GetAsync(FakeSteamSignIn.ComingBack(toSteam, FakeSteamSignIn.ClaimedId(SteamId)));
+        var back = await browser.GetAsync(FakeSteamSignIn.ComingBack(toSteam, FakeSteamSignIn.ClaimedId(SteamId)), TestContext.Current.CancellationToken);
 
         Assert.Equal("/library?steam_link=unavailable", back.Headers.Location!.OriginalString);
         Assert.Empty(await AccountsAsync(browser));
@@ -442,24 +442,24 @@ public sealed class SteamLinkTests
         // Not mine, or not there: the same answer, and nothing is touched.
         Assert.Equal(
             (HttpStatusCode.NotFound, "unknown_linked_account"),
-            await browser.DeleteAsync($"/api/v1/linked-accounts/{theirs}").RefusalAsync());
+            await browser.DeleteAsync($"/api/v1/linked-accounts/{theirs}", TestContext.Current.CancellationToken).RefusalAsync());
         Assert.Equal(
             (HttpStatusCode.NotFound, "unknown_linked_account"),
-            await browser.DeleteAsync($"/api/v1/linked-accounts/{Guid.NewGuid()}").RefusalAsync());
+            await browser.DeleteAsync($"/api/v1/linked-accounts/{Guid.NewGuid()}", TestContext.Current.CancellationToken).RefusalAsync());
         Assert.Equal(2, await TotalAsync(browser));
 
-        Assert.Equal(HttpStatusCode.NoContent, await browser.DeleteAsync($"/api/v1/linked-accounts/{mine}").StatusAsync());
+        Assert.Equal(HttpStatusCode.NoContent, await browser.DeleteAsync($"/api/v1/linked-accounts/{mine}", TestContext.Current.CancellationToken).StatusAsync());
 
         Assert.Empty(await AccountsAsync(browser));
         Assert.Equal(0, await TotalAsync(browser));
         await using var scope = app.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
         // What was read from the other account is whole; the games are the instance's and stay.
-        Assert.Equal(theirs, (await db.LinkedAccounts.SingleAsync()).Id);
-        Assert.Equal(theirs, (await db.RawSnapshots.SingleAsync()).LinkedAccountId);
-        Assert.Equal(theirs, (await db.Ownerships.SingleAsync()).LinkedAccountId);
-        Assert.Equal(1, await db.Observations.CountAsync());
-        Assert.Equal((2, 2), (await db.Games.CountAsync(), await db.StoreEntries.CountAsync()));
+        Assert.Equal(theirs, (await db.LinkedAccounts.SingleAsync(cancellationToken: TestContext.Current.CancellationToken)).Id);
+        Assert.Equal(theirs, (await db.RawSnapshots.SingleAsync(cancellationToken: TestContext.Current.CancellationToken)).LinkedAccountId);
+        Assert.Equal(theirs, (await db.Ownerships.SingleAsync(cancellationToken: TestContext.Current.CancellationToken)).LinkedAccountId);
+        Assert.Equal(1, await db.Observations.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal((2, 2), (await db.Games.CountAsync(cancellationToken: TestContext.Current.CancellationToken), await db.StoreEntries.CountAsync(cancellationToken: TestContext.Current.CancellationToken)));
         Assert.Equal(1, await TotalAsync(other));
 
         // Linked again, it starts from nothing.

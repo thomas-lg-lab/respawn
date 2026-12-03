@@ -15,7 +15,7 @@ public sealed class SourceHttpTests
     public async Task A_200_up_to_the_size_allowed_is_read_whole(int size)
     {
         var clock = new TestClock();
-        var answer = await SendAsync(_ => Task.FromResult(Ok(new byte[size])), clock);
+        var answer = await SendAsync(_ => Task.FromResult(Ok(new byte[size])), clock, ct: TestContext.Current.CancellationToken);
 
         Assert.Equal((HttpStatusCode.OK, size, clock.GetUtcNow()), (answer.Status, answer.Bytes!.Length, answer.TakenAt));
     }
@@ -25,7 +25,7 @@ public sealed class SourceHttpTests
     [InlineData(false)]
     public async Task A_200_larger_than_allowed_has_no_bytes_whether_its_length_is_said_or_not(bool lengthSaid)
     {
-        var answer = await SendAsync(_ => Task.FromResult(Ok(new byte[Max + 1], lengthSaid)));
+        var answer = await SendAsync(_ => Task.FromResult(Ok(new byte[Max + 1], lengthSaid)), ct: TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, answer.Status);
         Assert.Null(answer.Bytes);
@@ -35,7 +35,7 @@ public sealed class SourceHttpTests
     public async Task An_answer_other_than_200_is_handed_over_without_its_body()
     {
         var answer = await SendAsync(
-            _ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new ByteArrayContent([1, 2, 3]) }));
+            _ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new ByteArrayContent([1, 2, 3]) }), ct: TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.NotFound, answer.Status);
         Assert.Null(answer.Bytes);
@@ -45,7 +45,7 @@ public sealed class SourceHttpTests
     public async Task No_connection_is_a_source_that_did_not_answer()
     {
         var failure = await Assert.ThrowsAsync<SourceException>(
-            () => SendAsync(_ => throw new HttpRequestException("connection refused")));
+            () => SendAsync(_ => throw new HttpRequestException("connection refused"), ct: TestContext.Current.CancellationToken));
 
         Assert.Equal((SourceError.Unavailable, "The source did not answer"), (failure.Error, failure.Message));
     }
@@ -59,7 +59,7 @@ public sealed class SourceHttpTests
                 await Task.Delay(Timeout.Infinite, ct);
                 return Ok([]);
             },
-            patience: TimeSpan.FromMilliseconds(50)));
+            patience: TimeSpan.FromMilliseconds(50), ct: TestContext.Current.CancellationToken));
 
         Assert.Equal(SourceError.Unavailable, failure.Error);
     }

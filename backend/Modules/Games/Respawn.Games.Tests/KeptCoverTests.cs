@@ -54,9 +54,9 @@ public sealed class KeptCoverTests : IDisposable
         // A browser that holds it asks whether it changed: no body.
         using var asked = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/games/{portal2}/cover");
         asked.Headers.IfNoneMatch.Add(tag);
-        using var notModified = await browser.SendAsync(asked);
+        using var notModified = await browser.SendAsync(asked, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NotModified, notModified.StatusCode);
-        Assert.Empty(await notModified.Content.ReadAsByteArrayAsync());
+        Assert.Empty(await notModified.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
         Assert.Single(steam.ImageRequests);
 
         // The database says which image the game shows, the file what it holds.
@@ -208,7 +208,7 @@ public sealed class KeptCoverTests : IDisposable
             return held.Task;
         };
         var first = CoverAsync(browser, portal2);
-        await reached.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await reached.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         var second = CoverAsync(browser, portal2);
         // Let go once the second waits for the game's turn, not after a while that may be too short.
         var gate = app.Services.GetRequiredService<ImageGate>();

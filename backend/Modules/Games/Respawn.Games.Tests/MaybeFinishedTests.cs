@@ -34,9 +34,9 @@ public sealed class MaybeFinishedTests
         Assert.Equal(["Shooter", "Puzzle", "Adventure"], Words(offered.GetProperty("genres")));
 
         // Not finished: kept with the time played so far, and the game is no longer offered.
-        var answered = await browser.PutAsync($"/api/v1/games/{portal2}/not-finished", null).JsonAsync();
+        var answered = await browser.PutAsync($"/api/v1/games/{portal2}/not-finished", null, TestContext.Current.CancellationToken).JsonAsync();
         Assert.Equal(Portal2Seconds, NotFinished(answered));
-        Assert.Equal(Portal2Seconds, NotFinished(await browser.GetAsync($"/api/v1/games/{portal2}").JsonAsync()));
+        Assert.Equal(Portal2Seconds, NotFinished(await browser.GetAsync($"/api/v1/games/{portal2}", TestContext.Current.CancellationToken).JsonAsync()));
         Assert.Equal(Portal2Seconds, NotFinished(await LibraryGameAsync(browser, portal2)));
         Assert.Empty(await OfferedAsync(browser));
 
@@ -52,19 +52,19 @@ public sealed class MaybeFinishedTests
         Assert.Single(await OfferedAsync(browser));
 
         // Answered again, the time of now is counted from.
-        Assert.Equal(Portal2Seconds * 3 / 2, NotFinished(await browser.PutAsync($"/api/v1/games/{portal2}/not-finished", null).JsonAsync()));
+        Assert.Equal(Portal2Seconds * 3 / 2, NotFinished(await browser.PutAsync($"/api/v1/games/{portal2}/not-finished", null, TestContext.Current.CancellationToken).JsonAsync()));
         Assert.Empty(await OfferedAsync(browser));
 
         // Time lost since the answer (an account unlinked): the answer no longer holds back the game.
         await SetPlaytimeAsync(app, portal2, Portal2Seconds * 3 / 2 - 1);
         Assert.Single(await OfferedAsync(browser));
-        Assert.Equal(Portal2Seconds * 3 / 2 - 1, NotFinished(await browser.PutAsync($"/api/v1/games/{portal2}/not-finished", null).JsonAsync()));
+        Assert.Equal(Portal2Seconds * 3 / 2 - 1, NotFinished(await browser.PutAsync($"/api/v1/games/{portal2}/not-finished", null, TestContext.Current.CancellationToken).JsonAsync()));
         Assert.Empty(await OfferedAsync(browser));
 
         // Taken back, twice: the game is offered again.
         foreach (var _ in new[] { 1, 2 })
         {
-            Assert.Null(NotFinished(await browser.DeleteAsync($"/api/v1/games/{portal2}/not-finished").JsonAsync()));
+            Assert.Null(NotFinished(await browser.DeleteAsync($"/api/v1/games/{portal2}/not-finished", TestContext.Current.CancellationToken).JsonAsync()));
         }
 
         Assert.Single(await OfferedAsync(browser));
@@ -82,30 +82,30 @@ public sealed class MaybeFinishedTests
 
         // An answer given at a third of the time: put back, the game is offered, its time being well past.
         var back = await browser.PutAsJsonAsync(
-            $"/api/v1/games/{portal2}/not-finished", new { playtime_seconds = Portal2Seconds / 3, at = earlier }).JsonAsync();
+            $"/api/v1/games/{portal2}/not-finished", new { playtime_seconds = Portal2Seconds / 3, at = earlier }, cancellationToken: TestContext.Current.CancellationToken).JsonAsync();
         Assert.Equal(Portal2Seconds / 3, NotFinished(back));
         Assert.Equal(earlier, back.GetProperty("not_finished").GetProperty("at").GetDateTimeOffset());
         Assert.Single(await OfferedAsync(browser));
 
         // One given at the time it has: put back, it holds the game back.
-        await browser.PutAsJsonAsync($"/api/v1/games/{portal2}/not-finished", new { playtime_seconds = Portal2Seconds, at = earlier });
+        await browser.PutAsJsonAsync($"/api/v1/games/{portal2}/not-finished", new { playtime_seconds = Portal2Seconds, at = earlier }, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Empty(await OfferedAsync(browser));
 
         // A date with an offset is kept as the same moment.
         var shifted = await browser.PutAsJsonAsync(
             $"/api/v1/games/{portal2}/not-finished",
-            new { playtime_seconds = 60, at = new DateTimeOffset(2026, 11, 1, 11, 0, 0, TimeSpan.FromHours(1)) }).JsonAsync();
+            new { playtime_seconds = 60, at = new DateTimeOffset(2026, 11, 1, 11, 0, 0, TimeSpan.FromHours(1)) }, cancellationToken: TestContext.Current.CancellationToken).JsonAsync();
         Assert.Equal(earlier, shifted.GetProperty("not_finished").GetProperty("at").GetDateTimeOffset());
 
         // A time longer than the game was played is kept as the time played.
         var longer = await browser.PutAsJsonAsync(
-            $"/api/v1/games/{portal2}/not-finished", new { playtime_seconds = Portal2Seconds * 2, at = earlier }).JsonAsync();
+            $"/api/v1/games/{portal2}/not-finished", new { playtime_seconds = Portal2Seconds * 2, at = earlier }, cancellationToken: TestContext.Current.CancellationToken).JsonAsync();
         Assert.Equal(Portal2Seconds, NotFinished(longer));
 
         // A date to come is taken as now; no time, or no date, a time over a century, a date before 1970, is
         // refused.
         var later = await browser.PutAsJsonAsync(
-            $"/api/v1/games/{portal2}/not-finished", new { playtime_seconds = 60, at = DateTimeOffset.UtcNow.AddDays(3) }).JsonAsync();
+            $"/api/v1/games/{portal2}/not-finished", new { playtime_seconds = 60, at = DateTimeOffset.UtcNow.AddDays(3) }, cancellationToken: TestContext.Current.CancellationToken).JsonAsync();
         Assert.True(later.GetProperty("not_finished").GetProperty("at").GetDateTimeOffset() <= DateTimeOffset.UtcNow);
         foreach (var body in new object[]
         {
@@ -116,24 +116,24 @@ public sealed class MaybeFinishedTests
         {
             Assert.Equal(
                 HttpStatusCode.UnprocessableEntity,
-                await browser.PutAsJsonAsync($"/api/v1/games/{portal2}/not-finished", body).StatusAsync());
+                await browser.PutAsJsonAsync($"/api/v1/games/{portal2}/not-finished", body, cancellationToken: TestContext.Current.CancellationToken).StatusAsync());
         }
 
         Assert.Equal(
             (HttpStatusCode.NotFound, "unknown_game"),
-            await browser.PutAsJsonAsync($"/api/v1/games/{Guid.CreateVersion7()}/not-finished", new { playtime_seconds = 60, at = earlier }).RefusalAsync());
+            await browser.PutAsJsonAsync($"/api/v1/games/{Guid.CreateVersion7()}/not-finished", new { playtime_seconds = 60, at = earlier }, cancellationToken: TestContext.Current.CancellationToken).RefusalAsync());
 
         // As for an answer of now: a game never played, or not in the library, keeps nothing.
         Assert.Equal(
             (HttpStatusCode.Conflict, "not_played"),
-            await browser.PutAsJsonAsync($"/api/v1/games/{games["Portal"]}/not-finished", new { playtime_seconds = 60, at = earlier }).RefusalAsync());
+            await browser.PutAsJsonAsync($"/api/v1/games/{games["Portal"]}/not-finished", new { playtime_seconds = 60, at = earlier }, cancellationToken: TestContext.Current.CancellationToken).RefusalAsync());
         TestDatabase.OpenRegistration();
         using var other = app.Browser();
         await other.RegisterAsync("second@example.org");
         Assert.Equal(
             (HttpStatusCode.NotFound, "not_in_library"),
-            await other.PutAsJsonAsync($"/api/v1/games/{portal2}/not-finished", new { playtime_seconds = 60, at = earlier }).RefusalAsync());
-        Assert.Null(NotFinished(await other.GetAsync($"/api/v1/games/{portal2}").JsonAsync()));
+            await other.PutAsJsonAsync($"/api/v1/games/{portal2}/not-finished", new { playtime_seconds = 60, at = earlier }, cancellationToken: TestContext.Current.CancellationToken).RefusalAsync());
+        Assert.Null(NotFinished(await other.GetAsync($"/api/v1/games/{portal2}", TestContext.Current.CancellationToken).JsonAsync()));
     }
 
     [Fact]
@@ -145,19 +145,19 @@ public sealed class MaybeFinishedTests
 
         foreach (var status in new[] { "finished", "dropped" })
         {
-            await browser.PutAsJsonAsync($"/api/v1/games/{portal2}/status", new { status });
+            await browser.PutAsJsonAsync($"/api/v1/games/{portal2}/status", new { status }, cancellationToken: TestContext.Current.CancellationToken);
             Assert.Empty(await OfferedAsync(browser));
         }
 
         foreach (var status in new[] { "to_play", "playing", "paused" })
         {
-            await browser.PutAsJsonAsync($"/api/v1/games/{portal2}/status", new { status });
+            await browser.PutAsJsonAsync($"/api/v1/games/{portal2}/status", new { status }, cancellationToken: TestContext.Current.CancellationToken);
             Assert.Single(await OfferedAsync(browser));
         }
 
-        await browser.PutAsync($"/api/v1/games/{portal2}/endless", null);
+        await browser.PutAsync($"/api/v1/games/{portal2}/endless", null, TestContext.Current.CancellationToken);
         Assert.Empty(await OfferedAsync(browser));
-        await browser.DeleteAsync($"/api/v1/games/{portal2}/endless");
+        await browser.DeleteAsync($"/api/v1/games/{portal2}/endless", TestContext.Current.CancellationToken);
         Assert.Single(await OfferedAsync(browser));
     }
 
@@ -171,24 +171,24 @@ public sealed class MaybeFinishedTests
         var unknown = Guid.CreateVersion7();
 
         // A game never played has no time to keep: nothing is kept.
-        Assert.Equal((HttpStatusCode.Conflict, "not_played"), await browser.PutAsync($"/api/v1/games/{games["Portal"]}/not-finished", null).RefusalAsync());
-        Assert.Null(NotFinished(await browser.GetAsync($"/api/v1/games/{games["Portal"]}").JsonAsync()));
+        Assert.Equal((HttpStatusCode.Conflict, "not_played"), await browser.PutAsync($"/api/v1/games/{games["Portal"]}/not-finished", null, TestContext.Current.CancellationToken).RefusalAsync());
+        Assert.Null(NotFinished(await browser.GetAsync($"/api/v1/games/{games["Portal"]}", TestContext.Current.CancellationToken).JsonAsync()));
 
-        Assert.Equal((HttpStatusCode.NotFound, "unknown_game"), await browser.PutAsync($"/api/v1/games/{unknown}/not-finished", null).RefusalAsync());
-        Assert.Equal((HttpStatusCode.NotFound, "unknown_game"), await browser.DeleteAsync($"/api/v1/games/{unknown}/not-finished").RefusalAsync());
+        Assert.Equal((HttpStatusCode.NotFound, "unknown_game"), await browser.PutAsync($"/api/v1/games/{unknown}/not-finished", null, TestContext.Current.CancellationToken).RefusalAsync());
+        Assert.Equal((HttpStatusCode.NotFound, "unknown_game"), await browser.DeleteAsync($"/api/v1/games/{unknown}/not-finished", TestContext.Current.CancellationToken).RefusalAsync());
 
         // An account that does not own the game has no time of it to keep; it takes back nothing, not
         // the owner's answer.
-        Assert.Equal(Portal2Seconds, NotFinished(await browser.PutAsync($"/api/v1/games/{portal2}/not-finished", null).JsonAsync()));
+        Assert.Equal(Portal2Seconds, NotFinished(await browser.PutAsync($"/api/v1/games/{portal2}/not-finished", null, TestContext.Current.CancellationToken).JsonAsync()));
         using var other = await OtherAccountAsync(app, withSameLibrary: false);
-        Assert.Equal((HttpStatusCode.NotFound, "not_in_library"), await other.PutAsync($"/api/v1/games/{portal2}/not-finished", null).RefusalAsync());
-        Assert.Null(NotFinished(await other.DeleteAsync($"/api/v1/games/{portal2}/not-finished").JsonAsync()));
-        Assert.Equal(Portal2Seconds, NotFinished(await browser.GetAsync($"/api/v1/games/{portal2}").JsonAsync()));
+        Assert.Equal((HttpStatusCode.NotFound, "not_in_library"), await other.PutAsync($"/api/v1/games/{portal2}/not-finished", null, TestContext.Current.CancellationToken).RefusalAsync());
+        Assert.Null(NotFinished(await other.DeleteAsync($"/api/v1/games/{portal2}/not-finished", TestContext.Current.CancellationToken).JsonAsync()));
+        Assert.Equal(Portal2Seconds, NotFinished(await browser.GetAsync($"/api/v1/games/{portal2}", TestContext.Current.CancellationToken).JsonAsync()));
 
         using var stranger = app.Browser();
-        Assert.Equal(HttpStatusCode.Unauthorized, await stranger.GetAsync("/api/v1/library/maybe-finished").StatusAsync());
-        Assert.Equal(HttpStatusCode.Unauthorized, await stranger.PutAsync($"/api/v1/games/{portal2}/not-finished", null).StatusAsync());
-        Assert.Equal(HttpStatusCode.Unauthorized, await stranger.DeleteAsync($"/api/v1/games/{portal2}/not-finished").StatusAsync());
+        Assert.Equal(HttpStatusCode.Unauthorized, await stranger.GetAsync("/api/v1/library/maybe-finished", TestContext.Current.CancellationToken).StatusAsync());
+        Assert.Equal(HttpStatusCode.Unauthorized, await stranger.PutAsync($"/api/v1/games/{portal2}/not-finished", null, TestContext.Current.CancellationToken).StatusAsync());
+        Assert.Equal(HttpStatusCode.Unauthorized, await stranger.DeleteAsync($"/api/v1/games/{portal2}/not-finished", TestContext.Current.CancellationToken).StatusAsync());
     }
 
     [Fact]

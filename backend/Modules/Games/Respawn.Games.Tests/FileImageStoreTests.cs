@@ -41,17 +41,17 @@ public sealed class FileImageStoreTests : IDisposable
     {
         // An image of a kind is written where its name says, and read back.
         var cover = new ImageName("cover", "steam", "620-0123456789abcdef", "image/jpeg");
-        Assert.True(await _store.WriteAsync(cover, Jpeg, default));
+        Assert.True(await _store.WriteAsync(cover, Jpeg, TestContext.Current.CancellationToken));
         Assert.Equal(Jpeg, await BytesAsync(cover));
 
         // The same name with the kind `tmp` would be a file among the writes under way: never written,
         // never read, never deleted, even when a file is there.
         var tmp = cover with { Kind = "tmp" };
-        Assert.False(await _store.WriteAsync(tmp, Jpeg, default));
+        Assert.False(await _store.WriteAsync(tmp, Jpeg, TestContext.Current.CancellationToken));
         Assert.Empty(Directory.EnumerateFileSystemEntries(Path.Combine(_data, "images", "tmp")));
         var there = Directory.CreateDirectory(Path.Combine(_data, "images", "tmp", "steam")).FullName;
-        await File.WriteAllBytesAsync(Path.Combine(there, "620-0123456789abcdef.jpg"), Jpeg);
-        Assert.Null(await _store.OpenAsync(tmp, default));
+        await File.WriteAllBytesAsync(Path.Combine(there, "620-0123456789abcdef.jpg"), Jpeg, TestContext.Current.CancellationToken);
+        Assert.Null(await _store.OpenAsync(tmp, TestContext.Current.CancellationToken));
         _store.Delete(tmp);
         Assert.True(File.Exists(Path.Combine(there, "620-0123456789abcdef.jpg")));
     }
@@ -64,25 +64,25 @@ public sealed class FileImageStoreTests : IDisposable
 
         // A file where the kind's folder goes: no image of that kind can be written.
         var blocking = Path.Combine(_data, "images", "cover");
-        await File.WriteAllBytesAsync(blocking, [0]);
+        await File.WriteAllBytesAsync(blocking, [0], TestContext.Current.CancellationToken);
 
         // Said once, however many covers are asked for meanwhile, and nothing of the writes is left.
-        Assert.False(await _store.WriteAsync(cover, Jpeg, default));
-        Assert.False(await _store.WriteAsync(other, Jpeg, default));
-        Assert.False(await _store.WriteAsync(cover, Jpeg, default));
+        Assert.False(await _store.WriteAsync(cover, Jpeg, TestContext.Current.CancellationToken));
+        Assert.False(await _store.WriteAsync(other, Jpeg, TestContext.Current.CancellationToken));
+        Assert.False(await _store.WriteAsync(cover, Jpeg, TestContext.Current.CancellationToken));
         Assert.Equal((1, 0), (_logs.Count(Unwritable), _logs.Count(WritableAgain)));
         Assert.Empty(Directory.EnumerateFileSystemEntries(Path.Combine(_data, "images", "tmp")));
 
         // Writable again: said once too, at the first write that succeeds.
         File.Delete(blocking);
-        Assert.True(await _store.WriteAsync(cover, Jpeg, default));
-        Assert.True(await _store.WriteAsync(other, Jpeg, default));
+        Assert.True(await _store.WriteAsync(cover, Jpeg, TestContext.Current.CancellationToken));
+        Assert.True(await _store.WriteAsync(other, Jpeg, TestContext.Current.CancellationToken));
         Assert.Equal((1, 1), (_logs.Count(Unwritable), _logs.Count(WritableAgain)));
         Assert.Equal(Jpeg, await BytesAsync(other));
 
         // A trouble that comes back is said again.
-        await File.WriteAllBytesAsync(Path.Combine(_data, "images", "hero"), [0]);
-        Assert.False(await _store.WriteAsync(cover with { Kind = "hero" }, Jpeg, default));
+        await File.WriteAllBytesAsync(Path.Combine(_data, "images", "hero"), [0], TestContext.Current.CancellationToken);
+        Assert.False(await _store.WriteAsync(cover with { Kind = "hero" }, Jpeg, TestContext.Current.CancellationToken));
         Assert.Equal((2, 1), (_logs.Count(Unwritable), _logs.Count(WritableAgain)));
     }
 
@@ -91,20 +91,20 @@ public sealed class FileImageStoreTests : IDisposable
     {
         var cover = new ImageName("cover", "steam", "620-0123456789abcdef", "image/jpeg");
         var other = cover with { Key = "400-0123456789abcdef" };
-        Assert.True(await _store.WriteAsync(cover, Jpeg, default));
-        Assert.True(await _store.WriteAsync(other, Jpeg, default));
+        Assert.True(await _store.WriteAsync(cover, Jpeg, TestContext.Current.CancellationToken));
+        Assert.True(await _store.WriteAsync(other, Jpeg, TestContext.Current.CancellationToken));
 
         // Both files held by another, as files of another owner would be: neither can be read, which
         // is said once, however many images and requests meet it.
         using var held = Hold(cover);
         using var heldOther = Hold(other);
-        Assert.Null(await _store.OpenAsync(cover, default));
-        Assert.Null(await _store.OpenAsync(other, default));
-        Assert.Null(await _store.OpenAsync(cover, default));
+        Assert.Null(await _store.OpenAsync(cover, TestContext.Current.CancellationToken));
+        Assert.Null(await _store.OpenAsync(other, TestContext.Current.CancellationToken));
+        Assert.Null(await _store.OpenAsync(cover, TestContext.Current.CancellationToken));
         Assert.Equal(1, _logs.Count(Unreadable));
 
         // Fetched again, the image is written over the file it could not read, and read from then on.
-        Assert.True(await _store.WriteAsync(cover, Jpeg, default));
+        Assert.True(await _store.WriteAsync(cover, Jpeg, TestContext.Current.CancellationToken));
         Assert.Equal(Jpeg, await BytesAsync(cover));
         Assert.Equal(1, _logs.Count(Unreadable));
     }
@@ -114,19 +114,19 @@ public sealed class FileImageStoreTests : IDisposable
     {
         var cover = new ImageName("cover", "steam", "620-0123456789abcdef", "image/jpeg");
         var other = cover with { Key = "400-0123456789abcdef" };
-        Assert.True(await _store.WriteAsync(cover, Jpeg, default));
-        Assert.True(await _store.WriteAsync(other, Jpeg, default));
+        Assert.True(await _store.WriteAsync(cover, Jpeg, TestContext.Current.CancellationToken));
+        Assert.True(await _store.WriteAsync(other, Jpeg, TestContext.Current.CancellationToken));
 
         // One unreadable file, said, then removed with its game and never fetched again.
         using (Hold(cover))
         {
-            Assert.Null(await _store.OpenAsync(cover, default));
+            Assert.Null(await _store.OpenAsync(cover, TestContext.Current.CancellationToken));
             _store.Delete(cover);
         }
 
         // An unreadable file found later is said in its turn.
         using var held = Hold(other);
-        Assert.Null(await _store.OpenAsync(other, default));
+        Assert.Null(await _store.OpenAsync(other, TestContext.Current.CancellationToken));
         Assert.Equal(2, _logs.Count(Unreadable));
     }
 

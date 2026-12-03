@@ -3,12 +3,17 @@
   <!-- The tests of the Accounts module: its routes and rules, through the real app. -->
   <PropertyGroup>
     <IsPackable>false</IsPackable>
+    <!-- xUnit.net v3: a test project builds a program that runs its own tests. -->
+    <OutputType>Exe</OutputType>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="11.0.0" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
-    <PackageReference Include="xunit" Version="2.9.3" />
+    <!-- xunit.v3 without Microsoft Testing Platform: `dotnet test` runs the suites through VSTest
+         (Microsoft.NET.Test.Sdk, xunit.runner.visualstudio), which the .NET 10+ SDK refuses for a
+         project that enables the platform. -->
+    <PackageReference Include="xunit.v3.mtp-off" Version="4.0.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="4.0.1" />
   </ItemGroup>
 

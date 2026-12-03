@@ -44,35 +44,35 @@ public sealed class CoverTests
         var games = await GamesAsync(browser);
 
         // Where every game's cover used to be, which is where the store says this one is: asked once.
-        using (var cover = await browser.GetAsync($"/api/v1/games/{games["Portal 2"]}/cover"))
+        using (var cover = await browser.GetAsync($"/api/v1/games/{games["Portal 2"]}/cover", TestContext.Current.CancellationToken))
         {
             Assert.Equal(HttpStatusCode.OK, cover.StatusCode);
             Assert.Equal("image/jpeg", cover.Content.Headers.ContentType?.ToString());
-            Assert.Equal(Jpeg, await cover.Content.ReadAsByteArrayAsync());
+            Assert.Equal(Jpeg, await cover.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
             Assert.Equal(KeptAWeek, cover.Headers.CacheControl?.ToString());
             Assert.Equal(["nosniff"], cover.Headers.GetValues("X-Content-Type-Options"));
             Assert.Equal(["620/library_600x900.jpg"], Asked(steam));
         }
 
         // In a folder of its own: the store's word comes first, and the old address is not asked.
-        using (var cover = await browser.GetAsync($"/api/v1/games/{games["Half-Life 2"]}/cover"))
+        using (var cover = await browser.GetAsync($"/api/v1/games/{games["Half-Life 2"]}/cover", TestContext.Current.CancellationToken))
         {
             Assert.Equal(HttpStatusCode.OK, cover.StatusCode);
-            Assert.Equal(Jpeg, await cover.Content.ReadAsByteArrayAsync());
+            Assert.Equal(Jpeg, await cover.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
             Assert.Equal([$"220/{Hashed}"], Asked(steam));
         }
 
         // The store names no cover: the two old addresses, and the oldest form answers.
-        using (var cover = await browser.GetAsync($"/api/v1/games/{games["Portal"]}/cover"))
+        using (var cover = await browser.GetAsync($"/api/v1/games/{games["Portal"]}/cover", TestContext.Current.CancellationToken))
         {
             Assert.Equal(HttpStatusCode.OK, cover.StatusCode);
             Assert.Equal("image/png", cover.Content.Headers.ContentType?.ToString());
-            Assert.Equal(Png, await cover.Content.ReadAsByteArrayAsync());
+            Assert.Equal(Png, await cover.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
             Assert.Equal(["400/library_600x900.jpg", "400/portrait.png"], Asked(steam));
         }
 
         // Unknown to the store, and nothing at either address: no cover, which a browser keeps an hour.
-        using (var none = await browser.GetAsync($"/api/v1/games/{games[""]}/cover"))
+        using (var none = await browser.GetAsync($"/api/v1/games/{games[""]}/cover", TestContext.Current.CancellationToken))
         {
             Assert.Equal(HttpStatusCode.NotFound, none.StatusCode);
             Assert.Equal("no_cover", (await none.JsonAsync()).GetProperty("error").GetProperty("code").GetString());
@@ -108,7 +108,7 @@ public sealed class CoverTests
 
         // An image is asked for without a key too, and the key is nowhere in what was logged.
         var games = await GamesAsync(browser);
-        Assert.Equal(HttpStatusCode.OK, await browser.GetAsync($"/api/v1/games/{games["Portal 2"]}/cover").StatusAsync());
+        Assert.Equal(HttpStatusCode.OK, await browser.GetAsync($"/api/v1/games/{games["Portal 2"]}/cover", TestContext.Current.CancellationToken).StatusAsync());
         Assert.Equal([("620/library_600x900.jpg", null)], steam.ImageRequests);
         Assert.Contains("GetItems", app.Logs.Text, StringComparison.Ordinal);
         Assert.DoesNotContain(FakeSteam.Key, app.Logs.Text, StringComparison.OrdinalIgnoreCase);
@@ -162,7 +162,7 @@ public sealed class CoverTests
         Assert.Equal(4, games.Count);
         await using (var scope = app.Services.CreateAsyncScope())
         {
-            var run = await scope.ServiceProvider.GetRequiredService<GamesDbContext>().SyncRuns.AsNoTracking().SingleAsync();
+            var run = await scope.ServiceProvider.GetRequiredService<GamesDbContext>().SyncRuns.AsNoTracking().SingleAsync(cancellationToken: TestContext.Current.CancellationToken);
             Assert.Equal(("succeeded", null), (run.Outcome, run.Error));
         }
 
@@ -180,14 +180,14 @@ public sealed class CoverTests
 
         // A cover is still found where every game's cover used to be. It may not be the right
         // image: a browser keeps it an hour, not a week, and does not keep that a game has none.
-        using (var cover = await browser.GetAsync($"/api/v1/games/{games["Half-Life 2"]}/cover"))
+        using (var cover = await browser.GetAsync($"/api/v1/games/{games["Half-Life 2"]}/cover", TestContext.Current.CancellationToken))
         {
             Assert.Equal(HttpStatusCode.OK, cover.StatusCode);
             Assert.Equal("max-age=3600, private", cover.Headers.CacheControl?.ToString());
             Assert.Equal(["220/library_600x900.jpg"], Asked(steam));
         }
 
-        using (var none = await browser.GetAsync($"/api/v1/games/{games["Portal"]}/cover"))
+        using (var none = await browser.GetAsync($"/api/v1/games/{games["Portal"]}/cover", TestContext.Current.CancellationToken))
         {
             Assert.Equal(HttpStatusCode.NotFound, none.StatusCode);
             Assert.Equal("no-store", none.Headers.CacheControl?.ToString());
@@ -204,7 +204,7 @@ public sealed class CoverTests
 
         // From then on the answers are kept as long as any other.
         steam.Images[$"220/{Hashed}"] = new(Jpeg);
-        using (var cover = await browser.GetAsync($"/api/v1/games/{games["Half-Life 2"]}/cover"))
+        using (var cover = await browser.GetAsync($"/api/v1/games/{games["Half-Life 2"]}/cover", TestContext.Current.CancellationToken))
         {
             Assert.Equal(KeptAWeek, cover.Headers.CacheControl?.ToString());
         }
@@ -327,7 +327,7 @@ public sealed class CoverTests
         using var browser = app.Browser();
         var account = await LinkAsync(app, browser);
 
-        var answer = await browser.PostAsync($"/api/v1/linked-accounts/{account}/sync", null);
+        var answer = await browser.PostAsync($"/api/v1/linked-accounts/{account}/sync", null, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
         Assert.Equal("succeeded", (await answer.JsonAsync()).GetProperty("outcome").GetString());
@@ -357,11 +357,11 @@ public sealed class CoverTests
 
         Assert.Equal(1, await TurnAsync(app));
         clock.Advance(TimeSpan.FromMinutes(5));
-        Assert.Equal(HttpStatusCode.OK, await browser.PostAsync($"/api/v1/linked-accounts/{account}/sync", null).StatusAsync());
+        Assert.Equal(HttpStatusCode.OK, await browser.PostAsync($"/api/v1/linked-accounts/{account}/sync", null, TestContext.Current.CancellationToken).StatusAsync());
         await CoversAsync(app);
 
         await using var scope = app.Services.CreateAsyncScope();
-        var runs = await scope.ServiceProvider.GetRequiredService<GamesDbContext>().SyncRuns.AsNoTracking().ToListAsync();
+        var runs = await scope.ServiceProvider.GetRequiredService<GamesDbContext>().SyncRuns.AsNoTracking().ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(["succeeded", "succeeded"], runs.Select(run => run.Outcome));
 
         // In the log, once: the account is left alone for an hour after a try.
@@ -385,7 +385,7 @@ public sealed class CoverTests
         (HttpStatusCode Status, string? Code) refusal = default;
         while (answered < 4000)
         {
-            using var answer = await browser.GetAsync(none);
+            using var answer = await browser.GetAsync(none, TestContext.Current.CancellationToken);
             if (answer.StatusCode != HttpStatusCode.NotFound)
             {
                 refusal = (answer.StatusCode, (await answer.JsonAsync()).GetProperty("error").GetProperty("code").GetString());
@@ -432,11 +432,11 @@ public sealed class CoverTests
         await using (var scope = app.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
-            await db.StoreEntries.Where(e => e.ExternalId == "10").ExecuteUpdateAsync(e => e.SetProperty(x => x.CoverPath, "../../../somewhere/else.jpg"));
+            await db.StoreEntries.Where(e => e.ExternalId == "10").ExecuteUpdateAsync(e => e.SetProperty(x => x.CoverPath, "../../../somewhere/else.jpg"), cancellationToken: TestContext.Current.CancellationToken);
         }
 
         var games = await GamesAsync(browser);
-        Assert.Equal((HttpStatusCode.NotFound, "no_cover"), await browser.GetAsync($"/api/v1/games/{games["Game 10"]}/cover").RefusalAsync());
+        Assert.Equal((HttpStatusCode.NotFound, "no_cover"), await browser.GetAsync($"/api/v1/games/{games["Game 10"]}/cover", TestContext.Current.CancellationToken).RefusalAsync());
         Assert.Equal(["10/library_600x900.jpg", "10/portrait.png"], Asked(steam));
     }
 
@@ -454,26 +454,26 @@ public sealed class CoverTests
         byte[] tooLarge = [.. Png, .. new byte[5 * 1024 * 1024]];
         steam.Images["620/library_600x900.jpg"] = new("<html>not an image</html>"u8.ToArray());
         steam.Images["620/portrait.png"] = new(tooLarge, "image/png");
-        Assert.Equal((HttpStatusCode.NotFound, "no_cover"), await browser.GetAsync(portal2).RefusalAsync());
+        Assert.Equal((HttpStatusCode.NotFound, "no_cover"), await browser.GetAsync(portal2, TestContext.Current.CancellationToken).RefusalAsync());
         Assert.Equal(["620/library_600x900.jpg", "620/portrait.png"], Asked(steam));
 
         // An answer that sends elsewhere is not followed: nothing is asked of where it sends, and it
         // is the host's trouble, not a game without a cover.
         steam.Images["620/library_600x900.jpg"] = new([], "text/html", HttpStatusCode.Found, "https://example.org/cover.jpg");
         steam.Images.Remove("620/portrait.png");
-        Assert.Equal((HttpStatusCode.ServiceUnavailable, "cover_unavailable"), await browser.GetAsync(portal2).RefusalAsync());
+        Assert.Equal((HttpStatusCode.ServiceUnavailable, "cover_unavailable"), await browser.GetAsync(portal2, TestContext.Current.CancellationToken).RefusalAsync());
         Assert.Equal(["620/library_600x900.jpg"], Asked(steam));
 
         // The kind of image is read from its bytes, whatever the host calls it.
         steam.Images["620/library_600x900.jpg"] = new(Png, "text/html");
-        using (var cover = await browser.GetAsync(portal2))
+        using (var cover = await browser.GetAsync(portal2, TestContext.Current.CancellationToken))
         {
             Assert.Equal(HttpStatusCode.OK, cover.StatusCode);
             Assert.Equal("image/png", cover.Content.Headers.ContentType?.ToString());
         }
 
         steam.Images["620/library_600x900.jpg"] = new([.. "RIFF"u8, 4, 0, 0, 0, .. "WEBP"u8], "application/octet-stream");
-        using (var cover = await browser.GetAsync(portal2))
+        using (var cover = await browser.GetAsync(portal2, TestContext.Current.CancellationToken))
         {
             Assert.Equal("image/webp", cover.Content.Headers.ContentType?.ToString());
         }
@@ -493,7 +493,7 @@ public sealed class CoverTests
         var games = await GamesAsync(browser);
         steam.ImagesStatus = status;
 
-        using var cover = await browser.GetAsync($"/api/v1/games/{games["Portal 2"]}/cover");
+        using var cover = await browser.GetAsync($"/api/v1/games/{games["Portal 2"]}/cover", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, cover.StatusCode);
         Assert.Equal("cover_unavailable", (await cover.JsonAsync()).GetProperty("error").GetProperty("code").GetString());
@@ -515,18 +515,18 @@ public sealed class CoverTests
 
         // Nobody signed in.
         using var visitor = app.Browser();
-        Assert.Equal((HttpStatusCode.Unauthorized, "not_signed_in"), await visitor.GetAsync($"/api/v1/games/{portal2}/cover").RefusalAsync());
+        Assert.Equal((HttpStatusCode.Unauthorized, "not_signed_in"), await visitor.GetAsync($"/api/v1/games/{portal2}/cover", TestContext.Current.CancellationToken).RefusalAsync());
         Assert.Empty(steam.ImageRequests);
 
         // An account that owns nothing: a cover is the catalogue's, not a library's.
         TestDatabase.OpenRegistration();
         using var other = app.Browser();
         await other.RegisterAsync("second@example.org");
-        Assert.Equal(HttpStatusCode.OK, await other.GetAsync($"/api/v1/games/{portal2}/cover").StatusAsync());
+        Assert.Equal(HttpStatusCode.OK, await other.GetAsync($"/api/v1/games/{portal2}/cover", TestContext.Current.CancellationToken).StatusAsync());
 
         // No such game, and what is not an id.
-        Assert.Equal((HttpStatusCode.NotFound, "unknown_game"), await browser.GetAsync($"/api/v1/games/{Guid.CreateVersion7()}/cover").RefusalAsync());
-        Assert.Equal(HttpStatusCode.NotFound, await browser.GetAsync("/api/v1/games/portal-2/cover").StatusAsync());
+        Assert.Equal((HttpStatusCode.NotFound, "unknown_game"), await browser.GetAsync($"/api/v1/games/{Guid.CreateVersion7()}/cover", TestContext.Current.CancellationToken).RefusalAsync());
+        Assert.Equal(HttpStatusCode.NotFound, await browser.GetAsync("/api/v1/games/portal-2/cover", TestContext.Current.CancellationToken).StatusAsync());
         Assert.Single(steam.ImageRequests);
     }
 
@@ -537,7 +537,7 @@ public sealed class CoverTests
         await using var app = await steam.StartAppAsync();
         var source = app.Services.GetRequiredService<ICoverSource>();
 
-        var paths = await source.ReadCoverPathsAsync(["620", "0620", "62 0", "4294967296", "portal"], default);
+        var paths = await source.ReadCoverPathsAsync(["620", "0620", "62 0", "4294967296", "portal"], TestContext.Current.CancellationToken);
 
         Assert.Equal([620u], AskedAbout(Assert.Single(steam.StoreRequests).Address));
         Assert.Equal(
@@ -545,7 +545,7 @@ public sealed class CoverTests
             paths.OrderBy(path => path.Key, StringComparer.Ordinal).Select(path => (path.Key, path.Value.Cover)));
 
         // And none at all asks nothing.
-        Assert.Equal([("portal", null)], (await source.ReadCoverPathsAsync(["portal"], default)).Select(path => (path.Key, path.Value.Cover)));
+        Assert.Equal([("portal", null)], (await source.ReadCoverPathsAsync(["portal"], TestContext.Current.CancellationToken)).Select(path => (path.Key, path.Value.Cover)));
         Assert.Single(steam.StoreRequests);
     }
 
