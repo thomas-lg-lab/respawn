@@ -139,6 +139,13 @@ public sealed partial class FileImageStore(string directory, ILogger<FileImageSt
         if (PathOf(image) is { } path)
         {
             Remove(path);
+
+            // A file that could not be read and is gone is no longer one: left known, it would keep the
+            // next unreadable file found from being said.
+            lock (_unreadable)
+            {
+                _unreadable.Remove(path);
+            }
         }
     }
 

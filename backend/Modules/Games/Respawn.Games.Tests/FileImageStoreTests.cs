@@ -109,6 +109,27 @@ public sealed class FileImageStoreTests : IDisposable
         Assert.Equal(1, _logs.Count(Unreadable));
     }
 
+    [Fact]
+    public async Task A_kept_file_that_cannot_be_read_and_is_removed_does_not_hide_the_next_one()
+    {
+        var cover = new ImageName("cover", "steam", "620-0123456789abcdef", "image/jpeg");
+        var other = cover with { Key = "400-0123456789abcdef" };
+        Assert.True(await _store.WriteAsync(cover, Jpeg, default));
+        Assert.True(await _store.WriteAsync(other, Jpeg, default));
+
+        // One unreadable file, said, then removed with its game and never fetched again.
+        using (Hold(cover))
+        {
+            Assert.Null(await _store.OpenAsync(cover, default));
+            _store.Delete(cover);
+        }
+
+        // An unreadable file found later is said in its turn.
+        using var held = Hold(other);
+        Assert.Null(await _store.OpenAsync(other, default));
+        Assert.Equal(2, _logs.Count(Unreadable));
+    }
+
     /// <summary>A kept file opened by another that shares it with nobody, until disposed.</summary>
     private FileStream Hold(ImageName image) =>
         new(Path.Combine(_data, "images", image.Kind, image.Source, $"{image.Key}.jpg"), FileMode.Open, FileAccess.Read, FileShare.None);
