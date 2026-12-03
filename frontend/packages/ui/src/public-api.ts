@@ -11,6 +11,7 @@ export * from './lib/card/card';
 export * from './lib/column-chart/column-chart';
 export * from './lib/cover/cover';
 export * from './lib/disclosure/disclosure';
+export * from './lib/follow-size/follow-size';
 export * from './lib/heart/heart';
 export * from './lib/hero/hero';
 export * from './lib/label/label';

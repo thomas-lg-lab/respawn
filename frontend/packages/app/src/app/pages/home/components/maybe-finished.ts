@@ -3,7 +3,8 @@ import { RouterLink } from '@angular/router';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { type LibraryGame, coverAddress } from '@respawn/data';
 import { Button, Card, Cover } from '@respawn/ui';
-import { coverHue } from '@app/games/game-list';
+import { saidCount } from '@app/format/format';
+import { coverHue } from '@app/games/game-traits';
 
 /** How many covers of the deck the block shows, the first ones. */
 const PEEK = 3;
@@ -19,6 +20,10 @@ const PEEK = 3;
 })
 export class MaybeFinishedBlock {
   readonly games = input.required<readonly LibraryGame[]>();
+  readonly language = input.required<string>();
+
+  /** How many games may be finished, as the block's corner says it. */
+  protected readonly count = computed(() => saidCount(this.games().length, this.language()));
 
   protected readonly peek = computed(() =>
     this.games()

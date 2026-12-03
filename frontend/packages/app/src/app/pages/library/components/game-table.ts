@@ -4,7 +4,7 @@ import { type LibraryGame, coverAddress } from '@respawn/data';
 import { Cover, SegmentedBar } from '@respawn/ui';
 import { type SaidPlaytime, formatAgo, formatMoment, saidPlaytime } from '@app/format/format';
 import { GameLink } from '@app/games/game-link';
-import { coverHue, isMissing } from '@app/games/game-list';
+import { coverHue, isMissing } from '@app/games/game-traits';
 
 /** A game as its row shows it. */
 interface Row {

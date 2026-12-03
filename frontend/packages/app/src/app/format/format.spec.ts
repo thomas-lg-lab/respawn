@@ -1,4 +1,5 @@
 import {
+  agoInSentence,
   formatAgo,
   formatCount,
   formatDate,
@@ -6,6 +7,7 @@ import {
   formatMoment,
   ordinalForm,
   playtime,
+  saidCount,
 } from './format';
 
 describe('format', () => {
@@ -13,6 +15,15 @@ describe('format', () => {
     expect(formatCount(1305, 'en')).toBe('1,305');
     // French groups with a narrow no-break space.
     expect(formatCount(1305, 'fr')).toMatch(/^1\s305$/);
+  });
+
+  it('says a count as a sentence takes it: one or several is the language’s to say', () => {
+    expect(saidCount(1, 'en')).toEqual({ one: true, count: '1' });
+    expect(saidCount(0, 'en')).toEqual({ one: false, count: '0' });
+    // French counts none as one: "0 jeu".
+    expect(saidCount(0, 'fr')).toEqual({ one: true, count: '0' });
+    expect(saidCount(2, 'fr')).toEqual({ one: false, count: '2' });
+    expect(saidCount(1305, 'en')).toEqual({ one: false, count: '1,305' });
   });
 
   it('says a playtime in whole hours, or in minutes under one hour', () => {
@@ -50,6 +61,17 @@ describe('format', () => {
     expect(formatAgo(lastNight, morning, 'en')).toBe('Yesterday');
     // A clock that runs behind the server's is no reason to speak of the future.
     expect(ago(-1)).toBe('Today');
+  });
+
+  it('says how long ago a moment was inside a sentence, with no capital', () => {
+    const now = Date.parse('2026-11-21T12:00:00Z');
+    const ago = (days: number, language = 'en') =>
+      agoInSentence(new Date(now - days * 24 * 60 * 60 * 1000).toISOString(), now, language);
+
+    expect(ago(1)).toBe('yesterday');
+    expect(ago(3)).toBe('3 days ago');
+    expect(ago(1, 'fr')).toBe('hier');
+    expect(ago(400, 'fr')).toBe('il y a 1 an');
   });
 
   it('writes the day of a moment', () => {

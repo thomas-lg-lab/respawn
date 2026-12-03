@@ -91,7 +91,10 @@
       }
       <!-- The games that may be finished: only while one is left to answer. -->
       @if (maybeFinished.data()?.length) {
-        <rs-maybe-finished-block [games]="maybeFinished.data() ?? []" />
+        <rs-maybe-finished-block
+          [games]="maybeFinished.data() ?? []"
+          [language]="currentLanguage()"
+        />
       }
 
       @if (stats.data(); as figures) {

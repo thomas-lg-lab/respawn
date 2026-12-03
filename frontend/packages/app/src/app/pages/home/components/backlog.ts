@@ -4,16 +4,14 @@ import { TranslocoDirective } from '@jsverse/transloco';
 import { LucideChevronRight } from '@lucide/angular';
 import type { LibraryGame } from '@respawn/data';
 import { Card } from '@respawn/ui';
-import { formatCount, isOne } from '@app/format/format';
+import { formatCount, saidCount } from '@app/format/format';
 import { type LibraryLength, kept, lengthOf, libraryWords, timeLeft } from '@app/games/game-list';
 
-/** The lengths a duration is known for, in their order, each with its shade on the bar. */
+/**
+ * The lengths a duration is known for, in their order; the template shades each by its
+ * `data-length`.
+ */
 const KNOWN = ['short', 'medium', 'long'] as const satisfies readonly LibraryLength[];
-const SHADES: Record<(typeof KNOWN)[number], string> = {
-  short: 'bg-recency-1',
-  medium: 'bg-recency-2',
-  long: 'bg-recency-3',
-};
 
 /**
  * Hours rounded as "about" says them: to ten from a thousand, to five from a hundred, whole
@@ -77,9 +75,8 @@ export class Backlog {
 
   /** "across 412 of the 819 games left to play". */
   protected readonly covers = computed(() => ({
-    one: this.left().length === 1,
+    ...saidCount(this.left().length, this.language()),
     known: formatCount(this.known(), this.language()),
-    count: formatCount(this.left().length, this.language()),
   }));
 
   /** One row per length that holds a game, the unknown one last, each leading to its games. */
@@ -89,10 +86,8 @@ export class Backlog {
       .filter((bucket) => bucket.games > 0)
       .map((bucket) => ({
         length: bucket.length,
-        shade: SHADES[bucket.length],
         share: this.seconds() > 0 ? (bucket.seconds / this.seconds()) * 100 : 0,
-        one: isOne(bucket.games, language),
-        count: formatCount(bucket.games, language),
+        ...saidCount(bucket.games, language),
         time: formatCount(aboutHours(bucket.seconds), language),
         words: libraryWords({ filter: 'backlog', lengths: [bucket.length] }),
       }));
@@ -102,8 +97,7 @@ export class Backlog {
       unknown:
         unknown > 0
           ? {
-              one: isOne(unknown, language),
-              count: formatCount(unknown, language),
+              ...saidCount(unknown, language),
               words: libraryWords({ filter: 'backlog', lengths: ['unknown'] }),
             }
           : null,

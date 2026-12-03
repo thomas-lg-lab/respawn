@@ -11,7 +11,7 @@ import {
 import { TranslocoDirective } from '@jsverse/transloco';
 import { LucideChevronDown } from '@lucide/angular';
 import { Card } from '@respawn/ui';
-import { formatCount, formatDate, formatDay, isOne, saidPlaytime } from '@app/format/format';
+import { formatDate, formatDay, saidCount, saidPlaytime } from '@app/format/format';
 import { GameLink } from '@app/games/game-link';
 import type { PlayedDay } from '../history-blocks';
 
@@ -64,13 +64,7 @@ export class Activity {
         ),
         /** The first game shown on request: where the focus goes once the button is gone. */
         firstOfRest: whole ? (day.rest[0]?.id ?? null) : null,
-        others:
-          whole || day.rest.length === 0
-            ? null
-            : {
-                one: isOne(day.rest.length, language),
-                count: formatCount(day.rest.length, language),
-              },
+        others: whole || day.rest.length === 0 ? null : saidCount(day.rest.length, language),
       };
     });
   });

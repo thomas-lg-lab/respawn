@@ -1,19 +1,20 @@
 import type { LibraryGame } from '@respawn/data';
-import { entry, game } from '@app/testing/games';
+import { convertToParamMap } from '@angular/router';
+import { game } from '@app/testing/games';
+import { matching } from '@app/games/title-search';
 import {
-  coverHue,
+  NO_FILTERS,
+  askedFilters,
   completion,
+  dropped,
   filterCounts,
+  filterWords,
   inBacklog,
-  isMissing,
   kept,
+  libraryWords,
   longestPlaytime,
-  foundIn,
-  letters,
-  matching,
-  suggested,
   sorted,
-  steamLaunchAddress,
+  toggled,
   askedLengths,
   askedStatuses,
   askedTags,
@@ -44,83 +45,6 @@ const CELESTE = game('celeste');
 const ALL = [PORTAL, HADES, POKEMON, CELESTE];
 
 describe('library view', () => {
-  it('finds a title whatever its case and its accents, and everything when nothing is typed', () => {
-    expect(names(matching(ALL, 'pokemon'))).toEqual(['Pokémon']);
-    expect(names(matching(ALL, '  PORT '))).toEqual(['Portal 2']);
-    expect(matching(ALL, '   ')).toHaveLength(4);
-    expect(matching(ALL, 'zelda')).toEqual([]);
-  });
-
-  it('counts the letters a search is read with', () => {
-    expect(letters('  Poké ')).toBe(4);
-    expect(letters('^^')).toBe(0);
-    expect(letters('   ')).toBe(0);
-    // An accent written apart is not a letter more.
-    expect(letters('e\u0301')).toBe(1);
-  });
-
-  it('cuts a title at the start of a word when what was typed is there, and leaves a sign out', () => {
-    expect(foundIn('Smooth Theory', 'th')).toEqual({
-      before: 'Smooth ',
-      found: 'Th',
-      after: 'eory',
-    });
-    expect(foundIn('WALL·E', 'wall')).toEqual({ before: '', found: 'WALL', after: '·E' });
-    expect(foundIn('WALL·E', 'e')).toEqual({ before: 'WALL·', found: 'E', after: '' });
-  });
-
-  it('suggests nothing for a search made of signs alone', () => {
-    expect(suggested(ALL, '^^', 'en')).toEqual([]);
-    expect(suggested(ALL, '  ', 'en')).toEqual([]);
-  });
-
-  it('cuts a title around what was typed, whatever the case and the accents', () => {
-    expect(foundIn('Slay the Spire', 'THE')).toEqual({
-      before: 'Slay ',
-      found: 'the',
-      after: ' Spire',
-    });
-    expect(foundIn('Pokémon', 'poke')).toEqual({ before: '', found: 'Poké', after: 'mon' });
-    // An accent written apart stays with its letter.
-    expect(foundIn('Poke\u0301mon', 'poke')).toEqual({
-      before: '',
-      found: 'Poke\u0301',
-      after: 'mon',
-    });
-    expect(foundIn('Pokémon', 'émo')).toEqual({ before: 'Pok', found: 'émo', after: 'n' });
-    expect(foundIn('Hades', 'zelda')).toBeNull();
-    expect(foundIn('Hades', '  ')).toBeNull();
-  });
-
-  it('suggests the titles that start with what was typed, then a word that does, then the rest', () => {
-    const games = [
-      game('The Witness', { playtime_seconds: 900000 }),
-      game('Shadow of the Tomb Raider', { playtime_seconds: 600000 }),
-      game('Into the Breach', { playtime_seconds: 300000 }),
-      game('Thief', { playtime_seconds: 60 }),
-      game('Thumper'),
-    ];
-
-    // "th" starts two titles and a word of the others; the most played first among each.
-    expect(names(suggested(games, 'th', 'en'))).toEqual([
-      'The Witness',
-      'Thief',
-      'Thumper',
-      'Shadow of the Tomb Raider',
-      'Into the Breach',
-    ]);
-    // "he" starts nothing: it is only held, and the playtime alone orders.
-    expect(names(suggested(games, 'he', 'en'))).toEqual([
-      'The Witness',
-      'Shadow of the Tomb Raider',
-      'Into the Breach',
-    ]);
-    expect(names(suggested(games, 'to', 'en'))).toEqual([
-      'Shadow of the Tomb Raider',
-      'Into the Breach',
-    ]);
-  });
-
   it('keeps what a filter asks for', () => {
     expect(names(kept(ALL, 'launched'))).toEqual(['Portal 2', 'Hades']);
     expect(names(kept(ALL, 'recent'))).toEqual(['Portal 2']);
@@ -168,49 +92,9 @@ describe('library view', () => {
     expect(names(ALL)).toEqual(['Portal 2', 'Hades', 'Pokémon', 'celeste']);
   });
 
-  it('flags a game once no store lists any copy of it', () => {
-    expect(
-      isMissing(game('Gone', { entries: [entry({ missing_since: '2026-11-19T04:00:00Z' })] })),
-    ).toBe(true);
-    expect(
-      isMissing(
-        game('Half', { entries: [entry({ missing_since: '2026-11-19T04:00:00Z' }), entry()] }),
-      ),
-    ).toBe(false);
-    expect(isMissing(game('Bare'))).toBe(false);
-  });
-
   it('scales the bars on the most played game', () => {
     expect(longestPlaytime(ALL)).toBe(360000);
     expect(longestPlaytime([])).toBe(0);
-  });
-
-  it('gives a game the same hue each time, on the wheel', () => {
-    const hue = coverHue('0b0f6f3e-6a59-4c8c-9a55-2d7f3f0d6c11');
-
-    expect(hue).toBe(coverHue('0b0f6f3e-6a59-4c8c-9a55-2d7f3f0d6c11'));
-    expect(hue).toBeGreaterThanOrEqual(0);
-    expect(hue).toBeLessThan(360);
-    expect(Number.isInteger(hue)).toBe(true);
-  });
-
-  it('gives the address that launches a game in Steam, from its number there', () => {
-    expect(steamLaunchAddress(game('Portal 2', { entries: [entry()] }))).toBe('steam://run/620');
-  });
-
-  it('gives no address to launch a game Steam no longer lists, or one from another store', () => {
-    const gone = game('Gone', { entries: [entry({ missing_since: '2026-11-19T04:00:00Z' })] });
-    const elsewhere = game('Elsewhere', { entries: [{ ...entry(), source: 'gog' }] });
-
-    expect(steamLaunchAddress(gone)).toBeNull();
-    expect(steamLaunchAddress(elsewhere)).toBeNull();
-    expect(steamLaunchAddress(game('Unowned'))).toBeNull();
-  });
-
-  it('never writes into the address a number that is not one', () => {
-    const odd = game('Odd', { entries: [{ ...entry(), external_id: '620/../x' }] });
-
-    expect(steamLaunchAddress(odd)).toBeNull();
   });
 });
 
@@ -336,19 +220,33 @@ describe('the genres, themes and lengths', () => {
   });
 
   it('counts the tags of one kind, the picked first even when none of the games bears them', () => {
-    expect(tagCounts(all, all, 'genres', [])).toEqual([
+    expect(tagCounts(all, all, 'genres', [], 'en')).toEqual([
       { tag: 'Indie', count: 2 },
       { tag: 'Role-playing (RPG)', count: 2 },
       { tag: 'Platform', count: 1 },
     ]);
-    expect(tagCounts([disco], all, 'genres', ['Platform'])).toEqual([
+    expect(tagCounts([disco], all, 'genres', ['Platform'], 'en')).toEqual([
       { tag: 'Platform', count: 0 },
       { tag: 'Role-playing (RPG)', count: 1 },
     ]);
     // A theme picked is not offered among the genres.
-    expect(tagCounts([disco], all, 'genres', ['Action'])).toEqual([
+    expect(tagCounts([disco], all, 'genres', ['Action'], 'en')).toEqual([
       { tag: 'Role-playing (RPG)', count: 1 },
     ]);
+  });
+
+  it('puts the tags borne as often in the order of the language shown', () => {
+    // Swedish puts "Ä" after "Z", English with "A": the reader's language decides, not the
+    // browser's.
+    const zombies = game('Z', { themes: ['Zombies'] });
+    const adventure = game('A', { themes: ['Äventyr'] });
+    const order = (language: string) =>
+      tagCounts([zombies, adventure], [zombies, adventure], 'themes', [], language).map(
+        (each) => each.tag,
+      );
+
+    expect(order('en')).toEqual(['Äventyr', 'Zombies']);
+    expect(order('sv')).toEqual(['Zombies', 'Äventyr']);
   });
 
   it('shortens the long names a chip shows, and leaves the others', () => {
@@ -370,13 +268,13 @@ describe('the stores’ tags', () => {
   });
 
   it('counts them, the most borne first, the picked first even when none of the games bears them', () => {
-    expect(storeTagCounts(all, [])).toEqual([
+    expect(storeTagCounts(all, [], 'en')).toEqual([
       { tag: 'steam:29482', count: 2 },
       { tag: 'steam:1628', count: 1 },
       { tag: 'steam:1664', count: 1 },
       { tag: 'steam:4026', count: 1 },
     ]);
-    expect(storeTagCounts([portal], ['steam:29482'])).toEqual([
+    expect(storeTagCounts([portal], ['steam:29482'], 'en')).toEqual([
       { tag: 'steam:29482', count: 0 },
       { tag: 'steam:1664', count: 1 },
     ]);
@@ -389,7 +287,7 @@ describe('the stores’ tags', () => {
       'steam:4026': 'Difficile',
     };
     expect(
-      storeTagCounts([hollow, sekiro, portal], [], (key) => shown[key] ?? key).map(
+      storeTagCounts([hollow, sekiro, portal], [], 'fr', (key) => shown[key] ?? key).map(
         (each) => each.tag,
       ),
     ).toEqual(['steam:29482', 'steam:1664', 'steam:4026', 'steam:1628']);
@@ -403,5 +301,89 @@ describe('the stores’ tags', () => {
     expect(storeTagName('steam:29482', names, 'fr')).toBe('De type Souls');
     expect(storeTagName('steam:1628', names, 'fr')).toBe('Metroidvania');
     expect(storeTagName('steam:4026', names, 'fr')).toBe('steam:4026');
+  });
+});
+
+describe('the Library’s filters as one value', () => {
+  it('reads every filter from the address, what it does not know left out', () => {
+    const words = convertToParamMap({
+      filter: 'backlog',
+      genre: ['Indie', ' Indie ', 'Action'],
+      tag: ['steam:1628'],
+      length: ['unknown', 'short', 'huge'],
+      status: ['paused', 'to_play', 'later'],
+      favourites: '1',
+    });
+
+    expect(askedFilters(words)).toEqual({
+      filter: 'backlog',
+      tags: ['Indie', 'Action'],
+      storeTags: ['steam:1628'],
+      lengths: ['short', 'unknown'],
+      statuses: ['to_play', 'paused'],
+      favourites: true,
+    });
+    expect(askedFilters(convertToParamMap({ filter: 'odd', favourites: 'yes' }))).toEqual(
+      NO_FILTERS,
+    );
+  });
+
+  it('writes on the address only what narrows, and takes the rest off', () => {
+    const filters = { ...NO_FILTERS, tags: ['Indie'], favourites: true };
+
+    expect(libraryWords({ ...filters, sort: 'name' })).toEqual({
+      sort: 'name',
+      genre: ['Indie'],
+      favourites: '1',
+    });
+    expect(libraryWords({ filter: 'all', sort: 'last_played' })).toEqual({});
+    expect(filterWords(filters)).toEqual({
+      filter: null,
+      genre: ['Indie'],
+      tag: null,
+      length: null,
+      status: null,
+      favourites: '1',
+    });
+    // Read back, the words give the same filters.
+    const written = filterWords({ ...filters, lengths: ['long'], filter: 'never' });
+    const kept = Object.fromEntries(Object.entries(written).filter(([, value]) => value !== null));
+    expect(askedFilters(convertToParamMap(kept))).toEqual({
+      ...filters,
+      lengths: ['long'],
+      filter: 'never',
+    });
+  });
+
+  it('picks a tag after the others, and a length or a status in its menu’s order', () => {
+    const genre = toggled(NO_FILTERS, 'genres', 'Indie');
+    const both = toggled(genre, 'themes', 'Action');
+    expect(both.tags).toEqual(['Indie', 'Action']);
+    expect(toggled(both, 'genres', 'Indie').tags).toEqual(['Action']);
+    expect(toggled(NO_FILTERS, 'tags', 'steam:1628').storeTags).toEqual(['steam:1628']);
+
+    const long = toggled(NO_FILTERS, 'lengths', 'long');
+    expect(toggled(long, 'lengths', 'short').lengths).toEqual(['short', 'long']);
+    expect(toggled(long, 'lengths', 'long').lengths).toEqual([]);
+    expect(toggled(long, 'lengths', 'huge')).toEqual(long);
+    const paused = toggled(NO_FILTERS, 'statuses', 'paused');
+    expect(toggled(paused, 'statuses', 'to_play').statuses).toEqual(['to_play', 'paused']);
+    // The other dimensions are left as they were.
+    expect(toggled(both, 'lengths', 'short')).toEqual({ ...both, lengths: ['short'] });
+  });
+
+  it('takes some choices of one menu off, and keeps the rest', () => {
+    const filters = {
+      ...NO_FILTERS,
+      tags: ['Indie', 'Action'],
+      storeTags: ['steam:1628', 'steam:4026'],
+      lengths: ['short', 'long'] as const,
+      statuses: ['playing', 'paused'] as const,
+    };
+
+    expect(dropped(filters, 'themes', ['Action']).tags).toEqual(['Indie']);
+    expect(dropped(filters, 'tags', ['steam:1628', 'steam:4026']).storeTags).toEqual([]);
+    expect(dropped(filters, 'lengths', ['short'])).toEqual({ ...filters, lengths: ['long'] });
+    expect(dropped(filters, 'statuses', ['paused']).statuses).toEqual(['playing']);
   });
 });

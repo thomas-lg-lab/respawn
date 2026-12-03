@@ -1,11 +1,17 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { TranslocoDirective } from '@jsverse/transloco';
-import { LibraryQueries } from '@respawn/data';
+import { LibraryQueries, readAt } from '@respawn/data';
 import { Button, Placeholder, Skeleton } from '@respawn/ui';
 import { QueryFailure } from '@app/components/query-failure/query-failure';
 import { injectQuery } from '@tanstack/angular-query';
-import { formatAgo, formatCount, formatShare, isOne, saidPlaytime } from '@app/format/format';
+import {
+  agoInSentence,
+  formatCount,
+  formatShare,
+  saidCount,
+  saidPlaytime,
+} from '@app/format/format';
 import { completion, libraryWords } from '@app/games/game-list';
 import { GameLink } from '@app/games/game-link';
 import { LanguageSetting } from '@app/i18n/language';
@@ -47,7 +53,7 @@ export class Time {
   protected readonly currentLanguage = this.language.current;
   protected readonly games = injectQuery(() => this.queries.games());
   /** "Ago" is counted from the moment the games were read, so it follows each new reading. */
-  private readonly now = computed(() => this.games.dataUpdatedAt() || Date.now());
+  private readonly now = readAt(this.games);
 
   protected readonly map = computed(() =>
     timeTiles(this.games.data() ?? [], this.language.current(), this.now()),
@@ -78,20 +84,14 @@ export class Time {
     if (!map || !tile) return null;
     const language = this.language.current();
     const lastPlayedAt = tile.kind === 'game' ? tile.game.last_played_at : null;
-    const ago = lastPlayedAt ? formatAgo(lastPlayedAt, this.now(), language) : null;
+    // The sentence goes on after "Last session": it is not its start.
+    const ago = lastPlayedAt ? agoInSentence(lastPlayedAt, this.now(), language) : null;
     return {
       tile,
-      others:
-        tile.kind === 'others'
-          ? {
-              one: isOne(tile.count, language),
-              count: formatCount(tile.count, language),
-            }
-          : null,
+      others: tile.kind === 'others' ? saidCount(tile.count, language) : null,
       time: saidPlaytime(tile.seconds, language),
       share: formatShare(tile.seconds / map.seconds, language),
-      // The sentence goes on after "Last session": it is not its start.
-      ago: ago && ago.charAt(0).toLocaleLowerCase(language) + ago.slice(1),
+      ago,
     };
   });
 
@@ -105,15 +105,11 @@ export class Time {
     const language = this.language.current();
     return {
       share: formatShare(counts.finished / counts.launched, language),
-      one: counts.launched === 1,
+      ...saidCount(counts.launched, language),
       finished: formatCount(counts.finished, language),
-      count: formatCount(counts.launched, language),
       anyFinished: counts.finished > 0,
       anyEndless: counts.endless > 0,
-      dropped:
-        counts.dropped > 0
-          ? { one: isOne(counts.dropped, language), count: formatCount(counts.dropped, language) }
-          : null,
+      dropped: counts.dropped > 0 ? saidCount(counts.dropped, language) : null,
     };
   });
 

@@ -3,7 +3,7 @@ import { TranslocoDirective } from '@jsverse/transloco';
 import { type LibraryGame, coverAddress } from '@respawn/data';
 import { Button, Card, Cover } from '@respawn/ui';
 import { GameLink } from '@app/games/game-link';
-import { coverHue } from '@app/games/game-list';
+import { coverHue } from '@app/games/game-traits';
 
 /**
  * A few games never launched, drawn at random by the screen, and the way to ask for another

@@ -3,7 +3,7 @@ import { RouterLink } from '@angular/router';
 import { TranslocoDirective } from '@jsverse/transloco';
 import type { LibraryStats } from '@respawn/data';
 import { SegmentedBar, StatTile } from '@respawn/ui';
-import { formatCount, isOne, saidPlaytime } from '@app/format/format';
+import { formatCount, saidCount, saidPlaytime } from '@app/format/format';
 import { libraryWords } from '@app/games/game-list';
 
 /** A figure as a tile shows it: a translation key and what goes in it. */
@@ -55,10 +55,7 @@ export class Figures {
 
   /** One game or several is the language's to say: French counts none as one. */
   private games(count: number): Said {
-    const one = isOne(count, this.language());
-    return {
-      key: one ? 'home.figures.ofOne' : 'home.figures.ofMany',
-      count: formatCount(count, this.language()),
-    };
+    const said = saidCount(count, this.language());
+    return { key: said.one ? 'home.figures.ofOne' : 'home.figures.ofMany', count: said.count };
   }
 }

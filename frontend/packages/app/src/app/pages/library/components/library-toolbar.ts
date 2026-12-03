@@ -9,22 +9,23 @@ import {
 } from '@angular/core';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { LucideX } from '@lucide/angular';
-import type { StatusValue } from '@respawn/data';
 import { Button, Heart, Pill, PillGroup, Select } from '@respawn/ui';
 import { formatCount } from '@app/format/format';
 import {
   FILTERS,
-  LENGTHS,
+  type FilterDimension,
   type LibraryFilter,
-  type LibraryLength,
+  type LibraryFilters,
   type LibrarySort,
   type LibraryView,
+  NO_FILTERS,
   SORTS,
-  STATUSES,
   VIEWS,
+  dropped,
   shortTag,
+  toggled,
 } from '@app/games/game-list';
-import { type FilterChoice, FilterMenu } from './filter-menu';
+import { FILTER_KINDS, type FilterChoices, type FilterKind, FilterMenu } from './filter-menu';
 
 /**
  * A filter shown as a chip: a tag, shortened when long, with its whole name kept; or a length,
@@ -33,13 +34,11 @@ import { type FilterChoice, FilterMenu } from './filter-menu';
 interface Chip {
   readonly key: string;
   readonly label: string;
-  /** A tag's name as the game database or the store writes it; none for a length. */
+  /** A tag's name as the game database or the store writes it; none for a length or a status. */
   readonly full: string | null;
-  readonly tags: readonly string[];
-  /** The store's tags it stands for, by key. */
-  readonly storeTags: readonly string[];
-  readonly lengths: readonly LibraryLength[];
-  readonly statuses: readonly StatusValue[];
+  /** The menu whose choices it stands for, and those choices. */
+  readonly dimension: FilterDimension;
+  readonly choices: readonly string[];
 }
 
 /** Neighbouring lengths picked together, read as one span. */
@@ -49,10 +48,14 @@ const SPANS: Record<string, string> = {
   'short,medium,long': 'filters.span.known',
 };
 
+const NO_CHOICES: FilterChoices = { genres: [], themes: [], tags: [], lengths: [], statuses: [] };
+
 /**
  * What narrows, orders and shows the library: the filters as a row above the rest, each with
  * how many games it would keep, the title that was searched with the way back to every game,
- * the games as covers or as a list, and their order. It holds none of it: the screen does.
+ * the menus and what they keep as chips, the games as covers or as a list, and their order. It
+ * holds none of it: it says the filters the screen should show next, whole, and the screen
+ * writes them.
  */
 @Component({
   selector: 'rs-library-toolbar',
@@ -62,128 +65,79 @@ const SPANS: Record<string, string> = {
 export class LibraryToolbar {
   /** The title the header's search asked for; empty when the whole library is listed. */
   readonly search = input.required<string>();
-  /** The genres and themes the library is narrowed to: the games that bear them all. */
-  readonly tags = input<readonly string[]>([]);
-  /** The lengths the library is narrowed to: the games in any of them. */
-  readonly lengths = input<readonly LibraryLength[]>([]);
-  /** The statuses the library is narrowed to: the games with any of them. */
-  readonly statuses = input<readonly StatusValue[]>([]);
-  /** Whether the list is narrowed to the favourites. */
-  readonly favourites = input(false);
+  /** What narrows the library now. */
+  readonly filters = input<LibraryFilters>(NO_FILTERS);
+  /** What each menu offers; the picked choices are among them, so they can be unpicked. */
+  readonly choices = input<FilterChoices>(NO_CHOICES);
   /** How many favourites the other filters keep, in the reader's language. */
   readonly favouritesCount = input('0');
-  /** The stores' tags the library is narrowed to, each with its name: the games that bear them all. */
-  readonly storeTags = input<readonly { key: string; label: string }[]>([]);
-  readonly genreChoices = input<readonly FilterChoice[]>([]);
-  readonly themeChoices = input<readonly FilterChoice[]>([]);
-  readonly storeTagChoices = input<readonly FilterChoice[]>([]);
-  readonly lengthChoices = input<readonly FilterChoice[]>([]);
-  readonly statusChoices = input<readonly FilterChoice[]>([]);
   /** How many games the list holds, as a phone's menu says it. */
   readonly listed = input<{ one: boolean; none: boolean; count: string }>({
     one: false,
     none: true,
     count: '0',
   });
-  readonly filter = input.required<LibraryFilter>();
   readonly sort = input.required<LibrarySort>();
   readonly view = input.required<LibraryView>();
   readonly counts = input.required<Record<LibraryFilter, number>>();
   readonly language = input.required<string>();
 
   readonly searchCleared = output<void>();
-  readonly tagToggled = output<string>();
-  readonly tagsCleared = output<'genres' | 'themes'>();
-  readonly tagsDropped = output<readonly string[]>();
-  readonly storeTagToggled = output<string>();
-  readonly storeTagsDropped = output<readonly string[]>();
-  readonly storeTagsCleared = output<void>();
-  readonly lengthToggled = output<string>();
-  readonly lengthsDropped = output<readonly LibraryLength[]>();
-  readonly statusToggled = output<string>();
-  readonly statusesDropped = output<readonly StatusValue[]>();
-  /** The favourites alone were asked for, or every game again. */
-  readonly favouritesToggled = output<void>();
-  readonly filterPicked = output<LibraryFilter>();
+  /** The filters to show next, whole: one picked, unpicked, taken off or cleared. */
+  readonly filtersChanged = output<LibraryFilters>();
   readonly sortPicked = output<LibrarySort>();
   readonly viewPicked = output<LibraryView>();
 
-  protected readonly allLengths = LENGTHS;
-  protected readonly allStatuses = STATUSES;
+  protected readonly kinds = FILTER_KINDS;
   protected readonly sorts = SORTS;
   protected readonly views = VIEWS;
 
-  protected readonly filters = computed(() =>
+  protected readonly filterPills = computed(() =>
     FILTERS.map((id) => ({ id, count: formatCount(this.counts()[id], this.language()) })),
   );
 
   /**
-   * What the menus keep, as chips: the genres and themes, the stores' tags, the lengths,
-   * neighbours read as one span, then the statuses.
+   * What the menus keep, as chips: the genres and themes, the stores' tags (by the names their
+   * menu gives them), the lengths, neighbours read as one span, then the statuses.
    */
   protected readonly chips = computed<Chip[]>(() => {
-    const tags: Chip[] = this.tags().map((tag) => ({
+    const { tags, storeTags, lengths, statuses } = this.filters();
+    const storeTagNames = new Map(this.choices().tags.map((choice) => [choice.id, choice.label]));
+    const tagChips = tags.map((tag): Chip => ({
       key: 'tag:' + tag,
       label: shortTag(tag),
       full: tag,
-      tags: [tag],
-      storeTags: [],
-      lengths: [],
-      statuses: [],
+      // The genres and the themes are one list of tags: taking one off is the same either way.
+      dimension: 'genres',
+      choices: [tag],
     }));
-    const storeTags: Chip[] = this.storeTags().map((tag) => ({
-      key: 'store-tag:' + tag.key,
-      label: tag.label,
-      full: tag.label,
-      tags: [],
-      storeTags: [tag.key],
-      lengths: [],
-      statuses: [],
-    }));
-    const known = this.lengths().filter((length) => length !== 'unknown');
+    const storeTagChips = storeTags.map((key): Chip => {
+      const label = storeTagNames.get(key) ?? key;
+      return { key: 'store-tag:' + key, label, full: label, dimension: 'tags', choices: [key] };
+    });
+    const known = lengths.filter((length) => length !== 'unknown');
     const span = SPANS[known.join(',')];
-    const lengths: Chip[] = span
-      ? [
-          {
-            key: 'length:' + known.join(','),
-            label: span,
-            full: null,
-            tags: [],
-            storeTags: [],
-            lengths: known,
-            statuses: [],
-          },
-        ]
-      : known.map((length) => ({
-          key: 'length:' + length,
-          label: 'filters.length.' + length,
-          full: null,
-          tags: [],
-          storeTags: [],
-          lengths: [length],
-          statuses: [],
-        }));
-    if (this.lengths().includes('unknown')) {
-      lengths.push({
-        key: 'length:unknown',
-        label: 'filters.length.unknown',
-        full: null,
-        tags: [],
-        storeTags: [],
-        lengths: ['unknown'],
-        statuses: [],
-      });
+    const lengthChip = (label: string, choices: readonly string[]): Chip => ({
+      key: 'length:' + choices.join(','),
+      label,
+      full: null,
+      dimension: 'lengths',
+      choices,
+    });
+    const lengthChips = span
+      ? [lengthChip(span, known)]
+      : known.map((length) => lengthChip('filters.length.' + length, [length]));
+    if (lengths.includes('unknown')) {
+      lengthChips.push(lengthChip('filters.length.unknown', ['unknown']));
     }
-    const statuses: Chip[] = this.statuses().map((status) => ({
+    const statusChips = statuses.map((status): Chip => ({
       key: 'status:' + status,
       label: 'filters.status.' + status,
       full: null,
-      tags: [],
-      storeTags: [],
-      lengths: [],
-      statuses: [status],
+      dimension: 'statuses',
+      choices: [status],
     }));
-    return [...tags, ...storeTags, ...lengths, ...statuses];
+    return [...tagChips, ...storeTagChips, ...lengthChips, ...statusChips];
   });
 
   /** The first menu, where the focus goes when what was pressed leaves and nothing takes its place. */
@@ -191,6 +145,33 @@ export class LibraryToolbar {
   private readonly chipButtons = viewChildren<string, ElementRef<HTMLElement>>('chip', {
     read: ElementRef,
   });
+
+  /** Another filter of the row. */
+  protected pickFilter(filter: LibraryFilter): void {
+    this.filtersChanged.emit({ ...this.filters(), filter });
+  }
+
+  /** A choice of a menu picked, or unpicked. */
+  protected toggle(kind: FilterKind, choice: string): void {
+    this.filtersChanged.emit(toggled(this.filters(), kind, choice));
+  }
+
+  /** A menu's picks all taken off: the ones it shows as picked. */
+  protected clear(kind: FilterKind): void {
+    const picked = this.choices()[kind].filter((choice) => choice.picked);
+    this.filtersChanged.emit(
+      dropped(
+        this.filters(),
+        kind,
+        picked.map((choice) => choice.id),
+      ),
+    );
+  }
+
+  /** The favourites alone, or every game again. */
+  protected toggleFavourites(): void {
+    this.filtersChanged.emit({ ...this.filters(), favourites: !this.filters().favourites });
+  }
 
   /**
    * A chip pressed leaves with its filter: the focus goes to the chip that takes its place, to
@@ -201,10 +182,7 @@ export class LibraryToolbar {
     const next = chips[at + 1] ?? chips[at - 1];
     if (next) next.nativeElement.focus();
     else this.firstMenu().focus();
-    if (chip.tags.length) this.tagsDropped.emit(chip.tags);
-    if (chip.storeTags.length) this.storeTagsDropped.emit(chip.storeTags);
-    if (chip.lengths.length) this.lengthsDropped.emit(chip.lengths);
-    if (chip.statuses.length) this.statusesDropped.emit(chip.statuses);
+    this.filtersChanged.emit(dropped(this.filters(), chip.dimension, chip.choices));
   }
 
   /** "Clear the search" leaves with the search: the focus goes to the first menu, the next control. */

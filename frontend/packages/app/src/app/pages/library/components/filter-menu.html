@@ -22,7 +22,7 @@
         >{{ picked() }}</span
       >
       <span class="sr-only">{{
-        t(picked() === 1 ? 'pickedOne' : 'pickedMany', { count: picked() })
+        t(pickedSaid().one ? 'pickedOne' : 'pickedMany', { count: pickedSaid().count })
       }}</span>
     }
     <svg lucideChevronDown class="size-icon"></svg>

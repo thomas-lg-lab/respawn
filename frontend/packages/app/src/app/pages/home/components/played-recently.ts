@@ -4,7 +4,7 @@ import { coverAddress } from '@respawn/data';
 import { Cover, Label } from '@respawn/ui';
 import { type SaidPlaytime, formatAgo, saidPlaytime } from '@app/format/format';
 import { GameLink } from '@app/games/game-link';
-import { coverHue } from '@app/games/game-list';
+import { coverHue } from '@app/games/game-traits';
 import type { PlayedRecently as Played } from '../library-blocks';
 
 /** A game as its card shows it: what is said first, then its playtime in all. */

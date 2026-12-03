@@ -5,7 +5,7 @@ import { Cover } from '@respawn/ui';
 import { type SaidPlaytime, formatAgo, saidPlaytime } from '@app/format/format';
 import { GameLink } from '@app/games/game-link';
 import type { Origin } from '@app/games/game-page';
-import { coverHue } from '@app/games/game-list';
+import { coverHue } from '@app/games/game-traits';
 
 /** A game as its row says it: its time and last session, or how long it would take. */
 interface Shown {

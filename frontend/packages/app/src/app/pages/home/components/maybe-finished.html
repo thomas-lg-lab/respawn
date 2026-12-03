@@ -2,7 +2,7 @@
   <div class="flex flex-wrap items-baseline justify-between gap-x-4">
     <h2 class="type-card-title">{{ t('deck.title') }}</h2>
     <span class="type-caption text-muted tabular-nums" data-count>{{
-      t(games().length === 1 ? 'deck.block.one' : 'deck.block.many', { count: games().length })
+      t(count().one ? 'deck.block.one' : 'deck.block.many', { count: count().count })
     }}</span>
   </div>
   <p class="text-muted">{{ t('deck.block.text') }}</p>

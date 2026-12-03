@@ -12,10 +12,11 @@ import {
 import { RouterLink } from '@angular/router';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { LucideChevronLeft, LucideChevronRight, LucideInfinity } from '@lucide/angular';
-import { GameQueries, type LibraryGame, LibraryQueries } from '@respawn/data';
+import { GameQueries, type LibraryGame, LibraryQueries, Waiting, readAt } from '@respawn/data';
 import { BackLink, Banner, Button, Card, Heart, Placeholder, Skeleton } from '@respawn/ui';
 import { QueryFailure } from '@app/components/query-failure/query-failure';
 import { injectMutation, injectQuery } from '@tanstack/angular-query';
+import { saidCount } from '@app/format/format';
 import { LanguageSetting } from '@app/i18n/language';
 import { DeckCard } from './components/deck-card';
 import { type DeckAnswer, type Given, statusBefore, tally } from './deck';
@@ -82,7 +83,7 @@ export class MaybeFinished {
   protected readonly cards = this.offered.data;
 
   /** "Ago" is counted from the moment the list was read. */
-  protected readonly now = computed(() => this.offered.dataUpdatedAt() || Date.now());
+  protected readonly now = readAt(this.offered);
 
   /**
    * The answers of this visit, in order, those on their way with them: the cards are answered one
@@ -114,7 +115,12 @@ export class MaybeFinished {
   protected readonly under = computed(() => under(this.lean()));
   /** How far the next card had come forward when the card above it was answered. */
   private promoted = 0;
-  protected readonly counted = computed(() => tally(this.given()));
+  protected readonly counted = computed(() =>
+    tally(this.given()).map((each) => ({
+      answer: each.answer,
+      ...saidCount(each.count, this.language.current()),
+    })),
+  );
 
   private readonly status = injectMutation(() => this.gameQueries.setStatus());
   private readonly notFinished = injectMutation(() => this.gameQueries.setNotFinished());
@@ -126,7 +132,7 @@ export class MaybeFinished {
    */
   private readonly hearts = signal<ReadonlyMap<string, boolean>>(new Map());
   /** The games whose heart is on its way: pressed again meanwhile, it waits. */
-  private readonly heartsSent = signal<ReadonlySet<string>>(new Set());
+  private readonly heartsSent = new Waiting();
   /** How many answers, or takings back, the API has not answered yet. */
   private readonly sending = signal(0);
   /** Whether an answer is being taken back: asked, waiting for the answers on their way, or sent. */
@@ -230,7 +236,7 @@ export class MaybeFinished {
 
   /** Whether the game's heart is on its way to the API. */
   protected hearting(game: LibraryGame): boolean {
-    return this.heartsSent().has(game.game_id);
+    return this.heartsSent.has(game.game_id);
   }
 
   /**
@@ -244,15 +250,8 @@ export class MaybeFinished {
     const was = this.loved(game);
     if (this.refused() === 'favourite') this.refused.set(null);
     this.setHeart(id, !was);
-    this.heartsSent.update((sent) => new Set(sent).add(id));
-    void this.sent(this.favourite.mutateAsync({ id, favourite: !was }))
-      .finally(() =>
-        this.heartsSent.update((sent) => {
-          const left = new Set(sent);
-          left.delete(id);
-          return left;
-        }),
-      )
+    void this.heartsSent
+      .during(id, () => this.sent(this.favourite.mutateAsync({ id, favourite: !was })))
       .then(
         () => this.settled(),
         () => {

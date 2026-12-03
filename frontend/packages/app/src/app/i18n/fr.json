@@ -106,7 +106,7 @@
     "menu": "Compte et réglages",
     "administrator": "Administrateur",
     "settingsKept": "Ces réglages sont gardés sur votre compte.",
-    "gameDataFrom": "Données de jeu :",
+    "gameDataFrom": "Données de jeu : {{ source }}",
     "settingsNotKept": "Votre compte n’a pas pu garder ce réglage : il ne vaut que dans ce navigateur pour l’instant.",
     "signOut": "Se déconnecter",
     "providers": "Fournisseurs de connexion",
@@ -316,8 +316,7 @@
       "bucketOne": "{{ count }} jeu · environ {{ time }}",
       "bucketMany": "{{ count }} jeux · environ {{ time }}",
       "unknownOne": "{{ count }} jeu · non compté",
-      "unknownMany": "{{ count }} jeux · non comptés",
-      "bar": "Reste à jouer, par durée"
+      "unknownMany": "{{ count }} jeux · non comptés"
     }
   },
   "library": {
@@ -384,7 +383,6 @@
       "ruleLengths": "Plusieurs : l’une ou l’autre",
       "ruleStatuses": "Plusieurs : l’un ou l’autre",
       "clear": "Effacer",
-      "close": "Fermer",
       "seeNone": "Aucun jeu",
       "seeOne": "Voir {{ count }} jeu",
       "seeMany": "Voir {{ count }} jeux",
@@ -598,7 +596,7 @@
     "title": "Peut-être finis",
     "intro": "Rien ne passe en « Fini » sans vous. Glissez la carte à droite si vous l’avez fini, à gauche sinon, vers le haut s’il n’a pas de fin.",
     "position": "{{ position }} sur {{ total }}",
-    "played": "de jeu",
+    "played": "{{ time }} de jeu",
     "normally": "normalement {{ time }}",
     "source": "Durée habituelle d’après les joueurs d’IGDB.",
     "stamp": {

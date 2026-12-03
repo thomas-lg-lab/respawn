@@ -1,7 +1,7 @@
 import { Component, computed, input } from '@angular/core';
 import { TranslocoDirective } from '@jsverse/transloco';
 import type { TimeToBeat } from '@respawn/data';
-import { type SaidPlaytime, formatCount, saidPlaytime } from '@app/format/format';
+import { type SaidPlaytime, saidCount, saidPlaytime } from '@app/format/format';
 
 /** The three paces players say a game takes, in the order they grow. */
 export const PACES = ['hastily', 'normally', 'completely'] as const;
@@ -88,8 +88,6 @@ export class GameDurations {
   });
   protected readonly players = computed(() => {
     const count = this.timeToBeat().count;
-    return count === null || count <= 0
-      ? null
-      : { one: count === 1, count: formatCount(count, this.language()) };
+    return count === null || count <= 0 ? null : saidCount(count, this.language());
   });
 }

@@ -6,13 +6,13 @@
     role="group"
     [attr.aria-label]="t('filter.label')"
   >
-    @for (choice of filters(); track choice.id) {
+    @for (choice of filterPills(); track choice.id) {
       <button
         rsPill
         variant="line"
-        [pressed]="filter() === choice.id"
+        [pressed]="filters().filter === choice.id"
         [attr.data-filter]="choice.id"
-        (click)="filterPicked.emit(choice.id)"
+        (click)="pickFilter(choice.id)"
       >
         {{ t('filter.' + choice.id) }}
         <span class="ms-1.5 font-normal text-muted tabular-nums">{{ choice.count }}</span>
@@ -36,51 +36,26 @@
       role="group"
       [attr.aria-label]="t('filters.label')"
     >
-      <rs-filter-menu
-        kind="genres"
-        [choices]="genreChoices()"
-        [shown]="listed()"
-        (toggled)="tagToggled.emit($event)"
-        (cleared)="tagsCleared.emit('genres')"
-      />
-      <rs-filter-menu
-        kind="themes"
-        [choices]="themeChoices()"
-        [shown]="listed()"
-        (toggled)="tagToggled.emit($event)"
-        (cleared)="tagsCleared.emit('themes')"
-      />
-      <rs-filter-menu
-        kind="tags"
-        [choices]="storeTagChoices()"
-        [shown]="listed()"
-        (toggled)="storeTagToggled.emit($event)"
-        (cleared)="storeTagsCleared.emit()"
-      />
-      <rs-filter-menu
-        kind="lengths"
-        [choices]="lengthChoices()"
-        [shown]="listed()"
-        (toggled)="lengthToggled.emit($event)"
-        (cleared)="lengthsDropped.emit(allLengths)"
-      />
-      <rs-filter-menu
-        kind="statuses"
-        [choices]="statusChoices()"
-        [shown]="listed()"
-        (toggled)="statusToggled.emit($event)"
-        (cleared)="statusesDropped.emit(allStatuses)"
-      />
+      @for (kind of kinds; track kind) {
+        <rs-filter-menu
+          [kind]="kind"
+          [choices]="choices()[kind]"
+          [shown]="listed()"
+          [language]="language()"
+          (toggled)="toggle(kind, $event)"
+          (cleared)="clear(kind)"
+        />
+      }
       <!-- The favourites alone: a toggle beside the menus, its heart full while it is on. -->
       <button
         rsButton
         type="button"
         class="shrink-0 gap-2 aria-pressed:bg-surface-2"
         data-favourites
-        [attr.aria-pressed]="favourites()"
-        (click)="favouritesToggled.emit()"
+        [attr.aria-pressed]="filters().favourites"
+        (click)="toggleFavourites()"
       >
-        <rs-heart class="w-4" [filled]="favourites()" />
+        <rs-heart class="w-4" [filled]="filters().favourites" />
         {{ t('filters.favourites') }}
         <span class="font-normal text-muted tabular-nums">{{ favouritesCount() }}</span>
       </button>

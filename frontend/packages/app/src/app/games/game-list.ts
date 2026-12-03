@@ -2,8 +2,9 @@ import type { LibraryGame, StatusValue } from '@respawn/data';
 import { compareTitles } from '@app/format/format';
 
 /**
- * What the screens make of the games the browser holds: which ones a search and a filter
- * keep, and in what order. The whole library is in the browser, so none of this asks the API.
+ * What the screens make of the games the browser holds: which ones a filter keeps, how many
+ * each would keep, in what order, and how the Library's address says it. The whole library is
+ * in the browser, so none of this asks the API. A search of the titles is `title-search`'s.
  */
 
 /** The filters, in the order of their pills. */
@@ -48,68 +49,6 @@ const KEEPS: Record<LibraryFilter, (game: LibraryGame) => boolean> = {
   backlog: inBacklog,
 };
 
-/** Lower case and without accents, so "pokemon" finds "Pokémon". */
-function plain(text: string): string {
-  return text
-    .normalize('NFD')
-    .replace(/\p{Diacritic}/gu, '')
-    .toLowerCase();
-}
-
-/**
- * The games whose title holds what was typed; all of them when nothing was. A game no source
- * has named yet has no title to find.
- */
-export function matching(games: readonly LibraryGame[], typed: string): LibraryGame[] {
-  const needle = plain(typed.trim());
-  return needle ? games.filter((game) => plain(game.name ?? '').includes(needle)) : [...games];
-}
-
-/** A letter or a figure: what a word is made of. */
-const IN_WORD = /[\p{L}\p{N}]/u;
-/** A mark that goes with the letter before it, when an accent is written apart. */
-const MARK = /\p{M}/u;
-
-/**
- * How many letters a search is made of, as `matching` reads it: without the case, the accents
- * and the signs it ignores. None means the search asks for nothing.
- */
-export function letters(typed: string): number {
-  return [...plain(typed.trim())].length;
-}
-
-/** Whether a title holds what was typed at the start of one of its words. */
-function startsWord(title: string, needle: string): boolean {
-  for (let at = title.indexOf(needle); at !== -1; at = title.indexOf(needle, at + 1)) {
-    if (at === 0 || !IN_WORD.test(title.charAt(at - 1))) return true;
-  }
-  return false;
-}
-
-/**
- * The games a search suggests for what was typed, the closest first: a title that starts with
- * it, then one a word of which does, then any that holds it; among those as close, the most
- * played first. "he" is more likely the start of a title than the end of "The". None when the
- * search asks for nothing: only signs that `matching` ignores.
- */
-export function suggested(
-  games: readonly LibraryGame[],
-  typed: string,
-  language: string,
-): LibraryGame[] {
-  const needle = plain(typed.trim());
-  if (!needle) return [];
-
-  const distance = (game: LibraryGame) => {
-    const title = plain(game.name ?? '');
-    return title.startsWith(needle) ? 0 : startsWord(title, needle) ? 1 : 2;
-  };
-  // The sort keeps the order of what it cannot tell apart: the playtime's, then the title's.
-  return sorted(matching(games, typed), 'playtime', language).sort(
-    (a, b) => distance(a) - distance(b),
-  );
-}
-
 /** The title the Library is searched for, written on its address: the header's search leads there. */
 export const LIBRARY_SEARCH = 'q';
 
@@ -141,14 +80,6 @@ export const LIBRARY_STATUS = 'status';
 
 /** Written (`favourites=1`), the Library is narrowed to the account's favourites. */
 export const LIBRARY_FAVOURITES = 'favourites';
-
-/**
- * A game's page on IGDB, as the API gives it, or none: an address that does not lead to IGDB's
- * own site is never followed.
- */
-export function igdbPage(url: string | null | undefined): string | null {
-  return url?.startsWith('https://www.igdb.com/games/') ? url : null;
-}
 
 /** A game's genres, then its themes, as the game database names them; none while it says none. */
 export function gameTags(
@@ -192,14 +123,20 @@ export function storeTagName(
   return named?.[language] ?? named?.['en'] ?? key;
 }
 
+/** Two words in an order that never changes between two looks, whatever the language. */
+function byCode(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
 /**
  * The stores' tags the games bear, each with how many: the most borne first, then by the name
- * the reader sees (`name`, the key itself when none is given). The picked ones come first, even
- * when none of the games bears them, so they can be unpicked.
+ * the reader sees (`name`, the key itself when none is given), as the language sorts it. The
+ * picked ones come first, even when none of the games bears them, so they can be unpicked.
  */
 export function storeTagCounts(
   games: readonly LibraryGame[],
   picked: readonly string[],
+  language: string,
   name: (key: string) => string = (key) => key,
 ): TagCount[] {
   const counts = new Map<string, number>();
@@ -214,8 +151,8 @@ export function storeTagCounts(
       (a, b) =>
         Number(picked.includes(b.tag)) - Number(picked.includes(a.tag)) ||
         b.count - a.count ||
-        names.get(a.tag)!.localeCompare(names.get(b.tag)!) ||
-        a.tag.localeCompare(b.tag),
+        compareTitles(names.get(a.tag)!, names.get(b.tag)!, language) ||
+        byCode(a.tag, b.tag),
     );
 }
 
@@ -306,14 +243,15 @@ export interface TagCount {
 
 /**
  * The genres, or the themes, the games bear, each with how many: the most borne first, then by
- * name. The picked ones come first, even when none of the games bears them, so they can be
- * unpicked: the whole library says which kind each is.
+ * name, as the language sorts it. The picked ones come first, even when none of the games bears
+ * them, so they can be unpicked: the whole library says which kind each is.
  */
 export function tagCounts(
   games: readonly LibraryGame[],
   library: readonly LibraryGame[],
   kind: 'genres' | 'themes',
   picked: readonly string[],
+  language: string,
 ): TagCount[] {
   const counts = new Map<string, number>();
   const ofKind = new Set(library.flatMap((game) => game[kind]));
@@ -327,7 +265,8 @@ export function tagCounts(
       (a, b) =>
         Number(picked.includes(b.tag)) - Number(picked.includes(a.tag)) ||
         b.count - a.count ||
-        a.tag.localeCompare(b.tag),
+        compareTitles(a.tag, b.tag, language) ||
+        byCode(a.tag, b.tag),
     );
 }
 
@@ -415,59 +354,145 @@ export function askedSort(asked: string | null): LibrarySort {
 }
 
 /**
- * The words of the Library's address that show a part of it: a filter or an order left out,
- * or the first one, is not written.
+ * What narrows the Library, as its address says it: the filter of its row, the genres and
+ * themes and the stores' tags a game must all bear, the lengths and the statuses it must have
+ * one of, and whether it must be a favourite. One value, read from the address and written back
+ * to it whole.
  */
-export function libraryWords(part: {
-  filter?: LibraryFilter;
-  sort?: LibrarySort;
-  lengths?: readonly LibraryLength[];
-  statuses?: readonly StatusValue[];
-}): Record<string, string | string[]> {
-  const words: Record<string, string | string[]> = {};
-  if (part.filter && part.filter !== 'all') words[LIBRARY_FILTER] = part.filter;
-  if (part.sort && part.sort !== 'last_played') words[LIBRARY_SORT] = part.sort;
-  if (part.lengths?.length) words[LIBRARY_LENGTH] = [...part.lengths];
-  if (part.statuses?.length) words[LIBRARY_STATUS] = [...part.statuses];
-  return words;
+export interface LibraryFilters {
+  readonly filter: LibraryFilter;
+  readonly tags: readonly string[];
+  readonly storeTags: readonly string[];
+  readonly lengths: readonly LibraryLength[];
+  readonly statuses: readonly StatusValue[];
+  readonly favourites: boolean;
 }
 
-/** A title cut around what was typed, to show where it was found. */
-export interface FoundTitle {
-  readonly before: string;
-  readonly found: string;
-  readonly after: string;
+/** Every game: nothing narrows the Library. */
+export const NO_FILTERS: LibraryFilters = {
+  filter: 'all',
+  tags: [],
+  storeTags: [],
+  lengths: [],
+  statuses: [],
+  favourites: false,
+};
+
+/** The words of an address, as the router reads them. */
+export interface AddressWords {
+  get(word: string): string | null;
+  getAll(word: string): string[];
+}
+
+/** The filters an address asks for, what it does not know left out. */
+export function askedFilters(words: AddressWords): LibraryFilters {
+  return {
+    filter: askedFilter(words.get(LIBRARY_FILTER)),
+    tags: askedTags(words.getAll(LIBRARY_GENRE)),
+    storeTags: askedTags(words.getAll(LIBRARY_TAG)),
+    lengths: askedLengths(words.getAll(LIBRARY_LENGTH)),
+    statuses: askedStatuses(words.getAll(LIBRARY_STATUS)),
+    favourites: words.get(LIBRARY_FAVOURITES) === '1',
+  };
 }
 
 /**
- * Where a title holds what was typed, found the way `matching` finds it: whatever the case
- * and the accents. At the start of a word when it is there, since that is what ranked the
- * title first; else where it first is. `null` when the title does not hold it, or when nothing
- * was typed.
+ * The words of the Library's address that show a part of it: a filter or an order left out,
+ * or the first one, is not written.
  */
-export function foundIn(title: string, typed: string): FoundTitle | null {
-  const needle = plain(typed.trim());
-  if (!needle) return null;
+export function libraryWords(
+  part: Partial<LibraryFilters> & { sort?: LibrarySort },
+): Record<string, string | string[]> {
+  const words: Record<string, string | string[]> = {};
+  if (part.filter && part.filter !== 'all') words[LIBRARY_FILTER] = part.filter;
+  if (part.sort && part.sort !== 'last_played') words[LIBRARY_SORT] = part.sort;
+  if (part.tags?.length) words[LIBRARY_GENRE] = [...part.tags];
+  if (part.storeTags?.length) words[LIBRARY_TAG] = [...part.storeTags];
+  if (part.lengths?.length) words[LIBRARY_LENGTH] = [...part.lengths];
+  if (part.statuses?.length) words[LIBRARY_STATUS] = [...part.statuses];
+  if (part.favourites) words[LIBRARY_FAVOURITES] = '1';
+  return words;
+}
 
-  let first: FoundTitle | null = null;
-  for (let start = 0; start < title.length; start++) {
-    // A find never starts on what the search ignores: an accent written apart, a sign.
-    if (!plain(title.charAt(start)) || !plain(title.slice(start)).startsWith(needle)) continue;
+/** The words of the filters, each of them: `null` for one to take off the address. */
+export function filterWords(filters: LibraryFilters): Record<string, string | string[] | null> {
+  return {
+    [LIBRARY_FILTER]: null,
+    [LIBRARY_GENRE]: null,
+    [LIBRARY_TAG]: null,
+    [LIBRARY_LENGTH]: null,
+    [LIBRARY_STATUS]: null,
+    [LIBRARY_FAVOURITES]: null,
+    ...libraryWords(filters),
+  };
+}
 
-    let end = start + 1;
-    while (plain(title.slice(start, end)).length < needle.length) end++;
-    // An accent written apart stays with its letter.
-    while (end < title.length && MARK.test(title.charAt(end))) end++;
+/**
+ * The menus that narrow the Library, each a dimension of its filters: the genres and the themes
+ * (both kept as `tags`), the stores' tags, the lengths, the statuses.
+ */
+export type FilterDimension = 'genres' | 'themes' | 'tags' | 'lengths' | 'statuses';
 
-    const found = {
-      before: title.slice(0, start),
-      found: title.slice(start, end),
-      after: title.slice(end),
-    };
-    if (start === 0 || !IN_WORD.test(title.charAt(start - 1))) return found;
-    first ??= found;
+/** A choice of a few fixed ones picked, or unpicked: they keep their own order. */
+function toggledFixed<T extends string>(
+  all: readonly T[],
+  picked: readonly T[],
+  choice: string,
+): readonly T[] {
+  const known = all.find((each) => each === choice);
+  if (known === undefined) return picked;
+  return picked.includes(known)
+    ? picked.filter((each) => each !== known)
+    : all.filter((each) => each === known || picked.includes(each));
+}
+
+/** A choice picked, after the others, or unpicked. */
+function toggledFree(picked: readonly string[], choice: string): string[] {
+  return picked.includes(choice) ? picked.filter((each) => each !== choice) : [...picked, choice];
+}
+
+/**
+ * The filters with a choice of a menu picked, or unpicked: a genre, a theme or a tag goes after
+ * the others; a length or a status takes its place in the menu's order, and one the menu does
+ * not know changes nothing.
+ */
+export function toggled(
+  filters: LibraryFilters,
+  dimension: FilterDimension,
+  choice: string,
+): LibraryFilters {
+  switch (dimension) {
+    case 'genres':
+    case 'themes':
+      return { ...filters, tags: toggledFree(filters.tags, choice) };
+    case 'tags':
+      return { ...filters, storeTags: toggledFree(filters.storeTags, choice) };
+    case 'lengths':
+      return { ...filters, lengths: toggledFixed(LENGTHS, filters.lengths, choice) };
+    case 'statuses':
+      return { ...filters, statuses: toggledFixed(STATUSES, filters.statuses, choice) };
   }
-  return first;
+}
+
+/** The filters with some choices of a menu taken off, whatever else they say kept. */
+export function dropped(
+  filters: LibraryFilters,
+  dimension: FilterDimension,
+  choices: readonly string[],
+): LibraryFilters {
+  const left = <T extends string>(picked: readonly T[]) =>
+    picked.filter((each) => !choices.includes(each));
+  switch (dimension) {
+    case 'genres':
+    case 'themes':
+      return { ...filters, tags: left(filters.tags) };
+    case 'tags':
+      return { ...filters, storeTags: left(filters.storeTags) };
+    case 'lengths':
+      return { ...filters, lengths: left(filters.lengths) };
+    case 'statuses':
+      return { ...filters, statuses: left(filters.statuses) };
+  }
 }
 
 /** The games a filter keeps. */
@@ -520,52 +545,7 @@ export function sorted(
   return [...games].sort((a, b) => first[sort](a, b) || byTitle(a, b));
 }
 
-/** No store lists the game any more: every copy of it is flagged. */
-export function isMissing(game: Pick<LibraryGame, 'entries'>): boolean {
-  return game.entries.length > 0 && game.entries.every((entry) => entry.missing_since !== null);
-}
-
-/**
- * The first character of a title, whole (an emoji is one, though it is two in a string), in
- * capitals; empty for a game no source has named.
- */
-export function titleInitial(name: string | null, language: string): string {
-  return ([...(name ?? '').trim()][0] ?? '').toLocaleUpperCase(language);
-}
-
-/**
- * The address that asks the Steam client of this machine to launch the game: `steam://run/`
- * and the game's number at Steam. `null` when no copy of it is still listed there, or when
- * what the store gave as its number is not one: nothing else ever goes into that address.
- */
-export function steamLaunchAddress(game: Pick<LibraryGame, 'entries'>): string | null {
-  const owned = game.entries.find(
-    (entry) =>
-      entry.source === 'steam' && entry.missing_since === null && /^\d+$/.test(entry.external_id),
-  );
-  return owned ? `steam://run/${owned.external_id}` : null;
-}
-
-/**
- * The game's page on the Steam store, from any copy of it Steam knows, listed or not. `null`
- * when Steam knows none, or when what it gave as the game's number is not one.
- */
-export function steamStoreAddress(stores: readonly { source: string; external_id: string }[]) {
-  const known = stores.find((store) => store.source === 'steam' && /^\d+$/.test(store.external_id));
-  return known ? `https://store.steampowered.com/app/${known.external_id}/` : null;
-}
-
 /** The longest playtime among the games: what a full bar stands for. */
 export function longestPlaytime(games: readonly LibraryGame[]): number {
   return games.reduce((longest, game) => Math.max(longest, game.playtime_seconds ?? 0), 0);
-}
-
-/**
- * The hue of a game's placeholder cover, 0 to 359: always the same for one game, and spread
- * over the wheel from one game to the next.
- */
-export function coverHue(gameId: string): number {
-  let hash = 0;
-  for (const letter of gameId) hash = (hash * 31 + letter.charCodeAt(0)) >>> 0;
-  return hash % 360;
 }

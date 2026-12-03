@@ -2,8 +2,9 @@ import { Component, computed, input, output, signal } from '@angular/core';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { type LibraryGame, coverAddress } from '@respawn/data';
 import { Cover } from '@respawn/ui';
-import { formatAgo, formatMoment, saidPlaytime } from '@app/format/format';
-import { coverHue } from '@app/games/game-list';
+import { agoInSentence, formatMoment, saidPlaytime } from '@app/format/format';
+import { coverHue } from '@app/games/game-traits';
+import { SLOT, aroundSlot } from '@app/i18n/slot';
 import { type DeckAnswer, SWIPE, swiped, timeScale } from '../deck';
 import { DeckStamp } from './deck-stamp';
 
@@ -61,6 +62,9 @@ export class DeckCard {
   );
   protected readonly leaning = computed(() => swiped(this.offset().x, this.offset().y));
 
+  protected readonly slot = SLOT;
+  protected readonly around = aroundSlot;
+
   protected readonly hue = computed(() => coverHue(this.game().game_id));
   protected readonly cover = computed(() =>
     coverAddress(this.game().game_id, this.game().cover_source),
@@ -70,9 +74,8 @@ export class DeckCard {
   protected readonly last = computed(() => {
     const moment = this.game().last_played_at;
     if (!moment) return null;
-    const ago = formatAgo(moment, this.now(), this.language());
     return {
-      ago: ago.charAt(0).toLocaleLowerCase(this.language()) + ago.slice(1),
+      ago: agoInSentence(moment, this.now(), this.language()),
       moment: formatMoment(moment, this.language()),
     };
   });

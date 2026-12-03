@@ -19,6 +19,7 @@ import {
   LinkedAccountQueries,
   STEAM_LINK_OUTCOME,
   answeredAt,
+  readAt,
   steamLinkAddress,
   steamLinkOutcome,
 } from '@respawn/data';
@@ -215,7 +216,7 @@ export class Home {
   });
 
   /** "Ago" is counted from the moment the games were read, so it follows each new reading. */
-  protected readonly now = computed(() => this.games.dataUpdatedAt() || Date.now());
+  protected readonly now = readAt(this.games);
 
   /** The game to resume, the one played last; `null` while a store told no session. */
   protected readonly resumed = computed(() =>
