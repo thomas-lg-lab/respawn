@@ -61,10 +61,15 @@ jobs:
       - name: The committed API description is current
         run: |
           (cd backend/Respawn.Host/bin/Release/net11.0 && ASPNETCORE_HTTP_PORTS=5080 dotnet Respawn.Host.dll) &
+          served=false
           for _ in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:5080/api/v1/openapi.json -o /tmp/openapi.json; then break; fi
+            if curl -fsS http://127.0.0.1:5080/api/v1/openapi.json -o /tmp/openapi.json; then served=true; break; fi
             sleep 1
           done
+          if [ "$served" != true ]; then
+            echo "::error::The app did not serve /api/v1/openapi.json within 30 seconds: its log is above."
+            exit 1
+          fi
           if ! diff -u frontend/openapi.json /tmp/openapi.json; then
             echo "::error file=frontend/openapi.json::The API description changed: save GET /api/v1/openapi.json to frontend/openapi.json, run 'npm run gen:api' in frontend/ and commit both."
             exit 1
@@ -84,7 +89,8 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 26.13.1
+          # The version the image builds the front with and the dev tools run: one file, frontend/.nvmrc.
+          node-version-file: frontend/.nvmrc
           # No dependency cache: this workflow also publishes the image, and a cache written by one run
           # and restored by a publishing one is a way in. The install takes a few seconds without it.
           package-manager-cache: false

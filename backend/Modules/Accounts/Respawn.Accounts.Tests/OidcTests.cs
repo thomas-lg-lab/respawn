@@ -658,6 +658,19 @@ public sealed class OidcTests
     }
 
     [Fact]
+    public async Task A_return_no_provider_answers_goes_back_to_the_home_with_a_failure()
+    {
+        // No handler answers the return of a provider that is not configured: the route does, and it is
+        // still a navigation, back to the app with a word, whatever the address asked to come back to.
+        var issuer = new FakeIssuer();
+        await using var app = await issuer.StartAppAsync();
+        using var browser = app.Browser();
+        var back = await browser.GetAsync("/api/v1/auth/oidc/nope/callback?return_to=%2Flibrary&state=z");
+        Assert.Equal("/?provider_sign_in=failed", back.Landing());
+        Assert.Equal(0, issuer.Requests);
+    }
+
+    [Fact]
     public async Task Without_providers_there_is_nothing_to_start()
     {
         await using var app = await TestApp.StartAsync();

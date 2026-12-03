@@ -73,9 +73,14 @@ public static class Navigation
         return true;
     }
 
+    /// <summary>The way back to the app with an outcome: the address asked to come back to, once it is
+    /// one of the app's (<see cref="ReturnPath"/>), with the outcome written on it (<see cref="WithOutcome"/>).</summary>
+    public static string Back(string? returnTo, string parameter, string outcome) =>
+        WithOutcome(ReturnPath(returnTo), parameter, outcome);
+
     /// <summary>The address with the outcome on it, once: an outcome the address already carried under
     /// that parameter is dropped, so nobody writes one in advance.</summary>
-    public static string WithOutcome(string path, string parameter, string outcome)
+    private static string WithOutcome(string path, string parameter, string outcome)
     {
         var fragmentAt = path.IndexOf('#', StringComparison.Ordinal);
         var fragment = fragmentAt < 0 ? "" : path[fragmentAt..];
