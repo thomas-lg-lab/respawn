@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Respawn.Accounts;
 using Respawn.Accounts.Ports;
 using Respawn.Accounts.Infrastructure.Identity;
@@ -7,52 +8,86 @@ namespace Respawn.Accounts.Infrastructure.Persistence;
 
 internal sealed class EfUnitOfWork(AccountsDbContext db) : IUnitOfWork
 {
-    /// <summary>The advisory lock every registration takes; any number, as long as it is always this one.</summary>
-    private const long RegistrationLock = 7305;
+    /// <summary>The advisory lock every registration takes; any number, as long as it is always this one.
+    /// Also the first number of each attempt's own lock, in the space of the locks named by two numbers,
+    /// which is apart from the one of the locks named by one.</summary>
+    private const int RegistrationLock = 7305;
 
-    public Task<T> RunAsync<T>(bool serialiseRegistrations, Func<Task<T>> work, CancellationToken ct) =>
+    public Task<T> RunAsync<T>(bool serialiseRegistrations, Func<Task<T>> work, CancellationToken ct)
+    {
+        // The last attempt's transaction, and what its work returned, for when the connection is lost
+        // at its commit: PostgreSQL may have committed it all the same.
+        var attempt = (Id: (long?)null, Result: default(T)!);
+
         // The context retries on a lost connection (AccountsDbContext.Configure), which EF only allows for a
         // transaction when the whole of it can be run again: hence the delegate.
-        db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
-        {
-            db.ChangeTracker.Clear(); // nothing of an attempt that failed half-way
-            await using var transaction = await db.Database.BeginTransactionAsync(ct);
-            if (serialiseRegistrations)
+        return db.Database.CreateExecutionStrategy().ExecuteAsync(
+            work,
+            async (_, run, token) =>
             {
-                // Released by PostgreSQL itself when the transaction ends, committed or not.
-                await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({RegistrationLock})", ct);
-            }
+                attempt = (null, default!);
+                db.ChangeTracker.Clear(); // nothing of an attempt that failed half-way
+                await using var transaction = await db.Database.BeginTransactionAsync(token);
+                if (serialiseRegistrations)
+                {
+                    // Released by PostgreSQL itself when the transaction ends, committed or not.
+                    await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({(long)RegistrationLock})", token);
+                }
 
-            var result = await work();
-            await transaction.CommitAsync(ct);
-            return result;
-        });
+                // The transaction's id is what asks it, after a commit whose answer was lost, whether it
+                // was committed. It also names a lock of the attempt's own, held until the transaction
+                // ends, which no other transaction takes: the id is unique, and fewer than 2^31
+                // transactions can be under way at once.
+                var id = await db.Database
+                    .SqlQuery<long>(
+                        $"""
+                        SELECT pg_current_xact_id()::text::bigint AS "Value"
+                        FROM pg_advisory_xact_lock({RegistrationLock}, (pg_current_xact_id()::text::bigint % 2147483648)::int)
+                        """)
+                    .SingleAsync(token);
+                var result = await run();
+                attempt = (id, result);
+                await transaction.CommitAsync(token);
+                return result;
+            },
+            async (_, _, token) =>
+            {
+                // Whether the last attempt was committed after all: run again, its work would be made
+                // twice, as a registration refused for the account it has just created.
+                if (attempt.Id is not { } id)
+                {
+                    return new ExecutionResult<T>(false, default!);
+                }
+
+                // Asked once the attempt's own lock is free: it holds it until it ends, so a commit still
+                // under way on the server is waited for rather than read as "in progress", which would run
+                // the work again once it lands. The statement is a transaction of its own, and lets the
+                // lock go when it ends.
+                var status = await db.Database
+                    .SqlQuery<string?>(
+                        $"""
+                        SELECT pg_xact_status({id}::text::xid8) AS "Value"
+                        FROM pg_advisory_xact_lock({RegistrationLock}, ({id} % 2147483648)::int)
+                        """)
+                    .SingleAsync(token);
+                return new ExecutionResult<T>(status == "committed", attempt.Result);
+            },
+            ct);
+    }
 }
 
 internal sealed class EfGroupDirectory(AccountsDbContext db, TimeProvider clock) : IGroupDirectory
 {
+    // Statements that change nothing when there is nothing to do, and that the database keeps right
+    // under concurrency: the unique index on the default group and the key of a membership make a
+    // second writer wait for the first, then skip.
     public async Task EnsureEveryoneInDefaultGroupAsync(string defaultGroupName, CancellationToken ct)
     {
-        var id = Guid.CreateVersion7();
         var now = clock.GetUtcNow();
+        await EnsureDefaultGroupAsync(defaultGroupName, now, ct);
 
-        // Two statements that change nothing when there is nothing to do, and that the database keeps
-        // right under concurrency: the unique index on the default group and the key of a membership
-        // make a second writer wait for the first, then skip. The same choice of owner as the
-        // migration that created groups: the first administrator, else the oldest account.
         // Memberships are written in the order of the accounts' ids: two repairs at once then take
         // their rows in the same order, and neither can hold one the other waits for.
-        await db.Database.ExecuteSqlAsync(
-            $"""
-            INSERT INTO accounts.groups (id, name, owner_id, is_default, created_at)
-            SELECT {id}, {defaultGroupName}, u.id, TRUE, {now}
-            FROM accounts.users u
-            WHERE NOT EXISTS (SELECT 1 FROM accounts.groups WHERE is_default)
-            ORDER BY u.is_admin DESC, u.created_at, u.id
-            LIMIT 1
-            ON CONFLICT DO NOTHING
-            """,
-            ct);
         await db.Database.ExecuteSqlAsync(
             $"""
             INSERT INTO accounts.group_memberships (group_id, user_id, joined_at)
@@ -61,6 +96,40 @@ internal sealed class EfGroupDirectory(AccountsDbContext db, TimeProvider clock)
             WHERE g.is_default
               AND NOT EXISTS (SELECT 1 FROM accounts.group_memberships m WHERE m.group_id = g.id AND m.user_id = u.id)
             ORDER BY u.id
+            ON CONFLICT DO NOTHING
+            """,
+            ct);
+    }
+
+    public async Task EnsureInDefaultGroupAsync(Guid accountId, string defaultGroupName, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        await EnsureDefaultGroupAsync(defaultGroupName, now, ct);
+        await db.Database.ExecuteSqlAsync(
+            $"""
+            INSERT INTO accounts.group_memberships (group_id, user_id, joined_at)
+            SELECT g.id, {accountId}, {now}
+            FROM accounts.groups g
+            WHERE g.is_default
+            ON CONFLICT DO NOTHING
+            """,
+            ct);
+    }
+
+    /// <summary>Creates the default group when it is missing while accounts exist, owned as the
+    /// migration that created groups chose: the first administrator, else the oldest account. Reads no
+    /// account when the group exists.</summary>
+    private Task EnsureDefaultGroupAsync(string defaultGroupName, DateTimeOffset now, CancellationToken ct)
+    {
+        var id = Guid.CreateVersion7();
+        return db.Database.ExecuteSqlAsync(
+            $"""
+            INSERT INTO accounts.groups (id, name, owner_id, is_default, created_at)
+            SELECT {id}, {defaultGroupName}, u.id, TRUE, {now}
+            FROM accounts.users u
+            WHERE NOT EXISTS (SELECT 1 FROM accounts.groups WHERE is_default)
+            ORDER BY u.is_admin DESC, u.created_at, u.id
+            LIMIT 1
             ON CONFLICT DO NOTHING
             """,
             ct);
@@ -97,8 +166,13 @@ internal sealed class EfSessionStore(AccountsDbContext db, TimeProvider clock) :
             ExpiresAt = expiresAt,
         });
         await db.SaveChangesAsync(ct);
-        await db.Sessions.Where(s => s.ExpiresAt < now).ExecuteDeleteAsync(ct);
         return token;
+    }
+
+    public Task<int> CloseExpiredAsync(CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        return db.Sessions.Where(s => s.ExpiresAt < now).ExecuteDeleteAsync(ct);
     }
 
     public async Task<Account?> FindAccountAsync(string token, CancellationToken ct)

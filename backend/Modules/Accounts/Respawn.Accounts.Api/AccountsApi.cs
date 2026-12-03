@@ -66,6 +66,9 @@ public static class AccountsApi
         services.AddAuthorizationBuilder()
             .SetDefaultPolicy(new AuthorizationPolicyBuilder(SessionAuthenticationHandler.SchemeName).RequireAuthenticatedUser().Build())
             .AddPolicy(Administrator, policy => policy.AddAuthenticationSchemes(SessionAuthenticationHandler.SchemeName).RequireRole(Administrator));
+
+        // What reads every session or every account runs on a schedule, never inside a sign-in.
+        services.AddHostedService<AccountsUpkeep>();
         return services;
     }
 

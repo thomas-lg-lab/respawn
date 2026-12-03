@@ -73,7 +73,7 @@ public sealed class GroupsTests
     }
 
     [Fact]
-    public async Task An_account_created_without_a_group_joins_at_the_next_sign_in()
+    public async Task An_account_created_without_a_group_joins_at_the_next_upkeep_not_at_another_s_sign_in()
     {
         // An instance still running the version before groups creates an account after the migration:
         // nothing put it in the default group.
@@ -95,11 +95,16 @@ public sealed class GroupsTests
             await db.SaveChangesAsync();
         }
 
-        // Anyone signing in is enough: the rule is about every account, not the one signing in.
+        // A sign-in restores its own account's membership only: it reads no other account's, and so
+        // stays short however many accounts there are.
+        TestDatabase.Run("DELETE FROM accounts.group_memberships");
         Assert.Equal(HttpStatusCode.OK, await browser.LoginAsync("first@example.org", TestApp.Password).StatusAsync());
-
         var group = Assert.Single(await GroupsAsync(app));
         Assert.Equal(owner, group.OwnerId);
+        Assert.Equal([owner], await MembersAsync(app, group.Id));
+
+        // The schedule's turn puts every account back in it.
+        Assert.True(await UpkeepTests.UpkeepAsync(app));
         Assert.Equal(new[] { owner, stranger }.Order(), await MembersAsync(app, group.Id));
     }
 
@@ -122,6 +127,10 @@ public sealed class GroupsTests
         var group = Assert.Single(await GroupsAsync(app));
         Assert.True(group.IsDefault);
         Assert.Equal(administrator, group.OwnerId); // not the account that happened to register next
+        Assert.Equal([newcomer], await MembersAsync(app, group.Id));
+
+        // The others are back in it at the schedule's next turn.
+        Assert.True(await UpkeepTests.UpkeepAsync(app));
         Assert.Equal(new[] { administrator, member, newcomer }.Order(), await MembersAsync(app, group.Id));
     }
 
@@ -278,5 +287,7 @@ public sealed class GroupsTests
         public Task<Account?> FindAccountAsync(string token, CancellationToken ct) => Task.FromResult<Account?>(null);
 
         public Task CloseAsync(string token, CancellationToken ct) => Task.CompletedTask;
+
+        public Task<int> CloseExpiredAsync(CancellationToken ct) => Task.FromResult(0);
     }
 }

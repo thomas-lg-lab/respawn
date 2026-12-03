@@ -154,6 +154,13 @@ public sealed partial class AccountService(
         return [.. options.OidcProviders.Select(provider => new AccountProvider(provider, linked.Contains(provider.Issuer)))];
     }
 
+    public async Task<int> KeepUpAsync(CancellationToken ct)
+    {
+        var closed = await sessions.CloseExpiredAsync(ct);
+        await groups.EnsureEveryoneInDefaultGroupAsync(DefaultGroupName, ct);
+        return closed;
+    }
+
     public async Task<Account?> FindSignedInAsync(string? sessionToken, CancellationToken ct) =>
         string.IsNullOrEmpty(sessionToken) ? null : await sessions.FindAccountAsync(sessionToken, ct);
 
@@ -195,12 +202,7 @@ public sealed partial class AccountService(
             throw new AccountException(AccountError.LinkProviderFirst);
         }
 
-        var name = identity.DisplayName ?? email ?? "Player";
-        if (name.Length > DisplayNameMaxLength)
-        {
-            name = name[..DisplayNameMaxLength];
-        }
-
+        var name = Cut(identity.DisplayName ?? email ?? "Player", DisplayNameMaxLength);
         return await CreateAccountAsync(email, name, password: null, ct);
     }
 
@@ -209,17 +211,19 @@ public sealed partial class AccountService(
     private async Task<Account> CreateAccountAsync(string? email, string displayName, HashedPassword? password, CancellationToken ct)
     {
         var account = await users.CreateAsync(email, displayName, password, await IsFirstAccountAsync(ct), ct);
-        await groups.EnsureEveryoneInDefaultGroupAsync(DefaultGroupName, ct);
+        await groups.EnsureInDefaultGroupAsync(account.Id, DefaultGroupName, ct);
         return account;
     }
 
     /// <summary>Every sign-in ends here, the one of a new account included, inside its transaction.</summary>
     private async Task<SignedIn> OpenSessionAsync(Account account, CancellationToken ct)
     {
-        // Every account is in the default group. The rule is restored here as well as when an account
-        // is created: an account may have been created by something that knows no groups (an instance
-        // of the previous version during an update), and the group itself may be missing.
-        await groups.EnsureEveryoneInDefaultGroupAsync(DefaultGroupName, ct);
+        // The account signing in is in the default group. The rule is restored here as well as when an
+        // account is created: it may have been created by something that knows no groups (an instance
+        // of the previous version during an update), and the group itself may be missing. This
+        // account's membership only, which keeps the transaction short: every other account's is
+        // restored on a schedule (KeepUpAsync), and at its own sign-in.
+        await groups.EnsureInDefaultGroupAsync(account.Id, DefaultGroupName, ct);
         var token = await sessions.OpenAsync(account.Id, clock.GetUtcNow().AddDays(options.SessionDays), ct);
         return new SignedIn(account, token);
     }
@@ -251,6 +255,12 @@ public sealed partial class AccountService(
     private async Task<bool> IsFirstAccountAsync(CancellationToken ct) => !await users.AnyAsync(ct);
 
     private static string NormaliseEmail(string email) => email.Trim().ToLowerInvariant();
+
+    /// <summary>A text cut to at most <paramref name="max"/> UTF-16 units, on a whole character: a
+    /// character outside the first plane is two units, and keeping the first alone leaves a text that
+    /// is no UTF-8, which PostgreSQL refuses.</summary>
+    private static string Cut(string text, int max) =>
+        text.Length <= max ? text : text[..(char.IsHighSurrogate(text[max - 1]) ? max - 1 : max)];
 
     [GeneratedRegex(@"^[^@\s]+@[^@\s]+\.[^@\s]+$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex EmailShape();
