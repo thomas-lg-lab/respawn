@@ -126,32 +126,15 @@ public sealed record GameDataOptions(int GamesPerTurn = GameDataSchedule.GamesPe
 /// <summary>The questions on their way, in this process, and when each store's games could last not be
 /// asked about: one at a time per store, and not again before <see cref="GameDataSchedule.RetryAfter"/>.
 /// A restart forgets it, and asks once more.</summary>
-public sealed class GameDataGate
+public sealed class GameDataGate : StoreGate
 {
-    private readonly HashSet<string> _running = [];
     private readonly Dictionary<string, (DateTimeOffset At, int Unreadable)> _failed = [];
-
-    public bool TryEnter(string store)
-    {
-        lock (_running)
-        {
-            return _running.Add(store);
-        }
-    }
-
-    public void Leave(string store)
-    {
-        lock (_running)
-        {
-            _running.Remove(store);
-        }
-    }
 
     /// <summary>When the database could last not be read about this store's games, while that has not
     /// been followed by a turn that went through.</summary>
-    public DateTimeOffset? FailedAt(string store)
+    public override DateTimeOffset? FailedAt(string store)
     {
-        lock (_running)
+        lock (_failed)
         {
             return _failed.TryGetValue(store, out var failed) ? failed.At : null;
         }
@@ -162,7 +145,7 @@ public sealed class GameDataGate
     /// failure was of another kind.</summary>
     public int Failed(string store, DateTimeOffset at, bool unreadable)
     {
-        lock (_running)
+        lock (_failed)
         {
             var count = unreadable ? _failed.GetValueOrDefault(store).Unreadable + 1 : 0;
             _failed[store] = (at, count);
@@ -173,7 +156,7 @@ public sealed class GameDataGate
     /// <summary>Says the games that kept failing were set aside: the count starts again.</summary>
     public void SetAside(string store)
     {
-        lock (_running)
+        lock (_failed)
         {
             if (_failed.TryGetValue(store, out var failed))
             {
@@ -184,7 +167,7 @@ public sealed class GameDataGate
 
     public void Succeeded(string store)
     {
-        lock (_running)
+        lock (_failed)
         {
             _failed.Remove(store);
         }

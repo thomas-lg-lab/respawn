@@ -12,6 +12,7 @@ public sealed class LibraryService(
     ILibraryStore library,
     IEnumerable<ILibrarySource> sources,
     IGameDataSource gameData,
+    IEnumerable<IAccountGate> gates,
     TimeProvider clock) : ILibraryService
 {
     /// <summary>How far ahead of this clock a source's may be. A reading dated later than that is a
@@ -45,16 +46,24 @@ public sealed class LibraryService(
     public async Task<IReadOnlyList<LinkedAccount>> GetLinkedAccountsAsync(Guid ownerId, CancellationToken ct) =>
         [.. (await linkedAccounts.ListAsync(ownerId, ct)).OrderBy(account => account.LinkedAt).ThenBy(account => account.Id)];
 
-    public Task UnlinkAccountAsync(Guid ownerId, Guid linkedAccountId, CancellationToken ct) =>
-        unitOfWork.RunAsync(
+    public async Task UnlinkAccountAsync(Guid ownerId, Guid linkedAccountId, CancellationToken ct)
+    {
+        var unlinked = await unitOfWork.RunAsync(
             async () =>
             {
                 // Under the lock a reading takes: a reading on its way ends first, or finds no account.
                 var account = await linkedAccounts.OwnedAsync(ownerId, linkedAccountId, ct);
                 await linkedAccounts.RemoveAsync(account.Id, ct);
-                return true;
+                return account.Id;
             },
             ct);
+
+        // Nothing is remembered of an account gone: when it was tried, what its store answered.
+        foreach (var gate in gates)
+        {
+            gate.ForgetAccount(unlinked);
+        }
+    }
 
     public Task<Guid> RecordLibraryAsync(Guid linkedAccountId, LibraryReading reading, CancellationToken ct)
     {

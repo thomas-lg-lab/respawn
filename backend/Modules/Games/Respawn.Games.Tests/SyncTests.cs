@@ -209,8 +209,8 @@ public sealed class SyncTests
         var account = await LinkAsync(app, browser);
 
         // A sync of that account is on its way.
-        var gate = app.Services.GetRequiredService<SyncGate>();
-        Assert.True(gate.TryEnter(account));
+        var turn = app.Services.GetRequiredService<SyncGate>().TryTake(account);
+        Assert.NotNull(turn);
 
         Assert.Equal(
             (HttpStatusCode.Conflict, "sync_in_progress"),
@@ -219,7 +219,7 @@ public sealed class SyncTests
         Assert.Empty(steam.Requests);
 
         // Once it has ended, the turn that follows makes the reading.
-        gate.Leave(account);
+        turn.Dispose();
         Assert.Equal(1, await TurnAsync(app));
     }
 
@@ -739,7 +739,7 @@ public sealed class SyncTests
         // Whoever was waiting gets no answer, the log no error, and the account is free again.
         await Assert.ThrowsAnyAsync<Exception>(() => request);
         Assert.DoesNotContain("unhandled error", app.Logs.Text, StringComparison.Ordinal);
-        Assert.True(gate.TryEnter(account));
+        Assert.NotNull(gate.TryTake(account));
     }
 
     [Fact]
@@ -760,6 +760,36 @@ public sealed class SyncTests
         var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
         Assert.Equal((0, 0, 0), (await db.SyncRuns.CountAsync(), await db.RawSnapshots.CountAsync(), await db.LinkedAccounts.CountAsync()));
         Assert.Empty(await DueAsync(app));
+    }
+
+    [Fact]
+    public async Task Unlinking_forgets_what_the_gates_remember_of_the_account()
+    {
+        var (steam, clock) = (new FakeSteam(), new TestClock());
+        await using var app = await StartAsync(steam, clock);
+        using var browser = app.Browser();
+        var account = await LinkAsync(app, browser);
+        var (syncs, reviews, covers) = (
+            app.Services.GetRequiredService<SyncGate>(),
+            app.Services.GetRequiredService<YearInReviewGate>(),
+            app.Services.GetRequiredService<CoverGate>());
+
+        // Tried by each schedule, and two answers of the store that named none of its games.
+        var now = clock.GetUtcNow();
+        syncs.Tried((account, SyncTrigger.Manual), now);
+        syncs.Tried((account, SyncTrigger.Scheduled), now);
+        reviews.Tried(account, now);
+        covers.Tried(account, now);
+        covers.Empty(account);
+        covers.Empty(account);
+
+        Assert.Equal(HttpStatusCode.NoContent, await browser.DeleteAsync($"/api/v1/linked-accounts/{account}").StatusAsync());
+
+        Assert.Null(syncs.TriedAt((account, SyncTrigger.Manual)));
+        Assert.Null(syncs.TriedAt((account, SyncTrigger.Scheduled)));
+        Assert.Null(reviews.TriedAt(account));
+        Assert.Null(covers.TriedAt(account));
+        Assert.Equal(1, covers.Empty(account));
     }
 
     [Fact]
