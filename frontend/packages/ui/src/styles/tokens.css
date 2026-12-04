@@ -31,6 +31,10 @@
   --rs-on-accent: #141a05;
   --rs-accent-text: light-dark(#3d6200, #c6f24e);
   --rs-focus: light-dark(#3d6200, #c6f24e);
+  /* An arcade key's edge, under an accent key; on a light ground it outlines the key too, which
+     the accent alone does not stand out from (1.1:1). */
+  --rs-accent-edge: light-dark(#5a7a0a, #6e8f12);
+  --rs-accent-outline: light-dark(#5a7a0a, #c6f24e);
 
   /* Colour: warnings. */
   --rs-warn: light-dark(#7a4300, #ffb454);
@@ -106,6 +110,8 @@
   --rs-radius-row: 14px;
   --rs-radius-field: 12px;
   --rs-radius-thumb: 6px;
+  --rs-radius-line: 10px; /* a line of a table that opens, like the records' */
+  --rs-radius-key: 5px; /* an arcade key */
 
   /* Size. */
   --rs-size-touch: 2.75rem; /* 44px, the smallest touch target */
@@ -113,6 +119,7 @@
   --rs-size-row: 3rem; /* 48px, a list row */
   --rs-size-icon: 1.125rem; /* 18px, with a 2px stroke */
   --rs-size-avatar: 2.25rem; /* 36px */
+  --rs-size-key: 2.25rem; /* 36px, an arcade key under a pointer */
   --rs-segment-gap: 3px;
   --rs-segment-height: 10px;
 

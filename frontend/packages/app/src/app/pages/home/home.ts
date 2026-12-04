@@ -3,6 +3,8 @@ import {
   Component,
   DOCUMENT,
   ElementRef,
+  Injector,
+  afterNextRender,
   computed,
   inject,
   linkedSignal,
@@ -17,6 +19,8 @@ import {
   type LibraryGame,
   LibraryQueries,
   LinkedAccountQueries,
+  type NextGame,
+  NextGameQueries,
   STEAM_LINK_OUTCOME,
   answeredAt,
   readAt,
@@ -27,6 +31,7 @@ import { Banner, Button, Placeholder, Skeleton } from '@respawn/ui';
 import { QueryFailure } from '@app/components/query-failure/query-failure';
 import { injectMutation, injectQuery } from '@tanstack/angular-query';
 import { formatMoment } from '@app/format/format';
+import { type AsideTrouble, namesStoreTags, proposalView, tagNames } from '@app/games/next-game';
 import { timeTiles } from '@app/games/time-tiles';
 import { LanguageSetting } from '@app/i18n/language';
 import { focusScreen } from '@app/layout/screen-focus';
@@ -36,6 +41,7 @@ import { Backlog, hasBacklog } from './components/backlog';
 import { Figures } from './components/figures';
 import { FirstSync } from './components/first-sync';
 import { MaybeFinishedBlock } from './components/maybe-finished';
+import { NextGameBlock, type NextGameState } from './components/next-game';
 import { NoAccount } from './components/no-account';
 import { PlayedRecently } from './components/played-recently';
 import { RandomPicks } from './components/random-picks';
@@ -104,6 +110,7 @@ type View = 'loading' | 'unavailable' | SyncView;
     Figures,
     FirstSync,
     MaybeFinishedBlock,
+    NextGameBlock,
     NoAccount,
     PlayedRecently,
     RandomPicks,
@@ -118,12 +125,14 @@ type View = 'loading' | 'unavailable' | SyncView;
 })
 export class Home {
   private readonly library = inject(LibraryQueries);
+  private readonly nextGameQueries = inject(NextGameQueries);
   private readonly gameQueries = inject(GameQueries);
   private readonly linked = inject(LinkedAccountQueries);
   private readonly language = inject(LanguageSetting);
   private readonly router = inject(Router);
   private readonly document = inject(DOCUMENT);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly injector = inject(Injector);
 
   /** The control a "sync now" was asked from: the focus comes back to it once its refusal is put away. */
   private asker: HTMLElement | null = null;
@@ -191,6 +200,188 @@ export class Home {
     ...this.library.maybeFinished(),
     enabled: this.view() === 'ready',
   }));
+
+  /**
+   * The games proposed to play next, the first ones, asked with the rest. Not being able to tell
+   * is not worth a word here: the block is just not drawn.
+   */
+  protected readonly nextGames = injectQuery(() => ({
+    ...this.nextGameQueries.nextGames('home'),
+    enabled: this.view() === 'ready',
+  }));
+
+  /** The names of the stores' tags, asked once a proposal says one of them. */
+  private readonly storeTags = injectQuery(() => ({
+    ...this.library.storeTags(),
+    enabled: namesStoreTags(this.nextGames.data()?.games ?? []),
+  }));
+
+  /**
+   * The games set aside on this visit, which leave the proposals at once while the others keep
+   * their place, and the last one, while the block offers to take it back.
+   */
+  private readonly setAsideHere = signal<{ ids: ReadonlySet<string>; last: NextGame | null }>({
+    ids: new Set(),
+    last: null,
+  });
+  private readonly settingAside = injectMutation(() => this.nextGameQueries.setGameAside());
+  /** Setting a game aside, or taking it back, went wrong: the block says how. */
+  protected readonly asideTrouble = signal<AsideTrouble | null>(null);
+  /** A game taken back waits for the proposals read again to hold it. */
+  private readonly takingBack = signal(false);
+  /** Every game read was set aside, and the next ones are being read. */
+  private readonly readingMore = signal(false);
+  /** An answer about a game set aside is on its way, or the proposals it needs: the keys wait. */
+  protected readonly asideWaiting = computed(
+    () => this.settingAside.isPending() || this.takingBack(),
+  );
+
+  /** Whether the block can be drawn: the proposals are read, and the names of their tags. */
+  protected readonly nextGamesTold = computed(
+    () =>
+      this.nextGames.data() !== undefined &&
+      (!namesStoreTags(this.nextGames.data()?.games ?? []) || this.storeTags.data() !== undefined),
+  );
+
+  /** The proposals as the block draws them, without the ones set aside on this visit. */
+  protected readonly proposals = computed(() => {
+    const names = tagNames(this.storeTags.data());
+    const hidden = this.setAsideHere().ids;
+    return (this.nextGames.data()?.games ?? [])
+      .filter((next) => !hidden.has(next.game.game_id))
+      .map((next) => proposalView(next, names, this.language.current()));
+  });
+
+  protected readonly nextGameState = computed<NextGameState>(() => {
+    if (this.proposals().length) return 'games';
+    const told = this.nextGames.data();
+    // Every game read was set aside, and more are proposed: they are being read, or could not be.
+    if (told && told.total > told.games.length) {
+      return this.readingMore() || this.nextGames.isFetching() ? 'reading' : 'unread';
+    }
+    const neverAny = told?.total === 0 && told.set_aside === 0;
+    return neverAny && this.setAsideHere().ids.size === 0 ? 'first' : 'aside';
+  });
+
+  /** The name of the game just set aside, while it can be taken back; `undefined` for none. */
+  protected readonly setAsideName = computed(() => {
+    const last = this.setAsideHere().last;
+    return last ? last.game.name : undefined;
+  });
+
+  /**
+   * Sets the game shown aside: it leaves the block, and the next one takes its place. With none
+   * left, the key leaves too: the focus goes to the line that takes the game back.
+   */
+  protected setAside(id: string): void {
+    const next = this.nextGames.data()?.games.find((each) => each.game.game_id === id);
+    if (!next || this.asideWaiting()) return;
+    this.asideTrouble.set(null);
+    this.settingAside.mutate(
+      { id, aside: true },
+      {
+        onSuccess: () => {
+          this.setAsideHere.update(({ ids }) => ({ ids: new Set(ids).add(id), last: next }));
+          // Every game read was set aside, and more are proposed: the next ones are read.
+          const told = this.nextGames.data();
+          if (!this.proposals().length && told && told.total > told.games.length) {
+            void this.readMore();
+          }
+          this.focusBlock('[data-set-aside]', '[data-undo-button]');
+        },
+        onError: () => this.asideTrouble.set('refused'),
+      },
+    );
+  }
+
+  /**
+   * Reads the next proposals once every game read was set aside. The block waits meanwhile, says
+   * so if they cannot be read, and offers to read them again: asked from that button, which
+   * leaves, the focus goes to what takes its place.
+   */
+  protected async readMore(handOn = false): Promise<void> {
+    if (this.readingMore()) return;
+    this.readingMore.set(true);
+    await this.nextGames.refetch();
+    this.readingMore.set(false);
+    if (handOn) {
+      this.focusBlock(
+        '[data-set-aside]',
+        '[data-retry-more]',
+        '[data-undo-button]',
+        '[data-to-records]',
+      );
+    }
+  }
+
+  /**
+   * Takes back the last game set aside: it comes back to its place, or, when the proposals were
+   * read again since and left it out, they are read once more to hold it.
+   */
+  protected undoSetAside(): void {
+    const last = this.setAsideHere().last;
+    if (!last || this.asideWaiting()) return;
+    this.asideTrouble.set(null);
+    const id = last.game.game_id;
+    this.takingBack.set(true);
+    this.settingAside.mutate(
+      { id, aside: false },
+      {
+        onSuccess: () => void this.tookBack(id),
+        onError: () => {
+          this.takingBack.set(false);
+          this.asideTrouble.set('refused');
+        },
+      },
+    );
+  }
+
+  /**
+   * A game set aside was taken back: read again first if need be, the line that said so staying
+   * until then, then shown again. The line leaves with its button: the focus goes to the key that
+   * sets the game shown aside, or, with no game shown, to the way to the records. Read again too
+   * when a read is on its way, which may have been answered before the game was taken back; a
+   * read that fails keeps the line, and says that the game is back but not shown: pressed again,
+   * it reads them once more. Read again past the first proposals, it is not shown here: the block
+   * says it is further down, and the focus goes to the way to the records.
+   */
+  private async tookBack(id: string): Promise<void> {
+    const holds = (games: readonly NextGame[]) => games.some((each) => each.game.game_id === id);
+    let held = holds(this.nextGames.data()?.games ?? []);
+    if (!held || this.nextGames.isFetching()) {
+      const answer = await this.nextGames.refetch();
+      if (answer.isError) {
+        this.takingBack.set(false);
+        this.asideTrouble.set('unread');
+        return;
+      }
+      held = holds(answer.data?.games ?? []);
+    }
+    this.takingBack.set(false);
+    this.setAsideHere.update(({ ids }) => ({
+      ids: new Set([...ids].filter((each) => each !== id)),
+      last: null,
+    }));
+    if (held) this.focusBlock('[data-set-aside]', '[data-to-records]');
+    else {
+      this.asideTrouble.set('below');
+      this.focusBlock('[data-to-records]');
+    }
+  }
+
+  /** Puts the focus on the first control of the block these find, once it is drawn again. */
+  private focusBlock(...selectors: string[]): void {
+    afterNextRender(
+      () => {
+        const block = this.host.querySelector('[data-next-game]');
+        const found = selectors
+          .map((selector) => block?.querySelector<HTMLElement>(selector))
+          .find((each) => each);
+        found?.focus();
+      },
+      { injector: this.injector },
+    );
+  }
 
   /** The whole years to draw, and those counted only in part, left out. */
   protected readonly years = computed(() => {

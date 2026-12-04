@@ -1,0 +1,62 @@
+<div [attr.data-row]="proposal().id" *transloco="let t">
+  @let game = proposal();
+  <button
+    type="button"
+    class="group grid min-h-13 w-full grid-cols-[2.125rem_minmax(0,1fr)_auto] items-center gap-3.5 border-t border-line px-2 py-1 text-start transition-colors duration-hover hover:bg-surface-2 aria-expanded:rounded-t-line aria-expanded:border-transparent aria-expanded:bg-surface-2 wide:grid-cols-[2.75rem_minmax(0,1fr)_auto] wide:px-3"
+    data-row-button
+    [attr.aria-expanded]="open()"
+    (click)="toggled.emit()"
+  >
+    <!-- The open row's rank behind the prompt of a terminal's line. -->
+    <span
+      rsLabel
+      class="text-muted! tabular-nums group-aria-expanded:before:me-0.5 group-aria-expanded:before:text-accent-text group-aria-expanded:before:content-['>']"
+      data-rank
+    >
+      {{ rankShown() }}
+    </span>
+    <span class="flex min-w-0 flex-wrap items-baseline gap-x-2.5">
+      <span class="font-semibold" data-name>{{ game.name ?? t('game.unnamed') }}</span>
+      @if (game.kind === 'paused') {
+        <span rsLabel data-resume>{{ t('next.resume') }}</span>
+      }
+    </span>
+    <span rsLabel class="tabular-nums" data-score>
+      <span class="sr-only">{{ t('next.score') }}</span>
+      {{ game.score }}
+    </span>
+  </button>
+  @if (open()) {
+    <div
+      class="grid grid-cols-[3.75rem_minmax(0,1fr)] items-start gap-3.5 rounded-b-line bg-surface-2 px-3 pt-2 pb-6 wide:grid-cols-[4.5rem_minmax(0,1fr)_auto] wide:gap-6 wide:ps-17.5 wide:pe-5"
+      data-detail
+    >
+      <rs-cover class="rounded-thumb" aria-hidden="true" [hue]="game.hue" [src]="game.cover" />
+      <rs-proposal-reason [proposal]="game" />
+      <div
+        class="col-span-full flex items-center justify-stretch gap-3 wide:col-span-1 wide:justify-end wide:gap-3.5 wide:self-end"
+      >
+        <button
+          rsButton
+          variant="key"
+          type="button"
+          class="flex-1 wide:flex-none"
+          data-set-aside
+          [attr.aria-disabled]="waiting() || null"
+          (click)="aside()"
+        >
+          {{ t('next.aside') }}
+        </button>
+        <a
+          rsButton
+          variant="key-primary"
+          class="flex-1 wide:flex-none"
+          data-to-game
+          [rsGameLink]="game.id"
+          from="next"
+          >{{ t('next.go') }}</a
+        >
+      </div>
+    </div>
+  }
+</div>

@@ -171,9 +171,9 @@ export class GameQueries {
 
   /**
    * Says a game is a favourite, its "coup de cœur", or takes it back. It adds no game to the
-   * maybe finished and takes none off: the answer is written where the game is shown, and
-   * nothing is asked again. With `since`, a favourite an earlier read gave is put back with its
-   * date.
+   * maybe finished and takes none off: the answer is written where the game is shown. The next
+   * games are asked again: a favourite weighs in the taste they are scored against. With
+   * `since`, a favourite an earlier read gave is put back with its date.
    */
   setFavourite() {
     return mutationOptions({
@@ -183,7 +183,10 @@ export class GameQueries {
           'favourite',
           favourite ? (since ? { since } : null) : TAKEN_BACK,
         ),
-      onSuccess: (standing, { id }) => this.standingWritten(id, standing),
+      onSuccess: (standing, { id }) => {
+        this.standingWritten(id, standing);
+        this.proposalsChanged();
+      },
     });
   }
 
@@ -223,11 +226,24 @@ export class GameQueries {
   /**
    * What the account says of a game changed, and with it what may be finished: written where
    * the game is shown, and the games that may be finished, which it may add or take off, are
-   * asked again. The deck reads its own list (`deckKey`), left as it is.
+   * asked again, and so are the next games, which it may add or take off too. The deck reads its
+   * own list (`deckKey`), left as it is.
    */
   private async standingChanged(id: string, standing: GameStanding): Promise<void> {
     this.standingWritten(id, standing);
+    this.proposalsChanged();
     await this.client.invalidateQueries({ queryKey: libraryKeys.maybeFinished, exact: true });
+  }
+
+  /**
+   * The taste the next games are scored against, or which games are candidates, changed: they
+   * are asked again, and so are the games set aside, which lists candidates only. The answer
+   * waits for neither: the server works the proposals out anew, and a key that waited for it
+   * would wait for nothing it shows.
+   */
+  private proposalsChanged(): void {
+    void this.client.invalidateQueries({ queryKey: libraryKeys.nextGames });
+    void this.client.invalidateQueries({ queryKey: libraryKeys.setAside, exact: true });
   }
 
   /**

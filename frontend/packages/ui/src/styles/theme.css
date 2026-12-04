@@ -56,6 +56,8 @@
   --radius-row: var(--rs-radius-row);
   --radius-field: var(--rs-radius-field);
   --radius-thumb: var(--rs-radius-thumb);
+  --radius-line: var(--rs-radius-line);
+  --radius-key: var(--rs-radius-key);
 
   /* Type styles are the `type-*` utilities below, which set the whole style at once. */
   --text-*: initial;

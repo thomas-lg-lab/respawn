@@ -3,9 +3,11 @@ import { Component, ElementRef, effect, inject, input, isDevMode } from '@angula
 /**
  * `primary` is the one filled action of a screen, `outlined` every other, `icon` a round
  * button that holds an icon and nothing else, `row` one line of a list of actions (a menu):
- * as wide as the list, its words at the start, and no outline of its own.
+ * as wide as the list, its words at the start, and no outline of its own. `key` and
+ * `key-primary` are arcade keys, in the label's face with a hard edge that sinks when pressed:
+ * the actions of a game proposed to play, `key-primary` the one that goes to it.
  */
-export type ButtonVariant = 'primary' | 'outlined' | 'icon' | 'row';
+export type ButtonVariant = 'primary' | 'outlined' | 'icon' | 'row' | 'key' | 'key-primary';
 
 /**
  * `pill` everywhere but in a form, where a button is a `field`: as wide and as round as the

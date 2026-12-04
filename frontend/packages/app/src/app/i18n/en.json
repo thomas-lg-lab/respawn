@@ -191,7 +191,8 @@
     "label": "Main navigation",
     "home": "Home",
     "library": "Library",
-    "time": "Time"
+    "time": "Time",
+    "next": "Next game"
   },
   "steamLink": {
     "linked": "Your Steam account is linked.",
@@ -641,6 +642,66 @@
       "go": "Confirm, one by one"
     },
     "favourite": "Favourite"
+  },
+  "next": {
+    "title": "Next game",
+    "kicker": "High scores",
+    "loading": "Loading the proposals…",
+    "block": {
+      "title": "Next game",
+      "all": "All the records"
+    },
+    "meta": {
+      "never": "Never launched · {{ length }}",
+      "neverAlone": "Never launched · length unknown",
+      "to_play": "To play · {{ length }}",
+      "to_playAlone": "To play · length unknown",
+      "paused": "To resume · {{ played }} of {{ length }}",
+      "pausedAlone": "To resume · {{ played }} played"
+    },
+    "like": {
+      "game": "{{ name }} ({{ time }})",
+      "one": "Like {{ first }}.",
+      "two": "Like {{ first }} and {{ second }}."
+    },
+    "features": "What weighs most in this choice",
+    "aside": "Set aside",
+    "go": "See the game",
+    "undo": {
+      "text": "{{ name }} is set aside for 30 days.",
+      "do": "Undo"
+    },
+    "refused": "Your choice was not saved. Try again.",
+    "unread": "The game is back, but the proposals could not be read again. Try again.",
+    "below": "The game is back among the proposals, further down: all the records show it.",
+    "previous": "Previous proposal",
+    "next": "Next proposal",
+    "others": "The other proposals",
+    "resume": "To resume",
+    "score": "Score:",
+    "more": "Show more",
+    "time": {
+      "label": "The time you have",
+      "all": "Any length",
+      "short": "An evening",
+      "weeks": "A few weeks",
+      "resume": "To resume"
+    },
+    "empty": {
+      "firstTitle": "Insert coin",
+      "first": "Play for a few hours: respawn learns your taste from what you play, then proposes your next game here. If you have played already, your games' tags may not be read yet.",
+      "asideTitle": "Nothing left to propose",
+      "aside": "You have set everything aside for now. These games may be proposed again in 30 days, or right away from the records page.",
+      "asideHere": "You have set everything aside for now. These games may be proposed again in 30 days, or right away below.",
+      "unread": "The next proposals could not be read.",
+      "noneTitle": "No record",
+      "none": "No game to propose for that much time."
+    },
+    "setAside": {
+      "title": "Set aside",
+      "until": "May come back on {{ date }}",
+      "back": "Put back"
+    }
   },
   "notFound": {
     "label": "Not found",
