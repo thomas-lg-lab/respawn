@@ -9,11 +9,13 @@ using Respawn.Accounts.Infrastructure.Persistence;
 namespace Respawn.Accounts.Infrastructure.Identity;
 
 /// <summary>Accounts through ASP.NET Core Identity: its UserManager hashes and verifies passwords,
-/// counts failed sign-ins and locks the account. This class only decides in which order to ask, and
+/// counts failed sign-ins and locks the account (a failure through its lockout store, saved here in one
+/// statement, as Identity would count it). This class only decides in which order to ask, and
 /// that a password is hashed or verified in its turn and outside any transaction: with Identity's own
 /// hasher and validators, asked directly where its UserManager would hash with the transaction open.</summary>
 internal sealed class IdentityUserDirectory(
     UserManager<AppUser> users,
+    IUserStore<AppUser> store,
     IPasswordHasher<AppUser> hasher,
     IPasswordTurns turns,
     AccountsDbContext db,
@@ -119,6 +121,21 @@ internal sealed class IdentityUserDirectory(
         // id that is nobody's, so that an e-mail nobody has is refused as an account's is.
         var id = verified.AccountId ?? Guid.Empty;
 
+        // A refusal's commit does not wait for the write-ahead log to reach the disk. Without this, a
+        // refusal that writes (the row lock of an account that exists, the failed-attempt count) waits
+        // for a flush that an e-mail nobody has skips: its transaction has an id, but PostgreSQL commits
+        // a transaction that wrote nothing else without waiting, whatever this setting says. That wait
+        // would tell who has an account. The first statement, whatever the answer will be, so every
+        // sign-in sends it; a sign-in that succeeds asks for the flush again below. The price is the
+        // lockout's: a crash loses the failed attempts of its last fraction of a second, so an attacker
+        // able to crash the database again and again would be given a few more guesses each time.
+        if (db.Database.CurrentTransaction is null)
+        {
+            throw new InvalidOperationException("a sign-in is judged inside its transaction, and its commit waits for no flush");
+        }
+
+        await db.Database.ExecuteSqlRawAsync("SET LOCAL synchronous_commit = off", ct);
+
         // The row is locked until the transaction ends: sign-ins to one account are counted one by one,
         // so parallel attempts cannot all be judged against the same failed-attempt count. Locked as an
         // update that leaves the key alone, which is what follows: a row that only refers to the account
@@ -131,6 +148,7 @@ internal sealed class IdentityUserDirectory(
 
         if (user is null || verified.AccountId is null)
         {
+            await CountNothingAsync(ct);
             return default;
         }
 
@@ -147,14 +165,19 @@ internal sealed class IdentityUserDirectory(
         // faster than a wrong password.
         if (await users.IsLockedOutAsync(user))
         {
+            await CountNothingAsync(ct);
             return default;
         }
 
         if (!verified.Valid)
         {
-            await users.AccessFailedAsync(user);
+            await CountFailureAsync(user, ct);
             return default;
         }
+
+        // The account is signed in: its session is kept only once it reached the disk. Its time tells
+        // nothing a refusal's could: the password was the right one.
+        await db.Database.ExecuteSqlRawAsync("SET LOCAL synchronous_commit = on", ct);
 
         if (user.AccessFailedCount != 0)
         {
@@ -196,6 +219,44 @@ internal sealed class IdentityUserDirectory(
             // The sign-in is made: the older hash stays, and the next sign-in replaces it.
             logger.LogWarning("the older hash of an account could not be replaced: {Reason}", ex.Message);
         }
+    }
+
+    /// <summary>A wrong password counted as UserManager.AccessFailedAsync counts it, through Identity's
+    /// lockout store, but written as one UPDATE of the row: Identity's own save validates the user
+    /// first (two queries) and wraps its UPDATE in a savepoint, a millisecond that an e-mail nobody has
+    /// would not take, and that would tell who has an account until it locks. The row is locked, so no
+    /// stamp needs comparing.</summary>
+    private async Task CountFailureAsync(AppUser user, CancellationToken ct)
+    {
+        var lockout = store as IUserLockoutStore<AppUser>
+            ?? throw new InvalidOperationException("Identity's store keeps no lockout");
+        if (await lockout.IncrementAccessFailedCountAsync(user, ct) >= users.Options.Lockout.MaxFailedAccessAttempts)
+        {
+            await lockout.SetLockoutEndDateAsync(user, clock.GetUtcNow().Add(users.Options.Lockout.DefaultLockoutTimeSpan), ct);
+            await lockout.ResetAccessFailedCountAsync(user, ct);
+        }
+
+        await WriteCountAsync(user.Id, user.AccessFailedCount, user.LockoutEnd, ct);
+        db.Entry(user).State = EntityState.Unchanged; // written already, never saved again
+    }
+
+    /// <summary>What a refusal that counts nothing sends in place of the count: the same UPDATE, of an
+    /// id that is nobody's, so that every refusal sends the same statements through the same code.</summary>
+    private Task CountNothingAsync(CancellationToken ct) => WriteCountAsync(Guid.Empty, 0, null, ct);
+
+    /// <summary>The count and the lock's end, with a new stamp as Identity's save would give it: a copy
+    /// of the account read before is told it is stale.</summary>
+    private Task<int> WriteCountAsync(Guid id, int failed, DateTimeOffset? lockoutEnd, CancellationToken ct)
+    {
+        var stamp = Guid.NewGuid().ToString();
+        return db.Users
+            .Where(u => u.Id == id)
+            .ExecuteUpdateAsync(
+                set => set
+                    .SetProperty(u => u.AccessFailedCount, failed)
+                    .SetProperty(u => u.LockoutEnd, lockoutEnd)
+                    .SetProperty(u => u.ConcurrencyStamp, stamp),
+                ct);
     }
 
     private static Hashed Own(HashedPassword password) =>
