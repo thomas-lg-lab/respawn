@@ -34,7 +34,7 @@
               [proposal]="view"
               [rank]="line.rank"
               [open]="openId() === id"
-              [waiting]="settingAside.isPending()"
+              [waiting]="asideWaiting()"
               (toggled)="toggle(id)"
               (setAside)="setGameAside(id)"
             />
@@ -51,7 +51,7 @@
             <button
               type="button"
               class="min-h-touch font-semibold text-accent-text underline underline-offset-4"
-              [attr.aria-disabled]="settingAside.isPending() || null"
+              [attr.aria-disabled]="asideWaiting() || null"
               (click)="undo()"
             >
               {{ t('next.undo.do') }}

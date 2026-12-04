@@ -1,12 +1,4 @@
-import {
-  Component,
-  ElementRef,
-  computed,
-  input,
-  linkedSignal,
-  output,
-  viewChild,
-} from '@angular/core';
+import { Component, computed, input, linkedSignal, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { LucideChevronLeft, LucideChevronRight } from '@lucide/angular';
@@ -57,13 +49,6 @@ export class NextGameBlock {
   readonly setAside = output<string>();
   readonly undo = output<void>();
 
-  private readonly asideKey = viewChild<string, ElementRef<HTMLElement>>('asideKey', {
-    read: ElementRef,
-  });
-  private readonly recordsLink = viewChild<string, ElementRef<HTMLElement>>('recordsLink', {
-    read: ElementRef,
-  });
-
   /**
    * The proposal shown in large, by its place in the row. A game set aside leaves the row and
    * the next one takes its place; past the end, the last one is shown.
@@ -87,15 +72,8 @@ export class NextGameBlock {
     if (shown && !this.waiting()) this.setAside.emit(shown.id);
   }
 
+  /** The screen takes the game back, and hands the focus on once the line has left. */
   protected undone(): void {
     if (!this.waiting()) this.undo.emit();
-  }
-
-  /**
-   * Once a game set aside is taken back, the line leaves with its button: the focus goes to the
-   * key that sets the game shown aside, or, with no game shown, to the way to the records.
-   */
-  takeFocusBack(): void {
-    (this.asideKey() ?? this.recordsLink())?.nativeElement.focus();
   }
 }

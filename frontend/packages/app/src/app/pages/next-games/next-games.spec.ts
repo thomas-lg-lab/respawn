@@ -252,12 +252,42 @@ describe('Next games', () => {
     const undone = await server.request(aside(first.game_id));
     undone.flush(null, { status: 204, statusText: '' });
     await server.answer(SET_ASIDE, NONE_ASIDE);
+    // While the proposals are read again, the line stays and its button waits.
+    await vi.waitFor(() =>
+      expect(
+        screen
+          .querySelector(`[data-undo="${first.game_id}"] button`)
+          ?.getAttribute('aria-disabled'),
+      ).toBe('true'),
+    );
     await server.answer(part(), proposals([proposed.games[0]!, ...without.games], { total: 4 }));
     await harness.fixture.whenStable();
 
     expect(screen.querySelector('[data-undo]')).toBeNull();
     expect(names(screen)).toEqual(['Hollow Knight', 'Celeste', 'Hades', 'Tunic']);
     expect(document.activeElement).toBe(rowButton(screen, 0));
+  });
+
+  it('offers to take a game back when the table was read again while it was set aside', async () => {
+    const first = Array.from({ length: 10 }, (_, at) => proposal(`Game ${at + 1}`));
+    const setAsideOne = first[0]!.game;
+    const { harness, server, screen } = await open(proposals(first, { total: 12 }));
+
+    screen.querySelector<HTMLButtonElement>('[data-detail] [data-set-aside]')!.click();
+    const put = await server.request(aside(setAsideOne.game_id));
+    // More are asked for before the answer: they come without the game set aside.
+    screen.querySelector<HTMLButtonElement>('[data-more]')!.click();
+    const rest = [...first.slice(1), proposal('Game 11')];
+    await server.answer(part('', 20), proposals(rest, { total: 11, limit: 20 }));
+    put.flush(null, { status: 204, statusText: '' });
+    await server.answer(SET_ASIDE, NONE_ASIDE);
+    await harness.fixture.whenStable();
+
+    expect(screen.querySelector('[data-table] > *')?.getAttribute('data-undo')).toBe(
+      setAsideOne.game_id,
+    );
+    expect(expanded(screen)[0]).toBe('true');
+    expect(names(screen)[0]).toBe('Game 2');
   });
 
   it('puts the focus on the one before when the last game set aside is put back', async () => {

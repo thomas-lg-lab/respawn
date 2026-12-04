@@ -1230,6 +1230,12 @@ describe('Home', () => {
 
       screen.querySelector<HTMLButtonElement>('[data-undo-button]')!.click();
       await server.answer(aside(second.game.game_id), null, 204);
+      // While the proposals are read again, the line stays and its button waits.
+      await vi.waitFor(() =>
+        expect(screen.querySelector('[data-undo-button]')?.getAttribute('aria-disabled')).toBe(
+          'true',
+        ),
+      );
       await server.answer(NEXT_GAMES, proposals([second, third], { total: 2 }));
       await harness.fixture.whenStable();
 

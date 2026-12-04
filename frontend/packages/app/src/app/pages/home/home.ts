@@ -9,7 +9,6 @@ import {
   inject,
   linkedSignal,
   signal,
-  viewChild,
 } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { TranslocoDirective } from '@jsverse/transloco';
@@ -134,7 +133,6 @@ export class Home {
   private readonly document = inject(DOCUMENT);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly injector = inject(Injector);
-  private readonly nextGameBlock = viewChild(NextGameBlock);
 
   /** The control a "sync now" was asked from: the focus comes back to it once its refusal is put away. */
   private asker: HTMLElement | null = null;
@@ -226,9 +224,15 @@ export class Home {
     ids: new Set(),
     last: null,
   });
-  protected readonly settingAside = injectMutation(() => this.nextGameQueries.setGameAside());
+  private readonly settingAside = injectMutation(() => this.nextGameQueries.setGameAside());
   /** Setting a game aside, or taking it back, was refused: the block says so. */
   protected readonly asideRefused = signal(false);
+  /** A game taken back waits for the proposals read again to hold it. */
+  private readonly takingBack = signal(false);
+  /** An answer about a game set aside is on its way, or the proposals it needs: the keys wait. */
+  protected readonly asideWaiting = computed(
+    () => this.settingAside.isPending() || this.takingBack(),
+  );
 
   /** Whether the block can be drawn: the proposals are read, and the names of their tags. */
   protected readonly nextGamesTold = computed(
@@ -262,7 +266,7 @@ export class Home {
   /** Sets the game shown aside: it leaves the block, and the next one takes its place. */
   protected setAside(id: string): void {
     const next = this.nextGames.data()?.games.find((each) => each.game.game_id === id);
-    if (!next || this.settingAside.isPending()) return;
+    if (!next || this.asideWaiting()) return;
     this.asideRefused.set(false);
     this.settingAside.mutate(
       { id, aside: true },
@@ -282,32 +286,47 @@ export class Home {
 
   /**
    * Takes back the last game set aside: it comes back to its place, or, when the proposals were
-   * read again since and left it out, they are read once more to hold it. The line that said so
-   * leaves, and the block hands its focus on once it is drawn again.
+   * read again since and left it out, they are read once more to hold it.
    */
   protected undoSetAside(): void {
     const last = this.setAsideHere().last;
-    if (!last || this.settingAside.isPending()) return;
+    if (!last || this.asideWaiting()) return;
     this.asideRefused.set(false);
     const id = last.game.game_id;
+    this.takingBack.set(true);
     this.settingAside.mutate(
       { id, aside: false },
       {
         onSuccess: () => void this.tookBack(id),
-        onError: () => this.asideRefused.set(true),
+        onError: () => {
+          this.takingBack.set(false);
+          this.asideRefused.set(true);
+        },
       },
     );
   }
 
-  /** A game set aside was taken back: shown again, read again first if need be, then focused. */
+  /**
+   * A game set aside was taken back: read again first if need be, the line that said so staying
+   * until then, then shown again. The line leaves with its button: the focus goes to the key that
+   * sets the game shown aside, or, with no game shown, to the way to the records.
+   */
   private async tookBack(id: string): Promise<void> {
+    const read = this.nextGames.data()?.games ?? [];
+    if (!read.some((each) => each.game.game_id === id)) await this.nextGames.refetch();
+    this.takingBack.set(false);
     this.setAsideHere.update(({ ids }) => ({
       ids: new Set([...ids].filter((each) => each !== id)),
       last: null,
     }));
-    const read = this.nextGames.data()?.games ?? [];
-    if (!read.some((each) => each.game.game_id === id)) await this.nextGames.refetch();
-    afterNextRender(() => this.nextGameBlock()?.takeFocusBack(), { injector: this.injector });
+    afterNextRender(
+      () => {
+        const block = this.host.querySelector('[data-next-game]');
+        const key = block?.querySelector<HTMLElement>('[data-set-aside]');
+        (key ?? block?.querySelector<HTMLElement>('[data-to-records]'))?.focus();
+      },
+      { injector: this.injector },
+    );
   }
 
   /** The whole years to draw, and those counted only in part, left out. */

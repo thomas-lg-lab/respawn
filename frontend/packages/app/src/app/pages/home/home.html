@@ -92,7 +92,7 @@
           [proposals]="proposals()"
           [state]="nextGameState()"
           [setAsideName]="setAsideName()"
-          [waiting]="settingAside.isPending()"
+          [waiting]="asideWaiting()"
           [refused]="asideRefused()"
           (setAside)="setAside($event)"
           (undo)="undoSetAside()"

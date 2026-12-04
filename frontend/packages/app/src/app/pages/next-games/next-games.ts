@@ -109,10 +109,16 @@ export class NextGames {
   /** The games set aside, at the foot of the page. */
   protected readonly setAside = injectQuery(() => this.queries.setAside());
 
-  protected readonly settingAside = injectMutation(() => this.queries.setGameAside());
+  private readonly settingAside = injectMutation(() => this.queries.setGameAside());
   protected readonly puttingBack = injectMutation(() => this.queries.putBack());
   /** Setting a game aside, taking it back or putting it back was refused: the page says so. */
   protected readonly refused = signal(false);
+  /** A game taken back waits for the proposals read again to hold it. */
+  private readonly takingBack = signal(false);
+  /** An answer about a game set aside is on its way, or the proposals it needs: the keys wait. */
+  protected readonly asideWaiting = computed(
+    () => this.settingAside.isPending() || this.takingBack(),
+  );
 
   /**
    * The games set aside on this visit, which leave the table while the others keep their place,
@@ -221,20 +227,21 @@ export class NextGames {
    * next line opens.
    */
   protected setGameAside(id: string): void {
-    if (this.settingAside.isPending()) return;
+    if (this.asideWaiting()) return;
+    // The game and its place as the key was pressed: the table may be read again meanwhile.
+    const pressed = this.placeOf(id);
+    if (!pressed) return;
     this.refused.set(false);
     this.settingAside.mutate(
       { id, aside: true },
       {
         onSuccess: () => {
-          const lines = this.lines().filter((line) => line.kind === 'game');
-          const at = lines.findIndex((line) => line.next.game.game_id === id);
-          const line = lines[at];
-          if (!line) return;
-          const after = lines[at + 1];
+          const { next, at } = this.placeOf(id) ?? pressed;
+          const games = this.lines().filter((line) => line.kind === 'game');
+          const after = games.filter((line) => line.next.game.game_id !== id)[at];
           this.setAsideHere.update(({ ids }) => ({
             ids: new Set(ids).add(id),
-            last: { next: line.next, at },
+            last: { next, at },
           }));
           this.opened.set(after ? after.next.game.game_id : null);
           this.focus(`[data-undo="${id}"] button`);
@@ -250,20 +257,34 @@ export class NextGames {
    */
   protected undo(): void {
     const id = this.setAsideHere().last?.next.game.game_id;
-    if (!id || this.settingAside.isPending()) return;
+    if (!id || this.asideWaiting()) return;
     this.refused.set(false);
+    this.takingBack.set(true);
     this.settingAside.mutate(
       { id, aside: false },
       {
         onSuccess: () => void this.tookBack(id),
-        onError: () => this.refused.set(true),
+        onError: () => {
+          this.takingBack.set(false);
+          this.refused.set(true);
+        },
       },
     );
   }
 
+  /** The game shown on a line of the table, and its place among the games shown. */
+  private placeOf(id: string): LastSetAside | null {
+    const games = this.lines().filter((line) => line.kind === 'game');
+    const at = games.findIndex((line) => line.next.game.game_id === id);
+    const line = games[at];
+    return line ? { next: line.next, at } : null;
+  }
+
+  /** A game set aside was taken back: read again first if need be, its line staying until then. */
   private async tookBack(id: string): Promise<void> {
     const read = this.nextGames.data()?.games ?? [];
     if (!read.some((each) => each.game.game_id === id)) await this.nextGames.refetch();
+    this.takingBack.set(false);
     this.setAsideHere.update(({ ids }) => ({
       ids: new Set([...ids].filter((each) => each !== id)),
       last: null,
