@@ -1091,8 +1091,8 @@ public sealed class SyncTests
 
     /// <summary>A commit whose answer is lost while the server is still making it, once <see cref="Next"/>
     /// is called: the unit of work is told the id of another transaction, which holds the catalogue's
-    /// lock and ends, committed,
-    /// once the app asks about the lost answer and waits for it, as the commit under way would.</summary>
+    /// lock and ends, committed, once the app asks about the lost answer and waits for it, as the
+    /// commit under way would.</summary>
     private sealed class CommitUnderWay(string url) : DbCommandInterceptor, IDbTransactionInterceptor
     {
         /// <summary>Takes the catalogue's advisory lock (7306) as the unit of work does, and says the id

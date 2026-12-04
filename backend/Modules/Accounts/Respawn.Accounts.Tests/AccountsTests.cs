@@ -493,23 +493,23 @@ public sealed class AccountsTests
         TestDatabase.Run($"UPDATE accounts.users SET password_hash = '{old}'");
         var hashes = hasher.Hashed;
 
-        // A wrong password leaves it there, and costs a hash all the same, which is thrown away: a right
-        // password refused because attempts sent with it locked the account meanwhile is not told from
-        // the wrong ones by a slower refusal.
+        // A wrong password leaves it there and hashes nothing: a refusal never pays for the new hash.
         Assert.Equal(HttpStatusCode.Unauthorized, await browser.LoginAsync("first@example.org", "wrong password").StatusAsync());
-        Assert.Equal((old, hashes + 1), ((await OnlyUserAsync(app)).PasswordHash, hasher.Hashed));
+        Assert.Equal((old, hashes), ((await OnlyUserAsync(app)).PasswordHash, hasher.Hashed));
 
-        // While the account is locked, the right one is refused and the old hash kept, at the cost of a
-        // wrong one and of a guess at an account not locked: each pays its hash.
+        // Nor does the right one while the account is locked: refused, at the cost of a wrong one. So a
+        // right password refused because attempts sent with it locked the account meanwhile is not told
+        // from the wrong ones by a slower refusal.
         TestDatabase.Run("UPDATE accounts.users SET lockout_end = now() + interval '1 hour'");
         Assert.Equal(HttpStatusCode.Unauthorized, await browser.LoginAsync("first@example.org", TestApp.Password).StatusAsync());
         Assert.Equal(HttpStatusCode.Unauthorized, await browser.LoginAsync("first@example.org", "wrong password").StatusAsync());
-        Assert.Equal((old, hashes + 3), ((await OnlyUserAsync(app)).PasswordHash, hasher.Hashed));
+        Assert.Equal((old, hashes), ((await OnlyUserAsync(app)).PasswordHash, hasher.Hashed));
         TestDatabase.Run("UPDATE accounts.users SET lockout_end = NULL, access_failed_count = 0");
 
-        // Two sign-ins that prove the password, sent together: both verified against the old hash,
-        // one replaces it before the other reaches its transaction, and both are let in. Together
-        // needs a turn for each.
+        // Two sign-ins that prove the password, sent together: both verified against the old hash and
+        // both let in. The first let in replaces it once its transaction is committed; the other either
+        // came in before, and finds it replaced when it would replace it, or after, and is verified
+        // again against the new one: one hash or two, and one replacement. Together needs a turn for each.
         Assert.True(PasswordTurns.AtOnce >= 2);
         using var second = app.Browser();
         hasher.Hold();
@@ -530,11 +530,14 @@ public sealed class AccountsTests
         Assert.All(await Task.WhenAll(signIns), signIn => Assert.Equal(HttpStatusCode.OK, signIn.StatusCode));
         var replaced = await OnlyUserAsync(app);
         Assert.NotEqual(old, replaced.PasswordHash);
+        Assert.False(PasswordHash.ArgonPasswordNeedsRehash(replaced.PasswordHash!, PasswordHash.StrengthArgon.Interactive));
         Assert.Equal(0, replaced.AccessFailedCount);
+        Assert.InRange(hasher.Hashed - hashes, 1, 2);
 
-        // And the new one is the password's, of today's kind: it is kept.
+        // And the new one is the password's, of today's kind: it is kept, and nothing is hashed again.
+        var before = hasher.Hashed;
         Assert.Equal(HttpStatusCode.OK, await browser.LoginAsync("first@example.org", TestApp.Password).StatusAsync());
-        Assert.Equal((replaced.PasswordHash, hashes + 5), ((await OnlyUserAsync(app)).PasswordHash, hasher.Hashed));
+        Assert.Equal((replaced.PasswordHash, before), ((await OnlyUserAsync(app)).PasswordHash, hasher.Hashed));
     }
 
     [Fact]
