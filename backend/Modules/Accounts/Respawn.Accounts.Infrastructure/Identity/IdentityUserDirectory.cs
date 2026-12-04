@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 using Respawn.Accounts;
 using Respawn.Accounts.Ports;
@@ -16,7 +17,8 @@ internal sealed class IdentityUserDirectory(
     IPasswordHasher<AppUser> hasher,
     IPasswordTurns turns,
     AccountsDbContext db,
-    TimeProvider clock) : IUserDirectory
+    TimeProvider clock,
+    ILogger<IdentityUserDirectory> logger) : IUserDirectory
 {
     public Task<bool> AnyAsync(CancellationToken ct) => db.Users.AnyAsync(ct);
 
@@ -91,23 +93,19 @@ internal sealed class IdentityUserDirectory(
                 if (user?.PasswordHash is not { } kept)
                 {
                     _ = hasher.VerifyHashedPassword(user!, Argon2PasswordHasher.DummyHash, password);
-                    return Task.FromResult<PasswordCheck>(new Verified(accountId: null, hash: null, valid: false, rehashed: null));
+                    return Task.FromResult<PasswordCheck>(new Verified(accountId: null, hash: null, valid: false, upgrade: false));
                 }
 
-                // A hash of an older kind is replaced once the password is known to be the right one:
-                // hashed here, in the same turn, and kept by the sign-in's transaction. The password is
-                // hashed whether it is right or wrong, and the hash of a wrong one thrown away: attempts
-                // sent together may lock the account before this one reaches its transaction, and the
-                // right password, refused then, must not be told from the wrong ones by a slower
-                // refusal. What is paid depends on the hash kept, never on the password nor on whether
-                // the account is locked, which a locked account's refusal, as fast as a wrong password's,
-                // must not tell either. (An account with such a hash still costs more than an e-mail
-                // nobody has, as it did before: the cost of its older hash, until it is replaced.)
+                // Only verified here, right or wrong, locked or not: a hash of an older kind is replaced
+                // once the sign-in is let in (UpgradePasswordAsync), so a refusal never pays for it. A
+                // right password refused because attempts sent with it locked the account meanwhile is
+                // refused in the time of a wrong one.
                 var result = hasher.VerifyHashedPassword(user, kept, password);
-                var hashed = Argon2PasswordHasher.OfAnotherKind(kept) ? hasher.HashPassword(user, password) : null;
-                var rehashed = result != PasswordVerificationResult.Failed ? hashed : null;
-                return Task.FromResult<PasswordCheck>(
-                    new Verified(user.Id, kept, result != PasswordVerificationResult.Failed, rehashed));
+                return Task.FromResult<PasswordCheck>(new Verified(
+                    user.Id,
+                    kept,
+                    result != PasswordVerificationResult.Failed,
+                    upgrade: result == PasswordVerificationResult.SuccessRehashNeeded));
             },
             ct);
     }
@@ -158,24 +156,46 @@ internal sealed class IdentityUserDirectory(
             return default;
         }
 
-        // The password is the same, so the stamp is left as it is, where Identity's own sign-in would
-        // have changed it: nothing that was true of the account is less so.
-        if (verified.Rehashed is not null)
-        {
-            user.PasswordHash = verified.Rehashed;
-            var kept = await users.UpdateAsync(user);
-            if (!kept.Succeeded)
-            {
-                throw new InvalidOperationException("the new hash was refused: " + string.Join(", ", kept.Errors.Select(e => e.Code)));
-            }
-        }
-
         if (user.AccessFailedCount != 0)
         {
             await users.ResetAccessFailedCountAsync(user);
         }
 
         return new Authentication(ToAccount(user), VerifyAgain: false);
+    }
+
+    public async Task UpgradePasswordAsync(PasswordCheck check, string password, CancellationToken ct)
+    {
+        var verified = check as Verified
+            ?? throw new ArgumentException("a password is verified by this directory, and by nothing else", nameof(check));
+        if (!verified.Valid || !verified.Upgrade || verified.AccountId is not { } id)
+        {
+            return;
+        }
+
+        RequireNoTransaction();
+        try
+        {
+            var hashed = await turns.RunAsync(() => Task.FromResult(hasher.HashPassword(new AppUser { Id = id }, password)), ct);
+
+            // Kept only over the hash that was verified: a password changed meanwhile, or a sign-in sent
+            // with this one that replaced it first, is left alone. The password is the same, so the
+            // security stamp is too, where Identity's own sign-in would have changed it: nothing that
+            // was true of the account is less so. The concurrency stamp changes, as Identity's update
+            // would change it.
+            await db.Users
+                .Where(u => u.Id == id && u.PasswordHash == verified.Hash)
+                .ExecuteUpdateAsync(
+                    set => set
+                        .SetProperty(u => u.PasswordHash, hashed)
+                        .SetProperty(u => u.ConcurrencyStamp, Guid.NewGuid().ToString()),
+                    ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // The sign-in is made: the older hash stays, and the next sign-in replaces it.
+            logger.LogWarning("the older hash of an account could not be replaced: {Reason}", ex.Message);
+        }
     }
 
     private static Hashed Own(HashedPassword password) =>
@@ -233,9 +253,9 @@ internal sealed class IdentityUserDirectory(
     private static Account? ToAccount(AppUser? user) => user?.ToAccount();
 
     /// <summary>What verifying said: the account the e-mail is the one of when it has a password, the
-    /// hash it kept when its password was read, whether the password was the right one, and the
-    /// password hashed as passwords are today when the hash kept is of an older kind.</summary>
-    private sealed class Verified(Guid? accountId, string? hash, bool valid, string? rehashed) : PasswordCheck
+    /// hash it kept when its password was read, whether the password was the right one, and whether that
+    /// hash is of an older kind, to replace once the sign-in is let in.</summary>
+    private sealed class Verified(Guid? accountId, string? hash, bool valid, bool upgrade) : PasswordCheck
     {
         public Guid? AccountId { get; } = accountId;
 
@@ -243,7 +263,7 @@ internal sealed class IdentityUserDirectory(
 
         public bool Valid { get; } = valid;
 
-        public string? Rehashed { get; } = rehashed;
+        public bool Upgrade { get; } = upgrade;
     }
 
     private sealed class Hashed(string hash) : HashedPassword

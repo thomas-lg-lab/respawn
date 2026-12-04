@@ -68,6 +68,13 @@ public interface IUserDirectory
     /// it is to be verified again, before another transaction.</summary>
     Task<Authentication> AuthenticateAsync(PasswordCheck check, CancellationToken ct);
 
+    /// <summary>Once a sign-in is let in and its transaction committed: replaces a hash of an older kind
+    /// with the password hashed as passwords are today, unless the account keeps another hash by then.
+    /// Paid only by a sign-in that succeeded, which its answer tells anyway: a refusal costs the same
+    /// whatever the password and whether the account is locked. Asked outside any transaction; never
+    /// throws for what it could not write, which the next sign-in tries again.</summary>
+    Task UpgradePasswordAsync(PasswordCheck check, string password, CancellationToken ct);
+
     Task LinkExternalIdentityAsync(Guid accountId, string issuer, string subject, CancellationToken ct);
 
     /// <summary>The issuers of the identities linked to the account, each once.</summary>

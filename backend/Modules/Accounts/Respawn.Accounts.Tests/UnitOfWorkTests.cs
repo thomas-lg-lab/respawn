@@ -80,8 +80,8 @@ public sealed class UnitOfWorkTests
 
     /// <summary>A commit whose answer is lost while the server is still making it, once <see cref="Next"/>
     /// is called: the unit of work is told the id of another transaction, which holds the lock that id
-    /// names and ends, committed,
-    /// once the app asks about the lost answer and waits for it, as the commit under way would.</summary>
+    /// names and ends, committed, once the app asks about the lost answer and waits for it, as the
+    /// commit under way would.</summary>
     private sealed class CommitUnderWay(string url) : DbCommandInterceptor, IDbTransactionInterceptor
     {
         /// <summary>Takes the lock its own id names, as an attempt of the unit of work does, and says the id.</summary>

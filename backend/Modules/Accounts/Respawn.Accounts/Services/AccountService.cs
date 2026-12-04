@@ -94,6 +94,7 @@ public sealed partial class AccountService(
                 ct);
             if (signedIn is not null)
             {
+                await users.UpgradePasswordAsync(check, password, ct);
                 return signedIn;
             }
 
