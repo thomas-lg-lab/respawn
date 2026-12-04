@@ -2,9 +2,14 @@ import { Component, input, output } from '@angular/core';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { Button, Label } from '@respawn/ui';
 
+/** How many rows were made, so that each caption has an id of its own. */
+let created = 0;
+
 /**
  * A game set aside on this visit, left in its place on the records page: its rank, its name
- * struck, until when it is set aside, and the button that takes it back.
+ * struck, until when it is set aside, and the button that takes it back. That button takes the
+ * focus once the game is set aside, and is described by the line saying until when, which a
+ * screen reader reads with its name.
  */
 @Component({
   selector: 'rs-aside-row',
@@ -21,6 +26,8 @@ export class AsideRow {
   readonly waiting = input(false);
 
   readonly undone = output<void>();
+
+  protected readonly untilId = `rs-aside-row-${++created}-until`;
 
   /** The rank as an arcade table writes it: "01". */
   protected rankShown(): string {

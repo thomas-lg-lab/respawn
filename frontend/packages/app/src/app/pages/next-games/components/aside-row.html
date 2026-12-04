@@ -6,7 +6,7 @@
   <span rsLabel class="text-muted! tabular-nums" data-rank>{{ rankShown() }}</span>
   <span class="flex min-w-0 flex-wrap items-baseline gap-x-2.5">
     <s class="text-muted">{{ shown }}</s>
-    <span class="type-caption text-muted" data-until>{{
+    <span class="type-caption text-muted" data-until [id]="untilId">{{
       until() ? t('next.undo.until', { date: until() }) : t('next.undo.line')
     }}</span>
   </span>
@@ -14,6 +14,7 @@
     rsButton
     type="button"
     [aria-label]="t('next.undo.named', { name: shown })"
+    [attr.aria-describedby]="untilId"
     [attr.aria-disabled]="waiting() || null"
     (click)="undo()"
   >
