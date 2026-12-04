@@ -27,11 +27,11 @@ import {
   type TimeChoice,
   namesStoreTags,
   proposalView,
+  setAsideViews,
   tagNames,
   timeChoice,
   timeFilter,
 } from '@app/games/next-game';
-import { formatDate } from '@app/format/format';
 import { LanguageSetting } from '@app/i18n/language';
 import { focusScreen } from '@app/layout/screen-focus';
 import { AsideRow } from './components/aside-row';
@@ -100,7 +100,6 @@ export class NextGames {
   private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
-  protected readonly currentLanguage = this.language.current;
   protected readonly choices = TIME_CHOICES;
 
   /** The time chip, as the address says it: kept there, so the way back finds it again. */
@@ -150,16 +149,15 @@ export class NextGames {
     placed: ReadonlyMap<string, Placed>;
   }>({ ids: new Set(), placed: new Map() });
 
+  /** The games set aside, as the list below the table and the lines left in it draw them. */
+  protected readonly asideViews = computed(() =>
+    setAsideViews(this.setAside.data()?.games ?? [], this.language.current()),
+  );
+
   /** When each game set aside may come back, by game. */
-  protected readonly untils = computed(() => {
-    const language = this.language.current();
-    return new Map(
-      (this.setAside.data()?.games ?? []).map((each) => [
-        each.game.game_id,
-        formatDate(each.until, language),
-      ]),
-    );
-  });
+  protected readonly untils = computed(
+    () => new Map(this.asideViews().map((each) => [each.id, each.until])),
+  );
 
   /** Whether the table can be drawn: the proposals are read, and the names of their tags. */
   protected readonly told = computed(

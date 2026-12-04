@@ -1,9 +1,8 @@
-import { Component, computed, input, output } from '@angular/core';
+import { Component, input, output } from '@angular/core';
 import { TranslocoDirective } from '@jsverse/transloco';
-import type { SetAsideGame } from '@respawn/data';
 import { Button } from '@respawn/ui';
-import { formatDate } from '@app/format/format';
 import { GameLink } from '@app/games/game-link';
+import type { SetAsideView } from '@app/games/next-game';
 
 /**
  * The games set aside from the proposals, at the foot of the records page: each with the day it
@@ -15,20 +14,11 @@ import { GameLink } from '@app/games/game-link';
   templateUrl: './set-aside-list.html',
 })
 export class SetAsideList {
-  readonly games = input.required<readonly SetAsideGame[]>();
-  readonly language = input.required<string>();
+  readonly games = input.required<readonly SetAsideView[]>();
   /** An answer is on its way: the buttons wait. */
   readonly waiting = input(false);
 
   readonly putBack = output<string>();
-
-  protected readonly rows = computed(() =>
-    this.games().map((each) => ({
-      id: each.game.game_id,
-      name: each.game.name,
-      until: formatDate(each.until, this.language()),
-    })),
-  );
 
   protected back(id: string): void {
     if (!this.waiting()) this.putBack.emit(id);

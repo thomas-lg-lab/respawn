@@ -98,11 +98,10 @@
     </rs-placeholder>
   }
 
-  @if (setAside.data()?.games?.length) {
+  @if (asideViews().length) {
     <rs-set-aside-list
       class="mt-4"
-      [games]="setAside.data()?.games ?? []"
-      [language]="currentLanguage()"
+      [games]="asideViews()"
       [waiting]="puttingBack.isPending()"
       (putBack)="putBack($event)"
     />
