@@ -187,16 +187,27 @@ internal sealed class FakeIssuer
 
         // A value written as it is in the payload: what a serializer would never write, such as the escape
         // of half of a two-part character alone.
-        var payload = JsonSerializer.Serialize(claims.ToDictionary(
-            claim => claim.Key, claim => claim.Value is JsonText ? $"json-text-{claim.Key}" : claim.Value));
-        foreach (var (claim, value) in claims)
+        using var buffer = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(buffer))
         {
-            if (value is JsonText text)
+            writer.WriteStartObject();
+            foreach (var (claim, value) in claims)
             {
-                payload = payload.Replace($"\"json-text-{claim}\"", text.Json, StringComparison.Ordinal);
+                writer.WritePropertyName(claim);
+                if (value is JsonText text)
+                {
+                    writer.WriteRawValue(text.Json, skipInputValidation: true);
+                }
+                else
+                {
+                    JsonSerializer.Serialize(writer, value);
+                }
             }
+
+            writer.WriteEndObject();
         }
 
+        var payload = Encoding.UTF8.GetString(buffer.ToArray());
         return credentials is null ? handler.CreateToken(payload) : handler.CreateToken(payload, credentials);
     }
 

@@ -9,23 +9,25 @@ namespace Respawn.Accounts.Api;
 /// <summary>
 /// What the module does on a schedule rather than at each sign-in (<see cref="IAccountService.KeepUpAsync"/>):
 /// every period, the expired sessions are deleted and every account is put back in the default group.
-/// The app runs as one replica.
+/// Until a turn ends (the first one after the start, or the next one after a turn that failed or was
+/// skipped), they come soon rather than a period apart. The app runs as one replica.
 ///
 /// Nothing here can stop the app: a turn that fails says so and the next one tries again. A trouble
 /// that lasts (no database yet) is said once, when it starts or changes, and once more when it is over.
-/// A turn made while another caller is connecting to the database is skipped in silence; one that finds
-/// the connection still under way a whole period later says so.
+/// A turn made while another caller is connecting to the database is skipped in silence; the next one,
+/// which comes soon, says so if the connection is still under way.
 /// </summary>
 internal sealed class AccountsUpkeep(IServiceScopeFactory scopes, TimeProvider clock, ILogger<AccountsUpkeep> logger)
     : BackgroundService
 {
-    /// <summary>How often, once the first turn is made.</summary>
+    /// <summary>How often, once a turn ended.</summary>
     public static readonly TimeSpan Period = TimeSpan.FromHours(1);
 
-    /// <summary>When the first turn comes after the app started: soon, as the Games schedules' first look,
-    /// so that an app restarted more often than every period still makes its turns; not at once, which
-    /// would race the first request to open and migrate the database.</summary>
-    public static readonly TimeSpan FirstTurn = TimeSpan.FromMinutes(5);
+    /// <summary>When the next turn comes while none has ended: after the start, as the Games schedules'
+    /// first look, so that an app restarted more often than every period still makes its turns, and
+    /// after a turn that failed or was skipped, so that one is not put off a whole period. Not at once,
+    /// which would race the first request to open and migrate the database.</summary>
+    public static readonly TimeSpan Soon = TimeSpan.FromMinutes(5);
 
     /// <summary>Why the last turn failed, to say it once and not at every turn.</summary>
     private string? _lastFailure;
@@ -35,17 +37,13 @@ internal sealed class AccountsUpkeep(IServiceScopeFactory scopes, TimeProvider c
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using var timer = new PeriodicTimer(FirstTurn, clock);
+        using var timer = new PeriodicTimer(Soon, clock);
         try
         {
             while (await timer.WaitForNextTickAsync(stoppingToken))
             {
-                if (timer.Period != Period)
-                {
-                    timer.Period = Period;
-                }
-
-                await TurnAsync(stoppingToken);
+                // Counted from the turn's end.
+                timer.Period = await TurnAsync(stoppingToken) ? Period : Soon;
             }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)

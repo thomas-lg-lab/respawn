@@ -72,13 +72,31 @@ public sealed class UpkeepTests
         // Asked for a first turn a few minutes after the start, not an hour: an app restarted more often
         // than that still makes its turns.
         var timer = await timers.Created;
-        Assert.Equal(AccountsUpkeep.FirstTurn, timer.Due);
-        Assert.True(AccountsUpkeep.FirstTurn < AccountsUpkeep.Period);
+        Assert.Equal(AccountsUpkeep.Soon, timer.Due);
+        Assert.True(AccountsUpkeep.Soon < AccountsUpkeep.Period);
 
-        // Once it came, the next ones are a period apart.
+        // Once one ended, the next ones are a period apart.
         timer.Fire();
         await timer.Changed.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
         Assert.Equal((AccountsUpkeep.Period, AccountsUpkeep.Period), (timer.Due, timer.Every));
+        await upkeep.StopAsync(TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task A_turn_that_did_not_end_is_tried_again_soon_not_a_period_later()
+    {
+        await using var app = TestApp.Offline();
+        var timers = new HandTimers();
+        using var upkeep = new AccountsUpkeep(
+            app.Services.GetRequiredService<IServiceScopeFactory>(), timers, NullLogger<AccountsUpkeep>.Instance);
+        await upkeep.StartAsync(TestContext.Current.CancellationToken);
+
+        // No database: the first turn fails, and an app restarted within the hour would otherwise never
+        // see one end.
+        var timer = await timers.Created;
+        timer.Fire();
+        await timer.Changed.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+        Assert.Equal((AccountsUpkeep.Soon, AccountsUpkeep.Soon), (timer.Due, timer.Every));
         await upkeep.StopAsync(TestContext.Current.CancellationToken);
     }
 

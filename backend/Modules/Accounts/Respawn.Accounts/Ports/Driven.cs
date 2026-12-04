@@ -6,7 +6,9 @@ public interface IUnitOfWork
 {
     /// <summary>Runs the work in one transaction, committed when it returns and rolled back when it
     /// throws. The work may run again from the start when the connection is lost on the way: it must
-    /// only touch the database.</summary>
+    /// only touch the database. A run inside another joins its transaction: it is committed and rolled
+    /// back with it, and when it throws the outer run is rolled back too, even if it goes on. It may ask
+    /// for the registrations' lock only when the outer run took it.</summary>
     /// <param name="serialiseRegistrations">One registration at a time until the transaction ends, so
     /// two simultaneous first registrations cannot both pass the check and become administrator.</param>
     /// <param name="work">What the transaction holds.</param>
