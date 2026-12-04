@@ -70,7 +70,8 @@ EXPOSE 8080
 # serves, not that the database is there. An orchestrator with probes of its own (a cluster) ignores this.
 # The Host it sends is the first of AllowedHosts, a wildcard made a name: with AllowedHosts set, the host
 # filtering refuses any other with a 400 before /healthz runs.
-# The port is ASPNETCORE_HTTP_PORTS' first, the way the README says to move it; ASPNETCORE_URLS is not read.
+# The port is ASPNETCORE_HTTP_PORTS' first, the only way the README gives to move it: ASPNETCORE_URLS, --urls or
+# Kestrel's endpoints are not read.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
     CMD ["bash", "-c", "port=${ASPNETCORE_HTTP_PORTS%%[;,]*}; host=${AllowedHosts%%;*}; host=${host:-localhost}; host=${host/#\\*/health}; exec 3<>/dev/tcp/127.0.0.1/${port:-8080} && printf 'GET /healthz HTTP/1.0\\r\\nHost: %s\\r\\n\\r\\n' \"$host\" >&3 && read -r -t 4 status <&3 && [[ $status == HTTP/1.?' 200 '* ]]"]
 

@@ -85,9 +85,6 @@ internal sealed class IdentityUserDirectory(
         var normalized = users.NormalizeEmail(email);
         var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.NormalizedEmail == normalized, ct);
 
-        // Locked as it was read, by Identity's own rule, which reads what was read and nothing else.
-        var locked = user is not null && await users.IsLockedOutAsync(user);
-
         return await turns.RunAsync(
             () =>
             {
@@ -102,10 +99,12 @@ internal sealed class IdentityUserDirectory(
                 // hashed whether it is right or wrong, and the hash of a wrong one thrown away: attempts
                 // sent together may lock the account before this one reaches its transaction, and the
                 // right password, refused then, must not be told from the wrong ones by a slower
-                // refusal. What is paid depends on the hash kept, never on the password. Not for an
-                // account that is locked as it was read: it is refused whatever the password.
+                // refusal. What is paid depends on the hash kept, never on the password nor on whether
+                // the account is locked, which a locked account's refusal, as fast as a wrong password's,
+                // must not tell either. (An account with such a hash still costs more than an e-mail
+                // nobody has, as it did before: the cost of its older hash, until it is replaced.)
                 var result = hasher.VerifyHashedPassword(user, kept, password);
-                var hashed = !locked && Argon2PasswordHasher.OfAnotherKind(kept) ? hasher.HashPassword(user, password) : null;
+                var hashed = Argon2PasswordHasher.OfAnotherKind(kept) ? hasher.HashPassword(user, password) : null;
                 var rehashed = result != PasswordVerificationResult.Failed ? hashed : null;
                 return Task.FromResult<PasswordCheck>(
                     new Verified(user.Id, kept, result != PasswordVerificationResult.Failed, rehashed));

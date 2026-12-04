@@ -429,12 +429,12 @@ public sealed class AccountsTests
         Assert.Equal(HttpStatusCode.Unauthorized, await browser.LoginAsync("first@example.org", "wrong password").StatusAsync());
         Assert.Equal((old, hashes + 1), ((await OnlyUserAsync(app)).PasswordHash, hasher.Hashed));
 
-        // While the account is locked, the right one is refused at the cost of a wrong one: neither is
-        // hashed.
+        // While the account is locked, the right one is refused and the old hash kept, at the cost of a
+        // wrong one and of a guess at an account not locked: each pays its hash.
         TestDatabase.Run("UPDATE accounts.users SET lockout_end = now() + interval '1 hour'");
         Assert.Equal(HttpStatusCode.Unauthorized, await browser.LoginAsync("first@example.org", TestApp.Password).StatusAsync());
         Assert.Equal(HttpStatusCode.Unauthorized, await browser.LoginAsync("first@example.org", "wrong password").StatusAsync());
-        Assert.Equal((old, hashes + 1), ((await OnlyUserAsync(app)).PasswordHash, hasher.Hashed));
+        Assert.Equal((old, hashes + 3), ((await OnlyUserAsync(app)).PasswordHash, hasher.Hashed));
         TestDatabase.Run("UPDATE accounts.users SET lockout_end = NULL, access_failed_count = 0");
 
         // Two sign-ins that prove the password, sent together: both verified against the old hash,
@@ -464,7 +464,7 @@ public sealed class AccountsTests
 
         // And the new one is the password's, of today's kind: it is kept.
         Assert.Equal(HttpStatusCode.OK, await browser.LoginAsync("first@example.org", TestApp.Password).StatusAsync());
-        Assert.Equal((replaced.PasswordHash, hashes + 3), ((await OnlyUserAsync(app)).PasswordHash, hasher.Hashed));
+        Assert.Equal((replaced.PasswordHash, hashes + 5), ((await OnlyUserAsync(app)).PasswordHash, hasher.Hashed));
     }
 
     [Fact]

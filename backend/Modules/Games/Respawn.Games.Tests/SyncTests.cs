@@ -1158,8 +1158,14 @@ public sealed class SyncTests
             {
                 using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
                 await _asked.Task.WaitAsync(deadline.Token);
+
+                // Watched from a connection of its own, out of any transaction: each look is a new
+                // snapshot of the server's activity, and the question is told from any other statement
+                // that waits behind this transaction meanwhile.
+                await using var watch = TestDatabase.Open(url);
                 await using var waiting = new NpgsqlCommand(
-                    "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE pg_backend_pid() = ANY (pg_blocking_pids(pid)))", _other, _underWay);
+                    "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE query LIKE '%pg_xact_status(%' AND @holder = ANY (pg_blocking_pids(pid)))", watch);
+                waiting.Parameters.Add(new NpgsqlParameter<int>("holder", _other!.ProcessID));
                 while (!(bool)(await waiting.ExecuteScalarAsync(deadline.Token))!)
                 {
                     await Task.Delay(TimeSpan.FromMilliseconds(10), deadline.Token);
