@@ -65,6 +65,11 @@ and where your time went.
   end, and a favourite, the games you loved. The games whose time reached their usual length come one card at a time, to say finished, not yet
   or never ending with a swipe, a button or a key; "not yet" keeps a game away until it is played half as
   long again.
+- **What to play next**, each proposal explained: the games never launched, set to play or left paused,
+  scored against a taste drawn from your hours, your statuses and your favourites, each with the games
+  you played it is like and what weighs most in its score. One on the home with the others under it, all
+  of them on their own page by the time you have (an evening, a few weeks, a game to resume); a game you
+  don't want now is set aside for 30 days, and can be put back at any time.
 - **The library** as covers or as a list, each browser keeping its own choice, searched, filtered (launched,
   recent, never launched), narrowed by genre, theme, Steam's tags, length and status (the tags Steam's players gave,
   in English, as IGDB's genres and themes are: "Souls-like", "Local Co-Op"; several genres, themes or tags keep the games that have
@@ -92,8 +97,7 @@ and where your time went.
 
 **Roadmap**, in order:
 
-1. **Next**: a first **next-game suggestion** on screen, explained (the API already proposes the games to play
-   next), and **sharing with a group**.
+1. **Next**: **sharing with a group**.
 2. **Searching your own backlog** by what you feel like playing, and **tokens for the public API.**
 3. **More stores.**
 
