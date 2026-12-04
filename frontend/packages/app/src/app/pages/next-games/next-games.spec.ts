@@ -302,7 +302,9 @@ describe('Next games', () => {
     const line = screen.querySelector(`[data-undo="${first.game_id}"]`);
     expect(line).not.toBeNull();
     expect(line?.querySelector('button')?.getAttribute('aria-disabled')).toBeNull();
-    expect(text(screen, '[data-refused]')).toBe('Votre choix n’a pas été enregistré. Réessayez.');
+    expect(text(screen, '[data-refused]')).toBe(
+      'Le jeu est repris, mais les propositions n’ont pas pu être relues. Réessayez.',
+    );
     expect(names(screen)).toEqual(['Celeste', 'Hades', 'Tunic']);
   });
 

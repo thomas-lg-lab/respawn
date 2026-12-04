@@ -31,7 +31,7 @@ import { Banner, Button, Placeholder, Skeleton } from '@respawn/ui';
 import { QueryFailure } from '@app/components/query-failure/query-failure';
 import { injectMutation, injectQuery } from '@tanstack/angular-query';
 import { formatMoment } from '@app/format/format';
-import { namesStoreTags, proposalView, tagNames } from '@app/games/next-game';
+import { type AsideTrouble, namesStoreTags, proposalView, tagNames } from '@app/games/next-game';
 import { timeTiles } from '@app/games/time-tiles';
 import { LanguageSetting } from '@app/i18n/language';
 import { focusScreen } from '@app/layout/screen-focus';
@@ -225,8 +225,8 @@ export class Home {
     last: null,
   });
   private readonly settingAside = injectMutation(() => this.nextGameQueries.setGameAside());
-  /** Setting a game aside, or taking it back, was refused: the block says so. */
-  protected readonly asideRefused = signal(false);
+  /** Setting a game aside, or taking it back, went wrong: the block says how. */
+  protected readonly asideTrouble = signal<AsideTrouble | null>(null);
   /** A game taken back waits for the proposals read again to hold it. */
   private readonly takingBack = signal(false);
   /** An answer about a game set aside is on its way, or the proposals it needs: the keys wait. */
@@ -267,7 +267,7 @@ export class Home {
   protected setAside(id: string): void {
     const next = this.nextGames.data()?.games.find((each) => each.game.game_id === id);
     if (!next || this.asideWaiting()) return;
-    this.asideRefused.set(false);
+    this.asideTrouble.set(null);
     this.settingAside.mutate(
       { id, aside: true },
       {
@@ -279,7 +279,7 @@ export class Home {
             void this.nextGames.refetch();
           }
         },
-        onError: () => this.asideRefused.set(true),
+        onError: () => this.asideTrouble.set('refused'),
       },
     );
   }
@@ -291,7 +291,7 @@ export class Home {
   protected undoSetAside(): void {
     const last = this.setAsideHere().last;
     if (!last || this.asideWaiting()) return;
-    this.asideRefused.set(false);
+    this.asideTrouble.set(null);
     const id = last.game.game_id;
     this.takingBack.set(true);
     this.settingAside.mutate(
@@ -300,7 +300,7 @@ export class Home {
         onSuccess: () => void this.tookBack(id),
         onError: () => {
           this.takingBack.set(false);
-          this.asideRefused.set(true);
+          this.asideTrouble.set('refused');
         },
       },
     );
@@ -311,7 +311,8 @@ export class Home {
    * until then, then shown again. The line leaves with its button: the focus goes to the key that
    * sets the game shown aside, or, with no game shown, to the way to the records. Read again too
    * when a read is on its way, which may have been answered before the game was taken back; a
-   * read that fails keeps the line, and says so: pressed again, it reads them once more.
+   * read that fails keeps the line, and says that the game is back but not shown: pressed again,
+   * it reads them once more.
    */
   private async tookBack(id: string): Promise<void> {
     const read = this.nextGames.data()?.games ?? [];
@@ -320,7 +321,7 @@ export class Home {
       const answer = await this.nextGames.refetch();
       if (answer.isError) {
         this.takingBack.set(false);
-        this.asideRefused.set(true);
+        this.asideTrouble.set('unread');
         return;
       }
     }

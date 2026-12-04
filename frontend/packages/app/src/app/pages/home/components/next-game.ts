@@ -5,7 +5,7 @@ import { LucideChevronLeft, LucideChevronRight } from '@lucide/angular';
 import { Banner, Button, Card, Cover, Label } from '@respawn/ui';
 import { ProposalReason } from '@app/components/proposal-reason/proposal-reason';
 import { GameLink } from '@app/games/game-link';
-import type { ProposalView } from '@app/games/next-game';
+import type { AsideTrouble, ProposalView } from '@app/games/next-game';
 
 /**
  * What the block has to show: games to propose, nothing yet because no game was played long
@@ -43,8 +43,8 @@ export class NextGameBlock {
   readonly setAsideName = input<string | null | undefined>(undefined);
   /** An answer is on its way: the keys wait. */
   readonly waiting = input(false);
-  /** Setting a game aside, or taking it back, was refused. */
-  readonly refused = input(false);
+  /** Setting a game aside, or taking it back, went wrong, and how; `null` for nothing. */
+  readonly trouble = input<AsideTrouble | null>(null);
 
   readonly setAside = output<string>();
   readonly undo = output<void>();

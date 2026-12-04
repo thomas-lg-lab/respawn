@@ -1294,7 +1294,7 @@ describe('Home', () => {
       expect(text(screen, '[data-undo] span')).toBe('Hollow Knight est mis de côté pour 30 jours.');
       expect(screen.querySelector('[data-undo-button]')?.getAttribute('aria-disabled')).toBeNull();
       expect(text(screen, '[data-aside-refused]')).toBe(
-        'Votre choix n’a pas été enregistré. Réessayez.',
+        'Le jeu est repris, mais les propositions n’ont pas pu être relues. Réessayez.',
       );
     });
 

@@ -20,8 +20,8 @@
     }
   </rs-pill-group>
 
-  @if (refused()) {
-    <rs-banner tone="warn" role="alert" data-refused>{{ t('next.refused') }}</rs-banner>
+  @if (trouble(); as trouble) {
+    <rs-banner tone="warn" role="alert" data-refused>{{ t('next.' + trouble) }}</rs-banner>
   }
 
   @if (told()) {

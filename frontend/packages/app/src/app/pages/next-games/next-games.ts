@@ -17,6 +17,7 @@ import { injectMutation, injectQuery, keepPreviousData } from '@tanstack/angular
 import { map } from 'rxjs';
 import { QueryFailure } from '@app/components/query-failure/query-failure';
 import {
+  type AsideTrouble,
   TIME_CHOICES,
   type TimeChoice,
   namesStoreTags,
@@ -111,8 +112,8 @@ export class NextGames {
 
   private readonly settingAside = injectMutation(() => this.queries.setGameAside());
   protected readonly puttingBack = injectMutation(() => this.queries.putBack());
-  /** Setting a game aside, taking it back or putting it back was refused: the page says so. */
-  protected readonly refused = signal(false);
+  /** Setting a game aside, taking it back or putting it back went wrong: the page says how. */
+  protected readonly trouble = signal<AsideTrouble | null>(null);
   /** A game taken back waits for the proposals read again to hold it. */
   private readonly takingBack = signal(false);
   /** An answer about a game set aside is on its way, or the proposals it needs: the keys wait. */
@@ -204,7 +205,7 @@ export class NextGames {
   });
 
   protected pickTime(choice: TimeChoice): void {
-    this.refused.set(false);
+    this.trouble.set(null);
     this.setAsideHere.update(({ ids }) => ({ ids, last: null }));
     void this.router.navigate([], {
       relativeTo: this.route,
@@ -231,7 +232,7 @@ export class NextGames {
     // The game and its place as the key was pressed: the table may be read again meanwhile.
     const pressed = this.placeOf(id);
     if (!pressed) return;
-    this.refused.set(false);
+    this.trouble.set(null);
     this.settingAside.mutate(
       { id, aside: true },
       {
@@ -246,7 +247,7 @@ export class NextGames {
           this.opened.set(after ? after.next.game.game_id : null);
           this.focus(`[data-undo="${id}"] button`);
         },
-        onError: () => this.refused.set(true),
+        onError: () => this.trouble.set('refused'),
       },
     );
   }
@@ -258,7 +259,7 @@ export class NextGames {
   protected undo(): void {
     const id = this.setAsideHere().last?.next.game.game_id;
     if (!id || this.asideWaiting()) return;
-    this.refused.set(false);
+    this.trouble.set(null);
     this.takingBack.set(true);
     this.settingAside.mutate(
       { id, aside: false },
@@ -266,7 +267,7 @@ export class NextGames {
         onSuccess: () => void this.tookBack(id),
         onError: () => {
           this.takingBack.set(false);
-          this.refused.set(true);
+          this.trouble.set('refused');
         },
       },
     );
@@ -283,8 +284,8 @@ export class NextGames {
   /**
    * A game set aside was taken back: read again first if need be, its line staying until then.
    * Read again too when a read is on its way, which may have been answered before the game was
-   * taken back; a read that fails keeps the line, and says so: pressed again, it reads them once
-   * more.
+   * taken back; a read that fails keeps the line, and says that the game is back but not shown:
+   * pressed again, it reads them once more.
    */
   private async tookBack(id: string): Promise<void> {
     const read = this.nextGames.data()?.games ?? [];
@@ -293,7 +294,7 @@ export class NextGames {
       const answer = await this.nextGames.refetch();
       if (answer.isError) {
         this.takingBack.set(false);
-        this.refused.set(true);
+        this.trouble.set('unread');
         return;
       }
     }
@@ -313,7 +314,7 @@ export class NextGames {
    */
   protected putBack(id: string): void {
     if (this.puttingBack.isPending()) return;
-    this.refused.set(false);
+    this.trouble.set(null);
     const listed = this.setAside.data()?.games ?? [];
     const at = listed.findIndex((each) => each.game.game_id === id);
     const near = [listed[at + 1], listed[at - 1]].flatMap((each) =>
@@ -327,7 +328,7 @@ export class NextGames {
         }));
         this.focus(...near);
       },
-      onError: () => this.refused.set(true),
+      onError: () => this.trouble.set('refused'),
     });
   }
 

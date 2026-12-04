@@ -125,8 +125,8 @@
       }
     }
 
-    @if (refused()) {
-      <rs-banner tone="warn" role="alert" data-aside-refused>{{ t('next.refused') }}</rs-banner>
+    @if (trouble(); as trouble) {
+      <rs-banner tone="warn" role="alert" data-aside-refused>{{ t('next.' + trouble) }}</rs-banner>
     }
     @if (setAsideName() !== undefined) {
       <div

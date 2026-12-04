@@ -58,6 +58,13 @@ export interface ProposalView {
   readonly score: string;
 }
 
+/**
+ * What went wrong with a game set aside or taken back, as the screens say it: the answer was
+ * refused, or it was kept but the proposals could not be read again to show it. Each is the
+ * translation key of its sentence under `next`.
+ */
+export type AsideTrouble = 'refused' | 'unread';
+
 /** The time chips of the records page, each with the games it keeps. */
 export const TIME_CHOICES = ['all', 'short', 'weeks', 'resume'] as const;
 export type TimeChoice = (typeof TIME_CHOICES)[number];
