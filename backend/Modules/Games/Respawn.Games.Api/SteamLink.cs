@@ -79,11 +79,7 @@ internal static partial class SteamLink
 
     /// <summary>The one way back to the app at the end of a navigation, whatever its outcome: an address
     /// of the app, which the redirect checks once more, and an answer no cache keeps.</summary>
-    internal static Task GoBack(HttpContext http, string address)
-    {
-        http.Response.Headers.CacheControl = "no-store";
-        return Results.LocalRedirect(address).ExecuteAsync(http);
-    }
+    internal static IResult GoBack(string address) => new WayBack(address);
 
     /// <summary>The SteamID of a claimed identifier, when it is one of Steam's: the library checks
     /// the answer with Steam, not the shape of the identifier it proves. Steam has written it with
@@ -108,7 +104,7 @@ internal static partial class SteamLink
             outcome = "failed";
         }
 
-        await GoBack(context.HttpContext, Back(context.ReturnUri, outcome));
+        await GoBack(Back(context.ReturnUri, outcome)).ExecuteAsync(context.HttpContext);
         context.HandleResponse();
     }
 
@@ -177,12 +173,22 @@ internal static partial class SteamLink
             properties = format.Unprotect(state);
         }
 
-        await GoBack(context.HttpContext, Back(properties?.RedirectUri, unavailable ? "unavailable" : "failed"));
+        await GoBack(Back(properties?.RedirectUri, unavailable ? "unavailable" : "failed")).ExecuteAsync(context.HttpContext);
         context.HandleResponse();
     }
 
     private static ILogger Log(HttpContext http) =>
         http.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(SteamLink).FullName!);
+
+    /// <summary>A redirect to an address of the app that no cache keeps.</summary>
+    private sealed class WayBack(string address) : IResult
+    {
+        public Task ExecuteAsync(HttpContext httpContext)
+        {
+            httpContext.Response.Headers.CacheControl = "no-store";
+            return Results.LocalRedirect(address).ExecuteAsync(httpContext);
+        }
+    }
 
     [GeneratedRegex(@"^https?://steamcommunity\.com/openid/id/([0-9]{17})\z", RegexOptions.CultureInvariant)]
     private static partial Regex ClaimedId();

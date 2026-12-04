@@ -4,6 +4,7 @@ using System.Text;
 using Microsoft.AspNetCore.Identity;
 using Respawn.Accounts.Infrastructure.Persistence;
 using Sodium;
+using Sodium.Exceptions;
 
 namespace Respawn.Accounts.Infrastructure.Identity;
 
@@ -29,9 +30,24 @@ internal sealed class Argon2PasswordHasher : IPasswordHasher<AppUser>
             return PasswordVerificationResult.Failed;
         }
 
-        return PasswordHash.ArgonPasswordNeedsRehash(hashedPassword, Strength)
+        return OfAnotherKind(hashedPassword)
             ? PasswordVerificationResult.SuccessRehashNeeded
             : PasswordVerificationResult.Success;
+    }
+
+    /// <summary>Whether a hash kept is of another kind than today's, which the right password replaces:
+    /// read from the hash alone, so that replacing it can be paid for whatever the password. A hash that
+    /// is no Argon2id one (Identity's own) is never verified, so never replaced.</summary>
+    public static bool OfAnotherKind(string hashedPassword)
+    {
+        try
+        {
+            return PasswordHash.ArgonPasswordNeedsRehash(hashedPassword, Strength);
+        }
+        catch (InvalidPasswordStringException)
+        {
+            return false;
+        }
     }
 
     // libsodium returns a fixed-size buffer: the padding after the hash is not part of it.

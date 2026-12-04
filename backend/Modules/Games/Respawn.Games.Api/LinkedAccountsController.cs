@@ -92,7 +92,7 @@ public sealed class LinkedAccountsController(ILibraryService library, ISyncServi
     [EnableRateLimiting(GamesApi.SteamReturnRateLimit)]
     [Navigation(SteamLink.OutcomeParameter)]
     [ApiExplorerSettings(IgnoreApi = true)]
-    public Task BackFromSteam() => SteamLink.GoBack(HttpContext, SteamLink.Back(returnTo: null, Navigation.Failed));
+    public IResult BackFromSteam() => SteamLink.GoBack(SteamLink.Back(returnTo: null, Navigation.Failed));
 
     [HttpGet("steam/link")]
     [Authorize]
