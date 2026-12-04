@@ -227,6 +227,41 @@ public sealed class AccountsTests
     }
 
     [Fact]
+    public async Task No_sign_in_waits_for_its_commit_to_reach_the_disk()
+    {
+        // A wrong password writes the failed-attempt count, and the row lock of any account that exists
+        // is written too, where an e-mail nobody has writes nothing: a commit that waited for the disk
+        // would take longer for the first ones, and tell who has an account. So every sign-in, whatever
+        // its answer, says first that its commit waits for no flush. Read from the commands EF logs.
+        await using var app = await TestApp.StartAsync(new()
+        {
+            ["Logging:LogLevel:Microsoft.EntityFrameworkCore.Database.Command"] = "Information",
+        });
+        using var owner = app.Browser();
+        await owner.RegisterAsync();
+        using var browser = app.Browser();
+
+        async Task SignInAsync(string email, string password, HttpStatusCode expected)
+        {
+            var before = app.Logs.Text.Length;
+            Assert.Equal(expected, await browser.LoginAsync(email, password).StatusAsync());
+            var logged = app.Logs.Text[before..];
+            var unhurried = logged.IndexOf("SET LOCAL synchronous_commit = off", StringComparison.Ordinal);
+            var locking = logged.IndexOf("FOR NO KEY UPDATE", StringComparison.Ordinal);
+            Assert.True(unhurried >= 0 && unhurried < locking, $"{email}: the commit's wait is not lifted before the row is locked");
+        }
+
+        await SignInAsync("first@example.org", TestApp.Password, HttpStatusCode.OK);
+        await SignInAsync("nobody@example.org", "wrong password", HttpStatusCode.Unauthorized);
+        for (var attempt = 0; attempt < 3; attempt++) // the lockout threshold of the test settings
+        {
+            await SignInAsync("first@example.org", "wrong password", HttpStatusCode.Unauthorized);
+        }
+
+        await SignInAsync("first@example.org", TestApp.Password, HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
     public async Task An_unknown_e_mail_and_an_account_without_a_password_are_verified_too()
     {
         // Against a hash of a password nobody knows: the refusal costs what a wrong password costs.

@@ -121,6 +121,19 @@ internal sealed class IdentityUserDirectory(
         // id that is nobody's, so that an e-mail nobody has is refused as an account's is.
         var id = verified.AccountId ?? Guid.Empty;
 
+        // The sign-in's commit does not wait for the write-ahead log to reach the disk. Without this, a
+        // refusal that writes (the row lock of an account that exists, the failed-attempt count) waits
+        // for one more flush than an e-mail nobody has, which writes nothing, and that wait tells who has
+        // an account. The first statement, whatever the answer will be, so every sign-in sends it. What a
+        // crash may lose is the last fraction of a second: failed attempts left uncounted, a session
+        // opened just before, which is signed in again.
+        if (db.Database.CurrentTransaction is null)
+        {
+            throw new InvalidOperationException("a sign-in is judged inside its transaction, and its commit waits for no flush");
+        }
+
+        await db.Database.ExecuteSqlRawAsync("SET LOCAL synchronous_commit = off", ct);
+
         // The row is locked until the transaction ends: sign-ins to one account are counted one by one,
         // so parallel attempts cannot all be judged against the same failed-attempt count. Locked as an
         // update that leaves the key alone, which is what follows: a row that only refers to the account
@@ -152,6 +165,9 @@ internal sealed class IdentityUserDirectory(
             return default;
         }
 
+        // Counted through Identity, whose save takes a few more exchanges with the database than the
+        // other refusals (about a millisecond): only until the account locks, after which it is refused
+        // in the time of an e-mail nobody has.
         if (!verified.Valid)
         {
             await users.AccessFailedAsync(user);
