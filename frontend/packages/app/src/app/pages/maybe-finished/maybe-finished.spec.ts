@@ -346,12 +346,23 @@ describe('Maybe finished', () => {
     await harness.fixture.whenStable();
     expect(text(screen, '[data-deck-card] [data-name]')).toBe('Hades');
 
-    press('ArrowUp');
+    // With nothing focused, up is the page's scroll; from the deck, it says no end.
+    const scroll = new KeyboardEvent('keydown', {
+      key: 'ArrowUp',
+      bubbles: true,
+      cancelable: true,
+    });
+    document.dispatchEvent(scroll);
+    expect(scroll.defaultPrevented).toBe(false);
+    server.http.expectNone(() => true);
+    press('ArrowUp', {}, answer(screen, 'finished'));
     (await server.request(`/games/${hades!.game_id}/endless`)).flush(
       standing({ endless_since: SINCE }),
     );
     await harness.fixture.whenStable();
-    press('ArrowLeft');
+
+    // The screen's main, where the focus is once the screen is shown, takes left and right.
+    press('ArrowLeft', {}, screen.querySelector('main')!);
     (await server.request(`/games/${celeste!.game_id}/not-finished`)).flush(
       standing({ not_finished: { playtime_seconds: 19 * HOUR, at: SINCE } }),
     );
@@ -365,9 +376,9 @@ describe('Maybe finished', () => {
 
     // The header's tabs, its menu: they keep their arrows.
     const tab = screen.querySelector<HTMLElement>('[data-tabs] a')!;
-    tab.dispatchEvent(
-      new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }),
-    );
+    for (const key of ['ArrowLeft', 'ArrowUp', 'ArrowRight']) {
+      tab.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    }
     tab.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true }),
     );

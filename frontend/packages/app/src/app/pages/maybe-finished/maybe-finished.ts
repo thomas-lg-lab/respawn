@@ -284,12 +284,14 @@ export class MaybeFinished {
    * The keyboard answers as the buttons do: left not finished, right finished, up no end, and the
    * system's undo takes the last answer back. Never while a field is written in, nor from what
    * stands outside the deck (the header's menu, its tabs), nor with another key held, so the
-   * browser's shortcuts stay its own.
+   * browser's shortcuts stay its own. The page never scrolls sideways, so left, right and undo
+   * also answer with nothing focused, or with the focus on the screen's `main`, where it is put
+   * when the screen is shown; up scrolls the page there, and answers only from the deck.
    */
   protected key(event: KeyboardEvent): void {
     if (event.defaultPrevented || event.isComposing || writing(event.target)) return;
-    // Only from the deck, or from nothing in particular: the header's menu and tabs keep their keys.
-    if (!this.forDeck(event.target)) return;
+    const onDeck = event.target instanceof Node && this.host.nativeElement.contains(event.target);
+    if (!onDeck && !this.onScreen(event.target)) return;
     const held = APPLE ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
     if (held && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'z') {
       event.preventDefault();
@@ -298,18 +300,18 @@ export class MaybeFinished {
     }
     if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
     const answer = KEYS[event.key];
-    if (!answer || !this.current()) return;
+    if (!answer || !this.current() || (answer === 'endless' && !onDeck)) return;
     event.preventDefault();
     if (!event.repeat) this.answer(answer);
   }
 
-  /** Whether a key was pressed on the deck's screen, or with nothing focused. */
-  private forDeck(target: EventTarget | null): boolean {
+  /** Whether a key was pressed with nothing focused, or on the screen's `main`. */
+  private onScreen(target: EventTarget | null): boolean {
     return (
       !(target instanceof Element) ||
-      target === document.body ||
-      target === document.documentElement ||
-      this.host.nativeElement.contains(target)
+      target === this.document.body ||
+      target === this.document.documentElement ||
+      target === this.host.nativeElement.closest('main')
     );
   }
 
