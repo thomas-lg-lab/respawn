@@ -41,6 +41,12 @@ type Line =
   | { readonly kind: 'game'; readonly next: NextGame; readonly rank: number }
   | { readonly kind: 'undo'; readonly next: NextGame };
 
+/** The game just set aside, and the place its line held among the proposals shown. */
+interface LastSetAside {
+  readonly next: NextGame;
+  readonly at: number;
+}
+
 /**
  * The games proposed to play next, as an arcade's table of high scores: the time one has as
  * chips, ten games then more, each line opening on why it is proposed, with the keys that set it
@@ -110,9 +116,10 @@ export class NextGames {
 
   /**
    * The games set aside on this visit, which leave the table while the others keep their place,
-   * and the last one, whose line takes it back.
+   * and the last one, whose line takes it back: kept here with the place its line held, so the
+   * line stays when the proposals are read again without it.
    */
-  private readonly setAsideHere = signal<{ ids: ReadonlySet<string>; last: string | null }>({
+  private readonly setAsideHere = signal<{ ids: ReadonlySet<string>; last: LastSetAside | null }>({
     ids: new Set(),
     last: null,
   });
@@ -124,16 +131,21 @@ export class NextGames {
       (!namesStoreTags(this.nextGames.data()?.games ?? []) || this.storeTags.data() !== undefined),
   );
 
-  /** The lines of the table: the proposals left, ranked, and the undo line in its place. */
+  /**
+   * The lines of the table: the proposals left, ranked, and the undo line in its place, where the
+   * game still is among them, or else where its line stood.
+   */
   protected readonly lines = computed<Line[]>(() => {
     const { ids, last } = this.setAsideHere();
     const lines: Line[] = [];
+    let undoAt = last ? last.at : -1;
     let rank = 0;
     for (const next of this.nextGames.data()?.games ?? []) {
       const id = next.game.game_id;
-      if (id === last) lines.push({ kind: 'undo', next });
+      if (id === last?.next.game.game_id) undoAt = lines.length;
       else if (!ids.has(id)) lines.push({ kind: 'game', next, rank: ++rank });
     }
+    if (last) lines.splice(Math.min(undoAt, lines.length), 0, { kind: 'undo', next: last.next });
     return lines;
   });
 
@@ -215,10 +227,15 @@ export class NextGames {
       { id, aside: true },
       {
         onSuccess: () => {
-          const lines = this.lines();
+          const lines = this.lines().filter((line) => line.kind === 'game');
           const at = lines.findIndex((line) => line.next.game.game_id === id);
-          const after = lines.slice(at + 1).find((line) => line.kind === 'game');
-          this.setAsideHere.update(({ ids }) => ({ ids: new Set(ids).add(id), last: id }));
+          const line = lines[at];
+          if (!line) return;
+          const after = lines[at + 1];
+          this.setAsideHere.update(({ ids }) => ({
+            ids: new Set(ids).add(id),
+            last: { next: line.next, at },
+          }));
           this.opened.set(after ? after.next.game.game_id : null);
           this.focus(`[data-undo="${id}"] button`);
         },
@@ -227,25 +244,32 @@ export class NextGames {
     );
   }
 
-  /** Takes back the game just set aside: its line comes back, open, with the focus. */
+  /**
+   * Takes back the game just set aside: its line comes back, open, with the focus. When the
+   * proposals were read again since and left it out, they are read once more to hold it.
+   */
   protected undo(): void {
-    const id = this.setAsideHere().last;
+    const id = this.setAsideHere().last?.next.game.game_id;
     if (!id || this.settingAside.isPending()) return;
     this.refused.set(false);
     this.settingAside.mutate(
       { id, aside: false },
       {
-        onSuccess: () => {
-          this.setAsideHere.update(({ ids }) => ({
-            ids: new Set([...ids].filter((each) => each !== id)),
-            last: null,
-          }));
-          this.opened.set(id);
-          this.focus(`[data-row="${id}"] [data-row-button]`);
-        },
+        onSuccess: () => void this.tookBack(id),
         onError: () => this.refused.set(true),
       },
     );
+  }
+
+  private async tookBack(id: string): Promise<void> {
+    const read = this.nextGames.data()?.games ?? [];
+    if (!read.some((each) => each.game.game_id === id)) await this.nextGames.refetch();
+    this.setAsideHere.update(({ ids }) => ({
+      ids: new Set([...ids].filter((each) => each !== id)),
+      last: null,
+    }));
+    this.opened.set(id);
+    this.focus(`[data-row="${id}"] [data-row-button]`);
   }
 
   /**
@@ -265,7 +289,7 @@ export class NextGames {
       onSuccess: () => {
         this.setAsideHere.update(({ ids, last }) => ({
           ids: new Set([...ids].filter((each) => each !== id)),
-          last: last === id ? null : last,
+          last: last?.next.game.game_id === id ? null : last,
         }));
         this.focus(...near);
       },

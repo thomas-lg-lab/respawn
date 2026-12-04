@@ -217,6 +217,49 @@ describe('Next games', () => {
     expect(screen.querySelector(`[data-undo="${first.game_id}"]`)).not.toBeNull();
   });
 
+  it('keeps the line that takes a game back when the proposals are read again without it', async () => {
+    const proposed = three();
+    const first = proposed.games[0]!.game;
+    const celeste = game('Celeste');
+    const earlier = {
+      game: celeste,
+      set_at: '2026-12-01T10:00:00Z',
+      until: '2026-12-31T10:00:00Z',
+    };
+    const { harness, server, screen } = await open(proposed, { games: [earlier] });
+
+    screen.querySelector<HTMLButtonElement>('[data-detail] [data-set-aside]')!.click();
+    const until = { game: first, set_at: '2026-12-04T10:00:00Z', until: '2027-01-03T10:00:00Z' };
+    await written(server, aside(first.game_id), 'PUT', { games: [until, earlier] });
+    await harness.fixture.whenStable();
+
+    // Another game is put back: the proposals are read again, and no longer hold the first.
+    screen
+      .querySelector<HTMLButtonElement>(`[data-aside="${celeste.game_id}"] [data-put-back]`)!
+      .click();
+    const back = await server.request(aside(celeste.game_id));
+    back.flush(null, { status: 204, statusText: '' });
+    const without = proposals([proposal('Celeste'), ...proposed.games.slice(1)], { total: 3 });
+    await server.answer(part(), without);
+    await server.answer(SET_ASIDE, { games: [until] });
+    await harness.fixture.whenStable();
+
+    expect(screen.querySelector('[data-table] > *')?.getAttribute('data-undo')).toBe(first.game_id);
+    expect(names(screen)).toEqual(['Celeste', 'Hades', 'Tunic']);
+
+    // Taken back, it is read again with the others, and its line comes back open.
+    screen.querySelector<HTMLButtonElement>(`[data-undo="${first.game_id}"] button`)!.click();
+    const undone = await server.request(aside(first.game_id));
+    undone.flush(null, { status: 204, statusText: '' });
+    await server.answer(SET_ASIDE, NONE_ASIDE);
+    await server.answer(part(), proposals([proposed.games[0]!, ...without.games], { total: 4 }));
+    await harness.fixture.whenStable();
+
+    expect(screen.querySelector('[data-undo]')).toBeNull();
+    expect(names(screen)).toEqual(['Hollow Knight', 'Celeste', 'Hades', 'Tunic']);
+    expect(document.activeElement).toBe(rowButton(screen, 0));
+  });
+
   it('puts the focus on the one before when the last game set aside is put back', async () => {
     const celeste = game('Celeste');
     const inside = game('Inside');
