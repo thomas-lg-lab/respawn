@@ -15,6 +15,7 @@ import { LucideChevronLeft, LucideChevronRight, LucideInfinity } from '@lucide/a
 import { GameQueries, type LibraryGame, LibraryQueries, Waiting, readAt } from '@respawn/data';
 import { BackLink, Banner, Button, Card, Heart, Placeholder, Skeleton } from '@respawn/ui';
 import { QueryFailure } from '@app/components/query-failure/query-failure';
+import { failureKey } from '@app/errors/failure-message';
 import { injectMutation, injectQuery } from '@tanstack/angular-query';
 import { saidCount } from '@app/format/format';
 import { LanguageSetting } from '@app/i18n/language';
@@ -140,8 +141,12 @@ export class MaybeFinished {
   /** The answer to take back once every answer on its way is answered. */
   private queuedUndo: Given | null = null;
 
-  /** An answer, its taking back, or a heart, the API refused: said until the next one is tried. */
-  protected readonly refused = signal<'answer' | 'undo' | 'favourite' | null>(null);
+  /**
+   * An answer, its taking back, or a heart, the API refused: said until the next one is tried. An
+   * answer "not finished" on a game never played (`not_played`) has a sentence of its own: trying
+   * again would not help.
+   */
+  protected readonly refused = signal<'answer' | 'not_played' | 'undo' | 'favourite' | null>(null);
 
   /** A card coming back, refused or taken back: it comes from the side it left by. */
   private back: Given | null = null;
@@ -158,14 +163,14 @@ export class MaybeFinished {
     if (!this.current()) this.reachEnd();
     void this.sent(this.send(game, answer, true)).then(
       () => this.settled(),
-      () => {
+      (failure: unknown) => {
         // The deck had ended on this answer: its card comes back, and so do the buttons.
         const heading = this.doneHeading();
         const ended = !!heading && this.document.activeElement === heading;
         this.back = said;
         this.given.update((given) => given.filter((each) => each !== said));
         if (ended) this.focusAfterRender(`[data-answer="${answer}"]`);
-        this.refused.set('answer');
+        this.refused.set(failureKey(failure) === 'errors.not_played' ? 'not_played' : 'answer');
         this.settled();
       },
     );

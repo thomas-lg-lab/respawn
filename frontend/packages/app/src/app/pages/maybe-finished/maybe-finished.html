@@ -12,9 +12,11 @@
       t(
         what === 'answer'
           ? 'deck.refused'
-          : what === 'favourite'
-            ? 'game.favourite.failed'
-            : 'deck.undoRefused'
+          : what === 'not_played'
+            ? 'errors.not_played'
+            : what === 'favourite'
+              ? 'game.favourite.failed'
+              : 'deck.undoRefused'
       )
     }}</rs-banner>
   }

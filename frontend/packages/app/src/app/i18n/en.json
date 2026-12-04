@@ -99,6 +99,7 @@
     "not_removed": "This game is already in your library.",
     "not_back": "Steam no longer lists this game again: there is nothing left to dismiss.",
     "unknown_game": "This game is no longer known here.",
+    "not_played": "This game was never played: there is no time to keep as not finished.",
     "network_error": "The server is not answering. Check your connection and try again.",
     "unknown": "Something went wrong. Try again in a moment."
   },

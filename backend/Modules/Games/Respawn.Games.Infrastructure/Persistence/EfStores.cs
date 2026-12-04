@@ -740,17 +740,29 @@ internal sealed class EfCatalogue(GamesDbContext db) : ICatalogue
         await SaveAsync(ct);
     }
 
-    public async Task<IReadOnlyDictionary<Guid, IReadOnlyList<string>>> FindStoreTagsAsync(IReadOnlyCollection<Guid> gameIds, CancellationToken ct)
+    public async Task<IReadOnlyDictionary<Guid, IReadOnlyList<string>>> FindStoreTagsAsync(IReadOnlyCollection<Guid> gameIds, CancellationToken ct) =>
+        Shown(await StoreTagRowsAsync(gameIds, ct));
+
+    public async Task<GameStoreTags> FindStoreTagsAndWeightsAsync(IReadOnlyCollection<Guid> gameIds, CancellationToken ct)
+    {
+        var rows = await StoreTagRowsAsync(gameIds, ct);
+        return new GameStoreTags(Shown(rows), Weighted(rows));
+    }
+
+    /// <summary>Every tag of every store entry of these games, as it is kept.</summary>
+    private async Task<List<StoreTagOfGame>> StoreTagRowsAsync(IReadOnlyCollection<Guid> gameIds, CancellationToken ct)
     {
         Guid[] ids = [.. gameIds];
-        var rows = await (
+        return await (
             from e in db.StoreEntries.AsNoTracking().Where(e => ids.Contains(e.GameId))
             join t in db.StoreEntryTags.AsNoTracking() on e.Id equals t.StoreEntryId
-            select new { e.GameId, e.Source, t.TagId, t.Rank })
+            select new StoreTagOfGame(e.GameId, e.Source, e.Id, t.TagId, t.Weight, t.Rank))
             .ToListAsync(ct);
+    }
 
-        // Over the game's entries, a tag once, at its best place on any of them.
-        return rows
+    /// <summary>Over the game's entries, a tag once, at its best place on any of them.</summary>
+    private static Dictionary<Guid, IReadOnlyList<string>> Shown(List<StoreTagOfGame> rows) =>
+        rows
             .GroupBy(row => row.GameId)
             .ToDictionary(
                 game => game.Key,
@@ -762,20 +774,10 @@ internal sealed class EfCatalogue(GamesDbContext db) : ICatalogue
                         .ThenBy(tag => tag.Key, StringComparer.Ordinal)
                         .Select(tag => tag.Key),
                 ]);
-    }
 
-    public async Task<IReadOnlyDictionary<Guid, IReadOnlyList<WeightedStoreTag>>> FindStoreTagWeightsAsync(
-        IReadOnlyCollection<Guid> gameIds, CancellationToken ct)
-    {
-        Guid[] ids = [.. gameIds];
-        var rows = await (
-            from e in db.StoreEntries.AsNoTracking().Where(e => ids.Contains(e.GameId))
-            join t in db.StoreEntryTags.AsNoTracking() on e.Id equals t.StoreEntryId
-            select new { e.GameId, e.Source, EntryId = e.Id, t.TagId, t.Weight, t.Rank })
-            .ToListAsync(ct);
-
-        // One entry's tags whole, the first in the order the game's facts are read.
-        return rows
+    /// <summary>One entry's tags whole, the first in the order the game's facts are read.</summary>
+    private static Dictionary<Guid, IReadOnlyList<WeightedStoreTag>> Weighted(List<StoreTagOfGame> rows) =>
+        rows
             .GroupBy(row => row.GameId)
             .ToDictionary(
                 game => game.Key,
@@ -789,7 +791,9 @@ internal sealed class EfCatalogue(GamesDbContext db) : ICatalogue
                             .Select(row => new WeightedStoreTag(StoreTagKeys.Of(row.Source, row.TagId), row.Weight, row.Rank)),
                     ];
                 });
-    }
+
+    /// <summary>One tag of one store entry of a game, as it is kept.</summary>
+    private sealed record StoreTagOfGame(Guid GameId, string Source, Guid EntryId, string TagId, int Weight, int Rank);
 
     public async Task<DateTimeOffset?> FindStoreTagNamesReadAtAsync(string store, CancellationToken ct) =>
         await db.StoreTagNames.AsNoTracking().Where(n => n.Source == store).MaxAsync(n => (DateTimeOffset?)n.ReadAt, ct);

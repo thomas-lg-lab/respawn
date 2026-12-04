@@ -99,6 +99,7 @@
     "not_removed": "Ce jeu est déjà dans votre bibliothèque.",
     "not_back": "Steam ne liste plus ce jeu à nouveau : il n’y a plus rien à écarter.",
     "unknown_game": "Ce jeu n’est plus connu ici.",
+    "not_played": "Ce jeu n’a jamais été joué : il n’y a pas de temps à garder comme « pas fini ».",
     "network_error": "Le serveur ne répond pas. Vérifiez votre connexion et réessayez.",
     "unknown": "Quelque chose s’est mal passé. Réessayez dans un instant."
   },

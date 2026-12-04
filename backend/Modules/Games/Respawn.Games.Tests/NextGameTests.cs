@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Respawn.Games.Api;
 using Respawn.Games.Infrastructure.Persistence;
+using Respawn.Games.Ports;
 using Respawn.Games.Tests.Support;
 using Respawn.Testing;
 using static Respawn.Games.Tests.Support.Fixtures;
@@ -349,6 +350,65 @@ public sealed class NextGameTests
         {
             Assert.Equal(HttpStatusCode.UnprocessableEntity, await browser.GetAsync("/api/v1/library/next-games" + query, TestContext.Current.CancellationToken).StatusAsync());
         }
+    }
+
+    [Fact]
+    public async Task The_tags_are_read_once_in_both_shapes_as_each_alone_gives_them()
+    {
+        // A game two stores have: shown, its tags of both, each once at its best place; weighed, those of one
+        // entry whole, the first by store. A game with none is left out of both.
+        await using var app = await StartAsync();
+        using var browser = app.Browser();
+        var games = await ReadAsync(app, browser);
+        await browser.PutAsJsonAsync($"/api/v1/games/{games["Rogue Finished"]}/status", new { status = "finished" }, cancellationToken: TestContext.Current.CancellationToken);
+        var both = games["Rogue Metro New"];
+        await using (var scope = app.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
+            var other = new StoreEntryRow
+            {
+                Id = Guid.CreateVersion7(),
+                GameId = both,
+                Source = "xbox",
+                ExternalId = "77",
+                Name = "Rogue Metro New",
+                CreatedAt = DateTimeOffset.UtcNow,
+            };
+            db.StoreEntries.Add(other);
+            db.StoreEntryTags.AddRange(
+                new StoreEntryTagRow { StoreEntryId = other.Id, TagId = Horror, Weight = 90, Rank = 0 },
+                new StoreEntryTagRow { StoreEntryId = other.Id, TagId = Farming, Weight = 10, Rank = 1 });
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        string[] shownOfBoth = ["steam:" + Roguelike, "xbox:" + Horror, "steam:" + Metroidvania, "xbox:" + Farming];
+        await using (var scope = app.Services.CreateAsyncScope())
+        {
+            var catalogue = scope.ServiceProvider.GetRequiredService<ICatalogue>();
+            Guid[] ids = [.. games.Values];
+            var read = await catalogue.FindStoreTagsAndWeightsAsync(ids, TestContext.Current.CancellationToken);
+
+            // Shown as the tags of a page are read alone.
+            var alone = await catalogue.FindStoreTagsAsync(ids, TestContext.Current.CancellationToken);
+            Assert.Equal(alone.Keys.Order(), read.Shown.Keys.Order());
+            Assert.All(alone, game => Assert.Equal(game.Value, read.Shown[game.Key]));
+            Assert.Equal(shownOfBoth, read.Shown[both]);
+
+            // Weighed: one entry's tags, the first by store; a game of one store, its own.
+            Assert.Equal(read.Shown.Keys.Order(), read.Weighted.Keys.Order());
+            Assert.DoesNotContain(games["No Feature"], read.Weighted.Keys);
+            Assert.DoesNotContain(games["World Untagged"], read.Weighted.Keys);
+            Assert.Equal(
+                [new WeightedStoreTag("steam:" + Roguelike, 100, 0), new WeightedStoreTag("steam:" + Metroidvania, 20, 1)],
+                read.Weighted[both]);
+            Assert.Equal(
+                [new WeightedStoreTag("steam:" + Roguelike, 100, 0), new WeightedStoreTag("steam:" + Metroidvania, 50, 1)],
+                read.Weighted[games["Rogue Finished"]]);
+        }
+
+        // The page shows the tags read with the weights.
+        var shown = Proposals(await NextAsync(browser)).Single(next => Name(next) == "Rogue Metro New");
+        Assert.Equal(shownOfBoth, Words(shown.GetProperty("game").GetProperty("store_tags")));
     }
 
     [Fact]

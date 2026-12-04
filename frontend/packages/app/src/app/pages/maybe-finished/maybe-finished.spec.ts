@@ -481,6 +481,21 @@ describe('Maybe finished', () => {
     expect(card(screen)!.getAttribute('data-leaning')).toBeNull();
   });
 
+  it('says a game never played keeps no time when "not finished" is refused for it', async () => {
+    const [hades] = offered();
+    const { harness, server, screen } = await open([hades!]);
+
+    answer(screen, 'not_finished').click();
+    await server.refuse(`/games/${hades!.game_id}/not-finished`, 409, 'not_played');
+    await harness.fixture.whenStable();
+
+    expect(screen.querySelector('[data-refused]')!.getAttribute('data-refused')).toBe('not_played');
+    expect(text(screen, '[data-refused]')).toBe(
+      'Ce jeu n’a jamais été joué : il n’y a pas de temps à garder comme « pas fini ».',
+    );
+    expect(text(screen, '[data-deck-card] [data-name]')).toBe('Hades');
+  });
+
   it('leaves the card where it was when the browser takes the drag over', async () => {
     const [hades] = offered();
     const { harness, server, screen } = await open([hades!]);
