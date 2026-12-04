@@ -86,6 +86,18 @@
           [hasHero]="resumedGame.data()?.has_hero ?? false"
         />
       }
+      <!-- The next game to play, under the one to resume. -->
+      @if (nextGamesTold()) {
+        <rs-next-game-block
+          [proposals]="proposals()"
+          [state]="nextGameState()"
+          [setAsideName]="setAsideName()"
+          [waiting]="settingAside.isPending()"
+          [refused]="asideRefused()"
+          (setAside)="setAside($event)"
+          (undo)="undoSetAside()"
+        />
+      }
       @if (recently().games.length) {
         <rs-played-recently [played]="recently()" [language]="currentLanguage()" [now]="now()" />
       }

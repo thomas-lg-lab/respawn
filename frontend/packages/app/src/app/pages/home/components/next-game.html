@@ -1,0 +1,151 @@
+<section aria-labelledby="next-game-title" data-next-game *transloco="let t">
+  <rs-card class="flex flex-col gap-4">
+    <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+      <h2 rsLabel id="next-game-title">{{ t('next.block.title') }}</h2>
+      <a
+        class="type-control font-semibold text-accent-text underline underline-offset-4"
+        routerLink="/next-games"
+        data-to-records
+        >{{ t('next.block.all') }}</a
+      >
+    </div>
+
+    @switch (state()) {
+      @case ('games') {
+        @if (shown(); as game) {
+          <div
+            class="grid grid-cols-[6rem_minmax(0,1fr)] items-start gap-3.5 wide:grid-cols-[8.75rem_minmax(0,1fr)] wide:gap-5.5"
+            data-shown
+          >
+            <rs-cover
+              class="rounded-thumb"
+              aria-hidden="true"
+              [hue]="game.hue"
+              [src]="game.cover"
+            />
+            <div class="flex min-w-0 flex-col gap-2.5">
+              <h3 class="type-page-title wrap-anywhere" data-name>
+                {{ game.name ?? t('game.unnamed') }}
+              </h3>
+              <rs-proposal-reason [proposal]="game" />
+              <div class="mt-1.5 flex flex-wrap items-center justify-end gap-3.5">
+                <button
+                  #asideKey
+                  rsButton
+                  variant="key"
+                  type="button"
+                  class="grow wide:grow-0"
+                  data-set-aside
+                  [attr.aria-disabled]="waiting() || null"
+                  (click)="asideShown()"
+                >
+                  {{ t('next.aside') }}
+                </button>
+                <a
+                  rsButton
+                  variant="key-primary"
+                  class="grow wide:grow-0"
+                  data-to-game
+                  [rsGameLink]="game.id"
+                  from="home"
+                  >{{ t('next.go') }}</a
+                >
+              </div>
+            </div>
+          </div>
+
+          @if (proposals().length > 1) {
+            <div class="flex items-center gap-2 border-t border-line pt-1.5">
+              <button
+                rsButton
+                variant="icon"
+                type="button"
+                class="hidden wide:inline-flex"
+                data-previous
+                [aria-label]="t('next.previous')"
+                (click)="pick(index() - 1)"
+              >
+                <svg lucideChevronLeft class="size-icon"></svg>
+              </button>
+              <div
+                class="flex flex-1 gap-2.5 overflow-x-auto px-0.5 pt-4 pb-1"
+                role="group"
+                [attr.aria-label]="t('next.others')"
+              >
+                @for (each of proposals(); track each.id; let at = $index) {
+                  <button
+                    type="button"
+                    class="relative w-13 shrink-0 rounded-thumb border-2 border-transparent aria-pressed:border-accent-text"
+                    data-slot
+                    [attr.aria-pressed]="at === index()"
+                    [attr.aria-label]="each.name ?? t('game.unnamed')"
+                    (click)="pick(at)"
+                  >
+                    @if (at === index()) {
+                      <!-- The cursor over the one shown: a pixel arrow pointing down. -->
+                      <span
+                        class="absolute -top-4 left-1/2 -ms-1.5 border-x-6 border-t-8 border-x-transparent border-t-accent-text"
+                        aria-hidden="true"
+                      ></span>
+                    }
+                    <rs-cover
+                      class="rounded-thumb"
+                      aria-hidden="true"
+                      [hue]="each.hue"
+                      [src]="each.cover"
+                    />
+                  </button>
+                }
+              </div>
+              <button
+                rsButton
+                variant="icon"
+                type="button"
+                class="hidden wide:inline-flex"
+                data-next
+                [aria-label]="t('next.next')"
+                (click)="pick(index() + 1)"
+              >
+                <svg lucideChevronRight class="size-icon"></svg>
+              </button>
+            </div>
+          }
+        }
+      }
+      @case ('first') {
+        <div class="flex flex-col gap-2.5 py-2" data-empty="first">
+          <p rsLabel>{{ t('next.empty.firstTitle') }}</p>
+          <p class="text-muted">{{ t('next.empty.first') }}</p>
+        </div>
+      }
+      @case ('aside') {
+        <div class="flex flex-col gap-2.5 py-2" data-empty="aside">
+          <p rsLabel>{{ t('next.empty.asideTitle') }}</p>
+          <p class="text-muted">{{ t('next.empty.aside') }}</p>
+        </div>
+      }
+    }
+
+    @if (refused()) {
+      <rs-banner tone="warn" role="alert" data-aside-refused>{{ t('next.refused') }}</rs-banner>
+    }
+    @if (setAsideName() !== undefined) {
+      <div
+        class="flex flex-wrap items-center gap-3 rounded-field bg-surface-2 px-3.5 py-2.5 text-muted"
+        role="status"
+        data-undo
+      >
+        <span>{{ t('next.undo.text', { name: setAsideName() ?? t('game.unnamed') }) }}</span>
+        <button
+          type="button"
+          class="min-h-touch font-semibold text-accent-text underline underline-offset-4"
+          data-undo-button
+          [attr.aria-disabled]="waiting() || null"
+          (click)="undone()"
+        >
+          {{ t('next.undo.do') }}
+        </button>
+      </div>
+    }
+  </rs-card>
+</section>

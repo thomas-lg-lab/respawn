@@ -191,7 +191,8 @@
     "label": "Navigation principale",
     "home": "Accueil",
     "library": "Bibliothèque",
-    "time": "Temps"
+    "time": "Temps",
+    "next": "Prochain jeu"
   },
   "steamLink": {
     "linked": "Votre compte Steam est lié.",
@@ -641,6 +642,63 @@
       "go": "Confirmer, un par un"
     },
     "favourite": "Coup de cœur"
+  },
+  "next": {
+    "title": "Prochain jeu",
+    "kicker": "Meilleurs scores",
+    "loading": "Chargement des propositions…",
+    "block": {
+      "title": "Prochain jeu",
+      "all": "Tous les records"
+    },
+    "meta": {
+      "never": "Jamais lancé · {{ length }}",
+      "neverAlone": "Jamais lancé · durée inconnue",
+      "to_play": "À jouer · {{ length }}",
+      "to_playAlone": "À jouer · durée inconnue",
+      "paused": "Reprendre · {{ played }} sur {{ length }}",
+      "pausedAlone": "Reprendre · {{ played }} de jeu"
+    },
+    "like": {
+      "game": "{{ name }} ({{ time }})",
+      "one": "Comme {{ first }}.",
+      "two": "Comme {{ first }} et {{ second }}."
+    },
+    "features": "Ce qui compte le plus dans ce choix",
+    "aside": "Mettre de côté",
+    "go": "Voir le jeu",
+    "undo": {
+      "text": "{{ name }} est mis de côté pour 30 jours.",
+      "do": "Annuler"
+    },
+    "refused": "Votre choix n’a pas été enregistré. Réessayez.",
+    "previous": "Proposition précédente",
+    "next": "Proposition suivante",
+    "others": "Les autres propositions",
+    "resume": "Reprendre",
+    "score": "Score :",
+    "more": "Voir plus",
+    "time": {
+      "label": "Le temps que vous avez",
+      "all": "Toutes durées",
+      "short": "Une soirée",
+      "weeks": "Quelques semaines",
+      "resume": "À reprendre"
+    },
+    "empty": {
+      "firstTitle": "Insérez une pièce",
+      "first": "Jouez quelques heures : respawn apprend vos goûts de ce que vous jouez, puis propose votre prochain jeu ici. Si vous avez déjà joué, les tags de vos jeux ne sont peut-être pas encore lus.",
+      "asideTitle": "Plus rien à proposer",
+      "aside": "Vous avez tout mis de côté pour l’instant. Ces jeux pourront être proposés à nouveau dans 30 jours, ou dès maintenant depuis la page des records.",
+      "asideHere": "Vous avez tout mis de côté pour l’instant. Ces jeux pourront être proposés à nouveau dans 30 jours, ou dès maintenant ci-dessous.",
+      "noneTitle": "Aucun record",
+      "none": "Aucun jeu à proposer pour ce temps-là."
+    },
+    "setAside": {
+      "title": "Mis de côté",
+      "until": "Peut revenir le {{ date }}",
+      "back": "Remettre"
+    }
   },
   "notFound": {
     "label": "Introuvable",

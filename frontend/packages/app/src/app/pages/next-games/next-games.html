@@ -1,0 +1,119 @@
+<div class="mx-auto flex w-full max-w-250 flex-col gap-5" *transloco="let t">
+  <a rsBackLink data-back routerLink="/">
+    {{ t('nav.home') }}
+  </a>
+  <div class="flex flex-col gap-1">
+    <p rsLabel>{{ t('next.kicker') }}</p>
+    <h1 class="type-page-title">{{ t('next.title') }}</h1>
+  </div>
+
+  <rs-pill-group [label]="t('next.time.label')">
+    @for (choice of choices; track choice) {
+      <button
+        rsPill
+        [pressed]="time() === choice"
+        [attr.data-time]="choice"
+        (click)="pickTime(choice)"
+      >
+        {{ t('next.time.' + choice) }}
+      </button>
+    }
+  </rs-pill-group>
+
+  @if (refused()) {
+    <rs-banner tone="warn" role="alert" data-refused>{{ t('next.refused') }}</rs-banner>
+  }
+
+  @if (told()) {
+    <div class="flex flex-col" data-table>
+      @for (line of lines(); track line.next.game.game_id) {
+        @let id = line.next.game.game_id;
+        @if (line.kind === 'game') {
+          @if (views().get(id); as view) {
+            <rs-proposal-row
+              [proposal]="view"
+              [rank]="line.rank"
+              [open]="openId() === id"
+              [waiting]="settingAside.isPending()"
+              (toggled)="toggle(id)"
+              (setAside)="setGameAside(id)"
+            />
+          }
+        } @else {
+          <div
+            class="flex min-h-13 flex-wrap items-center gap-3 rounded-[10px] border-t border-line bg-surface-2 px-3 py-2 text-muted wide:ps-17.5"
+            role="status"
+            [attr.data-undo]="id"
+          >
+            <span>{{
+              t('next.undo.text', { name: line.next.game.name ?? t('game.unnamed') })
+            }}</span>
+            <button
+              type="button"
+              class="min-h-touch font-semibold text-accent-text underline underline-offset-4"
+              [attr.aria-disabled]="settingAside.isPending() || null"
+              (click)="undo()"
+            >
+              {{ t('next.undo.do') }}
+            </button>
+          </div>
+        }
+      }
+
+      @switch (emptyKind()) {
+        @case ('first') {
+          <div class="flex flex-col gap-2.5 py-2" data-empty="first">
+            <p rsLabel>{{ t('next.empty.firstTitle') }}</p>
+            <p class="text-muted">{{ t('next.empty.first') }}</p>
+          </div>
+        }
+        @case ('aside') {
+          <div class="flex flex-col gap-2.5 py-2" data-empty="aside">
+            <p rsLabel>{{ t('next.empty.asideTitle') }}</p>
+            <p class="text-muted">{{ t('next.empty.asideHere') }}</p>
+          </div>
+        }
+        @case ('none') {
+          <div class="flex flex-col gap-2.5 py-2" data-empty="none">
+            <p rsLabel>{{ t('next.empty.noneTitle') }}</p>
+            <p class="text-muted">{{ t('next.empty.none') }}</p>
+          </div>
+        }
+      }
+
+      @if (more()) {
+        <button
+          rsButton
+          variant="key"
+          type="button"
+          class="mt-4.5 self-center"
+          data-more
+          [attr.aria-disabled]="nextGames.isFetching() || null"
+          (click)="nextGames.isFetching() || showMore()"
+        >
+          {{ t('next.more') }}
+        </button>
+      }
+    </div>
+  } @else if (nextGames.isError()) {
+    <rs-query-failure [error]="nextGames.error()" (retry)="nextGames.refetch()" />
+  } @else if (storeTags.isError()) {
+    <rs-query-failure [error]="storeTags.error()" (retry)="storeTags.refetch()" />
+  } @else {
+    <rs-placeholder class="flex flex-col gap-2" [label]="t('next.loading')">
+      @for (row of [0, 1, 2, 3, 4]; track row) {
+        <rs-skeleton class="h-13" />
+      }
+    </rs-placeholder>
+  }
+
+  @if (setAside.data()?.games?.length) {
+    <rs-set-aside-list
+      class="mt-4"
+      [games]="setAside.data()?.games ?? []"
+      [language]="currentLanguage()"
+      [waiting]="puttingBack.isPending()"
+      (putBack)="putBack($event)"
+    />
+  }
+</div>

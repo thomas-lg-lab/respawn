@@ -6,7 +6,7 @@
  * the API that is regenerated changes these types with it, and what no longer fits fails to
  * compile. Fields are in snake_case, as the API sends them.
  */
-import type { components } from './api-types';
+import type { components, paths } from './api-types';
 
 type Schemas = components['schemas'];
 
@@ -143,6 +143,42 @@ export type LinkedAccount = Schemas['LinkedAccountResponse'];
  * and then `error` says why: `not_configured`, `refused`, `unavailable` or `unreadable`.
  */
 export type SyncRun = Schemas['SyncRunResponse'];
+
+/**
+ * A part of the games proposed to play next (`GET /api/v1/library/next-games`): how many are
+ * proposed in all once filtered, how many were set aside, and the games of this part, the
+ * closest to the account's taste first.
+ */
+export type NextGames = Schemas['NextGamesResponse'];
+
+/**
+ * A game proposed to play next: the game as in the library, why it is a candidate (`kind`:
+ * never launched, set to play by hand, or paused), its score, and its reason as data.
+ */
+export type NextGame = Schemas['NextGameResponse'];
+
+/** Why a game is a candidate: never launched, set to play by hand, or paused. */
+export type NextGameKind = NextGame['kind'];
+
+/**
+ * What weighs most in a proposal: a feature of the game (a store's tag by key, or a genre or
+ * a theme by its English name) and its share of the score.
+ */
+export type ReasonFeature = Schemas['ReasonFeatureResponse'];
+
+/** A game played that the proposal is close to, and the time played on it. */
+export type LikeGame = Schemas['LikeGameResponse'];
+
+/** The lengths the next games can be kept by, at IGDB's normal pace. */
+export type GameLength = NonNullable<
+  NonNullable<paths['/api/v1/library/next-games']['get']['parameters']['query']>['length']
+>[number];
+
+/** The games set aside from the next games (`GET /api/v1/library/set-aside`), the last first. */
+export type SetAside = Schemas['SetAsideResponse'];
+
+/** A game set aside: the game as in the library, when it was, and when it may be proposed again. */
+export type SetAsideGame = Schemas['SetAsideGameResponse'];
 
 export type LoginRequest = Schemas['LoginRequest'];
 export type RegisterRequest = Schemas['RegisterRequest'];

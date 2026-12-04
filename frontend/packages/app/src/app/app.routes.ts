@@ -45,6 +45,12 @@ export const routes: Routes = [
           import('./pages/maybe-finished/maybe-finished').then((m) => m.MaybeFinished),
       },
       {
+        // The games proposed to play next, all of them: reached from the home, never from a tab.
+        path: 'next-games',
+        title: 'next.title',
+        loadComponent: () => import('./pages/next-games/next-games').then((m) => m.NextGames),
+      },
+      {
         // A game's page: reached from a game wherever one is shown, never from a tab.
         path: 'games/:id',
         title: 'game.title',

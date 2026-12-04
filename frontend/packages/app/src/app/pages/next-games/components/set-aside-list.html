@@ -1,0 +1,32 @@
+<section
+  class="flex flex-col gap-2"
+  aria-labelledby="set-aside-title"
+  data-set-aside-list
+  *transloco="let t"
+>
+  <h2 class="type-card-title" id="set-aside-title">{{ t('next.setAside.title') }}</h2>
+  <ul class="flex flex-col">
+    @for (row of rows(); track row.id) {
+      <li
+        class="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line px-2 py-1.5 wide:px-3"
+        [attr.data-aside]="row.id"
+      >
+        <a class="min-w-0 flex-1 font-semibold hover:underline" [rsGameLink]="row.id" from="next">{{
+          row.name ?? t('game.unnamed')
+        }}</a>
+        <span class="type-caption text-muted" data-until>{{
+          t('next.setAside.until', { date: row.until })
+        }}</span>
+        <button
+          rsButton
+          type="button"
+          data-put-back
+          [attr.aria-disabled]="waiting() || null"
+          (click)="back(row.id)"
+        >
+          {{ t('next.setAside.back') }}
+        </button>
+      </li>
+    }
+  </ul>
+</section>

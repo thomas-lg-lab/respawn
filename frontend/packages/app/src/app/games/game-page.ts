@@ -7,8 +7,16 @@
  * back would return to that game, not to the screen.
  */
 
-/** The screens the page of a game leads back to, by the address of each. */
-export const ORIGINS = { home: '/', library: '/library', time: '/time' } as const;
+/**
+ * The screens the page of a game leads back to, by the address of each. The next games stand
+ * under the home: no tab of their own.
+ */
+export const ORIGINS = {
+  home: '/',
+  library: '/library',
+  time: '/time',
+  next: '/next-games',
+} as const;
 export type Origin = keyof typeof ORIGINS;
 
 /**

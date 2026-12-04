@@ -42,8 +42,14 @@ const TABS = (
   ] as const
 ).map((tab) => ({ ...tab, path: ORIGINS[tab.screen] }));
 
-/** The screens reached from the home alone, which stand under its tab: the deck of maybe finished. */
-const UNDER_HOME = /^\/maybe-finished(?:[;?#]|$)/;
+/**
+ * The screens reached from the home alone, which stand under its tab: the deck of maybe finished,
+ * and the next games.
+ */
+const UNDER_HOME = /^\/(?:maybe-finished|next-games)(?:[;?#]|$)/;
+
+/** The screens a game's page leads back to that have no tab: they stand under the home's. */
+const UNDER_HOME_ORIGINS: readonly Origin[] = ['next'];
 
 /**
  * The frame of the signed-in screens: the header, with the tabs, the search and the account
@@ -135,10 +141,11 @@ export class Shell {
    * on the tab of the screen it came from, a place the page stands under and is not.
    */
   protected readonly currentTab = computed((): Partial<Record<Origin, 'page' | 'true'>> => {
+    if (UNDER_HOME.test(this.address())) return { home: 'true' };
     const screen = originOf(this.address());
     if (screen) return { [screen]: 'page' };
-    if (UNDER_HOME.test(this.address())) return { home: 'true' };
     const game = this.gameOrigin();
+    if (game && UNDER_HOME_ORIGINS.includes(game)) return { home: 'true' };
     return game ? { [game]: 'true' } : {};
   });
 

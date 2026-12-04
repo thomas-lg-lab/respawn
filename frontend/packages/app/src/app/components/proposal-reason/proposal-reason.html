@@ -1,0 +1,41 @@
+<div class="flex min-w-0 flex-col gap-2" *transloco="let t">
+  @let said = proposal();
+  @let meta = said.meta;
+  <p
+    class="type-caption tabular-nums"
+    [class]="said.kind === 'paused' ? 'font-semibold text-accent-text' : 'text-muted'"
+    data-meta
+  >
+    {{
+      t(meta.key, {
+        length: meta.length ? t(meta.length.key, { count: meta.length.count }) : '',
+        played: meta.played ? t(meta.played.key, { count: meta.played.count }) : '',
+      })
+    }}
+  </p>
+  @if (said.like.length) {
+    <p data-like>
+      @if (said.like[1]) {
+        {{ t('next.like.two', { first: liked(t, 0), second: liked(t, 1) }) }}
+      } @else {
+        {{ t('next.like.one', { first: liked(t, 0) }) }}
+      }
+    </p>
+  }
+  @if (said.features.length) {
+    <ul
+      class="grid grid-cols-[max-content_minmax(0,8.5rem)] items-center gap-x-3.5 gap-y-1.5 type-caption"
+      [attr.aria-label]="t('next.features')"
+      data-features
+    >
+      @for (feature of said.features; track feature.name) {
+        <li class="contents">
+          <span data-feature>{{ feature.name }}</span>
+          <rs-segmented-bar [value]="feature.share" [max]="feature.max" [segments]="steps">
+            <span class="sr-only">{{ feature.heard }}</span>
+          </rs-segmented-bar>
+        </li>
+      }
+    </ul>
+  }
+</div>

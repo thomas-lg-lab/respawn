@@ -17,6 +17,8 @@ import {
   type LibraryGame,
   LibraryQueries,
   LinkedAccountQueries,
+  type NextGame,
+  NextGameQueries,
   STEAM_LINK_OUTCOME,
   answeredAt,
   readAt,
@@ -27,6 +29,7 @@ import { Banner, Button, Placeholder, Skeleton } from '@respawn/ui';
 import { QueryFailure } from '@app/components/query-failure/query-failure';
 import { injectMutation, injectQuery } from '@tanstack/angular-query';
 import { formatMoment } from '@app/format/format';
+import { namesStoreTags, proposalView, tagNames } from '@app/games/next-game';
 import { timeTiles } from '@app/games/time-tiles';
 import { LanguageSetting } from '@app/i18n/language';
 import { focusScreen } from '@app/layout/screen-focus';
@@ -36,6 +39,7 @@ import { Backlog, hasBacklog } from './components/backlog';
 import { Figures } from './components/figures';
 import { FirstSync } from './components/first-sync';
 import { MaybeFinishedBlock } from './components/maybe-finished';
+import { NextGameBlock, type NextGameState } from './components/next-game';
 import { NoAccount } from './components/no-account';
 import { PlayedRecently } from './components/played-recently';
 import { RandomPicks } from './components/random-picks';
@@ -104,6 +108,7 @@ type View = 'loading' | 'unavailable' | SyncView;
     Figures,
     FirstSync,
     MaybeFinishedBlock,
+    NextGameBlock,
     NoAccount,
     PlayedRecently,
     RandomPicks,
@@ -118,6 +123,7 @@ type View = 'loading' | 'unavailable' | SyncView;
 })
 export class Home {
   private readonly library = inject(LibraryQueries);
+  private readonly nextGameQueries = inject(NextGameQueries);
   private readonly gameQueries = inject(GameQueries);
   private readonly linked = inject(LinkedAccountQueries);
   private readonly language = inject(LanguageSetting);
@@ -191,6 +197,102 @@ export class Home {
     ...this.library.maybeFinished(),
     enabled: this.view() === 'ready',
   }));
+
+  /**
+   * The games proposed to play next, the first ones, asked with the rest. Not being able to tell
+   * is not worth a word here: the block is just not drawn.
+   */
+  protected readonly nextGames = injectQuery(() => ({
+    ...this.nextGameQueries.nextGames(),
+    enabled: this.view() === 'ready',
+  }));
+
+  /** The names of the stores' tags, asked once a proposal says one of them. */
+  private readonly storeTags = injectQuery(() => ({
+    ...this.library.storeTags(),
+    enabled: namesStoreTags(this.nextGames.data()?.games ?? []),
+  }));
+
+  /**
+   * The games set aside on this visit, which leave the proposals at once while the others keep
+   * their place, and the last one, while the block offers to take it back.
+   */
+  private readonly setAsideHere = signal<{ ids: ReadonlySet<string>; last: NextGame | null }>({
+    ids: new Set(),
+    last: null,
+  });
+  protected readonly settingAside = injectMutation(() => this.nextGameQueries.setGameAside());
+  /** Setting a game aside, or taking it back, was refused: the block says so. */
+  protected readonly asideRefused = signal(false);
+
+  /** Whether the block can be drawn: the proposals are read, and the names of their tags. */
+  protected readonly nextGamesTold = computed(
+    () =>
+      this.nextGames.data() !== undefined &&
+      (!namesStoreTags(this.nextGames.data()?.games ?? []) || this.storeTags.data() !== undefined),
+  );
+
+  /** The proposals as the block draws them, without the ones set aside on this visit. */
+  protected readonly proposals = computed(() => {
+    const names = tagNames(this.storeTags.data());
+    const hidden = this.setAsideHere().ids;
+    return (this.nextGames.data()?.games ?? [])
+      .filter((next) => !hidden.has(next.game.game_id))
+      .map((next) => proposalView(next, names, this.language.current()));
+  });
+
+  protected readonly nextGameState = computed<NextGameState>(() => {
+    if (this.proposals().length) return 'games';
+    const told = this.nextGames.data();
+    const neverAny = told?.total === 0 && told.set_aside === 0;
+    return neverAny && this.setAsideHere().ids.size === 0 ? 'first' : 'aside';
+  });
+
+  /** The name of the game just set aside, while it can be taken back; `undefined` for none. */
+  protected readonly setAsideName = computed(() => {
+    const last = this.setAsideHere().last;
+    return last ? last.game.name : undefined;
+  });
+
+  /** Sets the game shown aside: it leaves the block, and the next one takes its place. */
+  protected setAside(id: string): void {
+    const next = this.nextGames.data()?.games.find((each) => each.game.game_id === id);
+    if (!next || this.settingAside.isPending()) return;
+    this.asideRefused.set(false);
+    this.settingAside.mutate(
+      { id, aside: true },
+      {
+        onSuccess: () => {
+          this.setAsideHere.update(({ ids }) => ({ ids: new Set(ids).add(id), last: next }));
+          // Every game read was set aside, and more are proposed: the next ones are read.
+          const told = this.nextGames.data();
+          if (!this.proposals().length && told && told.total > told.games.length) {
+            void this.nextGames.refetch();
+          }
+        },
+        onError: () => this.asideRefused.set(true),
+      },
+    );
+  }
+
+  /** Takes back the last game set aside: it comes back to its place. */
+  protected undoSetAside(): void {
+    const last = this.setAsideHere().last;
+    if (!last || this.settingAside.isPending()) return;
+    this.asideRefused.set(false);
+    const id = last.game.game_id;
+    this.settingAside.mutate(
+      { id, aside: false },
+      {
+        onSuccess: () =>
+          this.setAsideHere.update(({ ids }) => ({
+            ids: new Set([...ids].filter((each) => each !== id)),
+            last: null,
+          })),
+        onError: () => this.asideRefused.set(true),
+      },
+    );
+  }
 
   /** The whole years to draw, and those counted only in part, left out. */
   protected readonly years = computed(() => {

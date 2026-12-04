@@ -8,6 +8,7 @@ import {
   type LibraryStats,
   type LibraryYears,
   type LinkedAccount,
+  type NextGames,
   type SyncRun,
 } from '@respawn/data';
 import {
@@ -30,6 +31,8 @@ import { linkedAccount, succeeded, told } from '@app/testing/linked-accounts';
 import '../../layout/shell';
 import './home';
 import { ago, game } from '@app/testing/games';
+import { namesStoreTags } from '@app/games/next-game';
+import { PROPOSAL_TAGS, proposal, proposals } from '@app/testing/next-games';
 import { lastPlayed } from './library-blocks';
 
 type Server = ReturnType<typeof api>;
@@ -49,6 +52,10 @@ const SYNC = `/linked-accounts/${TEST_LINKED_ACCOUNT.id}/sync`;
 const HISTORY = '/library/history';
 const YEARS = '/library/years';
 const MAYBE_FINISHED = '/library/maybe-finished';
+/** The first proposals of the next games, as the home asks for them. */
+const NEXT_GAMES = '/library/next-games?offset=0&limit=10';
+/** No game to propose, none set aside: a library whose taste is not known yet. */
+const NO_NEXT_GAMES: NextGames = { total: 0, offset: 0, limit: 10, set_aside: 0, games: [] };
 
 /** A small library that has been played, as the API gives it: by title. */
 function played(): LibraryGame[] {
@@ -98,13 +105,17 @@ async function library(
   years: LibraryYears = NO_YEARS,
   hero = false,
   maybeFinished: LibraryGame[] = [],
+  nextGames: NextGames = NO_NEXT_GAMES,
 ): Promise<void> {
   await server.answer('/library/stats', stats);
   await server.answer(MAYBE_FINISHED, { games: maybeFinished });
+  await server.answer(NEXT_GAMES, nextGames);
   await server.answer(HISTORY, history);
   await server.answer(YEARS, years);
   await server.answer(LIBRARY_FIRST_PAGE, { total: games.length, offset: 0, limit: 500, games });
   await resumedRecord(server, games, hero);
+  // The names of the stores' tags are asked once a proposal bears one.
+  if (namesStoreTags(nextGames.games)) await server.answer('/store-tags', { tags: PROPOSAL_TAGS });
 }
 
 /**
@@ -146,6 +157,7 @@ describe('Home', () => {
       years = NO_YEARS,
       hero = false,
       maybeFinished = [],
+      nextGames = NO_NEXT_GAMES,
     }: {
       path?: string;
       stats?: LibraryStats | null;
@@ -154,13 +166,16 @@ describe('Home', () => {
       years?: LibraryYears;
       hero?: boolean;
       maybeFinished?: LibraryGame[];
+      nextGames?: NextGames;
     } = {},
   ) {
     const { harness, server, arrived } = await start(path);
     await server.answer('/me', ACCOUNT);
     await server.answer('/linked-accounts', told(accounts));
     const read = accounts.some((each) => each.sync.last_succeeded_at);
-    if (read && stats) await library(server, stats, games, history, years, hero, maybeFinished);
+    if (read && stats) {
+      await library(server, stats, games, history, years, hero, maybeFinished, nextGames);
+    }
     await arrived;
     await harness.fixture.whenStable();
     return { harness, server, screen: harness.fixture.nativeElement as HTMLElement };
@@ -413,6 +428,7 @@ describe('Home', () => {
     await server.home([linkedAccount()]);
     await server.refuse('/library/stats', 503, 'database_unavailable');
     await server.answer(MAYBE_FINISHED, { games: [] });
+    await server.answer(NEXT_GAMES, NO_NEXT_GAMES);
     await server.answer(HISTORY, NO_HISTORY);
     await server.answer(YEARS, NO_YEARS);
     await server.answer(LIBRARY_FIRST_PAGE, { total: 0, offset: 0, limit: 500, games: [] });
@@ -1048,6 +1064,7 @@ describe('Home', () => {
       await server.home([linkedAccount()]);
       await server.answer('/library/stats', STATS);
       await server.answer(MAYBE_FINISHED, { games: [] });
+      await server.answer(NEXT_GAMES, NO_NEXT_GAMES);
       await server.answer(HISTORY, NO_HISTORY);
       await server.answer(YEARS, NO_YEARS);
       await server.refuse(LIBRARY_FIRST_PAGE, 503, 'database_unavailable');
@@ -1084,6 +1101,154 @@ describe('Home', () => {
       expect(text(screen, '[data-ranking] h2')).toBe('Where the time went');
       expect(text(screen, '[data-time-map] h2')).toBe('The time map');
       expect(text(screen, '[data-picks] h2')).toBe('Never launched, at random');
+    });
+  });
+
+  describe('the next game', () => {
+    const shown = (screen: HTMLElement) =>
+      text(screen, '[data-next-game] [data-shown] [data-name]');
+    const features = (screen: HTMLElement) =>
+      [...screen.querySelectorAll('[data-next-game] [data-shown] [data-feature]')].map((each) =>
+        each.textContent.trim(),
+      );
+    const aside = (id: string) => `/games/${id}/set-aside`;
+
+    it('shows the first proposal in large: why, its features, and the keys', async () => {
+      const first = proposal('Hollow Knight');
+      const { screen } = await open([linkedAccount()], {
+        games: played(),
+        nextGames: proposals([first, proposal('Tunic')], { total: 14 }),
+      });
+
+      expect(text(screen, '[data-next-game] h2')).toBe('Prochain jeu');
+      expect(shown(screen)).toBe('Hollow Knight');
+      expect(text(screen, '[data-shown] [data-meta]')).toBe('Jamais lancé · 12 h');
+      expect(text(screen, '[data-shown] [data-like]')).toBe(
+        'Comme Hades (174 h) et Celeste (61 h).',
+      );
+      expect(features(screen)).toEqual(['De type Souls', 'Platform', 'Fantasy']);
+      expect(text(screen, '[data-shown] [data-features] li:nth-child(2) .sr-only')).toBe('60 %');
+      expect(text(screen, '[data-set-aside]')).toBe('Mettre de côté');
+      const go = screen.querySelector('[data-to-game]')!;
+      expect(go.textContent.trim()).toBe('Voir le jeu');
+      expect(go.getAttribute('href')).toBe(`/games/${first.game.game_id}`);
+      expect(screen.querySelector('[data-to-records]')?.getAttribute('href')).toBe('/next-games');
+    });
+
+    it('shows another proposal when its cover is picked, and goes round with the arrows', async () => {
+      const { harness, screen } = await open([linkedAccount()], {
+        games: played(),
+        nextGames: proposals([proposal('Hollow Knight'), proposal('Tunic'), proposal('Inside')]),
+      });
+      const slots = [...screen.querySelectorAll<HTMLButtonElement>('[data-slot]')];
+      expect(slots.map((each) => each.getAttribute('aria-label'))).toEqual([
+        'Hollow Knight',
+        'Tunic',
+        'Inside',
+      ]);
+
+      slots[2]!.click();
+      await harness.fixture.whenStable();
+      expect(shown(screen)).toBe('Inside');
+      expect(slots[2]!.getAttribute('aria-pressed')).toBe('true');
+
+      screen.querySelector<HTMLButtonElement>('[data-next]')!.click();
+      await harness.fixture.whenStable();
+      expect(shown(screen)).toBe('Hollow Knight');
+      screen.querySelector<HTMLButtonElement>('[data-previous]')!.click();
+      await harness.fixture.whenStable();
+      expect(shown(screen)).toBe('Inside');
+    });
+
+    it('says a game to resume with the time played, and nothing it is close to when none is', async () => {
+      const { screen } = await open([linkedAccount()], {
+        games: played(),
+        nextGames: proposals([
+          proposal('Hades', {
+            kind: 'paused',
+            like: [],
+            values: { playtime_seconds: 7 * 3600, normally_seconds: 49 * 3600 },
+          }),
+        ]),
+      });
+
+      expect(text(screen, '[data-shown] [data-meta]')).toBe('Reprendre · 7 h sur 49 h');
+      expect(screen.querySelector('[data-shown] [data-like]')).toBeNull();
+      expect(screen.querySelector('[data-slot]')).toBeNull();
+    });
+
+    it('sets the game shown aside, shows the next, and takes it back on request', async () => {
+      const first = proposal('Hollow Knight');
+      const { harness, server, screen } = await open([linkedAccount()], {
+        games: played(),
+        nextGames: proposals([first, proposal('Tunic')]),
+      });
+
+      screen.querySelector<HTMLButtonElement>('[data-set-aside]')!.click();
+      const put = await server.request(aside(first.game.game_id));
+      expect(put.request.method).toBe('PUT');
+      put.flush(null, { status: 204, statusText: '' });
+      await harness.fixture.whenStable();
+
+      expect(shown(screen)).toBe('Tunic');
+      expect(text(screen, '[data-undo] span')).toBe('Hollow Knight est mis de côté pour 30 jours.');
+
+      screen.querySelector<HTMLButtonElement>('[data-undo-button]')!.click();
+      const back = await server.request(aside(first.game.game_id));
+      expect(back.request.method).toBe('DELETE');
+      back.flush(null, { status: 204, statusText: '' });
+      await harness.fixture.whenStable();
+
+      expect(screen.querySelector('[data-undo]')).toBeNull();
+      expect(
+        [...screen.querySelectorAll('[data-slot]')].map((each) => each.getAttribute('aria-label')),
+      ).toEqual(['Hollow Knight', 'Tunic']);
+    });
+
+    it('says when every proposal was set aside, and when a choice was not kept', async () => {
+      const only = proposal('Hollow Knight');
+      const { harness, server, screen } = await open([linkedAccount()], {
+        games: played(),
+        nextGames: proposals([only]),
+      });
+
+      screen.querySelector<HTMLButtonElement>('[data-set-aside]')!.click();
+      await server.answer(aside(only.game.game_id), null, 204);
+      await harness.fixture.whenStable();
+      expect(text(screen, '[data-empty="aside"] p')).toBe('Plus rien à proposer');
+
+      screen.querySelector<HTMLButtonElement>('[data-undo-button]')!.click();
+      await server.refuse(aside(only.game.game_id), 503, 'database_unavailable');
+      await harness.fixture.whenStable();
+      expect(text(screen, '[data-aside-refused]')).toBe(
+        'Votre choix n’a pas été enregistré. Réessayez.',
+      );
+      expect(screen.querySelector('[data-undo]')).not.toBeNull();
+    });
+
+    it('asks for a coin while no taste is known, and still leads to the records', async () => {
+      const { screen } = await open([linkedAccount()], { games: played() });
+
+      expect(text(screen, '[data-empty="first"] p')).toBe('Insérez une pièce');
+      expect(screen.querySelector('[data-to-records]')).not.toBeNull();
+    });
+
+    it('says the block in English too', async () => {
+      const { harness, server, arrived } = await start('/', 'en');
+      await server.answer('/me', ACCOUNT);
+      await server.home([linkedAccount()]);
+      const nextGames = proposals([proposal('Hollow Knight')]);
+      await library(server, STATS, played(), NO_HISTORY, NO_YEARS, false, [], nextGames);
+      await arrived;
+      await harness.fixture.whenStable();
+      const screen = harness.fixture.nativeElement as HTMLElement;
+
+      expect(text(screen, '[data-next-game] h2')).toBe('Next game');
+      expect(text(screen, '[data-shown] [data-meta]')).toBe('Never launched · 12 h');
+      expect(text(screen, '[data-shown] [data-like]')).toBe(
+        'Like Hades (174 h) and Celeste (61 h).',
+      );
+      expect(features(screen)[0]).toBe('Souls-like');
     });
   });
 
@@ -1226,6 +1391,7 @@ describe('Home', () => {
       const games = played();
       await server.answer('/library/stats', STATS);
       await server.answer(MAYBE_FINISHED, { games: [] });
+      await server.answer(NEXT_GAMES, NO_NEXT_GAMES);
       await server.answer(LIBRARY_FIRST_PAGE, {
         total: games.length,
         offset: 0,
@@ -1350,6 +1516,7 @@ describe('Home', () => {
       const games = played();
       await server.answer('/library/stats', STATS);
       await server.answer(MAYBE_FINISHED, { games: [] });
+      await server.answer(NEXT_GAMES, NO_NEXT_GAMES);
       await server.answer(LIBRARY_FIRST_PAGE, {
         total: games.length,
         offset: 0,
@@ -1386,6 +1553,7 @@ describe('Home', () => {
       const games = played();
       await server.answer('/library/stats', STATS);
       await server.answer(MAYBE_FINISHED, { games: [] });
+      await server.answer(NEXT_GAMES, NO_NEXT_GAMES);
       await server.answer(LIBRARY_FIRST_PAGE, {
         total: games.length,
         offset: 0,
@@ -1435,6 +1603,7 @@ describe('Home', () => {
       const games = played();
       await server.answer('/library/stats', STATS);
       await server.answer(MAYBE_FINISHED, { games: [] });
+      await server.answer(NEXT_GAMES, NO_NEXT_GAMES);
       await server.answer(LIBRARY_FIRST_PAGE, {
         total: games.length,
         offset: 0,
@@ -1480,6 +1649,7 @@ describe('Home', () => {
       await server.home([linkedAccount()]);
       await server.answer('/library/stats', STATS);
       await server.answer(MAYBE_FINISHED, { games: [] });
+      await server.answer(NEXT_GAMES, NO_NEXT_GAMES);
       await server.answer(HISTORY, told);
       await server.answer(YEARS, NO_YEARS);
       const asked = await server.request(LIBRARY_FIRST_PAGE);

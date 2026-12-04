@@ -20,6 +20,9 @@ export const libraryKeys = {
   years: ['library', 'years'] as const,
   storeTags: ['library', 'store-tags'] as const,
   maybeFinished: ['library', 'maybe-finished'] as const,
+  /** Every part of the next games, whatever its filters and its length. */
+  nextGames: ['library', 'next-games'] as const,
+  setAside: ['library', 'set-aside'] as const,
 };
 
 /**
