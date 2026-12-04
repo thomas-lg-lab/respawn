@@ -227,28 +227,63 @@ public sealed class AccountsTests
     }
 
     [Fact]
-    public async Task No_sign_in_waits_for_its_commit_to_reach_the_disk()
+    public async Task No_refusal_waits_for_its_commit_to_reach_the_disk_nor_sends_more_than_another()
     {
         // A wrong password writes the failed-attempt count, and the row lock of any account that exists
         // is written too, where an e-mail nobody has writes nothing: a commit that waited for the disk
         // would take longer for the first ones, and tell who has an account. So every sign-in, whatever
-        // its answer, says first that its commit waits for no flush. Read from the commands EF logs.
+        // its answer, says first that its commit waits for no flush, and every refusal sends the same
+        // statements: the count of a wrong password as one UPDATE, with no savepoint and no validation,
+        // and in its place an UPDATE of nobody. A sign-in that succeeds waits for the disk again. Read
+        // from the commands and transactions EF logs.
         await using var app = await TestApp.StartAsync(new()
         {
             ["Logging:LogLevel:Microsoft.EntityFrameworkCore.Database.Command"] = "Information",
+            ["Logging:LogLevel:Microsoft.EntityFrameworkCore.Database.Transaction"] = "Debug",
         });
         using var owner = app.Browser();
         await owner.RegisterAsync();
         using var browser = app.Browser();
 
+        static int Count(string text, string fragment)
+        {
+            var count = 0;
+            for (var at = text.IndexOf(fragment, StringComparison.Ordinal); at >= 0; at = text.IndexOf(fragment, at + 1, StringComparison.Ordinal))
+            {
+                count++;
+            }
+
+            return count;
+        }
+
+        int? readsOfARefusal = null;
         async Task SignInAsync(string email, string password, HttpStatusCode expected)
         {
             var before = app.Logs.Text.Length;
             Assert.Equal(expected, await browser.LoginAsync(email, password).StatusAsync());
             var logged = app.Logs.Text[before..];
-            var unhurried = logged.IndexOf("SET LOCAL synchronous_commit = off", StringComparison.Ordinal);
-            var locking = logged.IndexOf("FOR NO KEY UPDATE", StringComparison.Ordinal);
-            Assert.True(unhurried >= 0 && unhurried < locking, $"{email}: the commit's wait is not lifted before the row is locked");
+            Assert.Equal(1, Count(logged, "SET LOCAL synchronous_commit = off"));
+            Assert.Equal(1, Count(logged, "FOR NO KEY UPDATE"));
+            Assert.True(
+                logged.IndexOf("SET LOCAL synchronous_commit = off", StringComparison.Ordinal)
+                    < logged.IndexOf("FOR NO KEY UPDATE", StringComparison.Ordinal),
+                $"{email}: the commit's wait is not lifted before the row is locked");
+
+            var awaited = logged.IndexOf("SET LOCAL synchronous_commit = on", StringComparison.Ordinal);
+            if (expected == HttpStatusCode.OK)
+            {
+                Assert.True(
+                    awaited > logged.IndexOf("FOR NO KEY UPDATE", StringComparison.Ordinal),
+                    $"{email}: a sign-in that succeeds does not wait for its commit to reach the disk");
+                return;
+            }
+
+            Assert.True(awaited < 0, $"{email}: a refusal waits for its commit to reach the disk");
+            Assert.Equal(1, Count(logged, "UPDATE accounts.users"));
+            Assert.DoesNotContain("savepoint", logged, StringComparison.OrdinalIgnoreCase);
+            var reads = Count(logged, "FROM accounts.users");
+            readsOfARefusal ??= reads;
+            Assert.True(readsOfARefusal == reads, $"{email}: {reads} reads of the accounts, where another refusal made {readsOfARefusal}");
         }
 
         await SignInAsync("first@example.org", TestApp.Password, HttpStatusCode.OK);
