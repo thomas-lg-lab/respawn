@@ -11,7 +11,12 @@ import {
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { TranslocoDirective } from '@jsverse/transloco';
-import { LibraryQueries, type NextGame, NextGameQueries } from '@respawn/data';
+import {
+  LibraryQueries,
+  type NextGame,
+  NextGameQueries,
+  type NextGames as Told,
+} from '@respawn/data';
 import { BackLink, Banner, Button, Pill, PillGroup, Placeholder, Skeleton } from '@respawn/ui';
 import { injectMutation, injectQuery, keepPreviousData } from '@tanstack/angular-query';
 import { map } from 'rxjs';
@@ -97,7 +102,7 @@ export class NextGames {
 
   /** The proposals; while more are asked for, the ones shown stay. */
   protected readonly nextGames = injectQuery(() => ({
-    ...this.queries.nextGames(timeFilter(this.time()), this.limit()),
+    ...this.queries.nextGames('records', timeFilter(this.time()), this.limit()),
     placeholderData: keepPreviousData,
   }));
 
@@ -116,6 +121,8 @@ export class NextGames {
   protected readonly trouble = signal<AsideTrouble | null>(null);
   /** A game taken back waits for the proposals read again to hold it. */
   private readonly takingBack = signal(false);
+  /** More proposals are being read for "Show more": its button waits. */
+  protected readonly readingMore = signal(false);
   /** An answer about a game set aside is on its way, or the proposals it needs: the keys wait. */
   protected readonly asideWaiting = computed(
     () => this.settingAside.isPending() || this.takingBack(),
@@ -155,6 +162,9 @@ export class NextGames {
     if (last) lines.splice(Math.min(undoAt, lines.length), 0, { kind: 'undo', next: last.next });
     return lines;
   });
+
+  /** The lines of the table that show a game, in their order. */
+  private readonly gameLines = computed(() => this.lines().filter((line) => line.kind === 'game'));
 
   /** The proposals as the lines draw them, by game. */
   protected readonly views = computed(() => {
@@ -215,8 +225,40 @@ export class NextGames {
     });
   }
 
-  protected showMore(): void {
-    this.limit.update((limit) => limit + PAGE);
+  /**
+   * Shows ten more, read before the table grows. When none is left to show, the button leaves:
+   * the focus goes to the first line it brought, or to the screen. A read that fails is the
+   * table's to say: it is asked again with the larger page.
+   */
+  protected async showMore(): Promise<void> {
+    if (this.readingMore() || this.nextGames.isFetching()) return;
+    const time = this.time();
+    const shown = this.gameLines().length;
+    const limit = this.limit() + PAGE;
+    this.readingMore.set(true);
+    try {
+      await this.queries.read('records', timeFilter(time), limit);
+    } catch {
+      // The table's own read, with the larger page, says it.
+    } finally {
+      this.readingMore.set(false);
+    }
+    if (this.time() !== time) return;
+    this.limit.set(limit);
+    afterNextRender(
+      () => {
+        if (this.host.querySelector('[data-more]')) return;
+        const line = this.gameLines()[shown];
+        const row = line
+          ? this.host.querySelector<HTMLElement>(
+              `[data-row="${line.next.game.game_id}"] [data-row-button]`,
+            )
+          : null;
+        if (row) row.focus();
+        else focusScreen(this.host.closest('main'));
+      },
+      { injector: this.injector },
+    );
   }
 
   protected toggle(id: string): void {
@@ -238,7 +280,7 @@ export class NextGames {
       {
         onSuccess: () => {
           const { next, at } = this.placeOf(id) ?? pressed;
-          const games = this.lines().filter((line) => line.kind === 'game');
+          const games = this.gameLines();
           const after = games.filter((line) => line.next.game.game_id !== id)[at];
           this.setAsideHere.update(({ ids }) => ({
             ids: new Set(ids).add(id),
@@ -275,7 +317,7 @@ export class NextGames {
 
   /** The game shown on a line of the table, and its place among the games shown. */
   private placeOf(id: string): LastSetAside | null {
-    const games = this.lines().filter((line) => line.kind === 'game');
+    const games = this.gameLines();
     const at = games.findIndex((line) => line.next.game.game_id === id);
     const line = games[at];
     return line ? { next: line.next, at } : null;
@@ -285,18 +327,40 @@ export class NextGames {
    * A game set aside was taken back: read again first if need be, its line staying until then.
    * Read again too when a read is on its way, which may have been answered before the game was
    * taken back; a read that fails keeps the line, and says that the game is back but not shown:
-   * pressed again, it reads them once more.
+   * pressed again, it reads them once more. Read again further down than the table shows, ten
+   * more are read until it is there, or no more are proposed.
    */
   private async tookBack(id: string): Promise<void> {
-    const read = this.nextGames.data()?.games ?? [];
-    const held = read.some((each) => each.game.game_id === id);
-    if (!held || this.nextGames.isFetching()) {
+    const holds = (told: Told | undefined) =>
+      !!told?.games.some((each) => each.game.game_id === id);
+    const unread = () => {
+      this.takingBack.set(false);
+      this.trouble.set('unread');
+    };
+    if (!holds(this.nextGames.data()) || this.nextGames.isFetching()) {
+      const time = this.time();
       const answer = await this.nextGames.refetch();
       if (answer.isError) {
-        this.takingBack.set(false);
-        this.trouble.set('unread');
+        unread();
         return;
       }
+      let told = answer.data;
+      let limit = this.limit();
+      while (told && !holds(told) && told.total > told.games.length) {
+        limit += PAGE;
+        try {
+          told = await this.queries.read('records', timeFilter(time), limit);
+        } catch {
+          unread();
+          return;
+        }
+      }
+      // Another chip was picked meanwhile: its table has no line for this game.
+      if (this.time() !== time) {
+        this.takingBack.set(false);
+        return;
+      }
+      this.limit.set(limit);
     }
     this.takingBack.set(false);
     this.setAsideHere.update(({ ids }) => ({

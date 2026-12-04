@@ -1309,6 +1309,8 @@ describe('Home', () => {
       await server.answer(aside(only.game.game_id), null, 204);
       await harness.fixture.whenStable();
       expect(text(screen, '[data-empty="aside"] p')).toBe('Plus rien à proposer');
+      // The key left with the game: the focus went to the line that takes it back.
+      expect(document.activeElement).toBe(screen.querySelector('[data-undo-button]'));
 
       screen.querySelector<HTMLButtonElement>('[data-undo-button]')!.click();
       await server.refuse(aside(only.game.game_id), 503, 'database_unavailable');
@@ -1324,6 +1326,68 @@ describe('Home', () => {
       await harness.fixture.whenStable();
       expect(shown(screen)).toBe('Hollow Knight');
       expect(document.activeElement).toBe(screen.querySelector('[data-set-aside]'));
+    });
+
+    it('reads the next proposals once every one read is set aside, and asks again when that fails', async () => {
+      const [first, second] = [proposal('Hollow Knight'), proposal('Tunic')];
+      const { harness, server, screen } = await open([linkedAccount()], {
+        games: played(),
+        nextGames: proposals([first], { total: 2 }),
+      });
+
+      screen.querySelector<HTMLButtonElement>('[data-set-aside]')!.click();
+      await server.answer(aside(first.game.game_id), null, 204);
+      await vi.waitFor(() =>
+        expect(screen.querySelector('[data-next-game] [data-reading]')).not.toBeNull(),
+      );
+      await server.refuse(NEXT_GAMES, 503, 'database_unavailable');
+      await harness.fixture.whenStable();
+
+      // More are proposed: the block does not say that everything was set aside.
+      expect(screen.querySelector('[data-empty="aside"]')).toBeNull();
+      expect(text(screen, '[data-empty="unread"] p')).toBe(
+        'Les propositions suivantes n’ont pas pu être lues.',
+      );
+
+      screen.querySelector<HTMLButtonElement>('[data-retry-more]')!.click();
+      await server.answer(NEXT_GAMES, proposals([second], { total: 1 }));
+      await harness.fixture.whenStable();
+
+      expect(shown(screen)).toBe('Tunic');
+      expect(document.activeElement).toBe(screen.querySelector('[data-set-aside]'));
+    });
+
+    it('says a game taken back is further down when the first proposals no longer hold it', async () => {
+      const [first, second, third] = [
+        proposal('Hollow Knight'),
+        proposal('Tunic'),
+        proposal('Inside'),
+      ];
+      const { harness, server, screen } = await open([linkedAccount()], {
+        games: played(),
+        nextGames: proposals([first, second], { total: 3 }),
+      });
+
+      screen.querySelector<HTMLButtonElement>('[data-set-aside]')!.click();
+      await server.answer(aside(first.game.game_id), null, 204);
+      await harness.fixture.whenStable();
+      screen.querySelector<HTMLButtonElement>('[data-set-aside]')!.click();
+      await server.answer(aside(second.game.game_id), null, 204);
+      await server.answer(NEXT_GAMES, proposals([third], { total: 1 }));
+      await harness.fixture.whenStable();
+
+      screen.querySelector<HTMLButtonElement>('[data-undo-button]')!.click();
+      await server.answer(aside(second.game.game_id), null, 204);
+      // Read again, the game is back past the first proposals the home reads.
+      await server.answer(NEXT_GAMES, proposals([third], { total: 2 }));
+      await harness.fixture.whenStable();
+
+      expect(screen.querySelector('[data-undo]')).toBeNull();
+      expect(shown(screen)).toBe('Inside');
+      expect(text(screen, '[data-aside-refused]')).toBe(
+        'Le jeu est repris parmi les propositions, plus bas : tous les records le montrent.',
+      );
+      expect(document.activeElement).toBe(screen.querySelector('[data-to-records]'));
     });
 
     it('asks for a coin while no taste is known, and still leads to the records', async () => {

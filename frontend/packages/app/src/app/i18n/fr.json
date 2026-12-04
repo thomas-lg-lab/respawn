@@ -673,6 +673,7 @@
     },
     "refused": "Votre choix n’a pas été enregistré. Réessayez.",
     "unread": "Le jeu est repris, mais les propositions n’ont pas pu être relues. Réessayez.",
+    "below": "Le jeu est repris parmi les propositions, plus bas : tous les records le montrent.",
     "previous": "Proposition précédente",
     "next": "Proposition suivante",
     "others": "Les autres propositions",
@@ -692,6 +693,7 @@
       "asideTitle": "Plus rien à proposer",
       "aside": "Vous avez tout mis de côté pour l’instant. Ces jeux pourront être proposés à nouveau dans 30 jours, ou dès maintenant depuis la page des records.",
       "asideHere": "Vous avez tout mis de côté pour l’instant. Ces jeux pourront être proposés à nouveau dans 30 jours, ou dès maintenant ci-dessous.",
+      "unread": "Les propositions suivantes n’ont pas pu être lues.",
       "noneTitle": "Aucun record",
       "none": "Aucun jeu à proposer pour ce temps-là."
     },

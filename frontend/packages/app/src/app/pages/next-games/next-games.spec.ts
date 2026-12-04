@@ -152,6 +152,8 @@ describe('Next games', () => {
 
     expect(names(screen)).toHaveLength(12);
     expect(screen.querySelector('[data-more]')).toBeNull();
+    // The button left with the last ones: the focus went to the first line it brought.
+    expect(document.activeElement).toBe(rowButton(screen, 10));
   });
 
   it('sets a game aside: a line takes its place and the focus, and the next one opens', async () => {
@@ -308,6 +310,50 @@ describe('Next games', () => {
     expect(names(screen)).toEqual(['Celeste', 'Hades', 'Tunic']);
   });
 
+  it('reads ten more until a game taken back is there, when it is past the table', async () => {
+    const first = Array.from({ length: 10 }, (_, at) => proposal(`Game ${at + 1}`));
+    const taken = first[0]!.game;
+    const celeste = proposal('Celeste');
+    const earlier = {
+      game: celeste.game,
+      set_at: '2026-12-01T10:00:00Z',
+      until: '2026-12-31T10:00:00Z',
+    };
+    const { harness, server, screen } = await open(proposals(first, { total: 12 }), {
+      games: [earlier],
+    });
+
+    screen.querySelector<HTMLButtonElement>('[data-detail] [data-set-aside]')!.click();
+    const until = { game: taken, set_at: '2026-12-04T10:00:00Z', until: '2027-01-03T10:00:00Z' };
+    await written(server, aside(taken.game_id), 'PUT', { games: [until, earlier] });
+    await harness.fixture.whenStable();
+
+    // Another game is put back, ahead of the one set aside, which the table no longer holds.
+    screen
+      .querySelector<HTMLButtonElement>(`[data-aside="${celeste.game.game_id}"] [data-put-back]`)!
+      .click();
+    (await server.request(aside(celeste.game.game_id))).flush(null, {
+      status: 204,
+      statusText: '',
+    });
+    const ahead = [celeste, ...first.slice(1)];
+    await server.answer(part(), proposals(ahead, { total: 12 }));
+    await server.answer(SET_ASIDE, { games: [until] });
+    await harness.fixture.whenStable();
+
+    screen.querySelector<HTMLButtonElement>(`[data-undo="${taken.game_id}"] button`)!.click();
+    await written(server, aside(taken.game_id), 'DELETE');
+    await server.answer(part(), proposals(ahead, { total: 13 }));
+    const rest = [first[0]!, proposal('Game 11'), proposal('Game 12')];
+    await server.answer(part('', 20), proposals([...ahead, ...rest], { total: 13, limit: 20 }));
+    await vi.waitFor(() => expect(screen.querySelector('[data-undo]')).toBeNull());
+    await harness.fixture.whenStable();
+
+    expect(names(screen)[10]).toBe('Game 1');
+    expect(expanded(screen)[10]).toBe('true');
+    expect(document.activeElement).toBe(rowButton(screen, 10));
+  });
+
   it('offers to take a game back when the table was read again while it was set aside', async () => {
     const first = Array.from({ length: 10 }, (_, at) => proposal(`Game ${at + 1}`));
     const setAsideOne = first[0]!.game;
@@ -317,10 +363,12 @@ describe('Next games', () => {
     const put = await server.request(aside(setAsideOne.game_id));
     // More are asked for before the answer: they come without the game set aside.
     screen.querySelector<HTMLButtonElement>('[data-more]')!.click();
-    const rest = [...first.slice(1), proposal('Game 11')];
-    await server.answer(part('', 20), proposals(rest, { total: 11, limit: 20 }));
+    const more = await server.request(part('', 20));
     put.flush(null, { status: 204, statusText: '' });
     await server.answer(SET_ASIDE, NONE_ASIDE);
+    const rest = [...first.slice(1), proposal('Game 11')];
+    more.flush(proposals(rest, { total: 11, limit: 20 }));
+    await vi.waitFor(() => expect(names(screen)[0]).toBe('Game 2'));
     await harness.fixture.whenStable();
 
     expect(screen.querySelector('[data-table] > *')?.getAttribute('data-undo')).toBe(

@@ -206,7 +206,7 @@ export class Home {
    * is not worth a word here: the block is just not drawn.
    */
   protected readonly nextGames = injectQuery(() => ({
-    ...this.nextGameQueries.nextGames(),
+    ...this.nextGameQueries.nextGames('home'),
     enabled: this.view() === 'ready',
   }));
 
@@ -229,6 +229,8 @@ export class Home {
   protected readonly asideTrouble = signal<AsideTrouble | null>(null);
   /** A game taken back waits for the proposals read again to hold it. */
   private readonly takingBack = signal(false);
+  /** Every game read was set aside, and the next ones are being read. */
+  private readonly readingMore = signal(false);
   /** An answer about a game set aside is on its way, or the proposals it needs: the keys wait. */
   protected readonly asideWaiting = computed(
     () => this.settingAside.isPending() || this.takingBack(),
@@ -253,6 +255,10 @@ export class Home {
   protected readonly nextGameState = computed<NextGameState>(() => {
     if (this.proposals().length) return 'games';
     const told = this.nextGames.data();
+    // Every game read was set aside, and more are proposed: they are being read, or could not be.
+    if (told && told.total > told.games.length) {
+      return this.readingMore() || this.nextGames.isFetching() ? 'reading' : 'unread';
+    }
     const neverAny = told?.total === 0 && told.set_aside === 0;
     return neverAny && this.setAsideHere().ids.size === 0 ? 'first' : 'aside';
   });
@@ -263,7 +269,10 @@ export class Home {
     return last ? last.game.name : undefined;
   });
 
-  /** Sets the game shown aside: it leaves the block, and the next one takes its place. */
+  /**
+   * Sets the game shown aside: it leaves the block, and the next one takes its place. With none
+   * left, the key leaves too: the focus goes to the line that takes the game back.
+   */
   protected setAside(id: string): void {
     const next = this.nextGames.data()?.games.find((each) => each.game.game_id === id);
     if (!next || this.asideWaiting()) return;
@@ -276,12 +285,33 @@ export class Home {
           // Every game read was set aside, and more are proposed: the next ones are read.
           const told = this.nextGames.data();
           if (!this.proposals().length && told && told.total > told.games.length) {
-            void this.nextGames.refetch();
+            void this.readMore();
           }
+          this.focusBlock('[data-set-aside]', '[data-undo-button]');
         },
         onError: () => this.asideTrouble.set('refused'),
       },
     );
+  }
+
+  /**
+   * Reads the next proposals once every game read was set aside. The block waits meanwhile, says
+   * so if they cannot be read, and offers to read them again: asked from that button, which
+   * leaves, the focus goes to what takes its place.
+   */
+  protected async readMore(handOn = false): Promise<void> {
+    if (this.readingMore()) return;
+    this.readingMore.set(true);
+    await this.nextGames.refetch();
+    this.readingMore.set(false);
+    if (handOn) {
+      this.focusBlock(
+        '[data-set-aside]',
+        '[data-retry-more]',
+        '[data-undo-button]',
+        '[data-to-records]',
+      );
+    }
   }
 
   /**
@@ -312,11 +342,12 @@ export class Home {
    * sets the game shown aside, or, with no game shown, to the way to the records. Read again too
    * when a read is on its way, which may have been answered before the game was taken back; a
    * read that fails keeps the line, and says that the game is back but not shown: pressed again,
-   * it reads them once more.
+   * it reads them once more. Read again past the first proposals, it is not shown here: the block
+   * says it is further down, and the focus goes to the way to the records.
    */
   private async tookBack(id: string): Promise<void> {
-    const read = this.nextGames.data()?.games ?? [];
-    const held = read.some((each) => each.game.game_id === id);
+    const holds = (games: readonly NextGame[]) => games.some((each) => each.game.game_id === id);
+    let held = holds(this.nextGames.data()?.games ?? []);
     if (!held || this.nextGames.isFetching()) {
       const answer = await this.nextGames.refetch();
       if (answer.isError) {
@@ -324,17 +355,29 @@ export class Home {
         this.asideTrouble.set('unread');
         return;
       }
+      held = holds(answer.data?.games ?? []);
     }
     this.takingBack.set(false);
     this.setAsideHere.update(({ ids }) => ({
       ids: new Set([...ids].filter((each) => each !== id)),
       last: null,
     }));
+    if (held) this.focusBlock('[data-set-aside]', '[data-to-records]');
+    else {
+      this.asideTrouble.set('below');
+      this.focusBlock('[data-to-records]');
+    }
+  }
+
+  /** Puts the focus on the first control of the block these find, once it is drawn again. */
+  private focusBlock(...selectors: string[]): void {
     afterNextRender(
       () => {
         const block = this.host.querySelector('[data-next-game]');
-        const key = block?.querySelector<HTMLElement>('[data-set-aside]');
-        (key ?? block?.querySelector<HTMLElement>('[data-to-records]'))?.focus();
+        const found = selectors
+          .map((selector) => block?.querySelector<HTMLElement>(selector))
+          .find((each) => each);
+        found?.focus();
       },
       { injector: this.injector },
     );

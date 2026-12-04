@@ -10,11 +10,19 @@ export interface NextGamesFilter {
   readonly kinds?: readonly NextGameKind[];
 }
 
+/**
+ * The screen that reads the next games. Each keeps its own answers, so that a game set aside on
+ * one is taken out of the other's at once (`setGameAside`) while the one shown keeps it for its
+ * line that takes it back.
+ */
+export type NextGamesReader = 'home' | 'records';
+
 /** The keys of the next games and of the games set aside, under the library's. */
 export const nextGamesKeys = {
-  part: (filter: NextGamesFilter, limit: number) =>
+  part: (reader: NextGamesReader, filter: NextGamesFilter, limit: number) =>
     [
       ...libraryKeys.nextGames,
+      reader,
       { lengths: [...(filter.lengths ?? [])], kinds: [...(filter.kinds ?? [])] },
       limit,
     ] as const,
@@ -49,14 +57,22 @@ export class NextGameQueries {
    * or the network does: the ones shown keep their place, and the line that takes a game back
    * its own. A sync, or another visit, reads them anew.
    */
-  nextGames(filter: NextGamesFilter = {}, limit = 10) {
+  nextGames(reader: NextGamesReader, filter: NextGamesFilter = {}, limit = 10) {
     return queryOptions({
-      queryKey: nextGamesKeys.part(filter, limit),
+      queryKey: nextGamesKeys.part(reader, filter, limit),
       queryFn: () => this.api.get<NextGames>(partAddress(filter, limit)),
       staleTime: Infinity,
       refetchOnWindowFocus: false,
       refetchOnReconnect: false,
     });
+  }
+
+  /**
+   * Reads the first `limit` games proposed, unless an answer still fresh is kept, before a screen
+   * shows them: it then knows when they are there.
+   */
+  read(reader: NextGamesReader, filter: NextGamesFilter, limit: number): Promise<NextGames> {
+    return this.client.fetchQuery(this.nextGames(reader, filter, limit));
   }
 
   /** The games set aside, the last first, each with the day it may be proposed again. */
@@ -68,12 +84,20 @@ export class NextGameQueries {
 
   /**
    * Sets a game aside for a while, or takes that back at once (`aside: false`, an undo). The
-   * proposals shown are left as they are, only marked stale; the games set aside are asked again.
+   * proposals shown are left as they are, only marked stale; a game set aside is taken out of
+   * the ones no screen shows, which another screen would draw before reading them again. The
+   * games set aside are asked again.
    */
   setGameAside() {
     return mutationOptions({
       mutationFn: ({ id, aside }: { id: string; aside: boolean }) => this.answer(id, aside),
-      onSuccess: async () => {
+      onSuccess: async (_, { id, aside }) => {
+        if (aside) {
+          this.client.setQueriesData<NextGames>(
+            { queryKey: libraryKeys.nextGames, type: 'inactive' },
+            (told) => told && withoutGame(told, id),
+          );
+        }
         await this.client.invalidateQueries({
           queryKey: libraryKeys.nextGames,
           refetchType: 'none',
@@ -101,4 +125,11 @@ export class NextGameQueries {
     const path = `/games/${encodeURIComponent(id)}/set-aside`;
     return aside ? this.api.put<void>(path, null) : this.api.delete<void>(path);
   }
+}
+
+/** An answer of the next games without a game just set aside, counted as such. */
+function withoutGame(told: NextGames, id: string): NextGames {
+  const games = told.games.filter((each) => each.game.game_id !== id);
+  if (games.length === told.games.length) return told;
+  return { ...told, games, total: told.total - 1, set_aside: told.set_aside + 1 };
 }

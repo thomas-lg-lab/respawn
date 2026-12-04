@@ -96,6 +96,7 @@
           [trouble]="asideTrouble()"
           (setAside)="setAside($event)"
           (undo)="undoSetAside()"
+          (retry)="readMore(true)"
         />
       }
       @if (recently().games.length) {

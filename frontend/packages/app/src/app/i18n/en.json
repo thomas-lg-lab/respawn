@@ -673,6 +673,7 @@
     },
     "refused": "Your choice was not saved. Try again.",
     "unread": "The game is back, but the proposals could not be read again. Try again.",
+    "below": "The game is back among the proposals, further down: all the records show it.",
     "previous": "Previous proposal",
     "next": "Next proposal",
     "others": "The other proposals",
@@ -692,6 +693,7 @@
       "asideTitle": "Nothing left to propose",
       "aside": "You have set everything aside for now. These games may be proposed again in 30 days, or right away from the records page.",
       "asideHere": "You have set everything aside for now. These games may be proposed again in 30 days, or right away below.",
+      "unread": "The next proposals could not be read.",
       "noneTitle": "No record",
       "none": "No game to propose for that much time."
     },
