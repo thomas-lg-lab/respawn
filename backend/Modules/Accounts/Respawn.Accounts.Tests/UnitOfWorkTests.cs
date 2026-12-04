@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Respawn.Accounts.Infrastructure.Persistence;
+using Respawn.Accounts.Ports;
 using Respawn.Testing;
 
 namespace Respawn.Accounts.Tests;
@@ -50,6 +51,32 @@ public sealed class UnitOfWorkTests
         Assert.Equal(HttpStatusCode.Created, await browser.RegisterAsync().StatusAsync());
         await underWay.Ended;
         Assert.Equal((1, 1), await CountAsync(app));
+    }
+
+    [Fact]
+    public async Task A_run_inside_another_joins_its_transaction()
+    {
+        await using var app = await TestApp.StartAsync();
+        await using var scope = app.Services.CreateAsyncScope();
+        var work = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+        var db = scope.ServiceProvider.GetRequiredService<AccountsDbContext>();
+
+        // The inner run opens no transaction of its own, which the connection would refuse, and takes the
+        // registrations' lock in the outer one when it asks for it.
+        var (outer, inner) = await work.RunAsync(
+            serialiseRegistrations: false,
+            async () =>
+            {
+                var outer = db.Database.CurrentTransaction;
+                var inner = await work.RunAsync(
+                    serialiseRegistrations: true,
+                    () => Task.FromResult(db.Database.CurrentTransaction),
+                    TestContext.Current.CancellationToken);
+                return (outer, inner);
+            },
+            TestContext.Current.CancellationToken);
+        Assert.NotNull(outer);
+        Assert.Same(outer, inner);
     }
 
     /// <summary>How many accounts, and how many sessions.</summary>

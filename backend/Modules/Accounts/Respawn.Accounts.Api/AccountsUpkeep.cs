@@ -19,8 +19,13 @@ namespace Respawn.Accounts.Api;
 internal sealed class AccountsUpkeep(IServiceScopeFactory scopes, TimeProvider clock, ILogger<AccountsUpkeep> logger)
     : BackgroundService
 {
-    /// <summary>How often. The first turn comes one period after the app started.</summary>
+    /// <summary>How often, once the first turn is made.</summary>
     public static readonly TimeSpan Period = TimeSpan.FromHours(1);
+
+    /// <summary>When the first turn comes after the app started: soon, as the Games schedules' first look,
+    /// so that an app restarted more often than every period still makes its turns; not at once, which
+    /// would race the first request to open and migrate the database.</summary>
+    public static readonly TimeSpan FirstTurn = TimeSpan.FromMinutes(5);
 
     /// <summary>Why the last turn failed, to say it once and not at every turn.</summary>
     private string? _lastFailure;
@@ -30,11 +35,16 @@ internal sealed class AccountsUpkeep(IServiceScopeFactory scopes, TimeProvider c
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using var timer = new PeriodicTimer(Period, clock);
+        using var timer = new PeriodicTimer(FirstTurn, clock);
         try
         {
             while (await timer.WaitForNextTickAsync(stoppingToken))
             {
+                if (timer.Period != Period)
+                {
+                    timer.Period = Period;
+                }
+
                 await TurnAsync(stoppingToken);
             }
         }

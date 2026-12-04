@@ -2,6 +2,7 @@ using System.Net;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging.Abstractions;
 using Respawn.Accounts.Api;
 using Respawn.Accounts.Infrastructure.Persistence;
 using Respawn.Testing;
@@ -57,6 +58,70 @@ public sealed class UpkeepTests
 
         Assert.Equal(1, app.Logs.Count("accounts upkeep: did not end"));
         Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("/healthz", TestContext.Current.CancellationToken)).StatusCode);
+    }
+
+    [Fact]
+    public async Task The_first_turn_comes_soon_after_the_start_then_one_every_period()
+    {
+        await using var app = await TestApp.StartAsync();
+        var timers = new HandTimers();
+        using var upkeep = new AccountsUpkeep(
+            app.Services.GetRequiredService<IServiceScopeFactory>(), timers, NullLogger<AccountsUpkeep>.Instance);
+        await upkeep.StartAsync(TestContext.Current.CancellationToken);
+
+        // Asked for a first turn a few minutes after the start, not an hour: an app restarted more often
+        // than that still makes its turns.
+        var timer = await timers.Created;
+        Assert.Equal(AccountsUpkeep.FirstTurn, timer.Due);
+        Assert.True(AccountsUpkeep.FirstTurn < AccountsUpkeep.Period);
+
+        // Once it came, the next ones are a period apart.
+        timer.Fire();
+        await timer.Changed.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+        Assert.Equal((AccountsUpkeep.Period, AccountsUpkeep.Period), (timer.Due, timer.Every));
+        await upkeep.StopAsync(TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>A clock whose timers run when the test fires them, and say what they were asked.</summary>
+    private sealed class HandTimers : TimeProvider
+    {
+        private readonly TaskCompletionSource<HandTimer> _created = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task<HandTimer> Created => _created.Task;
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            var timer = new HandTimer(callback, state, dueTime, period);
+            _created.TrySetResult(timer);
+            return timer;
+        }
+    }
+
+    private sealed class HandTimer(TimerCallback callback, object? state, TimeSpan due, TimeSpan every) : ITimer
+    {
+        private readonly TaskCompletionSource _changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TimeSpan Due { get; private set; } = due;
+
+        public TimeSpan Every { get; private set; } = every;
+
+        /// <summary>Done once the timer was given another rhythm.</summary>
+        public Task Changed => _changed.Task;
+
+        public void Fire() => callback(state);
+
+        public bool Change(TimeSpan dueTime, TimeSpan period)
+        {
+            (Due, Every) = (dueTime, period);
+            _changed.TrySetResult();
+            return true;
+        }
+
+        public void Dispose()
+        {
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
     internal static Task<bool> UpkeepAsync(TestApp app) =>

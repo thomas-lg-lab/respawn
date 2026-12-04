@@ -13,7 +13,24 @@ internal sealed class EfUnitOfWork(AccountsDbContext db) : IUnitOfWork
     /// which is apart from the one of the locks named by one.</summary>
     private const int RegistrationLock = 7305;
 
-    public Task<T> RunAsync<T>(bool serialiseRegistrations, Func<Task<T>> work, CancellationToken ct)
+    public Task<T> RunAsync<T>(bool serialiseRegistrations, Func<Task<T>> work, CancellationToken ct) =>
+        // Inside another run already: its transaction and its retries, the registrations' lock taken in it
+        // when this one asks for it (a lock a transaction already holds is taken again at once).
+        db.Database.CurrentTransaction is not null
+            ? RunInsideAsync(serialiseRegistrations, work, ct)
+            : RunInTransactionAsync(serialiseRegistrations, work, ct);
+
+    private async Task<T> RunInsideAsync<T>(bool serialiseRegistrations, Func<Task<T>> work, CancellationToken ct)
+    {
+        if (serialiseRegistrations)
+        {
+            await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({(long)RegistrationLock})", ct);
+        }
+
+        return await work();
+    }
+
+    private Task<T> RunInTransactionAsync<T>(bool serialiseRegistrations, Func<Task<T>> work, CancellationToken ct)
     {
         // The last attempt's transaction, and what its work returned, for when the connection is lost
         // at its commit: PostgreSQL may have committed it all the same.
