@@ -26,6 +26,7 @@ export const KNOWN_FAILURES = [
   'not_removed',
   'not_back',
   'unknown_game',
+  'not_played',
   NETWORK_ERROR,
 ] as const;
 

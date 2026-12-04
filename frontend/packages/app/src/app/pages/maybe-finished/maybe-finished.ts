@@ -12,7 +12,14 @@ import {
 import { RouterLink } from '@angular/router';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { LucideChevronLeft, LucideChevronRight, LucideInfinity } from '@lucide/angular';
-import { GameQueries, type LibraryGame, LibraryQueries, Waiting, readAt } from '@respawn/data';
+import {
+  ApiFailure,
+  GameQueries,
+  type LibraryGame,
+  LibraryQueries,
+  Waiting,
+  readAt,
+} from '@respawn/data';
 import { BackLink, Banner, Button, Card, Heart, Placeholder, Skeleton } from '@respawn/ui';
 import { QueryFailure } from '@app/components/query-failure/query-failure';
 import { injectMutation, injectQuery } from '@tanstack/angular-query';
@@ -140,8 +147,12 @@ export class MaybeFinished {
   /** The answer to take back once every answer on its way is answered. */
   private queuedUndo: Given | null = null;
 
-  /** An answer, its taking back, or a heart, the API refused: said until the next one is tried. */
-  protected readonly refused = signal<'answer' | 'undo' | 'favourite' | null>(null);
+  /**
+   * An answer, its taking back, or a heart, the API refused: said until the next one is tried. A
+   * "not finished" given or put back on a game never played (`not_played`) has a sentence of its
+   * own: trying again would not help.
+   */
+  protected readonly refused = signal<'answer' | 'not_played' | 'undo' | 'favourite' | null>(null);
 
   /** A card coming back, refused or taken back: it comes from the side it left by. */
   private back: Given | null = null;
@@ -158,14 +169,14 @@ export class MaybeFinished {
     if (!this.current()) this.reachEnd();
     void this.sent(this.send(game, answer, true)).then(
       () => this.settled(),
-      () => {
+      (failure: unknown) => {
         // The deck had ended on this answer: its card comes back, and so do the buttons.
         const heading = this.doneHeading();
         const ended = !!heading && this.document.activeElement === heading;
         this.back = said;
         this.given.update((given) => given.filter((each) => each !== said));
         if (ended) this.focusAfterRender(`[data-answer="${answer}"]`);
-        this.refused.set('answer');
+        this.refused.set(notPlayed(failure) ? 'not_played' : 'answer');
         this.settled();
       },
     );
@@ -224,7 +235,7 @@ export class MaybeFinished {
           this.back = last;
           this.given.update((given) => given.filter((each) => each !== last));
         },
-        () => this.refused.set('undo'),
+        (failure: unknown) => this.refused.set(notPlayed(failure) ? 'not_played' : 'undo'),
       )
       .finally(() => this.undoing.set(false));
   }
@@ -384,4 +395,9 @@ function writing(target: EventTarget | null): boolean {
     target instanceof HTMLElement &&
     (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
   );
+}
+
+/** Whether the API refused a "not finished" because the game was never played. */
+function notPlayed(failure: unknown): boolean {
+  return failure instanceof ApiFailure && failure.code === 'not_played';
 }

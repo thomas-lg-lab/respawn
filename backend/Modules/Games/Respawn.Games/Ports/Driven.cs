@@ -179,10 +179,11 @@ public interface ICatalogue
     /// entries, each once, the heaviest on its entry first. A game with none is left out.</summary>
     Task<IReadOnlyDictionary<Guid, IReadOnlyList<string>>> FindStoreTagsAsync(IReadOnlyCollection<Guid> gameIds, CancellationToken ct);
 
-    /// <summary>The tags of each of these games with their weight and place, as one of its store entries has
-    /// them: the first that has any, by store then entry, never tags mixed from two. A game with none is left
-    /// out.</summary>
-    Task<IReadOnlyDictionary<Guid, IReadOnlyList<WeightedStoreTag>>> FindStoreTagWeightsAsync(IReadOnlyCollection<Guid> gameIds, CancellationToken ct);
+    /// <summary>The tags of each of these games in both shapes, from one reading of them: as
+    /// <see cref="FindStoreTagsAsync"/> gives them, and with their weight and place, as one of the game's store
+    /// entries has them: the first that has any, by store then entry, never tags mixed from two. A game with
+    /// none is left out of both.</summary>
+    Task<GameStoreTags> FindStoreTagsAndWeightsAsync(IReadOnlyCollection<Guid> gameIds, CancellationToken ct);
 
     /// <summary>Every tag the catalogue holds a name of, with its names, in no order.</summary>
     Task<IReadOnlyList<NamedStoreTag>> ListStoreTagNamesAsync(CancellationToken ct);

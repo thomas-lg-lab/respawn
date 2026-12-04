@@ -28,6 +28,13 @@ public sealed record TasteFeature(TasteFeatureKind Kind, string Key);
 /// <param name="Rank">Its place among the game's tags, the heaviest at 0.</param>
 public sealed record WeightedStoreTag(string Key, int Weight, int Rank);
 
+/// <summary>The tags of some games, read once, in the two shapes the next games need.</summary>
+/// <param name="Shown">The tags each game shows, as keys, each once, the heaviest on its entry first.</param>
+/// <param name="Weighted">The tags of one store entry of each game, with their weight and place: what the
+/// taste is made of.</param>
+public sealed record GameStoreTags(
+    IReadOnlyDictionary<Guid, IReadOnlyList<string>> Shown, IReadOnlyDictionary<Guid, IReadOnlyList<WeightedStoreTag>> Weighted);
+
 /// <summary>Why a game is proposed: what it shares with the taste that weighs most in its score, and the games
 /// played closest to it that weigh most in the taste. Data, never a sentence: the front says it.</summary>
 /// <param name="Features">At most <see cref="NextGames.ReasonFeatures"/>, the heaviest first.</param>

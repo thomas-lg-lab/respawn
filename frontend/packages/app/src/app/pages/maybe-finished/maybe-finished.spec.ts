@@ -481,6 +481,21 @@ describe('Maybe finished', () => {
     expect(card(screen)!.getAttribute('data-leaning')).toBeNull();
   });
 
+  it('says a game never played keeps no time when "not finished" is refused for it', async () => {
+    const [hades] = offered();
+    const { harness, server, screen } = await open([hades!]);
+
+    answer(screen, 'not_finished').click();
+    await server.refuse(`/games/${hades!.game_id}/not-finished`, 409, 'not_played');
+    await harness.fixture.whenStable();
+
+    expect(screen.querySelector('[data-refused]')!.getAttribute('data-refused')).toBe('not_played');
+    expect(text(screen, '[data-refused]')).toBe(
+      'Ce jeu n’a jamais été joué : il n’y a pas de temps à garder comme « pas fini ».',
+    );
+    expect(text(screen, '[data-deck-card] [data-name]')).toBe('Hades');
+  });
+
   it('leaves the card where it was when the browser takes the drag over', async () => {
     const [hades] = offered();
     const { harness, server, screen } = await open([hades!]);
@@ -576,6 +591,26 @@ describe('Maybe finished', () => {
     await harness.fixture.whenStable();
 
     expect(text(screen, '[data-deck-card] [data-name]')).toBe('Celeste');
+  });
+
+  it('says a game never played keeps no time when putting back a not finished is refused', async () => {
+    const earlier = { playtime_seconds: 10 * HOUR, at: '2026-10-01T10:00:00Z' };
+    const [, celeste] = offered();
+    const { harness, server, screen } = await open([{ ...celeste!, not_finished: earlier }]);
+
+    answer(screen, 'not_finished').click();
+    (await server.request(`/games/${celeste!.game_id}/not-finished`)).flush(
+      standing({ not_finished: { playtime_seconds: 19 * HOUR, at: SINCE } }),
+    );
+    await harness.fixture.whenStable();
+    button(screen, 'Annuler').click();
+    await server.refuse(`/games/${celeste!.game_id}/not-finished`, 409, 'not_played');
+    await harness.fixture.whenStable();
+
+    expect(screen.querySelector('[data-refused]')!.getAttribute('data-refused')).toBe('not_played');
+    expect(text(screen, '[data-refused]')).toBe(
+      'Ce jeu n’a jamais été joué : il n’y a pas de temps à garder comme « pas fini ».',
+    );
   });
 
   it('offers a game said finished as a favourite, the deck going on, and takes it back', async () => {

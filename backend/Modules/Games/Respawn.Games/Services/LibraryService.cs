@@ -113,27 +113,23 @@ public sealed class LibraryService(
                 foreach (var item in items)
                 {
                     var entry = entries[item.ExternalId];
-                    var current = before.GetValueOrDefault(entry);
-                    if (current is not null && current.AsOf > takenAt)
+                    var read = LibraryReadings.Read(
+                        item,
+                        entry,
+                        before.GetValueOrDefault(entry),
+                        known.GetValueOrDefault(item.ExternalId),
+                        takenAt,
+                        snapshot.Id,
+                        saysNoTime);
+                    said.Add(read.Said);
+                    if (read.Owned is not null)
                     {
-                        // Older than what is known: it is history. Its total is taken at its word,
-                        // but for a zero that says nothing (Known), and of what is known it may only
-                        // tell the game was owned earlier than thought.
-                        said.Add(new Observation(entry, item.Playtime, item.LastPlayedAt, Known(item.Playtime, current.Playtime, saysNoTime), item.RecentPlaytime));
-                        if (takenAt < current.FirstSeenAt)
-                        {
-                            owned.Add(current with { FirstSeenAt = takenAt });
-                        }
-
-                        continue;
+                        owned.Add(read.Owned);
                     }
 
-                    var updated = Updated(current, item, entry, takenAt, snapshot.Id);
-                    owned.Add(updated);
-                    said.Add(new Observation(entry, item.Playtime, item.LastPlayedAt, Known(updated.Playtime, current?.Playtime, saysNoTime), item.RecentPlaytime));
-                    if (item.Name is not null && known.TryGetValue(item.ExternalId, out var kept) && kept.Name != item.Name)
+                    if (read.Rename is not null)
                     {
-                        renames.Add(new StoreEntryRename(kept.Id, item.Name));
+                        renames.Add(read.Rename);
                     }
                 }
 
@@ -189,7 +185,8 @@ public sealed class LibraryService(
         var games = await GamesAsync(ownerId, ct);
         Guid[] ids = [.. games.Select(game => game.GameId)];
         var facts = await catalogue.FindGameTraitsAsync(ids, ct);
-        var weights = await catalogue.FindStoreTagWeightsAsync(ids, ct);
+        // The tags, read once: their weights make the taste, and the page's games show theirs.
+        var tags = await catalogue.FindStoreTagsAndWeightsAsync(ids, ct);
         // A tag and a genre or theme of the game database are told the same by their English names.
         var names = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var tag in await catalogue.ListStoreTagNamesAsync(ct))
@@ -200,7 +197,7 @@ public sealed class LibraryService(
             }
         }
 
-        // The tags a game shows are read for the games of the page alone, below: the taste takes the weights.
+        // The tags a game shows are given to the games of the page alone, below: the taste takes the weights.
         List<OwnedGame> owned = [.. games.Select(game => Described(game, facts, NoTags))];
 
         var inLibrary = ids.ToHashSet();
@@ -208,7 +205,7 @@ public sealed class LibraryService(
             .Select(mark => mark.GameId)
             .Where(inLibrary.Contains)
             .ToHashSet();
-        var ranking = NextGames.Rank(owned, weights, names, setAside);
+        var ranking = NextGames.Rank(owned, tags.Weighted, names, setAside);
         List<RankedGame> kept = [.. ranking.Games.Where(filter.Keeps)];
 
         // Counted like the list of them: a game set aside that would no longer be proposed anyway (finished,
@@ -216,12 +213,13 @@ public sealed class LibraryService(
         var waiting = owned.Count(game => setAside.Contains(game.GameId) && NextGames.KindOf(game, setAside: false) is not null);
 
         // Why each is proposed, and the tags it shows, worked out for the games of this page alone.
-        List<RankedGame> page = [.. kept.Skip(offset).Take(limit)];
-        var shown = await DescribedAsync([.. page.Select(ranked => ranked.Game)], facts, ct);
         return new NextGamesPage(
             kept.Count,
             waiting,
-            [.. page.Select((ranked, index) => ranking.Reasoned(ranked) with { Game = shown[index] })]);
+            [
+                .. kept.Skip(offset).Take(limit)
+                    .Select(ranked => ranking.Reasoned(ranked) with { Game = Described(ranked.Game, facts, tags.Shown) }),
+            ]);
     }
 
     public async Task<IReadOnlyList<SetAsideGame>> GetSetAsideAsync(Guid ownerId, CancellationToken ct)
@@ -444,50 +442,6 @@ public sealed class LibraryService(
             (_, null) => -1,
             _ => b.Value.CompareTo(a.Value),
         };
-
-    /// <summary>What is known of a game after a reading at least as recent as the last one. An answer
-    /// may be poorer than the one before (a profile made private, a store having a bad day): what it
-    /// does not say is kept, and a playtime of zero is taken as not said when one is known. A playtime
-    /// that goes down without reaching zero is the store correcting itself, and is taken. A game
-    /// listed is no longer missing, unless a complete reading left it out more recently than this
-    /// one: a reading that arrives late does not undo what is known since. Listing a game never
-    /// brings it back into a library its owner took it out of: it is noted as listed again, since the
-    /// earliest reading that did after it was taken out, and the owner decides. One date cannot say both "since the earliest reading that left
-    /// it out" and "since it was last listed": readings that arrive out of order, between two that
-    /// left the game out, may clear the note or date it wrongly, until the next complete reading sets
-    /// it again. Nothing reads the past yet.</summary>
-    private static Ownership Updated(Ownership? current, OwnedItem item, Guid entry, DateTimeOffset takenAt, Guid snapshot)
-    {
-        var silent = item.Playtime is null || (item.Playtime == TimeSpan.Zero && current?.Playtime > TimeSpan.Zero);
-        var firstSeen = current is not null && current.FirstSeenAt < takenAt ? current.FirstSeenAt : takenAt;
-        var goneSince = current?.UnlistedSince;
-        var missingSince = current?.MissingSince > takenAt ? current.MissingSince : null;
-
-        // A reading from before its owner took the game out tells them nothing new: no notice.
-        DateTimeOffset? listedAgainSince = goneSince is null || missingSince is not null
-            ? null
-            : current?.ListedAgainSince ?? (takenAt >= goneSince ? takenAt : null);
-        return new Ownership(
-            entry,
-            silent ? current?.Playtime : item.Playtime,
-            item.LastPlayedAt ?? current?.LastPlayedAt,
-            firstSeen,
-            takenAt,
-            snapshot,
-            goneSince is null && missingSince is null ? item.RecentPlaytime : null,
-            goneSince,
-            missingSince,
-            listedAgainSince,
-            current?.NoticeDismissedAt);
-    }
-
-    /// <summary>The total a reading leaves known, for the history: <paramref name="total"/>, unless it is
-    /// a zero that says nothing. A zero where a total is known is a poor answer, whenever the reading was
-    /// taken: one that arrives late is no more to be believed than one that arrives in order. A zero in a
-    /// reading that gives no time to any game is the store hiding the playtime. A zero beside games that
-    /// have a total is a game never launched, and is where its count starts.</summary>
-    private static TimeSpan? Known(TimeSpan? total, TimeSpan? before, bool saysNoTime) =>
-        total == TimeSpan.Zero && (before > TimeSpan.Zero || saysNoTime) ? null : total;
 
     /// <summary>The items of a reading, checked, one per store id: the last one listed wins.</summary>
     private static List<OwnedItem> Items(LibraryReading reading)
