@@ -27,12 +27,14 @@ import {
   type TimeChoice,
   namesStoreTags,
   proposalView,
+  setAsideViews,
   tagNames,
   timeChoice,
   timeFilter,
 } from '@app/games/next-game';
 import { LanguageSetting } from '@app/i18n/language';
 import { focusScreen } from '@app/layout/screen-focus';
+import { AsideRow } from './components/aside-row';
 import { ProposalRow } from './components/proposal-row';
 import { SetAsideList } from './components/set-aside-list';
 
@@ -50,13 +52,14 @@ function hasMore(told: Told, limit: number): boolean {
 /** The word of the address that keeps the time chip. */
 const TIME_WORD = 'time';
 
-/** A line of the table: a proposal, or the line that takes back the one just set aside. */
-type Line =
-  | { readonly kind: 'game'; readonly next: NextGame; readonly rank: number }
-  | { readonly kind: 'undo'; readonly next: NextGame };
+/**
+ * A line of the table: a proposal, or a game set aside on this visit, left in its place with the
+ * button that takes it back.
+ */
+type Line = { readonly kind: 'game' | 'aside'; readonly next: NextGame; readonly rank: number };
 
-/** The game just set aside, and the place its line held among the proposals shown. */
-interface LastSetAside {
+/** A game set aside, and the place its line held in the table. */
+interface Placed {
   readonly next: NextGame;
   readonly at: number;
 }
@@ -66,8 +69,8 @@ interface LastSetAside {
  * chips, ten games then more, each line opening on why it is proposed, with the keys that set it
  * aside or go to it; the games set aside at the foot, each put back in one press.
  *
- * The proposals are the API's, worked out at each visit. A game set aside leaves the table at
- * once, a line saying so in its place, and the others keep theirs until the next visit.
+ * The proposals are the API's, worked out at each visit. A game set aside stays in its place,
+ * struck, with the button that takes it back, so no line moves until the next visit.
  */
 @Component({
   selector: 'rs-next-games',
@@ -82,6 +85,7 @@ interface LastSetAside {
     Placeholder,
     Skeleton,
     QueryFailure,
+    AsideRow,
     ProposalRow,
     SetAsideList,
   ],
@@ -96,7 +100,6 @@ export class NextGames {
   private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
-  protected readonly currentLanguage = this.language.current;
   protected readonly choices = TIME_CHOICES;
 
   /** The time chip, as the address says it: kept there, so the way back finds it again. */
@@ -137,14 +140,24 @@ export class NextGames {
   );
 
   /**
-   * The games set aside on this visit, which leave the table while the others keep their place,
-   * and the last one, whose line takes it back: kept here with the place its line held, so the
-   * line stays when the proposals are read again without it.
+   * The games set aside on this visit, which leave the proposals, and those whose line stays in
+   * the table with the place it held, so that it stays when the proposals are read again without
+   * them. A chip picked forgets the places.
    */
-  private readonly setAsideHere = signal<{ ids: ReadonlySet<string>; last: LastSetAside | null }>({
-    ids: new Set(),
-    last: null,
-  });
+  private readonly setAsideHere = signal<{
+    ids: ReadonlySet<string>;
+    placed: ReadonlyMap<string, Placed>;
+  }>({ ids: new Set(), placed: new Map() });
+
+  /** The games set aside, as the list below the table and the lines left in it draw them. */
+  protected readonly asideViews = computed(() =>
+    setAsideViews(this.setAside.data()?.games ?? [], this.language.current()),
+  );
+
+  /** When each game set aside may come back, by game. */
+  protected readonly untils = computed(
+    () => new Map(this.asideViews().map((each) => [each.id, each.until])),
+  );
 
   /** Whether the table can be drawn: the proposals are read, and the names of their tags. */
   protected readonly told = computed(
@@ -154,21 +167,18 @@ export class NextGames {
   );
 
   /**
-   * The lines of the table: the proposals left, ranked, and the undo line in its place, where the
-   * game still is among them, or else where its line stood.
+   * The lines of the table: the proposals left, and each game set aside here in the place it held,
+   * ranked together, so no line moves when a game is set aside.
    */
   protected readonly lines = computed<Line[]>(() => {
-    const { ids, last } = this.setAsideHere();
-    const lines: Line[] = [];
-    let undoAt = last ? last.at : -1;
-    let rank = 0;
-    for (const next of this.nextGames.data()?.games ?? []) {
-      const id = next.game.game_id;
-      if (id === last?.next.game.game_id) undoAt = lines.length;
-      else if (!ids.has(id)) lines.push({ kind: 'game', next, rank: ++rank });
+    const { ids, placed } = this.setAsideHere();
+    const lines: { kind: Line['kind']; next: NextGame }[] = (this.nextGames.data()?.games ?? [])
+      .filter((next) => !ids.has(next.game.game_id))
+      .map((next) => ({ kind: 'game', next }));
+    for (const { next, at } of [...placed.values()].sort((a, b) => a.at - b.at)) {
+      lines.splice(Math.min(at, lines.length), 0, { kind: 'aside', next });
     }
-    if (last) lines.splice(Math.min(undoAt, lines.length), 0, { kind: 'undo', next: last.next });
-    return lines;
+    return lines.map((line, index) => ({ ...line, rank: index + 1 }));
   });
 
   /** The lines of the table that show a game, in their order. */
@@ -224,7 +234,7 @@ export class NextGames {
 
   protected pickTime(choice: TimeChoice): void {
     this.trouble.set(null);
-    this.setAsideHere.update(({ ids }) => ({ ids, last: null }));
+    this.setAsideHere.update(({ ids }) => ({ ids, placed: new Map() }));
     void this.router.navigate([], {
       relativeTo: this.route,
       queryParams: { [TIME_WORD]: choice === 'all' ? null : choice },
@@ -274,25 +284,34 @@ export class NextGames {
   }
 
   /**
-   * Sets a game aside: its line leaves, a line saying so takes its place and the focus, and the
-   * next line opens.
+   * Sets a game aside: its line stays, struck, with the button that takes it back, which takes the
+   * focus; the next game opens.
    */
   protected setGameAside(id: string): void {
     if (this.asideWaiting()) return;
     // The game and its place as the key was pressed: the table may be read again meanwhile.
     const pressed = this.placeOf(id);
     if (!pressed) return;
+    const time = this.time();
     this.trouble.set(null);
     this.settingAside.mutate(
       { id, aside: true },
       {
         onSuccess: () => {
+          // Another chip was picked meanwhile: the game leaves its table, which has no place for it.
+          if (this.time() !== time) {
+            this.setAsideHere.update(({ ids, placed }) => ({ ids: new Set(ids).add(id), placed }));
+            return;
+          }
           const { next, at } = this.placeOf(id) ?? pressed;
-          const games = this.gameLines();
-          const after = games.filter((line) => line.next.game.game_id !== id)[at];
-          this.setAsideHere.update(({ ids }) => ({
+          // The game may have left the table already, read again without it meanwhile.
+          const after = this.lines()
+            .filter((line) => line.next.game.game_id !== id)
+            .slice(at)
+            .find((line) => line.kind === 'game');
+          this.setAsideHere.update(({ ids, placed }) => ({
             ids: new Set(ids).add(id),
-            last: { next, at },
+            placed: new Map(placed).set(id, { next, at }),
           }));
           this.opened.set(after ? after.next.game.game_id : null);
           this.focus(`[data-undo="${id}"] button`);
@@ -303,12 +322,11 @@ export class NextGames {
   }
 
   /**
-   * Takes back the game just set aside: its line comes back, open, with the focus. When the
+   * Takes back a game set aside here: its line comes back, open, with the focus. When the
    * proposals were read again since and left it out, they are read once more to hold it.
    */
-  protected undo(): void {
-    const id = this.setAsideHere().last?.next.game.game_id;
-    if (!id || this.asideWaiting()) return;
+  protected undo(id: string): void {
+    if (this.asideWaiting()) return;
     this.trouble.set(null);
     this.takingBack.set(true);
     this.settingAside.mutate(
@@ -323,12 +341,21 @@ export class NextGames {
     );
   }
 
-  /** The game shown on a line of the table, and its place among the games shown. */
-  private placeOf(id: string): LastSetAside | null {
-    const games = this.gameLines();
-    const at = games.findIndex((line) => line.next.game.game_id === id);
-    const line = games[at];
+  /** The game shown on a line of the table, and its place in it. */
+  private placeOf(id: string): Placed | null {
+    const lines = this.lines();
+    const at = lines.findIndex((line) => line.next.game.game_id === id);
+    const line = lines[at];
     return line ? { next: line.next, at } : null;
+  }
+
+  /** A game set aside here is back: its place is forgotten. */
+  private forget(id: string): void {
+    this.setAsideHere.update(({ ids, placed }) => {
+      const kept = new Map(placed);
+      kept.delete(id);
+      return { ids: new Set([...ids].filter((each) => each !== id)), placed: kept };
+    });
   }
 
   /**
@@ -363,18 +390,17 @@ export class NextGames {
           return;
         }
       }
-      // Another chip was picked meanwhile: its table has no line for this game.
+      // Another chip was picked meanwhile: its table has no line for this game, and the game is
+      // back among the proposals of every chip.
       if (this.time() !== time) {
         this.takingBack.set(false);
+        this.forget(id);
         return;
       }
       this.limit.set(limit);
     }
     this.takingBack.set(false);
-    this.setAsideHere.update(({ ids }) => ({
-      ids: new Set([...ids].filter((each) => each !== id)),
-      last: null,
-    }));
+    this.forget(id);
     this.opened.set(id);
     this.focus(`[data-row="${id}"] [data-row-button]`);
   }
@@ -394,10 +420,7 @@ export class NextGames {
     );
     this.puttingBack.mutate(id, {
       onSuccess: () => {
-        this.setAsideHere.update(({ ids, last }) => ({
-          ids: new Set([...ids].filter((each) => each !== id)),
-          last: last?.next.game.game_id === id ? null : last,
-        }));
+        this.forget(id);
         this.focus(...near);
       },
       onError: () => this.trouble.set('refused'),

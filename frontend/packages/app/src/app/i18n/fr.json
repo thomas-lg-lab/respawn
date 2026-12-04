@@ -669,7 +669,10 @@
     "go": "Voir le jeu",
     "undo": {
       "text": "{{ name }} est mis de côté pour 30 jours.",
-      "do": "Annuler"
+      "do": "Annuler",
+      "line": "Mis de côté",
+      "until": "Mis de côté jusqu’au {{ date }}",
+      "named": "Annuler : reprendre {{ name }}"
     },
     "refused": "Votre choix n’a pas été enregistré. Réessayez.",
     "unread": "Le jeu est repris, mais les propositions n’ont pas pu être relues. Réessayez.",

@@ -4,10 +4,11 @@ import {
   type NextGameKind,
   type NextGamesFilter,
   type ReasonFeature,
+  type SetAsideGame,
   type StoreTags,
   coverAddress,
 } from '@respawn/data';
-import { type SaidPlaytime, formatShare, saidPlaytime } from '@app/format/format';
+import { type SaidPlaytime, formatDate, formatShare, saidPlaytime } from '@app/format/format';
 import { storeTagName } from './game-list';
 import { coverHue } from './game-traits';
 
@@ -56,6 +57,26 @@ export interface ProposalView {
   readonly features: readonly FeatureGauge[];
   /** The score as an arcade table says it: six digits, the API's score × 1,000. */
   readonly score: string;
+}
+
+/** A game set aside, ready to be drawn: in the table on the visit it was set aside, and below it. */
+export interface SetAsideView {
+  readonly id: string;
+  readonly name: string | null;
+  /** The day it may be proposed again, written out. */
+  readonly until: string;
+}
+
+/** The games set aside, as the records page draws them. */
+export function setAsideViews(
+  games: readonly SetAsideGame[],
+  language: string,
+): readonly SetAsideView[] {
+  return games.map((each) => ({
+    id: each.game.game_id,
+    name: each.game.name,
+    until: formatDate(each.until, language),
+  }));
 }
 
 /**

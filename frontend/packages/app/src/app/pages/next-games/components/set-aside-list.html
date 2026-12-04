@@ -6,7 +6,7 @@
 >
   <h2 class="type-card-title" id="set-aside-title">{{ t('next.setAside.title') }}</h2>
   <ul class="flex flex-col">
-    @for (row of rows(); track row.id) {
+    @for (row of games(); track row.id) {
       <li
         class="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line px-2 py-1.5 wide:px-3"
         [attr.data-aside]="row.id"

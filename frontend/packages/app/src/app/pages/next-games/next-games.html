@@ -40,23 +40,14 @@
             />
           }
         } @else {
-          <div
-            class="flex min-h-13 flex-wrap items-center gap-3 rounded-line border-t border-line bg-surface-2 px-3 py-2 text-muted wide:ps-17.5"
-            role="status"
+          <rs-aside-row
             [attr.data-undo]="id"
-          >
-            <span>{{
-              t('next.undo.text', { name: line.next.game.name ?? t('game.unnamed') })
-            }}</span>
-            <button
-              type="button"
-              class="min-h-touch font-semibold text-accent-text underline underline-offset-4"
-              [attr.aria-disabled]="asideWaiting() || null"
-              (click)="undo()"
-            >
-              {{ t('next.undo.do') }}
-            </button>
-          </div>
+            [name]="line.next.game.name"
+            [rank]="line.rank"
+            [until]="untils().get(id) ?? null"
+            [waiting]="asideWaiting()"
+            (undone)="undo(id)"
+          />
         }
       }
 
@@ -107,11 +98,10 @@
     </rs-placeholder>
   }
 
-  @if (setAside.data()?.games?.length) {
+  @if (asideViews().length) {
     <rs-set-aside-list
       class="mt-4"
-      [games]="setAside.data()?.games ?? []"
-      [language]="currentLanguage()"
+      [games]="asideViews()"
       [waiting]="puttingBack.isPending()"
       (putBack)="putBack($event)"
     />
