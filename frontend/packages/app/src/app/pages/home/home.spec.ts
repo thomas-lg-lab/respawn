@@ -1245,6 +1245,59 @@ describe('Home', () => {
       ).toEqual(['Tunic', 'Inside']);
     });
 
+    it('reads the proposals again for a game taken back while they were being read', async () => {
+      const [first, second] = [proposal('Hollow Knight'), proposal('Tunic')];
+      const { harness, server, screen } = await open([linkedAccount()], {
+        games: played(),
+        nextGames: proposals([first], { total: 2 }),
+      });
+
+      // The last game shown is set aside: the next ones are read, and it is taken back meanwhile.
+      screen.querySelector<HTMLButtonElement>('[data-set-aside]')!.click();
+      await server.answer(aside(first.game.game_id), null, 204);
+      const stale = await server.request(NEXT_GAMES);
+      const undo = await vi.waitFor(() => {
+        const button = screen.querySelector<HTMLButtonElement>('[data-undo-button]');
+        expect(button).not.toBeNull();
+        return button!;
+      });
+      undo.click();
+      await server.answer(aside(first.game.game_id), null, 204);
+
+      // The read on its way was answered before the game came back; the one after holds it.
+      const fresh = await server.request(NEXT_GAMES);
+      stale.flush(proposals([second], { total: 1 }));
+      fresh.flush(proposals([first, second], { total: 2 }));
+      await harness.fixture.whenStable();
+
+      expect(screen.querySelector('[data-undo]')).toBeNull();
+      expect(shown(screen)).toBe('Hollow Knight');
+    });
+
+    it('keeps the line that takes a game back when the proposals cannot be read again', async () => {
+      const [first, second] = [proposal('Hollow Knight'), proposal('Tunic')];
+      const { harness, server, screen } = await open([linkedAccount()], {
+        games: played(),
+        nextGames: proposals([first], { total: 2 }),
+      });
+
+      screen.querySelector<HTMLButtonElement>('[data-set-aside]')!.click();
+      await server.answer(aside(first.game.game_id), null, 204);
+      await server.answer(NEXT_GAMES, proposals([second], { total: 1 }));
+      await harness.fixture.whenStable();
+
+      screen.querySelector<HTMLButtonElement>('[data-undo-button]')!.click();
+      await server.answer(aside(first.game.game_id), null, 204);
+      await server.refuse(NEXT_GAMES, 503, 'database_unavailable');
+      await harness.fixture.whenStable();
+
+      expect(text(screen, '[data-undo] span')).toBe('Hollow Knight est mis de côté pour 30 jours.');
+      expect(screen.querySelector('[data-undo-button]')?.getAttribute('aria-disabled')).toBeNull();
+      expect(text(screen, '[data-aside-refused]')).toBe(
+        'Votre choix n’a pas été enregistré. Réessayez.',
+      );
+    });
+
     it('says when every proposal was set aside, and when a choice was not kept', async () => {
       const only = proposal('Hollow Knight');
       const { harness, server, screen } = await open([linkedAccount()], {

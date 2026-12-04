@@ -309,11 +309,21 @@ export class Home {
   /**
    * A game set aside was taken back: read again first if need be, the line that said so staying
    * until then, then shown again. The line leaves with its button: the focus goes to the key that
-   * sets the game shown aside, or, with no game shown, to the way to the records.
+   * sets the game shown aside, or, with no game shown, to the way to the records. Read again too
+   * when a read is on its way, which may have been answered before the game was taken back; a
+   * read that fails keeps the line, and says so: pressed again, it reads them once more.
    */
   private async tookBack(id: string): Promise<void> {
     const read = this.nextGames.data()?.games ?? [];
-    if (!read.some((each) => each.game.game_id === id)) await this.nextGames.refetch();
+    const held = read.some((each) => each.game.game_id === id);
+    if (!held || this.nextGames.isFetching()) {
+      const answer = await this.nextGames.refetch();
+      if (answer.isError) {
+        this.takingBack.set(false);
+        this.asideRefused.set(true);
+        return;
+      }
+    }
     this.takingBack.set(false);
     this.setAsideHere.update(({ ids }) => ({
       ids: new Set([...ids].filter((each) => each !== id)),

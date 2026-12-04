@@ -268,6 +268,44 @@ describe('Next games', () => {
     expect(document.activeElement).toBe(rowButton(screen, 0));
   });
 
+  it('keeps the line that takes a game back when the proposals cannot be read again', async () => {
+    const proposed = three();
+    const first = proposed.games[0]!.game;
+    const celeste = game('Celeste');
+    const earlier = {
+      game: celeste,
+      set_at: '2026-12-01T10:00:00Z',
+      until: '2026-12-31T10:00:00Z',
+    };
+    const { harness, server, screen } = await open(proposed, { games: [earlier] });
+
+    screen.querySelector<HTMLButtonElement>('[data-detail] [data-set-aside]')!.click();
+    const until = { game: first, set_at: '2026-12-04T10:00:00Z', until: '2027-01-03T10:00:00Z' };
+    await written(server, aside(first.game_id), 'PUT', { games: [until, earlier] });
+    await harness.fixture.whenStable();
+    screen
+      .querySelector<HTMLButtonElement>(`[data-aside="${celeste.game_id}"] [data-put-back]`)!
+      .click();
+    const back = await server.request(aside(celeste.game_id));
+    back.flush(null, { status: 204, statusText: '' });
+    await server.answer(part(), proposals([proposal('Celeste'), ...proposed.games.slice(1)]));
+    await server.answer(SET_ASIDE, { games: [until] });
+    await harness.fixture.whenStable();
+
+    screen.querySelector<HTMLButtonElement>(`[data-undo="${first.game_id}"] button`)!.click();
+    const undone = await server.request(aside(first.game_id));
+    undone.flush(null, { status: 204, statusText: '' });
+    await server.answer(SET_ASIDE, NONE_ASIDE);
+    await server.refuse(part(), 503, 'database_unavailable');
+    await harness.fixture.whenStable();
+
+    const line = screen.querySelector(`[data-undo="${first.game_id}"]`);
+    expect(line).not.toBeNull();
+    expect(line?.querySelector('button')?.getAttribute('aria-disabled')).toBeNull();
+    expect(text(screen, '[data-refused]')).toBe('Votre choix n’a pas été enregistré. Réessayez.');
+    expect(names(screen)).toEqual(['Celeste', 'Hades', 'Tunic']);
+  });
+
   it('offers to take a game back when the table was read again while it was set aside', async () => {
     const first = Array.from({ length: 10 }, (_, at) => proposal(`Game ${at + 1}`));
     const setAsideOne = first[0]!.game;
