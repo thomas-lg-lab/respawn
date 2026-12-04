@@ -120,7 +120,7 @@ export class NextGames {
   /** Setting a game aside, taking it back or putting it back went wrong: the page says how. */
   protected readonly trouble = signal<AsideTrouble | null>(null);
   /** A game taken back waits for the proposals read again to hold it. */
-  private readonly takingBack = signal(false);
+  protected readonly takingBack = signal(false);
   /** More proposals are being read for "Show more": its button waits. */
   protected readonly readingMore = signal(false);
   /** An answer about a game set aside is on its way, or the proposals it needs: the keys wait. */
@@ -231,7 +231,7 @@ export class NextGames {
    * table's to say: it is asked again with the larger page.
    */
   protected async showMore(): Promise<void> {
-    if (this.readingMore() || this.nextGames.isFetching()) return;
+    if (this.readingMore() || this.takingBack() || this.nextGames.isFetching()) return;
     const time = this.time();
     const shown = this.gameLines().length;
     const limit = this.limit() + PAGE;

@@ -88,7 +88,7 @@
           type="button"
           class="mt-4.5 self-center"
           data-more
-          [attr.aria-disabled]="readingMore() || nextGames.isFetching() || null"
+          [attr.aria-disabled]="readingMore() || takingBack() || nextGames.isFetching() || null"
           (click)="showMore()"
         >
           {{ t('next.more') }}
