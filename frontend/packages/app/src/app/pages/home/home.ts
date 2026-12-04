@@ -3,10 +3,13 @@ import {
   Component,
   DOCUMENT,
   ElementRef,
+  Injector,
+  afterNextRender,
   computed,
   inject,
   linkedSignal,
   signal,
+  viewChild,
 } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { TranslocoDirective } from '@jsverse/transloco';
@@ -130,6 +133,8 @@ export class Home {
   private readonly router = inject(Router);
   private readonly document = inject(DOCUMENT);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly injector = inject(Injector);
+  private readonly nextGameBlock = viewChild(NextGameBlock);
 
   /** The control a "sync now" was asked from: the focus comes back to it once its refusal is put away. */
   private asker: HTMLElement | null = null;
@@ -275,7 +280,11 @@ export class Home {
     );
   }
 
-  /** Takes back the last game set aside: it comes back to its place. */
+  /**
+   * Takes back the last game set aside: it comes back to its place, or, when the proposals were
+   * read again since and left it out, they are read once more to hold it. The line that said so
+   * leaves, and the block hands its focus on once it is drawn again.
+   */
   protected undoSetAside(): void {
     const last = this.setAsideHere().last;
     if (!last || this.settingAside.isPending()) return;
@@ -284,14 +293,21 @@ export class Home {
     this.settingAside.mutate(
       { id, aside: false },
       {
-        onSuccess: () =>
-          this.setAsideHere.update(({ ids }) => ({
-            ids: new Set([...ids].filter((each) => each !== id)),
-            last: null,
-          })),
+        onSuccess: () => void this.tookBack(id),
         onError: () => this.asideRefused.set(true),
       },
     );
+  }
+
+  /** A game set aside was taken back: shown again, read again first if need be, then focused. */
+  private async tookBack(id: string): Promise<void> {
+    this.setAsideHere.update(({ ids }) => ({
+      ids: new Set([...ids].filter((each) => each !== id)),
+      last: null,
+    }));
+    const read = this.nextGames.data()?.games ?? [];
+    if (!read.some((each) => each.game.game_id === id)) await this.nextGames.refetch();
+    afterNextRender(() => this.nextGameBlock()?.takeFocusBack(), { injector: this.injector });
   }
 
   /** The whole years to draw, and those counted only in part, left out. */

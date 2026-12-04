@@ -172,12 +172,13 @@ export class NextGames {
 
   /**
    * What the page says when the table is empty: nothing played long enough yet, nothing for this
-   * time, or every game set aside.
+   * time, or every game set aside. Nothing while more are proposed than were read: "Show more"
+   * brings them.
    */
   protected readonly emptyKind = computed<'first' | 'none' | 'aside' | null>(() => {
     if (this.lines().some((line) => line.kind === 'game')) return null;
     const told = this.nextGames.data();
-    if (!told) return null;
+    if (!told || this.more()) return null;
     if (this.setAsideHere().ids.size || told.set_aside) {
       return this.time() === 'all' ? 'aside' : 'none';
     }
@@ -248,18 +249,26 @@ export class NextGames {
   }
 
   /**
-   * Puts a game set aside back among the proposals, which are asked again. Its line leaves the
-   * list: the focus goes to the next one's button, or to the screen.
+   * Puts a game set aside back among the proposals, which are asked again. Once that is kept, its
+   * line leaves the list: the focus goes to the next one's button, the previous one's for the
+   * last, or to the screen.
    */
   protected putBack(id: string): void {
     if (this.puttingBack.isPending()) return;
     this.refused.set(false);
-    this.setAsideHere.update(({ ids }) => ({
-      ids: new Set([...ids].filter((each) => each !== id)),
-      last: null,
-    }));
+    const listed = this.setAside.data()?.games ?? [];
+    const at = listed.findIndex((each) => each.game.game_id === id);
+    const near = [listed[at + 1], listed[at - 1]].flatMap((each) =>
+      each ? [`[data-aside="${each.game.game_id}"] [data-put-back]`] : [],
+    );
     this.puttingBack.mutate(id, {
-      onSuccess: () => this.focus('[data-put-back]'),
+      onSuccess: () => {
+        this.setAsideHere.update(({ ids, last }) => ({
+          ids: new Set([...ids].filter((each) => each !== id)),
+          last: last === id ? null : last,
+        }));
+        this.focus(...near);
+      },
       onError: () => this.refused.set(true),
     });
   }

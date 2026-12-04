@@ -196,6 +196,64 @@ describe('Next games', () => {
     expect(names(screen)).toEqual(['Hollow Knight', 'Hades', 'Tunic']);
   });
 
+  it('keeps the table as it was when putting a game back is refused', async () => {
+    const proposed = three();
+    const first = proposed.games[0]!.game;
+    const { harness, server, screen } = await open(proposed);
+
+    screen.querySelector<HTMLButtonElement>('[data-detail] [data-set-aside]')!.click();
+    const until = { game: first, set_at: '2026-12-04T10:00:00Z', until: '2027-01-03T10:00:00Z' };
+    await written(server, aside(first.game_id), 'PUT', { games: [until] });
+    await harness.fixture.whenStable();
+
+    screen
+      .querySelector<HTMLButtonElement>(`[data-aside="${first.game_id}"] [data-put-back]`)!
+      .click();
+    await server.refuse(aside(first.game_id), 503, 'database_unavailable');
+    await harness.fixture.whenStable();
+
+    expect(text(screen, '[data-refused]')).toBe('Votre choix n’a pas été enregistré. Réessayez.');
+    expect(names(screen)).toEqual(['Hades', 'Tunic']);
+    expect(screen.querySelector(`[data-undo="${first.game_id}"]`)).not.toBeNull();
+  });
+
+  it('puts the focus on the one before when the last game set aside is put back', async () => {
+    const celeste = game('Celeste');
+    const inside = game('Inside');
+    const setAside: SetAside = {
+      games: [
+        { game: celeste, set_at: '2026-12-01T10:00:00Z', until: '2026-12-31T10:00:00Z' },
+        { game: inside, set_at: '2026-11-20T10:00:00Z', until: '2026-12-20T10:00:00Z' },
+      ],
+    };
+    const { harness, server, screen } = await open(three(), setAside);
+
+    screen
+      .querySelector<HTMLButtonElement>(`[data-aside="${inside.game_id}"] [data-put-back]`)!
+      .click();
+    const back = await server.request(aside(inside.game_id));
+    back.flush(null, { status: 204, statusText: '' });
+    await server.answer(part(), three());
+    await server.answer(SET_ASIDE, { games: setAside.games.slice(0, 1) });
+    await harness.fixture.whenStable();
+
+    expect(document.activeElement).toBe(
+      screen.querySelector(`[data-aside="${celeste.game_id}"] [data-put-back]`),
+    );
+  });
+
+  it('says nothing is left while more are proposed than were read', async () => {
+    const only = proposal('Hollow Knight');
+    const { harness, server, screen } = await open(proposals([only], { total: 5 }));
+
+    screen.querySelector<HTMLButtonElement>('[data-detail] [data-set-aside]')!.click();
+    await written(server, aside(only.game.game_id), 'PUT');
+    await harness.fixture.whenStable();
+
+    expect(screen.querySelector('[data-empty]')).toBeNull();
+    expect(screen.querySelector('[data-more]')).not.toBeNull();
+  });
+
   it('lists the games set aside with the day they may come back, and puts one back', async () => {
     const celeste = game('Celeste');
     const inside = game('Inside');

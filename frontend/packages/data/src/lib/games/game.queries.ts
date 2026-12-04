@@ -183,9 +183,9 @@ export class GameQueries {
           'favourite',
           favourite ? (since ? { since } : null) : TAKEN_BACK,
         ),
-      onSuccess: async (standing, { id }) => {
+      onSuccess: (standing, { id }) => {
         this.standingWritten(id, standing);
-        await this.proposalsChanged();
+        this.proposalsChanged();
       },
     });
   }
@@ -231,17 +231,19 @@ export class GameQueries {
    */
   private async standingChanged(id: string, standing: GameStanding): Promise<void> {
     this.standingWritten(id, standing);
+    this.proposalsChanged();
     await this.client.invalidateQueries({ queryKey: libraryKeys.maybeFinished, exact: true });
-    await this.proposalsChanged();
   }
 
   /**
    * The taste the next games are scored against, or which games are candidates, changed: they
-   * are asked again, and so are the games set aside, which lists candidates only.
+   * are asked again, and so are the games set aside, which lists candidates only. The answer
+   * waits for neither: the server works the proposals out anew, and a key that waited for it
+   * would wait for nothing it shows.
    */
-  private async proposalsChanged(): Promise<void> {
-    await this.client.invalidateQueries({ queryKey: libraryKeys.nextGames });
-    await this.client.invalidateQueries({ queryKey: libraryKeys.setAside, exact: true });
+  private proposalsChanged(): void {
+    void this.client.invalidateQueries({ queryKey: libraryKeys.nextGames });
+    void this.client.invalidateQueries({ queryKey: libraryKeys.setAside, exact: true });
   }
 
   /**

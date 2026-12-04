@@ -60,6 +60,9 @@ export class NextGameBlock {
   private readonly asideKey = viewChild<string, ElementRef<HTMLElement>>('asideKey', {
     read: ElementRef,
   });
+  private readonly recordsLink = viewChild<string, ElementRef<HTMLElement>>('recordsLink', {
+    read: ElementRef,
+  });
 
   /**
    * The proposal shown in large, by its place in the row. A game set aside leaves the row and
@@ -84,10 +87,15 @@ export class NextGameBlock {
     if (shown && !this.waiting()) this.setAside.emit(shown.id);
   }
 
-  /** The line leaves with its button: the focus goes to the key that set the game aside. */
   protected undone(): void {
-    if (this.waiting()) return;
-    this.asideKey()?.nativeElement.focus();
-    this.undo.emit();
+    if (!this.waiting()) this.undo.emit();
+  }
+
+  /**
+   * Once a game set aside is taken back, the line leaves with its button: the focus goes to the
+   * key that sets the game shown aside, or, with no game shown, to the way to the records.
+   */
+  takeFocusBack(): void {
+    (this.asideKey() ?? this.recordsLink())?.nativeElement.focus();
   }
 }

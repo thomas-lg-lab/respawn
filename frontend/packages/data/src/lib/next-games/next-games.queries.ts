@@ -1,5 +1,5 @@
 import { Service, inject } from '@angular/core';
-import { QueryClient, mutationOptions } from '@tanstack/angular-query';
+import { QueryClient, mutationOptions, queryOptions } from '@tanstack/angular-query';
 import { Api } from '../api/api';
 import { libraryKeys, untilNextSync } from '../library/library.queries';
 import type { GameLength, NextGameKind, NextGames, SetAside } from '../models/models';
@@ -43,11 +43,20 @@ export class NextGameQueries {
   private readonly api = inject(Api);
   private readonly client = inject(QueryClient);
 
-  /** The first `limit` games proposed, kept by `filter`, with how many there are in all. */
+  /**
+   * The first `limit` games proposed, kept by `filter`, with how many there are in all. Marked
+   * stale by a game set aside, they are not asked again when the window comes back to the front
+   * or the network does: the ones shown keep their place, and the line that takes a game back
+   * its own. A sync, or another visit, reads them anew.
+   */
   nextGames(filter: NextGamesFilter = {}, limit = 10) {
-    return untilNextSync(nextGamesKeys.part(filter, limit), () =>
-      this.api.get<NextGames>(partAddress(filter, limit)),
-    );
+    return queryOptions({
+      queryKey: nextGamesKeys.part(filter, limit),
+      queryFn: () => this.api.get<NextGames>(partAddress(filter, limit)),
+      staleTime: Infinity,
+      refetchOnWindowFocus: false,
+      refetchOnReconnect: false,
+    });
   }
 
   /** The games set aside, the last first, each with the day it may be proposed again. */

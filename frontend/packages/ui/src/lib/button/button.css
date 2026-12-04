@@ -73,9 +73,9 @@
   /* An arcade key: the label's face, a hard bottom edge that sinks when pressed. */
   :host([data-variant='key']),
   :host([data-variant='key-primary']) {
-    min-height: 2.25rem;
+    min-height: var(--rs-size-key);
     padding-inline: 0.75rem;
-    border-radius: 5px;
+    border-radius: var(--rs-radius-key);
     transition-property: translate, box-shadow;
     @apply type-label;
     font-weight: 700;

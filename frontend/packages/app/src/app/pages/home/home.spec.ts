@@ -1203,6 +1203,40 @@ describe('Home', () => {
       expect(
         [...screen.querySelectorAll('[data-slot]')].map((each) => each.getAttribute('aria-label')),
       ).toEqual(['Hollow Knight', 'Tunic']);
+      // The line left with its button: the focus went to the key that sets a game aside.
+      expect(document.activeElement).toBe(screen.querySelector('[data-set-aside]'));
+    });
+
+    it('reads the proposals again to take back a game they no longer hold', async () => {
+      const [first, second, third] = [
+        proposal('Hollow Knight'),
+        proposal('Tunic'),
+        proposal('Inside'),
+      ];
+      const { harness, server, screen } = await open([linkedAccount()], {
+        games: played(),
+        nextGames: proposals([first, second], { total: 3 }),
+      });
+
+      screen.querySelector<HTMLButtonElement>('[data-set-aside]')!.click();
+      await server.answer(aside(first.game.game_id), null, 204);
+      await harness.fixture.whenStable();
+      screen.querySelector<HTMLButtonElement>('[data-set-aside]')!.click();
+      await server.answer(aside(second.game.game_id), null, 204);
+      // Every game read was set aside, and one more is proposed: it is read.
+      await server.answer(NEXT_GAMES, proposals([third], { total: 1 }));
+      await harness.fixture.whenStable();
+      expect(shown(screen)).toBe('Inside');
+
+      screen.querySelector<HTMLButtonElement>('[data-undo-button]')!.click();
+      await server.answer(aside(second.game.game_id), null, 204);
+      await server.answer(NEXT_GAMES, proposals([second, third], { total: 2 }));
+      await harness.fixture.whenStable();
+
+      expect(screen.querySelector('[data-undo]')).toBeNull();
+      expect(
+        [...screen.querySelectorAll('[data-slot]')].map((each) => each.getAttribute('aria-label')),
+      ).toEqual(['Tunic', 'Inside']);
     });
 
     it('says when every proposal was set aside, and when a choice was not kept', async () => {
@@ -1224,6 +1258,13 @@ describe('Home', () => {
         'Votre choix n’a pas été enregistré. Réessayez.',
       );
       expect(screen.querySelector('[data-undo]')).not.toBeNull();
+
+      // Taken back at last, the game is shown again and its key has the focus.
+      screen.querySelector<HTMLButtonElement>('[data-undo-button]')!.click();
+      await server.answer(aside(only.game.game_id), null, 204);
+      await harness.fixture.whenStable();
+      expect(shown(screen)).toBe('Hollow Knight');
+      expect(document.activeElement).toBe(screen.querySelector('[data-set-aside]'));
     });
 
     it('asks for a coin while no taste is known, and still leads to the records', async () => {

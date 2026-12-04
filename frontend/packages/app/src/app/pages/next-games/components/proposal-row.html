@@ -2,7 +2,7 @@
   @let game = proposal();
   <button
     type="button"
-    class="group grid min-h-13 w-full grid-cols-[2.125rem_minmax(0,1fr)_auto] items-center gap-3.5 border-t border-line px-2 py-1 text-start transition-colors duration-hover hover:bg-surface-2 aria-expanded:rounded-t-[10px] aria-expanded:border-transparent aria-expanded:bg-surface-2 wide:grid-cols-[2.75rem_minmax(0,1fr)_auto] wide:px-3"
+    class="group grid min-h-13 w-full grid-cols-[2.125rem_minmax(0,1fr)_auto] items-center gap-3.5 border-t border-line px-2 py-1 text-start transition-colors duration-hover hover:bg-surface-2 aria-expanded:rounded-t-line aria-expanded:border-transparent aria-expanded:bg-surface-2 wide:grid-cols-[2.75rem_minmax(0,1fr)_auto] wide:px-3"
     data-row-button
     [attr.aria-expanded]="open()"
     (click)="toggled.emit()"
@@ -28,7 +28,7 @@
   </button>
   @if (open()) {
     <div
-      class="grid grid-cols-[3.75rem_minmax(0,1fr)] items-start gap-3.5 rounded-b-[10px] bg-surface-2 px-3 pt-2 pb-6 wide:grid-cols-[4.5rem_minmax(0,1fr)_auto] wide:gap-6 wide:ps-17.5 wide:pe-5"
+      class="grid grid-cols-[3.75rem_minmax(0,1fr)] items-start gap-3.5 rounded-b-line bg-surface-2 px-3 pt-2 pb-6 wide:grid-cols-[4.5rem_minmax(0,1fr)_auto] wide:gap-6 wide:ps-17.5 wide:pe-5"
       data-detail
     >
       <rs-cover class="rounded-thumb" aria-hidden="true" [hue]="game.hue" [src]="game.cover" />
