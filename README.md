@@ -134,7 +134,7 @@ What the app expects from where it runs:
 
 | | |
 | --- | --- |
-| HTTP | port 8080; `GET /healthz` answers `{"status": "ok"}` with no database and no secret, and the image's `HEALTHCHECK` asks it every 30 seconds (`docker ps` shows `healthy`); point a cluster's probes at it |
+| HTTP | port 8080, moved with `ASPNETCORE_HTTP_PORTS` (the port the `HEALTHCHECK` asks; one moved with `ASPNETCORE_URLS` leaves it asking 8080, and the container unhealthy); `GET /healthz` answers `{"status": "ok"}` with no database and no secret, and the image's `HEALTHCHECK` asks it every 30 seconds (`docker ps` shows `healthy`); point a cluster's probes at it |
 | Database | PostgreSQL (tested on 18); the app creates and migrates its own schemas on the first connection |
 | Filesystem | read-only root filesystem; nothing is written outside `/tmp` and, when `RESPAWN_DATA_DIR` is set, that directory (the covers; `/data` in the image, owned by its user) |
 | User | any non-root user (the image runs as 10001) |

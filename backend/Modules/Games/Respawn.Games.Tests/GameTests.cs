@@ -110,6 +110,15 @@ public sealed class GameTests
         var theirs = Assert.Single(seen.GetProperty("entries").EnumerateArray());
         Assert.NotEqual(account, theirs.GetProperty("linked_account_id").GetGuid());
         Assert.Empty(await MonthsAsync(other, games["620"]));
+
+        // Its rank is its own: with Portal played longer on its account, Portal 2 is second there, and
+        // still first on the first account.
+        var clock = (TestClock)app.Services.GetRequiredService<TimeProvider>();
+        clock.Advance(TimeSpan.FromHours(1));
+        await RecordAsync(
+            app, theirs.GetProperty("linked_account_id").GetGuid(), clock.GetUtcNow(), ("620", "Portal 2", 150), ("400", "Portal", 240), ("220", "Half-Life 2", null));
+        Assert.Equal((2, 2), Rank(await GameAsync(other, games["620"])));
+        Assert.Equal((1, 2), Rank(await GameAsync(browser, games["620"])));
     }
 
     [Fact]

@@ -177,9 +177,9 @@ internal static class ProviderSignIn
             outcome = "failed";
         }
 
-        await GoBack(http, outcome is null
+        await GoBack(outcome is null
             ? Navigation.ReturnPath(context.ReturnUri)
-            : Navigation.Back(context.ReturnUri, OutcomeParameter, outcome));
+            : Navigation.Back(context.ReturnUri, OutcomeParameter, outcome)).ExecuteAsync(http);
         context.HandleResponse();
     }
 
@@ -242,7 +242,7 @@ internal static class ProviderSignIn
     private static async Task OnDenied(AccessDeniedContext context)
     {
         Log(context.HttpContext).LogInformation("a sign-in through {Scheme} was denied by the provider", context.Scheme.Name);
-        await GoBack(context.HttpContext, Navigation.Back(context.Properties?.RedirectUri, OutcomeParameter, "denied"));
+        await GoBack(Navigation.Back(context.Properties?.RedirectUri, OutcomeParameter, "denied")).ExecuteAsync(context.HttpContext);
         context.HandleResponse();
     }
 
@@ -271,17 +271,23 @@ internal static class ProviderSignIn
             properties = format.Unprotect(state);
         }
 
-        await GoBack(context.HttpContext, Navigation.Back(properties?.RedirectUri, OutcomeParameter, unavailable ? Unavailable : "failed"));
+        await GoBack(Navigation.Back(properties?.RedirectUri, OutcomeParameter, unavailable ? Unavailable : "failed")).ExecuteAsync(context.HttpContext);
         context.HandleResponse();
     }
 
     /// <summary>The one way back to the app at the end of a navigation, whatever its outcome: an address
     /// of the app (<see cref="Navigation.Back"/>), which the redirect checks once more, and an answer no
     /// cache keeps.</summary>
-    internal static Task GoBack(HttpContext http, string address)
+    internal static IResult GoBack(string address) => new WayBack(address);
+
+    /// <summary>A redirect to an address of the app that no cache keeps.</summary>
+    private sealed class WayBack(string address) : IResult
     {
-        http.Response.Headers.CacheControl = "no-store";
-        return Results.LocalRedirect(address).ExecuteAsync(http);
+        public Task ExecuteAsync(HttpContext httpContext)
+        {
+            httpContext.Response.Headers.CacheControl = "no-store";
+            return Results.LocalRedirect(address).ExecuteAsync(httpContext);
+        }
     }
 
     /// <summary>What a provider that could not be asked comes down to, in one line: the first cause of the

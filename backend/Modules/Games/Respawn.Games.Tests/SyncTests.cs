@@ -1091,12 +1091,16 @@ public sealed class SyncTests
 
     /// <summary>A commit whose answer is lost while the server is still making it, once <see cref="Next"/>
     /// is called: the unit of work is told the id of another transaction, which holds the catalogue's
-    /// lock and ends, committed, a moment after the answer is lost, as the commit under way would.</summary>
+    /// lock and ends, committed,
+    /// once the app asks about the lost answer and waits for it, as the commit under way would.</summary>
     private sealed class CommitUnderWay(string url) : DbCommandInterceptor, IDbTransactionInterceptor
     {
         /// <summary>Takes the catalogue's advisory lock (7306) as the unit of work does, and says the id
         /// of the transaction that holds it.</summary>
         private const string Take = "SELECT pg_current_xact_id()::text::bigint FROM pg_advisory_xact_lock(7306)";
+
+        /// <summary>The app has asked about the commit it lost.</summary>
+        private readonly TaskCompletionSource _asked = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         private int _armed;
 
@@ -1126,6 +1130,10 @@ public sealed class SyncTests
                 command.Parameters.Add(new NpgsqlParameter<long>("id", id));
                 Interlocked.Exchange(ref _lose, 1);
             }
+            else if (command.CommandText.Contains("pg_xact_status", StringComparison.Ordinal) && _underWay is not null)
+            {
+                _asked.TrySetResult();
+            }
 
             return result;
         }
@@ -1142,12 +1150,27 @@ public sealed class SyncTests
             throw new NpgsqlException("the connection was lost at the commit", new IOException("connection reset"));
         }
 
+        /// <summary>Commits once the app's question about the lost commit waits behind this transaction:
+        /// the commit is still under way when it is asked about, whatever the pace of the machine.</summary>
         private async Task EndAsync()
         {
-            await Task.Delay(TimeSpan.FromMilliseconds(500));
-            await _underWay!.CommitAsync();
-            await _underWay.DisposeAsync();
-            await _other!.DisposeAsync();
+            try
+            {
+                using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+                await _asked.Task.WaitAsync(deadline.Token);
+                await using var waiting = new NpgsqlCommand(
+                    "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE pg_backend_pid() = ANY (pg_blocking_pids(pid)))", _other, _underWay);
+                while (!(bool)(await waiting.ExecuteScalarAsync(deadline.Token))!)
+                {
+                    await Task.Delay(TimeSpan.FromMilliseconds(10), deadline.Token);
+                }
+            }
+            finally
+            {
+                await _underWay!.CommitAsync();
+                await _underWay.DisposeAsync();
+                await _other!.DisposeAsync();
+            }
         }
     }
 

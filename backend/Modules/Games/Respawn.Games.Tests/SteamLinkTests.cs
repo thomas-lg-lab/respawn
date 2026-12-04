@@ -56,7 +56,7 @@ public sealed class SteamLinkTests
         var back = await browser.GetAsync(FakeSteamSignIn.ComingBack(toSteam, FakeSteamSignIn.ClaimedId(SteamId)), TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Redirect, back.StatusCode);
-        Assert.Equal("/library?sort=playtime&steam_link=linked", back.Headers.Location!.OriginalString);
+        Assert.Equal("/library?sort=playtime&steam_link=linked", Landing(back));
         Assert.Equal("check_authentication", Assert.Single(steam.Asked)["openid.mode"]);
         Assert.Empty(steam.Unexpected);
         Assert.Equal(FakeSteamSignIn.ClaimedId(SteamId), steam.Asked[0]["openid.claimed_id"]);
@@ -134,7 +134,7 @@ public sealed class SteamLinkTests
         var toSteam = await StartAsync(browser);
         var back = await browser.GetAsync(FakeSteamSignIn.ComingBack(toSteam, claimedId), TestContext.Current.CancellationToken);
 
-        Assert.Equal("/?steam_link=failed", back.Headers.Location!.OriginalString);
+        Assert.Equal("/?steam_link=failed", Landing(back));
         Assert.Empty(await AccountsAsync(browser));
     }
 
@@ -149,7 +149,7 @@ public sealed class SteamLinkTests
         var toSteam = await StartAsync(browser, "/library");
         var back = await browser.GetAsync(FakeSteamSignIn.ComingBack(toSteam, FakeSteamSignIn.ClaimedId(SteamId), mode: "cancel"), TestContext.Current.CancellationToken);
 
-        Assert.Equal("/library?steam_link=failed", back.Headers.Location!.OriginalString);
+        Assert.Equal("/library?steam_link=failed", Landing(back));
         Assert.Empty(steam.Asked);
         Assert.Empty(await AccountsAsync(browser));
     }
@@ -169,7 +169,7 @@ public sealed class SteamLinkTests
         var toSteam = await StartAsync(asker);
         var back = await other.GetAsync(FakeSteamSignIn.ComingBack(toSteam, FakeSteamSignIn.ClaimedId(SteamId)), TestContext.Current.CancellationToken);
 
-        Assert.Equal("/?steam_link=failed", back.Headers.Location!.OriginalString);
+        Assert.Equal("/?steam_link=failed", Landing(back));
         Assert.Empty(steam.Asked);
         Assert.Empty(await AccountsAsync(asker));
     }
@@ -184,12 +184,12 @@ public sealed class SteamLinkTests
         var toSteam = await StartAsync(browser);
         var comingBack = FakeSteamSignIn.ComingBack(toSteam, FakeSteamSignIn.ClaimedId(SteamId));
 
-        Assert.Equal("/?steam_link=linked", (await browser.GetAsync(comingBack, TestContext.Current.CancellationToken)).Headers.Location!.OriginalString);
+        Assert.Equal("/?steam_link=linked", Landing(await browser.GetAsync(comingBack, TestContext.Current.CancellationToken)));
         var mine = (await AccountsAsync(browser))[0].GetProperty("id").GetGuid();
         Assert.Equal(HttpStatusCode.NoContent, await browser.DeleteAsync($"/api/v1/linked-accounts/{mine}", TestContext.Current.CancellationToken).StatusAsync());
 
         // The same address again, in the same browser: the exchange is over.
-        Assert.Equal("/?steam_link=failed", (await browser.GetAsync(comingBack, TestContext.Current.CancellationToken)).Headers.Location!.OriginalString);
+        Assert.Equal("/?steam_link=failed", Landing(await browser.GetAsync(comingBack, TestContext.Current.CancellationToken)));
         Assert.Empty(await AccountsAsync(browser));
     }
 
@@ -207,7 +207,7 @@ public sealed class SteamLinkTests
         {
             var toSteam = await StartAsync(browser);
             var back = await browser.GetAsync(FakeSteamSignIn.ComingBack(toSteam, FakeSteamSignIn.ClaimedId(SteamId)), TestContext.Current.CancellationToken);
-            outcomes.Add(back.Headers.Location!.OriginalString);
+            outcomes.Add(Landing(back));
         }
 
         Assert.Equal(["/?steam_link=linked", "/?steam_link=linked", "/?steam_link=failed"], outcomes);
@@ -226,7 +226,7 @@ public sealed class SteamLinkTests
         var back = await browser.GetAsync(FakeSteamSignIn.ComingBack(
             toSteam, FakeSteamSignIn.ClaimedId(SteamId), signed: "signed,op_endpoint,return_to,response_nonce,assoc_handle"), TestContext.Current.CancellationToken);
 
-        Assert.Equal("/?steam_link=failed", back.Headers.Location!.OriginalString);
+        Assert.Equal("/?steam_link=failed", Landing(back));
         Assert.Empty(await AccountsAsync(browser));
     }
 
@@ -286,7 +286,7 @@ public sealed class SteamLinkTests
         var toSteam = await StartAsync(browser, "/library?steam_link=linked&sort=name#top");
         var back = await browser.GetAsync(FakeSteamSignIn.ComingBack(toSteam, FakeSteamSignIn.ClaimedId(SteamId), mode: "cancel"), TestContext.Current.CancellationToken);
 
-        Assert.Equal("/library?sort=name&steam_link=failed#top", back.Headers.Location!.OriginalString);
+        Assert.Equal("/library?sort=name&steam_link=failed#top", Landing(back));
     }
 
     [Fact]
@@ -302,7 +302,7 @@ public sealed class SteamLinkTests
         var state = QueryHelpers.ParseQuery(forged.Query)["state"].ToString();
         var back = await browser.GetAsync(forged.PathAndQuery.Replace(Uri.EscapeDataString(state), "forged", StringComparison.Ordinal), TestContext.Current.CancellationToken);
 
-        Assert.EndsWith("steam_link=failed", back.Headers.Location!.OriginalString, StringComparison.Ordinal);
+        Assert.EndsWith("steam_link=failed", Landing(back), StringComparison.Ordinal);
         Assert.Empty(await AccountsAsync(browser));
     }
 
@@ -321,14 +321,14 @@ public sealed class SteamLinkTests
         await browser.RegisterAsync("second@example.org", "Second");
         var back = await browser.GetAsync(FakeSteamSignIn.ComingBack(toSteam, FakeSteamSignIn.ClaimedId(SteamId)), TestContext.Current.CancellationToken);
 
-        Assert.Equal("/?steam_link=failed", back.Headers.Location!.OriginalString);
+        Assert.Equal("/?steam_link=failed", Landing(back));
         Assert.Empty(await AccountsAsync(browser));
 
         // And with nobody signed in at all.
         var again = await StartAsync(browser);
         await browser.PostAsync("/api/v1/auth/logout", null, TestContext.Current.CancellationToken);
         back = await browser.GetAsync(FakeSteamSignIn.ComingBack(again, FakeSteamSignIn.ClaimedId(SteamId)), TestContext.Current.CancellationToken);
-        Assert.Equal("/?steam_link=failed", back.Headers.Location!.OriginalString);
+        Assert.Equal("/?steam_link=failed", Landing(back));
         // A Steam link never signs anyone in: no session is opened for the browser that came back.
         Assert.DoesNotContain(
             back.Headers.TryGetValues("Set-Cookie", out var cookies) ? cookies : [],
@@ -350,7 +350,7 @@ public sealed class SteamLinkTests
         var toSteam = await StartAsync(browser, "/library");
         var back = await browser.GetAsync(FakeSteamSignIn.ComingBack(toSteam, FakeSteamSignIn.ClaimedId(SteamId)), TestContext.Current.CancellationToken);
 
-        Assert.Equal("/library?steam_link=unavailable", back.Headers.Location!.OriginalString);
+        Assert.Equal("/library?steam_link=unavailable", Landing(back));
         Assert.Empty(await AccountsAsync(browser));
     }
 
@@ -373,7 +373,7 @@ public sealed class SteamLinkTests
         var comingBack = new Uri(FakeSteamSignIn.ComingBack(toSteam, FakeSteamSignIn.ClaimedId(SteamId)));
         var back = await SendAsync(browser, comingBack.PathAndQuery, session + "; " + Cookies(start));
 
-        Assert.Equal("/?steam_link=linked", back.Headers.Location!.OriginalString);
+        Assert.Equal("/?steam_link=linked", Landing(back));
     }
 
     [Theory]
@@ -498,7 +498,14 @@ public sealed class SteamLinkTests
     {
         var toSteam = await StartAsync(browser);
         var back = await browser.GetAsync(FakeSteamSignIn.ComingBack(toSteam, FakeSteamSignIn.ClaimedId(steamId)));
+        return Landing(back);
+    }
+
+    /// <summary>Where a way back from Steam sends the browser: a redirect no cache keeps, whatever the outcome.</summary>
+    private static string Landing(HttpResponseMessage back)
+    {
         Assert.Equal(HttpStatusCode.Redirect, back.StatusCode);
+        Assert.Equal("no-store", back.Headers.CacheControl?.ToString());
         return back.Headers.Location!.OriginalString;
     }
 

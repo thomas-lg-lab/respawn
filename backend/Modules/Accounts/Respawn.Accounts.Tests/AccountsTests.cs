@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Respawn.Accounts.Infrastructure.Identity;
 using Respawn.Accounts.Infrastructure.Persistence;
 using Respawn.Testing;
+using Sodium;
 
 namespace Respawn.Accounts.Tests;
 
@@ -417,17 +418,23 @@ public sealed class AccountsTests
             services.AddSingleton<IPasswordHasher<AppUser>>(hasher));
         using var browser = app.Browser();
         await browser.RegisterAsync();
-        var old = (await OnlyUserAsync(app)).PasswordHash!;
+        // The password kept as Argon2id with less memory and fewer passes than today's.
+        var old = PasswordHash.ArgonHashString(TestApp.Password, 3, 8 * 1024 * 1024).TrimEnd('\0');
+        TestDatabase.Run($"UPDATE accounts.users SET password_hash = '{old}'");
+        var hashes = hasher.Hashed;
 
-        // The hash kept is said to be of an older kind: a wrong password leaves it there.
-        hasher.Old = old;
+        // A wrong password leaves it there, and costs a hash all the same, which is thrown away: a right
+        // password refused because attempts sent with it locked the account meanwhile is not told from
+        // the wrong ones by a slower refusal.
         Assert.Equal(HttpStatusCode.Unauthorized, await browser.LoginAsync("first@example.org", "wrong password").StatusAsync());
-        Assert.Equal((old, 0), ((await OnlyUserAsync(app)).PasswordHash, hasher.Hashed));
+        Assert.Equal((old, hashes + 1), ((await OnlyUserAsync(app)).PasswordHash, hasher.Hashed));
 
-        // So does the right one while the account is locked: refused, and at the cost of a wrong one.
+        // While the account is locked, the right one is refused at the cost of a wrong one: neither is
+        // hashed.
         TestDatabase.Run("UPDATE accounts.users SET lockout_end = now() + interval '1 hour'");
         Assert.Equal(HttpStatusCode.Unauthorized, await browser.LoginAsync("first@example.org", TestApp.Password).StatusAsync());
-        Assert.Equal((old, 0), ((await OnlyUserAsync(app)).PasswordHash, hasher.Hashed));
+        Assert.Equal(HttpStatusCode.Unauthorized, await browser.LoginAsync("first@example.org", "wrong password").StatusAsync());
+        Assert.Equal((old, hashes + 1), ((await OnlyUserAsync(app)).PasswordHash, hasher.Hashed));
         TestDatabase.Run("UPDATE accounts.users SET lockout_end = NULL, access_failed_count = 0");
 
         // Two sign-ins that prove the password, sent together: both verified against the old hash,
@@ -457,7 +464,7 @@ public sealed class AccountsTests
 
         // And the new one is the password's, of today's kind: it is kept.
         Assert.Equal(HttpStatusCode.OK, await browser.LoginAsync("first@example.org", TestApp.Password).StatusAsync());
-        Assert.Equal((replaced.PasswordHash, 2), ((await OnlyUserAsync(app)).PasswordHash, hasher.Hashed));
+        Assert.Equal((replaced.PasswordHash, hashes + 3), ((await OnlyUserAsync(app)).PasswordHash, hasher.Hashed));
     }
 
     [Fact]
@@ -807,7 +814,7 @@ public sealed class AccountsTests
     }
 
     /// <summary>The real hasher, which a test stops while it verifies: each verification says it began,
-    /// then waits to be let go. And for which one hash may be of an older kind: right, and to be replaced.</summary>
+    /// then waits to be let go. It counts the passwords it hashes.</summary>
     private sealed class HeldHasher : IPasswordHasher<AppUser>, IDisposable
     {
         private readonly Argon2PasswordHasher _hasher = new();
@@ -820,9 +827,7 @@ public sealed class AccountsTests
 
         public SemaphoreSlim Verifying { get; } = new(0);
 
-        public string? Old { get; set; }
-
-        /// <summary>How many passwords were hashed since <see cref="Old"/> was said.</summary>
+        /// <summary>How many passwords were hashed.</summary>
         public int Hashed => _hashed;
 
         /// <summary>How many passwords were verified.</summary>
@@ -840,11 +845,7 @@ public sealed class AccountsTests
 
         public string HashPassword(AppUser user, string password)
         {
-            if (Old is not null)
-            {
-                Interlocked.Increment(ref _hashed);
-            }
-
+            Interlocked.Increment(ref _hashed);
             return _hasher.HashPassword(user, password);
         }
 
@@ -857,10 +858,7 @@ public sealed class AccountsTests
                 Assert.True(_free.Wait(TimeSpan.FromSeconds(60)), "the verification was never let go");
             }
 
-            var result = _hasher.VerifyHashedPassword(user, hashedPassword, providedPassword);
-            return result == PasswordVerificationResult.Success && hashedPassword == Old
-                ? PasswordVerificationResult.SuccessRehashNeeded
-                : result;
+            return _hasher.VerifyHashedPassword(user, hashedPassword, providedPassword);
         }
     }
 
