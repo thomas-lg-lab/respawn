@@ -156,6 +156,20 @@ describe('Next games', () => {
     expect(document.activeElement).toBe(rowButton(screen, 10));
   });
 
+  it('shows a hundred at most, the most the API gives in one answer', async () => {
+    const all = Array.from({ length: 100 }, (_, at) => proposal(`Game ${at + 1}`));
+    const { harness, server, screen } = await open(proposals(all.slice(0, 10), { total: 150 }));
+
+    for (let limit = 20; limit <= 100; limit += 10) {
+      screen.querySelector<HTMLButtonElement>('[data-more]')!.click();
+      await server.answer(part('', limit), proposals(all.slice(0, limit), { total: 150, limit }));
+      await vi.waitFor(() => expect(names(screen)).toHaveLength(limit));
+      await harness.fixture.whenStable();
+    }
+
+    expect(screen.querySelector('[data-more]')).toBeNull();
+  });
+
   it('sets a game aside: a line takes its place and the focus, and the next one opens', async () => {
     const proposed = three();
     const first = proposed.games[0]!.game;

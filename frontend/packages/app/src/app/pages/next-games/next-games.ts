@@ -39,6 +39,14 @@ import { SetAsideList } from './components/set-aside-list';
 /** How many proposals the page shows at first, and how many more each "Show more" adds. */
 const PAGE = 10;
 
+/** The most proposals the API gives in one answer: the table shows no more than these. */
+const MOST = 100;
+
+/** More are proposed than an answer holds, and the table may ask for them. */
+function hasMore(told: Told, limit: number): boolean {
+  return told.total > told.games.length && limit < MOST;
+}
+
 /** The word of the address that keeps the time chip. */
 const TIME_WORD = 'time';
 
@@ -193,10 +201,10 @@ export class NextGames {
     return first ? first.next.game.game_id : null;
   });
 
-  /** More are proposed than the table shows. */
+  /** More are proposed than the table shows, and it may still ask for them. */
   protected readonly more = computed(() => {
     const told = this.nextGames.data();
-    return !!told && told.total > told.games.length;
+    return !!told && hasMore(told, this.limit());
   });
 
   /**
@@ -346,7 +354,7 @@ export class NextGames {
       }
       let told = answer.data;
       let limit = this.limit();
-      while (told && !holds(told) && told.total > told.games.length) {
+      while (told && !holds(told) && hasMore(told, limit)) {
         limit += PAGE;
         try {
           told = await this.queries.read('records', timeFilter(time), limit);
