@@ -12,10 +12,16 @@ import {
 import { RouterLink } from '@angular/router';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { LucideChevronLeft, LucideChevronRight, LucideInfinity } from '@lucide/angular';
-import { GameQueries, type LibraryGame, LibraryQueries, Waiting, readAt } from '@respawn/data';
+import {
+  ApiFailure,
+  GameQueries,
+  type LibraryGame,
+  LibraryQueries,
+  Waiting,
+  readAt,
+} from '@respawn/data';
 import { BackLink, Banner, Button, Card, Heart, Placeholder, Skeleton } from '@respawn/ui';
 import { QueryFailure } from '@app/components/query-failure/query-failure';
-import { failureKey } from '@app/errors/failure-message';
 import { injectMutation, injectQuery } from '@tanstack/angular-query';
 import { saidCount } from '@app/format/format';
 import { LanguageSetting } from '@app/i18n/language';
@@ -170,7 +176,9 @@ export class MaybeFinished {
         this.back = said;
         this.given.update((given) => given.filter((each) => each !== said));
         if (ended) this.focusAfterRender(`[data-answer="${answer}"]`);
-        this.refused.set(failureKey(failure) === 'errors.not_played' ? 'not_played' : 'answer');
+        this.refused.set(
+          failure instanceof ApiFailure && failure.code === 'not_played' ? 'not_played' : 'answer',
+        );
         this.settled();
       },
     );
