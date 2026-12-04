@@ -593,6 +593,26 @@ describe('Maybe finished', () => {
     expect(text(screen, '[data-deck-card] [data-name]')).toBe('Celeste');
   });
 
+  it('says a game never played keeps no time when putting back a not finished is refused', async () => {
+    const earlier = { playtime_seconds: 10 * HOUR, at: '2026-10-01T10:00:00Z' };
+    const [, celeste] = offered();
+    const { harness, server, screen } = await open([{ ...celeste!, not_finished: earlier }]);
+
+    answer(screen, 'not_finished').click();
+    (await server.request(`/games/${celeste!.game_id}/not-finished`)).flush(
+      standing({ not_finished: { playtime_seconds: 19 * HOUR, at: SINCE } }),
+    );
+    await harness.fixture.whenStable();
+    button(screen, 'Annuler').click();
+    await server.refuse(`/games/${celeste!.game_id}/not-finished`, 409, 'not_played');
+    await harness.fixture.whenStable();
+
+    expect(screen.querySelector('[data-refused]')!.getAttribute('data-refused')).toBe('not_played');
+    expect(text(screen, '[data-refused]')).toBe(
+      'Ce jeu n’a jamais été joué : il n’y a pas de temps à garder comme « pas fini ».',
+    );
+  });
+
   it('offers a game said finished as a favourite, the deck going on, and takes it back', async () => {
     const [hades, celeste, factorio] = offered();
     const { harness, server, screen } = await open([hades!, celeste!, factorio!]);

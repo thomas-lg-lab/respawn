@@ -148,9 +148,9 @@ export class MaybeFinished {
   private queuedUndo: Given | null = null;
 
   /**
-   * An answer, its taking back, or a heart, the API refused: said until the next one is tried. An
-   * answer "not finished" on a game never played (`not_played`) has a sentence of its own: trying
-   * again would not help.
+   * An answer, its taking back, or a heart, the API refused: said until the next one is tried. A
+   * "not finished" given or put back on a game never played (`not_played`) has a sentence of its
+   * own: trying again would not help.
    */
   protected readonly refused = signal<'answer' | 'not_played' | 'undo' | 'favourite' | null>(null);
 
@@ -176,9 +176,7 @@ export class MaybeFinished {
         this.back = said;
         this.given.update((given) => given.filter((each) => each !== said));
         if (ended) this.focusAfterRender(`[data-answer="${answer}"]`);
-        this.refused.set(
-          failure instanceof ApiFailure && failure.code === 'not_played' ? 'not_played' : 'answer',
-        );
+        this.refused.set(notPlayed(failure) ? 'not_played' : 'answer');
         this.settled();
       },
     );
@@ -237,7 +235,7 @@ export class MaybeFinished {
           this.back = last;
           this.given.update((given) => given.filter((each) => each !== last));
         },
-        () => this.refused.set('undo'),
+        (failure: unknown) => this.refused.set(notPlayed(failure) ? 'not_played' : 'undo'),
       )
       .finally(() => this.undoing.set(false));
   }
@@ -397,4 +395,9 @@ function writing(target: EventTarget | null): boolean {
     target instanceof HTMLElement &&
     (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
   );
+}
+
+/** Whether the API refused a "not finished" because the game was never played. */
+function notPlayed(failure: unknown): boolean {
+  return failure instanceof ApiFailure && failure.code === 'not_played';
 }
