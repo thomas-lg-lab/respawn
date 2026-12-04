@@ -294,11 +294,17 @@ export class NextGames {
     // The game and its place as the key was pressed: the table may be read again meanwhile.
     const pressed = this.placeOf(id);
     if (!pressed) return;
+    const time = this.time();
     this.trouble.set(null);
     this.settingAside.mutate(
       { id, aside: true },
       {
         onSuccess: () => {
+          // Another chip was picked meanwhile: the game leaves its table, which has no place for it.
+          if (this.time() !== time) {
+            this.setAsideHere.update(({ ids, placed }) => ({ ids: new Set(ids).add(id), placed }));
+            return;
+          }
           const { next, at } = this.placeOf(id) ?? pressed;
           // The game may have left the table already, read again without it meanwhile.
           const after = this.lines()
@@ -386,9 +392,11 @@ export class NextGames {
           return;
         }
       }
-      // Another chip was picked meanwhile: its table has no line for this game.
+      // Another chip was picked meanwhile: its table has no line for this game, and the game is
+      // back among the proposals of every chip.
       if (this.time() !== time) {
         this.takingBack.set(false);
+        this.forget(id);
         return;
       }
       this.limit.set(limit);

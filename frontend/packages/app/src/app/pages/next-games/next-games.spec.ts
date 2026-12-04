@@ -238,6 +238,65 @@ describe('Next games', () => {
     expect(document.activeElement).toBe(rowButton(screen, 0));
   });
 
+  it('leaves no line in the table of a chip picked while a game was being set aside', async () => {
+    const proposed = three();
+    const first = proposed.games[0]!.game;
+    const { harness, server, screen } = await open(proposed);
+
+    screen.querySelector<HTMLButtonElement>('[data-detail] [data-set-aside]')!.click();
+    chip(screen, 'short').click();
+    await server.answer(
+      part('&length=short'),
+      proposals([proposed.games[0]!, proposal('Inside')], { total: 2 }),
+    );
+    await written(server, aside(first.game_id), 'PUT');
+    await harness.fixture.whenStable();
+
+    expect(screen.querySelector('[data-undo]')).toBeNull();
+    expect(names(screen)).toEqual(['Inside']);
+  });
+
+  it('shows a game taken back in the table of a chip picked while it was read again', async () => {
+    const proposed = three();
+    const first = proposed.games[0]!.game;
+    const celeste = game('Celeste');
+    const earlier = {
+      game: celeste,
+      set_at: '2026-12-01T10:00:00Z',
+      until: '2026-12-31T10:00:00Z',
+    };
+    const { harness, server, screen } = await open(proposed, { games: [earlier] });
+
+    screen.querySelector<HTMLButtonElement>('[data-detail] [data-set-aside]')!.click();
+    const until = { game: first, set_at: '2026-12-04T10:00:00Z', until: '2027-01-03T10:00:00Z' };
+    await written(server, aside(first.game_id), 'PUT', { games: [until, earlier] });
+    await harness.fixture.whenStable();
+    // Another game is put back: the proposals are read again without the first.
+    screen
+      .querySelector<HTMLButtonElement>(`[data-aside="${celeste.game_id}"] [data-put-back]`)!
+      .click();
+    const back = await server.request(aside(celeste.game_id));
+    back.flush(null, { status: 204, statusText: '' });
+    const without = proposals([proposal('Celeste'), ...proposed.games.slice(1)], { total: 3 });
+    await server.answer(part(), without);
+    await server.answer(SET_ASIDE, { games: [until] });
+    await harness.fixture.whenStable();
+
+    // Taken back, the proposals are read again; another chip is picked meanwhile.
+    screen.querySelector<HTMLButtonElement>(`[data-undo="${first.game_id}"] button`)!.click();
+    await written(server, aside(first.game_id), 'DELETE');
+    chip(screen, 'short').click();
+    await server.answer(part(), proposals([proposed.games[0]!, ...without.games], { total: 4 }));
+    await server.answer(
+      part('&length=short'),
+      proposals([proposed.games[0]!, proposal('Inside')], { total: 2 }),
+    );
+    await harness.fixture.whenStable();
+
+    expect(screen.querySelector('[data-undo]')).toBeNull();
+    expect(names(screen)).toEqual(['Hollow Knight', 'Inside']);
+  });
+
   it('says when a choice was not kept, and keeps the line', async () => {
     const proposed = three();
     const { harness, server, screen } = await open(proposed);
