@@ -202,6 +202,29 @@ public sealed class OidcTests
     }
 
     [Fact]
+    public async Task A_token_with_a_lone_half_of_a_character_is_refused_before_any_account()
+    {
+        var issuer = new FakeIssuer();
+        await using var app = await issuer.StartAppAsync();
+        using var browser = app.Browser();
+
+        // Half of a two-part character, written alone as an escape in the token's JSON: the token's library
+        // refuses to read the token, so no such name reaches the account, where PostgreSQL would refuse it.
+        // (Sent as UTF-8 rather than an escape, it would be read as the replacement character.)
+        var signedIn = await browser.SignInAsync(issuer, "/", ("name", Json("\"Player\\ud83c One\"")));
+        Assert.Equal("/?provider_sign_in=failed", signedIn.Landing());
+        Assert.Equal(HttpStatusCode.Unauthorized, (await browser.GetAsync("/api/v1/me", TestContext.Current.CancellationToken)).StatusCode);
+
+        // Nothing was left half made: the same provider with a sound token signs in.
+        Assert.Equal("/", (await browser.SignInAsync(issuer, "/")).Landing());
+        var account = await browser.GetAsync("/api/v1/me", TestContext.Current.CancellationToken).JsonAsync();
+        Assert.Equal("Player One", account.GetProperty("display_name").GetString());
+    }
+
+    /// <summary>A claim's value as the token's JSON says it.</summary>
+    private static FakeIssuer.JsonText Json(string json) => new(json);
+
+    [Fact]
     public async Task A_signed_in_account_links_the_provider()
     {
         var issuer = new FakeIssuer();

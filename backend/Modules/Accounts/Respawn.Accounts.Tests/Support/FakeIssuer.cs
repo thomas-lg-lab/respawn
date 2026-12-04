@@ -165,23 +165,50 @@ internal sealed class FakeIssuer
             }
         }
 
-        return new JsonWebTokenHandler { SetDefaultTimesOnTokenCreation = false }.CreateToken(new SecurityTokenDescriptor
+        var handler = new JsonWebTokenHandler { SetDefaultTimesOnTokenCreation = false };
+        var credentials = grant.Signature switch
         {
-            Claims = claims,
-            SigningCredentials = grant.Signature switch
+            TokenSignature.PublishedKey => new SigningCredentials(_key, SecurityAlgorithms.RsaSha256),
+            TokenSignature.OtherKey => new SigningCredentials(_otherKey, SecurityAlgorithms.RsaSha256),
+            // The published key, which anyone can read, taken as the secret of an HMAC and named like it:
+            // what a validation that lets the token choose its algorithm would check it with.
+            TokenSignature.SharedSecret => new SigningCredentials(
+                new SymmetricSecurityKey(_key.Rsa.ExportSubjectPublicKeyInfo()) { KeyId = _key.KeyId },
+                SecurityAlgorithms.HmacSha256),
+            // No credentials: the header says "alg": "none" and the signature is empty.
+            TokenSignature.None => null,
+            _ => throw new ArgumentOutOfRangeException(nameof(grant), grant.Signature, "not a signature this provider makes"),
+        };
+
+        if (!claims.Values.OfType<JsonText>().Any())
+        {
+            return handler.CreateToken(new SecurityTokenDescriptor { Claims = claims, SigningCredentials = credentials });
+        }
+
+        // A value written as it is in the payload: what a serializer would never write, such as the escape
+        // of half of a two-part character alone.
+        using var buffer = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(buffer))
+        {
+            writer.WriteStartObject();
+            foreach (var (claim, value) in claims)
             {
-                TokenSignature.PublishedKey => new SigningCredentials(_key, SecurityAlgorithms.RsaSha256),
-                TokenSignature.OtherKey => new SigningCredentials(_otherKey, SecurityAlgorithms.RsaSha256),
-                // The published key, which anyone can read, taken as the secret of an HMAC and named like it:
-                // what a validation that lets the token choose its algorithm would check it with.
-                TokenSignature.SharedSecret => new SigningCredentials(
-                    new SymmetricSecurityKey(_key.Rsa.ExportSubjectPublicKeyInfo()) { KeyId = _key.KeyId },
-                    SecurityAlgorithms.HmacSha256),
-                // No credentials: the header says "alg": "none" and the signature is empty.
-                TokenSignature.None => null,
-                _ => throw new ArgumentOutOfRangeException(nameof(grant), grant.Signature, "not a signature this provider makes"),
-            },
-        });
+                writer.WritePropertyName(claim);
+                if (value is JsonText text)
+                {
+                    writer.WriteRawValue(text.Json, skipInputValidation: true);
+                }
+                else
+                {
+                    JsonSerializer.Serialize(writer, value);
+                }
+            }
+
+            writer.WriteEndObject();
+        }
+
+        var payload = Encoding.UTF8.GetString(buffer.ToArray());
+        return credentials is null ? handler.CreateToken(payload) : handler.CreateToken(payload, credentials);
     }
 
     private static RsaSecurityKey NewKey(string id) => new(RSA.Create(2048)) { KeyId = id };
@@ -241,6 +268,9 @@ internal sealed class FakeIssuer
 
     private static HttpResponseMessage Json(object body, HttpStatusCode status = HttpStatusCode.OK) =>
         new(status) { Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json") };
+
+    /// <summary>A claim's value as the JSON of the ID token says it, written there unchanged.</summary>
+    public sealed record JsonText(string Json);
 
     private sealed record Grant(
         string RedirectUri, string Challenge, string Nonce, (string Claim, object? Value)[] Claims, TokenSignature Signature);

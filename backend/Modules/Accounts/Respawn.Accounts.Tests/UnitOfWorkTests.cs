@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Respawn.Accounts.Infrastructure.Persistence;
+using Respawn.Accounts.Ports;
 using Respawn.Testing;
 
 namespace Respawn.Accounts.Tests;
@@ -50,6 +51,95 @@ public sealed class UnitOfWorkTests
         Assert.Equal(HttpStatusCode.Created, await browser.RegisterAsync().StatusAsync());
         await underWay.Ended;
         Assert.Equal((1, 1), await CountAsync(app));
+    }
+
+    [Fact]
+    public async Task A_run_inside_another_joins_its_transaction()
+    {
+        await using var app = await TestApp.StartAsync();
+        await using var scope = app.Services.CreateAsyncScope();
+        var work = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+        var db = scope.ServiceProvider.GetRequiredService<AccountsDbContext>();
+
+        // The inner run opens no transaction of its own, which the connection would refuse; the
+        // registrations' lock it asks for is the outer one's.
+        var (outer, inner) = await work.RunAsync(
+            serialiseRegistrations: true,
+            async () =>
+            {
+                var outer = db.Database.CurrentTransaction;
+                var inner = await work.RunAsync(
+                    serialiseRegistrations: true,
+                    () => Task.FromResult(db.Database.CurrentTransaction),
+                    TestContext.Current.CancellationToken);
+                return (outer, inner);
+            },
+            TestContext.Current.CancellationToken);
+        Assert.NotNull(outer);
+        Assert.Same(outer, inner);
+    }
+
+    [Fact]
+    public async Task A_run_inside_another_cannot_take_the_registrations_lock_the_outer_did_not_take_first()
+    {
+        await using var app = await TestApp.StartAsync();
+        await using var scope = app.Services.CreateAsyncScope();
+        var work = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+
+        // Taken now, it would be waited for while the outer run holds its own locks.
+        await Assert.ThrowsAsync<InvalidOperationException>(() => work.RunAsync(
+            serialiseRegistrations: false,
+            () => work.RunAsync(serialiseRegistrations: true, () => Task.FromResult(true), TestContext.Current.CancellationToken),
+            TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task A_run_inside_another_that_throws_rolls_back_the_outer_even_when_it_goes_on()
+    {
+        await using var app = await TestApp.StartAsync();
+        using var browser = app.Browser();
+        await browser.RegisterAsync();
+        await using var scope = app.Services.CreateAsyncScope();
+        var work = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+        var db = scope.ServiceProvider.GetRequiredService<AccountsDbContext>();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => work.RunAsync(
+            serialiseRegistrations: false,
+            async () =>
+            {
+                try
+                {
+                    await work.RunAsync<bool>(
+                        serialiseRegistrations: false,
+                        async () =>
+                        {
+                            await db.Sessions.ExecuteDeleteAsync(TestContext.Current.CancellationToken);
+                            throw new TimeoutException("the inner run fails after it wrote");
+                        },
+                        TestContext.Current.CancellationToken);
+                }
+                catch (TimeoutException)
+                {
+                    // The outer run goes on, as if nothing had happened.
+                }
+
+                return true;
+            },
+            TestContext.Current.CancellationToken));
+        Assert.Equal((1, 1), await CountAsync(app));
+    }
+
+    [Fact]
+    public async Task A_run_does_not_join_a_transaction_opened_by_hand()
+    {
+        await using var app = await TestApp.StartAsync();
+        await using var scope = app.Services.CreateAsyncScope();
+        var work = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+        var db = scope.ServiceProvider.GetRequiredService<AccountsDbContext>();
+
+        await using var byHand = await db.Database.BeginTransactionAsync(TestContext.Current.CancellationToken);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => work.RunAsync(
+            serialiseRegistrations: false, () => Task.FromResult(true), TestContext.Current.CancellationToken));
     }
 
     /// <summary>How many accounts, and how many sessions.</summary>
