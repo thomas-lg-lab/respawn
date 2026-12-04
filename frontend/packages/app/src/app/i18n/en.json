@@ -669,7 +669,10 @@
     "go": "See the game",
     "undo": {
       "text": "{{ name }} is set aside for 30 days.",
-      "do": "Undo"
+      "do": "Undo",
+      "line": "Set aside",
+      "until": "Set aside until {{ date }}",
+      "named": "Undo: take {{ name }} back"
     },
     "refused": "Your choice was not saved. Try again.",
     "unread": "The game is back, but the proposals could not be read again. Try again.",

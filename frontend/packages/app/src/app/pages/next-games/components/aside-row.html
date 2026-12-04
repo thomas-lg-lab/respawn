@@ -1,0 +1,22 @@
+<div
+  class="grid min-h-13 grid-cols-[2.125rem_minmax(0,1fr)_auto] items-center gap-3.5 border-t border-line px-2 py-1 wide:grid-cols-[2.75rem_minmax(0,1fr)_auto] wide:px-3"
+  *transloco="let t"
+>
+  @let shown = name() ?? t('game.unnamed');
+  <span rsLabel class="text-muted! tabular-nums" data-rank>{{ rankShown() }}</span>
+  <span class="flex min-w-0 flex-wrap items-baseline gap-x-2.5">
+    <s class="text-muted">{{ shown }}</s>
+    <span class="type-caption text-muted" data-until>{{
+      until() ? t('next.undo.until', { date: until() }) : t('next.undo.line')
+    }}</span>
+  </span>
+  <button
+    rsButton
+    type="button"
+    [aria-label]="t('next.undo.named', { name: shown })"
+    [attr.aria-disabled]="waiting() || null"
+    (click)="undo()"
+  >
+    {{ t('next.undo.do') }}
+  </button>
+</div>

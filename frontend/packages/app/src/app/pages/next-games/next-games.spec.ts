@@ -170,7 +170,7 @@ describe('Next games', () => {
     expect(screen.querySelector('[data-more]')).toBeNull();
   });
 
-  it('sets a game aside: a line takes its place and the focus, and the next one opens', async () => {
+  it('sets a game aside: its line stays, struck, with the focus, and the next one opens', async () => {
     const proposed = three();
     const first = proposed.games[0]!.game;
     const { harness, server, screen } = await open(proposed);
@@ -181,12 +181,18 @@ describe('Next games', () => {
     await harness.fixture.whenStable();
 
     expect(names(screen)).toEqual(['Hades', 'Tunic']);
-    expect(text(screen, `[data-undo="${first.game_id}"] span`)).toBe(
-      'Hollow Knight est mis de côté pour 30 jours.',
+    const line = `[data-undo="${first.game_id}"]`;
+    expect(screen.querySelector('[data-table] > *')?.getAttribute('data-undo')).toBe(first.game_id);
+    expect(text(screen, `${line} [data-rank]`)).toBe('01');
+    expect(text(screen, `${line} s`)).toBe('Hollow Knight');
+    expect(text(screen, `${line} [data-until]`)).toBe('Mis de côté jusqu’au 3 janv. 2027');
+    expect(screen.querySelector(`${line} button`)?.getAttribute('aria-label')).toBe(
+      'Annuler : reprendre Hollow Knight',
     );
-    expect(document.activeElement).toBe(
-      screen.querySelector(`[data-undo="${first.game_id}"] button`),
-    );
+    expect(
+      [...screen.querySelectorAll('[data-row] [data-rank]')].map((each) => each.textContent.trim()),
+    ).toEqual(['02', '03']);
+    expect(document.activeElement).toBe(screen.querySelector(`${line} button`));
     expect(expanded(screen)).toEqual(['true', 'false']);
     expect(text(screen, '[data-set-aside-list] [data-aside] a')).toBe('Hollow Knight');
 
@@ -198,6 +204,38 @@ describe('Next games', () => {
     expect(expanded(screen)).toEqual(['true', 'false', 'false']);
     expect(document.activeElement).toBe(rowButton(screen, 0));
     expect(screen.querySelector('[data-set-aside-list]')).toBeNull();
+  });
+
+  it('keeps a line for each game set aside, and takes one back without the other', async () => {
+    const proposed = three();
+    const [first, second] = proposed.games.map((each) => each.game);
+    const { harness, server, screen } = await open(proposed);
+
+    screen.querySelector<HTMLButtonElement>('[data-detail] [data-set-aside]')!.click();
+    await written(server, aside(first!.game_id), 'PUT');
+    await harness.fixture.whenStable();
+    screen.querySelector<HTMLButtonElement>('[data-detail] [data-set-aside]')!.click();
+    await written(server, aside(second!.game_id), 'PUT');
+    await harness.fixture.whenStable();
+
+    expect(names(screen)).toEqual(['Tunic']);
+    expect(
+      [...screen.querySelectorAll('[data-undo]')].map((each) => each.getAttribute('data-undo')),
+    ).toEqual([first!.game_id, second!.game_id]);
+    expect(expanded(screen)).toEqual(['true']);
+
+    screen.querySelector<HTMLButtonElement>(`[data-undo="${first!.game_id}"] button`)!.click();
+    await written(server, aside(first!.game_id), 'DELETE');
+    await harness.fixture.whenStable();
+
+    expect(names(screen)).toEqual(['Hollow Knight', 'Tunic']);
+    expect(
+      [...screen.querySelectorAll('[data-undo]')].map((each) => each.getAttribute('data-undo')),
+    ).toEqual([second!.game_id]);
+    expect(screen.querySelector('[data-table] > :nth-child(2)')?.getAttribute('data-undo')).toBe(
+      second!.game_id,
+    );
+    expect(document.activeElement).toBe(rowButton(screen, 0));
   });
 
   it('says when a choice was not kept, and keeps the line', async () => {
