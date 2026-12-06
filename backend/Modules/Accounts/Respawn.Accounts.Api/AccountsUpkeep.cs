@@ -14,7 +14,7 @@ namespace Respawn.Accounts.Api;
 ///
 /// Nothing here can stop the app: a turn that fails says so and the next one tries again. A trouble
 /// that lasts (no database yet) is said once, when it starts or changes, and once more when it is over.
-/// A turn made while the database is being connected to and migrated is skipped in silence; the next one,
+/// A turn made while the database's schemas are being migrated is skipped in silence; the next one,
 /// which comes soon, says so if the migration is still under way.
 /// </summary>
 internal sealed class AccountsUpkeep(IServiceScopeFactory scopes, TimeProvider clock, ILogger<AccountsUpkeep> logger)
@@ -32,7 +32,7 @@ internal sealed class AccountsUpkeep(IServiceScopeFactory scopes, TimeProvider c
     /// <summary>Why the last turn failed, to say it once and not at every turn.</summary>
     private string? _lastFailure;
 
-    /// <summary>Whether the last turn was skipped because another caller was connecting.</summary>
+    /// <summary>Whether the last turn was skipped because the database's schemas were being migrated.</summary>
     private bool _skippedBusy;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -76,7 +76,7 @@ internal sealed class AccountsUpkeep(IServiceScopeFactory scopes, TimeProvider c
         }
         catch (Exception ex) when (!_skippedBusy && DatabaseUnavailableException.OnlyBusy(ex))
         {
-            logger.LogDebug("accounts upkeep: skipped a turn, the database is being connected to");
+            logger.LogDebug("accounts upkeep: skipped a turn, the database is being migrated");
             _skippedBusy = true;
             return false;
         }

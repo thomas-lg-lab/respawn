@@ -128,12 +128,12 @@ public sealed class AccountsDbContext(DbContextOptions<AccountsDbContext> option
 
 internal sealed class AccountsSchemaMigrator : ISchemaMigrator
 {
-    public void Migrate(DbDataSource dataSource)
+    public async Task MigrateAsync(DbDataSource dataSource, CancellationToken ct)
     {
         var options = new DbContextOptionsBuilder<AccountsDbContext>();
         AccountsDbContext.Configure(options, dataSource);
-        using var context = new AccountsDbContext(options.Options);
-        context.Database.Migrate();
+        await using var context = new AccountsDbContext(options.Options);
+        await context.Database.MigrateAsync(ct);
     }
 }
 

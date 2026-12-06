@@ -165,12 +165,12 @@ app.UseAuthorization();
 
 // Answers without the database or any secret: it says the process is up, nothing more.
 app.MapGet("/healthz", () => Results.Json(new { status = "ok" })).ExcludeFromDescription();
-// Answers once the database is connected to and its schemas migrated, 503 database_unavailable until
-// then: what a load balancer or an orchestrator waits for before sending visitors. Asking starts an attempt
-// when none is under way.
-app.MapGet("/readyz", (IConnectionSource database) =>
+// Answers once the database is connected to and its schemas migrated, and while it still answers; 503
+// database_unavailable otherwise: what a load balancer or an orchestrator waits for before sending
+// visitors. Asking starts an attempt when none is under way.
+app.MapGet("/readyz", async (IConnectionSource database, CancellationToken ct) =>
 {
-    database.DataSource();
+    await database.CheckAsync(ct);
     return Results.Json(new { status = "ready" });
 }).ExcludeFromDescription();
 app.MapOpenApi("/api/v1/openapi.json");

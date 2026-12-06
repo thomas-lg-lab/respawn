@@ -72,9 +72,10 @@
   marked `[AllowAnonymous]` and listed as open in `ContractTests`.
 - **Runtime rules.** The app starts and `/healthz` answers with no database and no secret; `/readyz` answers
   once the database is connected to and migrated, which runs in the background and never holds a request (one
-  that comes meanwhile is a 503 `database_unavailable` with `Retry-After`, which the front follows); nothing is written
+  that comes during the migration is a 503 `database_unavailable` with `Retry-After`, which the front follows),
+  and while the database still answers; nothing is written
   outside `/tmp` and the data directory when one is given (`RESPAWN_DATA_DIR`); logs go to stdout. Keep it that way: the image is tested like this in CI. What runs in the
-  background (the sync's schedule) never stops the app, and says a trouble that lasts once, not at every turn.
+  background (the sync's schedule, the database's attempts) never stops the app, and says a trouble that lasts once, not at every turn.
 - **Sign-in code.** Accounts, password checks and lockout go through ASP.NET Core Identity; cryptography comes
   from libraries (libsodium through Sodium.Core for Argon2id and for sealing the store keys users give,
   ASP.NET Core's OpenID Connect handler for a sign-in through a provider, which the API runs itself); never write

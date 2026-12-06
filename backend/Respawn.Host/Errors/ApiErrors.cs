@@ -35,7 +35,7 @@ internal static class ApiErrors
 /// its own status, and not an error of the app to log.</summary>
 internal sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) : IExceptionHandler
 {
-    /// <summary>How long a client waits before it asks again while the database is being connected to or
+    /// <summary>How long a client waits before it asks again while the database's schemas are being
     /// migrated.</summary>
     public const string RetryAfterSeconds = "2";
 
@@ -54,7 +54,7 @@ internal sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) :
 
         if (DatabaseFailures.MeanUnavailable(exception))
         {
-            // The database is being connected to or migrated: it is most likely ready in a moment, and the
+            // The database's schemas are being migrated: it is most likely ready in a moment, and the
             // front asks again when it is told when.
             if (DatabaseUnavailableException.OnlyBusy(exception))
             {

@@ -210,7 +210,8 @@ dotnet ef migrations add <Name> --project backend/Modules/Accounts/Respawn.Accou
 ```
 
 Migrations run as the app starts, in the background, so they must be safe on a database that already holds
-data; requests are answered 503 with `Retry-After` while one runs. The
+data, and be stopped part way when the app stops (each runs in a transaction); requests are answered 503 with
+`Retry-After` while one runs. The
 generated files are left as the tools write them: `.editorconfig` marks the folder as generated code.
 Some tables are derived from others: `games.playtime_gains` is written from `games.observations` with each
 reading, so a migration that changes observations writes the gains of the accounts it touches again.

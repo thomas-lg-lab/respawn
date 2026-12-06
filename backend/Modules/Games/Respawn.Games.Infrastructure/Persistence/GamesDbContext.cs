@@ -320,12 +320,12 @@ public sealed class GamesDbContext(DbContextOptions<GamesDbContext> options) : D
 
 internal sealed class GamesSchemaMigrator : ISchemaMigrator
 {
-    public void Migrate(DbDataSource dataSource)
+    public async Task MigrateAsync(DbDataSource dataSource, CancellationToken ct)
     {
         var options = new DbContextOptionsBuilder<GamesDbContext>();
         GamesDbContext.Configure(options, dataSource);
-        using var context = new GamesDbContext(options.Options);
-        context.Database.Migrate();
+        await using var context = new GamesDbContext(options.Options);
+        await context.Database.MigrateAsync(ct);
     }
 }
 

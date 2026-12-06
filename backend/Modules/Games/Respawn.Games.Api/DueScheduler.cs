@@ -21,7 +21,7 @@ internal sealed record Trouble(string Error, string? Detail);
 /// Nothing here can stop the app: a turn that fails says so and the next one tries again. A trouble
 /// that lasts (no database, a key refused, a turn that throws) is said once, when it starts or changes,
 /// and once more when it is over; turns that throw the same way in one look are said in one line more.
-/// A look made while the database is being connected to and migrated is skipped in silence:
+/// A look made while the database's schemas are being migrated is skipped in silence:
 /// it is no trouble. A migration still under way at the next look, a whole period later, is one.
 /// </summary>
 /// <param name="scopes">A scope per look and per turn, as a request would have.</param>
@@ -37,7 +37,7 @@ internal abstract class DueScheduler<TKey>(
     /// <summary>Why the last look failed, to say it once and not at every turn.</summary>
     private string? _lastFailure;
 
-    /// <summary>Whether the last look was skipped because another caller was connecting.</summary>
+    /// <summary>Whether the last look was skipped because the database's schemas were being migrated.</summary>
     private bool _skippedBusy;
 
     /// <summary>How long the trouble of one that is no longer due is remembered: one that went away for
@@ -105,11 +105,11 @@ internal abstract class DueScheduler<TKey>(
         }
         catch (Exception ex) when (!_skippedBusy && DatabaseUnavailableException.OnlyBusy(ex))
         {
-            // Another schedule or a request is opening the database: the schedules all look at the same
-            // moment after the start, and one of them connects. Nothing is wrong, so nothing is said, and
-            // a trouble said before is neither repeated nor declared over: the next look tells. If that
-            // one finds the connection still under way, it is stuck, and the next catch says so.
-            logger.LogDebug("{Schedule}: skipped a look, the database is being connected to", name);
+            // The database is connected to and its schemas are being migrated, which starts with the app.
+            // Nothing is wrong, so nothing is said, and a trouble said before is neither repeated nor
+            // declared over: the next look tells. If that one finds the migration still under way, it is
+            // stuck, and the next catch says so.
+            logger.LogDebug("{Schedule}: skipped a look, the database is being migrated", name);
             _skippedBusy = true;
             return 0;
         }

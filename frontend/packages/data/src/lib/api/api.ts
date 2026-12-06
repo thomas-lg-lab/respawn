@@ -18,7 +18,7 @@ export const HTTP_ERROR = 'http_error';
  * the code.
  *
  * `retryAfter` is the API's Retry-After, in seconds, when it said when to ask again: it does
- * for a request that came while the database was busy, being connected to and migrated.
+ * for a request that came while the database was busy, its schemas being migrated.
  */
 export class ApiFailure extends Error {
   constructor(

@@ -825,7 +825,7 @@ public sealed class SyncTests
         await migration.EnteredAsync();
 
         Assert.Equal(0, await TurnAsync(app));
-        Assert.Equal(1, app.Logs.Count("library sync: skipped a look, the database is being connected to"));
+        Assert.Equal(1, app.Logs.Count("library sync: skipped a look, the database is being migrated"));
         migration.Release();
         // The request waited a moment, then was told the database is busy; once migrated, the app is ready.
         // It says when to ask again, which the front follows.
@@ -855,7 +855,7 @@ public sealed class SyncTests
         Assert.Equal(0, app.Logs.Count("nothing can be scheduled for now"));
         Assert.Equal(0, await TurnAsync(app));
         Assert.Equal(0, await TurnAsync(app));
-        Assert.Equal(1, app.Logs.Count("library sync: nothing can be scheduled for now: the database is being connected to and its schemas migrated"));
+        Assert.Equal(1, app.Logs.Count("library sync: nothing can be scheduled for now: the database's schemas are being migrated"));
 
         migration.Release();
         // The request waited a moment, then was told the database is busy; once migrated, the app is ready.
@@ -1221,7 +1221,7 @@ public sealed class SyncTests
         /// <summary>Whether the first migration fails at once instead of being held.</summary>
         public bool FailFirst { get; init; }
 
-        public void Migrate(DbDataSource dataSource)
+        public async Task MigrateAsync(DbDataSource dataSource, CancellationToken ct)
         {
             if (FailFirst && Interlocked.Increment(ref _calls) == 1)
             {
@@ -1229,10 +1229,7 @@ public sealed class SyncTests
             }
 
             _entered.TrySetResult();
-            if (!_released.Task.Wait(TimeSpan.FromSeconds(30)))
-            {
-                throw new TimeoutException("the test never let the migration go");
-            }
+            await _released.Task.WaitAsync(TimeSpan.FromSeconds(30), ct);
         }
 
         public Task EnteredAsync() => _entered.Task.WaitAsync(TimeSpan.FromSeconds(30));

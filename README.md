@@ -138,7 +138,7 @@ What the app expects from where it runs:
 
 | | |
 | --- | --- |
-| HTTP | port 8080, moved only with `ASPNETCORE_HTTP_PORTS`, the port the `HEALTHCHECK` asks (moved any other way, with `ASPNETCORE_URLS` or `--urls` for one, the probe still asks 8080 and the container shows unhealthy); `GET /healthz` answers `{"status": "ok"}` with no database and no secret, and the image's `HEALTHCHECK` asks it every 30 seconds (`docker ps` shows `healthy`); point a cluster's liveness probe at it. `GET /readyz` answers `{"status": "ready"}` once the database is connected to and its schemas migrated, 503 `database_unavailable` until then: point a readiness probe at it |
+| HTTP | port 8080, moved only with `ASPNETCORE_HTTP_PORTS`, the port the `HEALTHCHECK` asks (moved any other way, with `ASPNETCORE_URLS` or `--urls` for one, the probe still asks 8080 and the container shows unhealthy); `GET /healthz` answers `{"status": "ok"}` with no database and no secret, and the image's `HEALTHCHECK` asks it every 30 seconds (`docker ps` shows `healthy`); point a cluster's liveness probe at it. `GET /readyz` answers `{"status": "ready"}` once the database is connected to and its schemas migrated, and as long as it then answers a query within two seconds; 503 `database_unavailable` otherwise: point a readiness probe at it |
 | Database | PostgreSQL (tested on 18); the app creates and migrates its own schemas as it starts, in the background |
 | Filesystem | read-only root filesystem; nothing is written outside `/tmp` and, when `RESPAWN_DATA_DIR` is set, that directory (the covers; `/data` in the image, owned by its user) |
 | User | any non-root user (the image runs as 10001) |
@@ -217,11 +217,15 @@ What the app does with it:
 
 The app starts, and `GET /healthz` and the front answer, before the database is reachable; the routes that need
 it answer 503 (`database_unavailable`) until it is. The app connects and migrates its schemas as it starts, in
-the background, and `GET /readyz` answers 200 once it is done. While a migration runs (an upgrade's may rewrite
-data and take a while), those routes answer 503 `database_unavailable` with `Retry-After: 2`, and the front asks
-again by itself for about a minute; no request holds the migration or is held by it. If the database does not
-answer, the next request after five seconds tries again; if a migration fails, the routes keep answering 503
-(without `Retry-After`), the log holds the error and the migration is tried again a minute later.
+the background, and `GET /readyz` answers 200 once it is done, and 503 again if the database stops answering
+later. While a migration runs (an upgrade's may rewrite data and take a while), those routes answer 503
+`database_unavailable` with `Retry-After: 2`, and the front asks again by itself for about a minute; no request
+holds the migration or is held by it. While the app is still connecting, or if the database does not answer,
+they answer 503 without `Retry-After`, and the next request or readiness check after five seconds tries again;
+if a migration fails, the routes keep answering 503 (without `Retry-After`), the log holds the error and the
+migration is tried again a minute later. A trouble that lasts is said once in the log, and again only when it
+changes; the next attempts that fail the same way are said at debug level, so a readiness probe does not fill the
+log. Stopping the app stops a migration under way; the next start runs what it did not finish.
 
 The connection string is read again for every new connection to the database, and its password is used: a
 rotated password is picked up without a restart. Another host, database or user in it is not followed while

@@ -13,24 +13,28 @@ public interface IConnectionSource
     /// <summary>Starts connecting and migrating in the background, unless it is under way, done, or waiting
     /// out the pause after a failure. Returns at once.</summary>
     void Start();
+
+    /// <summary>Whether the database can be used and answers now, for a readiness check: throws as
+    /// <see cref="DataSource"/> does, and also once the database that was ready no longer answers.</summary>
+    Task CheckAsync(CancellationToken ct);
 }
 
 /// <summary>No connection string yet, the database does not answer, or a schema could not be migrated:
 /// what <see cref="IConnectionSource.DataSource"/> throws while the database cannot be used.</summary>
 /// <param name="message">Why, in a few words.</param>
 /// <param name="inner">What the driver or the migration said, if anything.</param>
-/// <param name="busy">Only that the database is being connected to and migrated right now: nothing is known
-/// to be wrong, and the database is most likely ready a moment later.</param>
+/// <param name="busy">Only that the database's schemas are being migrated right now, once connected to:
+/// nothing is known to be wrong, and the database is most likely ready a moment later.</param>
 public sealed class DatabaseUnavailableException(string message, Exception? inner = null, bool busy = false)
     : Exception(message, inner)
 {
-    /// <summary>Whether this only says that the database is being connected to and migrated right now.</summary>
+    /// <summary>Whether this only says that the database's schemas are being migrated right now.</summary>
     public bool Busy { get; } = busy;
 
     /// <summary>Whether a failure is one, or was caused by one.</summary>
     public static bool Among(Exception? failure) => Find(failure) is not null;
 
-    /// <summary>Whether a failure only says that the database was being connected to at that moment.</summary>
+    /// <summary>Whether a failure only says that the database's schemas were being migrated at that moment.</summary>
     public static bool OnlyBusy(Exception? failure) => Find(failure) is { Busy: true };
 
     private static DatabaseUnavailableException? Find(Exception? failure)
@@ -50,6 +54,7 @@ public sealed class DatabaseUnavailableException(string message, Exception? inne
 /// <summary>A module's schema migrations. The host runs every module's when it first connects.</summary>
 public interface ISchemaMigrator
 {
-    /// <summary>Brings the module's schema to its latest migration. Safe to run at every start.</summary>
-    void Migrate(DbDataSource dataSource);
+    /// <summary>Brings the module's schema to its latest migration. Safe to run at every start; stopped
+    /// when the app stops.</summary>
+    Task MigrateAsync(DbDataSource dataSource, CancellationToken ct);
 }
