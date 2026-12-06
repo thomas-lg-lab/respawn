@@ -129,6 +129,14 @@
       "title": "This instance",
       "text": "What you decide here as its administrator holds for everyone."
     },
+    "sessions": {
+      "title": "Sessions",
+      "text": "Signed in on a browser or a device you no longer use, or lent? Sign them all out: this one stays signed in.",
+      "signOut": "Sign out everywhere else",
+      "closedNone": "No other session was open.",
+      "closedOne": "1 other session closed.",
+      "closedMany": "{{count}} other sessions closed."
+    },
     "registration": {
       "open": "Registration is open",
       "openText": "Anyone who reaches this instance can create an account.",

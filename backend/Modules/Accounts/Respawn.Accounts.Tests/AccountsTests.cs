@@ -90,6 +90,44 @@ public sealed class AccountsTests
     }
 
     [Fact]
+    public async Task Signing_out_everywhere_else_keeps_this_session_and_the_other_accounts()
+    {
+        await using var app = await TestApp.StartAsync();
+        TestDatabase.OpenRegistration();
+        using var here = app.Browser();
+        using var phone = app.Browser();
+        using var laptop = app.Browser();
+        using var someoneElse = app.Browser();
+        await here.RegisterAsync();
+        await phone.LoginAsync("first@example.org", TestApp.Password);
+        await laptop.LoginAsync("first@example.org", TestApp.Password);
+        await someoneElse.RegisterAsync("second@example.org", "Second");
+
+        var closed = await here.DeleteAsync("/api/v1/me/other-sessions", TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, closed.StatusCode);
+        Assert.Equal(2, (await closed.JsonAsync()).GetProperty("closed").GetInt32());
+        Assert.Equal(HttpStatusCode.OK, await here.GetAsync("/api/v1/me", TestContext.Current.CancellationToken).StatusAsync());
+        Assert.Equal(HttpStatusCode.Unauthorized, await phone.GetAsync("/api/v1/me", TestContext.Current.CancellationToken).StatusAsync());
+        Assert.Equal(HttpStatusCode.Unauthorized, await laptop.GetAsync("/api/v1/me", TestContext.Current.CancellationToken).StatusAsync());
+        Assert.Equal(HttpStatusCode.OK, await someoneElse.GetAsync("/api/v1/me", TestContext.Current.CancellationToken).StatusAsync());
+
+        // Asked again, nothing is left to close.
+        Assert.Equal(0, (await here.DeleteAsync("/api/v1/me/other-sessions", TestContext.Current.CancellationToken).JsonAsync()).GetProperty("closed").GetInt32());
+    }
+
+    [Fact]
+    public async Task Signing_out_everywhere_else_asks_for_a_session()
+    {
+        await using var app = await TestApp.StartAsync();
+        using var stranger = app.Browser();
+
+        Assert.Equal(
+            (HttpStatusCode.Unauthorized, "not_signed_in"),
+            await stranger.DeleteAsync("/api/v1/me/other-sessions", TestContext.Current.CancellationToken).RefusalAsync());
+    }
+
+    [Fact]
     public async Task A_session_ends_at_its_age()
     {
         var clock = new TestClock();

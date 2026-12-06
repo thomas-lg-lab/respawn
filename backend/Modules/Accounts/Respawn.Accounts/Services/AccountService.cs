@@ -182,6 +182,9 @@ public sealed partial class AccountService(
         }
     }
 
+    public Task<int> SignOutElsewhereAsync(Account account, string sessionToken, CancellationToken ct) =>
+        sessions.CloseOthersAsync(account.Id, sessionToken, ct);
+
     private async Task<Account> CreateFromProviderAsync(OidcProvider provider, ExternalIdentity identity, CancellationToken ct)
     {
         // A provider that creates accounts lets in whomever its own policy lets in, registration closed or not.

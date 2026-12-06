@@ -490,6 +490,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/other-sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Sign out everywhere else
+         * @description Closes every session of the signed-in account but the one making the request, which stays open: every other browser is signed out at its next request. The answer says how many were closed.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SessionsClosedResponse"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/games/{id}": {
         parameters: {
             query?: never;
@@ -3148,6 +3196,10 @@ export interface components {
         };
         RemovedGamesResponse: {
             games: components["schemas"]["RemovedGameResponse"][];
+        };
+        SessionsClosedResponse: {
+            /** Format: int32 */
+            closed: number;
         };
         SetAsideGameResponse: {
             game: components["schemas"]["LibraryGameResponse"];

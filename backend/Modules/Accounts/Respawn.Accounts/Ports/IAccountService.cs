@@ -38,6 +38,10 @@ public interface IAccountService
 
     Task LogoutAsync(string? sessionToken, CancellationToken ct);
 
+    /// <summary>Closes every other session of <paramref name="account"/>, the one <paramref name="sessionToken"/>
+    /// signed in, which stays open; says how many were closed.</summary>
+    Task<int> SignOutElsewhereAsync(Account account, string sessionToken, CancellationToken ct);
+
     /// <summary>What the instance does on a schedule rather than at each sign-in, as it reads every
     /// session or every account: deletes the expired sessions, and puts every account in the default
     /// group, which one created by something that knows no groups may be missing from. Says how many

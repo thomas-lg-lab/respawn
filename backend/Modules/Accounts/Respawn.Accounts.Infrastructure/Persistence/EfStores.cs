@@ -274,4 +274,10 @@ internal sealed class EfSessionStore(AccountsDbContext db, TimeProvider clock) :
         var hash = Tokens.Digest(token);
         await db.Sessions.Where(s => s.TokenHash == hash).ExecuteDeleteAsync(ct);
     }
+
+    public Task<int> CloseOthersAsync(Guid accountId, string kept, CancellationToken ct)
+    {
+        var hash = Tokens.Digest(kept);
+        return db.Sessions.Where(s => s.UserId == accountId && s.TokenHash != hash).ExecuteDeleteAsync(ct);
+    }
 }

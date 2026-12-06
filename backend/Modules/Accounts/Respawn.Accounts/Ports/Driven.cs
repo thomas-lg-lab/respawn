@@ -119,6 +119,10 @@ public interface ISessionStore
 
     Task CloseAsync(string token, CancellationToken ct);
 
+    /// <summary>Deletes every session of the account but the one <paramref name="kept"/> opened, and says how
+    /// many: what a "sign out everywhere else" does, and what a change of password will.</summary>
+    Task<int> CloseOthersAsync(Guid accountId, string kept, CancellationToken ct);
+
     /// <summary>Deletes the sessions that have expired, and says how many. An expired session is never
     /// taken for a signed-in one, deleted or not: this only keeps the table small.</summary>
     Task<int> CloseExpiredAsync(CancellationToken ct);

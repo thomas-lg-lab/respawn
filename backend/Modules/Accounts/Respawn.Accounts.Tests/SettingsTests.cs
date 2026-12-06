@@ -156,6 +156,9 @@ public sealed class SettingsTests
 
         public Task LogoutAsync(string? sessionToken, CancellationToken ct) => inner.LogoutAsync(sessionToken, ct);
 
+        public Task<int> SignOutElsewhereAsync(Account account, string sessionToken, CancellationToken ct) =>
+            inner.SignOutElsewhereAsync(account, sessionToken, ct);
+
         public Task<int> KeepUpAsync(CancellationToken ct) => inner.KeepUpAsync(ct);
     }
 }

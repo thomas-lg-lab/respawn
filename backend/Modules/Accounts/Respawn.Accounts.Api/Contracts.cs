@@ -62,6 +62,9 @@ public sealed record ProviderResponse(string Name, string Label);
 /// already signs in with it, otherwise it may be linked (<c>/api/v1/auth/oidc/{name}/link</c>).</summary>
 public sealed record AccountProviderResponse(string Name, string Label, bool Linked);
 
+/// <summary>What "sign out everywhere else" did: how many sessions of the account it closed, this one apart.</summary>
+public sealed record SessionsClosedResponse(int Closed);
+
 /// <summary>What the sign-in page may offer. <c>FirstAccount</c>: no account exists yet, so the one created
 /// now becomes the administrator. <c>PasswordMinLength</c>: the one rule a new local password must meet.</summary>
 public sealed record ConfigResponse(

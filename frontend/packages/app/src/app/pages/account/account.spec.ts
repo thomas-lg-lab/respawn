@@ -396,6 +396,40 @@ describe('Account', () => {
     expect(text(screen, '[data-registration-state]')).toBe('Les inscriptions sont ouvertes');
   });
 
+  it('signs out everywhere else, and says how many sessions it closed', async () => {
+    const { harness, server, screen } = await open([linkedAccount()]);
+
+    click(screen, '[data-sign-out-elsewhere]');
+    const sent = await server.request('/me/other-sessions');
+    expect(sent.request.method).toBe('DELETE');
+    // While it is on its way the button stays where it is, and a press asks nothing more.
+    const button = screen.querySelector<HTMLElement>('[data-sign-out-elsewhere]')!;
+    await vi.waitFor(() => expect(button.getAttribute('aria-disabled')).toBe('true'));
+    button.click();
+    sent.flush({ closed: 2 });
+    await harness.fixture.whenStable();
+
+    expect(text(screen, '[data-sessions-closed]')).toBe('2 autres sessions fermées.');
+    // This session stays: nothing sends the visitor to the sign-in.
+    expect(text(screen, 'h1')).toBe('Mon compte');
+
+    click(screen, '[data-sign-out-elsewhere]');
+    await server.answer('/me/other-sessions', { closed: 0 });
+    await harness.fixture.whenStable();
+    expect(text(screen, '[data-sessions-closed]')).toBe('Aucune autre session n’était ouverte.');
+  });
+
+  it('says why signing out elsewhere was refused', async () => {
+    const { harness, server, screen } = await open([linkedAccount()]);
+
+    click(screen, '[data-sign-out-elsewhere]');
+    await server.refuse('/me/other-sessions', 503, 'database_unavailable');
+    await harness.fixture.whenStable();
+
+    expect(screen.querySelector('[data-sessions-failure]')).not.toBeNull();
+    expect(screen.querySelector('[data-sessions-closed]')).toBeNull();
+  });
+
   it('says nothing of the instance to an account that is not its administrator', async () => {
     const { harness, server, arrived } = await start('/account');
     await server.answer('/me', { ...ACCOUNT, is_admin: false });

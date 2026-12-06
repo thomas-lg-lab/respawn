@@ -281,7 +281,9 @@ provider says it is verified (`email_verified`) and it is an address. A session 
 someone signs in through a provider is closed, not only replaced.
 
 **Sessions.** A sign-in is an opaque token in an `HttpOnly`, `SameSite=Lax` cookie, valid for
-`RESPAWN_SESSION_DAYS`; only its SHA-256 is stored, and signing out deletes it.
+`RESPAWN_SESSION_DAYS`; only its SHA-256 is stored, and signing out deletes it. The account screen also signs out everywhere
+else: every other session of the account is deleted, and the browsers that held them are signed out at their next
+request.
 
 ## API
 
@@ -304,6 +306,7 @@ part of the API.
 | `GET /api/v1/me` | The signed-in account, with the settings of its interface (`settings`: `language`, `theme`, `character`; null while it never chose) |
 | `GET /api/v1/me/providers` | The providers of `/api/v1/config`, in the same order, each with `linked`: whether the signed-in account already signs in with it |
 | `PUT /api/v1/me/settings` | Keeps the three settings of the interface on the signed-in account, together, in place of the ones it had |
+| `DELETE /api/v1/me/other-sessions` | Signs out everywhere else: closes every session of the signed-in account but this one, and answers how many (`{"closed": 2}`) |
 | `GET /api/v1/linked-accounts` | The store accounts linked to the signed-in account, the earliest link first: whether a key of the user's own was given (`has_own_key`, never the key), and where its sync stands (`sync`: `running`, the `last` sync that ended, and `last_succeeded_at`, when a sync last recorded a library) |
 | `GET /api/v1/linked-accounts/steam/link` | Links a Steam account. A navigation from the app's pages, not a call: the browser is sent to Steam, then comes back on `return_to` (a path of the app, the home by default) with the outcome in the `steam_link` parameter: `linked`, `linked_elsewhere`, `failed` or `unavailable`. Unlike a provider sign-in it can answer an error: `401` when nobody is signed in, `403` with `cross_site_request` when started from another site's page |
 | `POST /api/v1/linked-accounts/{id}/sync` | Reads a linked account's library from its store now, and answers with the sync once it has ended: its `outcome` (`succeeded`, `nothing_visible`, `failed`) and, when it failed, its `error` (`not_configured`, `refused`, `unavailable`, `unreadable`). A store that cannot be read is not an error of the request. Once a minute per linked account (429 with `Retry-After`); 409 `sync_in_progress` while that account is being read |
