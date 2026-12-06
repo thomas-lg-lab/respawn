@@ -9,9 +9,8 @@
       "automerge": true
     },
     {
-      "description": "A digest-only update of a GitHub Action means its tag now points at another commit: the pattern of a hijacked tag (trivy-action, March 2026), which the release-age delay does not catch. Always reviewed by hand.",
+      "description": "Actions are pinned to commit SHAs so that each one is read before it runs: every update of one is reviewed by hand, the organisation's shared workflows included (the shared preset puts them in the same PR). A digest-only update means its tag now points at another commit, the pattern of a hijacked tag (trivy-action, March 2026), which the release-age delay does not catch.",
       "matchManagers": ["github-actions"],
-      "matchUpdateTypes": ["digest"],
       "automerge": false
     },
     {
@@ -57,6 +56,13 @@
       "matchManagers": ["npm"],
       "matchUpdateTypes": ["minor", "patch"],
       "groupName": "npm-minor-patch"
+    },
+    {
+      "description": "@tanstack/angular-query is pinned to an exact version because its minors have changed its behaviour: its updates come in a PR of their own, out of npm-minor-patch, and are reviewed by hand.",
+      "matchManagers": ["npm"],
+      "matchPackageNames": ["@tanstack/angular-query"],
+      "groupName": "tanstack-angular-query",
+      "automerge": false
     },
     {
       "description": "Angular pins TypeScript to a narrow peer range (@angular/build 22 wants >=6.0 <6.1): majors and minors move with an Angular upgrade, patches flow. Listed in the Dependency Dashboard (Pending Approval); tick it to get the PR.",
