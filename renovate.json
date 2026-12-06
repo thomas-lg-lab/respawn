@@ -9,7 +9,7 @@
       "automerge": true
     },
     {
-      "description": "Actions are pinned to commit SHAs so that each one is read before it runs: every update of one is reviewed by hand, the organisation's shared workflows included (the shared preset puts them in the same PR). A digest-only update means its tag now points at another commit, the pattern of a hijacked tag (trivy-action, March 2026), which the release-age delay does not catch.",
+      "description": "Actions are pinned to commit SHAs so that each one is read before it runs: every update of one is reviewed by hand, the organisation's shared workflows included (the shared preset puts all their callers in a 'shared workflows' PR of its own, apart from the github-actions one, with no release-age delay). A digest-only update means its tag now points at another commit, the pattern of a hijacked tag (trivy-action, March 2026), which the release-age delay does not catch.",
       "matchManagers": ["github-actions"],
       "automerge": false
     },
@@ -58,7 +58,7 @@
       "groupName": "npm-minor-patch"
     },
     {
-      "description": "@tanstack/angular-query is pinned to an exact version because its minors have changed its behaviour: its updates come in a PR of their own, out of npm-minor-patch, and are reviewed by hand.",
+      "description": "@tanstack/angular-query is pinned to an exact version because its minors have changed its behaviour: its updates come in a PR of their own, out of npm-minor-patch, and are reviewed by hand. Both PRs rewrite the lock file: Renovate rebases this one after each npm-minor-patch merge, unless a commit was pushed to it, and then the lock file is written again by hand.",
       "matchManagers": ["npm"],
       "matchPackageNames": ["@tanstack/angular-query"],
       "groupName": "tanstack-angular-query",
