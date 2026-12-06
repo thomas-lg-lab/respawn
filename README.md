@@ -272,9 +272,11 @@ account, a wrong password and an unknown e-mail get the same answer.
 `account_exists`, so whoever may register can learn that an address has an account here: hiding it needs a
 message sent to the address, and the instance sends no e-mail. And anyone who knows an address can keep its
 account locked by sending wrong passwords; the lock counts per account, not per client, so that guesses from many
-addresses still add up. Both are bounded: registration is closed after the first account, the sign-in routes are
-rate-limited per client address (`RESPAWN_AUTH_RATE_LIMIT`), and the lock stops only sign-in with a password,
-never a sign-in through a provider or a session already open.
+client addresses still add up. Both are bounded: registration is closed after the first account, and a closed
+registration answers `registration_closed` before it looks at the e-mail, until the administrator opens it;
+registration and sign-in share one rate limit per client address (`RESPAWN_AUTH_RATE_LIMIT`), the only bound left
+while registration is open; and the lock stops only sign-in with a password, never a sign-in through a provider or
+a session already open.
 
 **OpenID Connect.** Optional: each configured provider is a button of the sign-in screen, and a link in the
 account menu. The API runs the exchange itself, with ASP.NET Core's OpenID Connect handler: the browser goes to
