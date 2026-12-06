@@ -97,6 +97,7 @@ public sealed class NextGamesRanking
 
     internal NextGamesRanking(
         IReadOnlyList<RankedGame> games,
+        IReadOnlyList<OwnedGame> setAside,
         IReadOnlyDictionary<Guid, Dictionary<TasteFeature, double>> vectors,
         IReadOnlyDictionary<Guid, double> lengths,
         IReadOnlyDictionary<Guid, double> affinities,
@@ -104,6 +105,7 @@ public sealed class NextGamesRanking
         IReadOnlyList<Guid> liked)
     {
         Games = games;
+        SetAside = setAside;
         _vectors = vectors;
         _lengths = lengths;
         _affinities = affinities;
@@ -114,6 +116,7 @@ public sealed class NextGamesRanking
     /// <summary>No candidate: a library that says nothing of a taste.</summary>
     internal static NextGamesRanking Empty { get; } = new(
         [],
+        [],
         new Dictionary<Guid, Dictionary<TasteFeature, double>>(),
         new Dictionary<Guid, double>(),
         new Dictionary<Guid, double>(),
@@ -122,6 +125,10 @@ public sealed class NextGamesRanking
 
     /// <summary>The candidates, the best first.</summary>
     public IReadOnlyList<RankedGame> Games { get; }
+
+    /// <summary>The games set aside that would be among <see cref="Games"/> otherwise: what the count of the
+    /// games set aside and their list hold, so that neither shows a game that would not be proposed anyway.</summary>
+    public IReadOnlyList<OwnedGame> SetAside { get; }
 
     /// <summary>One of <see cref="Games"/> with why it is proposed: its features, and the played games closest
     /// to it that weigh most in the taste.</summary>
@@ -277,7 +284,8 @@ public static class NextGames
     /// <param name="tags">The tags of each game, by game.</param>
     /// <param name="tagNames">The English name of each tag, by key, to know a tag and a genre or theme of the
     /// same name as one.</param>
-    /// <param name="setAside">The games set aside today.</param>
+    /// <param name="setAside">The games set aside today: left out, and those that would be proposed otherwise
+    /// given in <see cref="NextGamesRanking.SetAside"/>.</param>
     public static NextGamesRanking Rank(
         IReadOnlyList<OwnedGame> games,
         IReadOnlyDictionary<Guid, IReadOnlyList<WeightedStoreTag>> tags,
@@ -301,8 +309,12 @@ public static class NextGames
         // The games a reason may give: played enough to say something, in the order of the library.
         var liked = affinities.Where(game => game.Value > LikeAffinity && vectors.ContainsKey(game.Key)).Select(game => game.Key).ToList();
 
+        // The games set aside are scored like the others, to know which would be proposed otherwise, then left out
+        // before the first proposals are spread.
+        var scored = Scored(games, vectors, lengths, affinities, taste);
         return new NextGamesRanking(
-            SpreadOut(Scored(games, vectors, lengths, affinities, taste, setAside)),
+            SpreadOut([.. scored.Where(item => !setAside.Contains(item.Next.Game.GameId))]),
+            [.. scored.Select(item => item.Next.Game).Where(game => setAside.Contains(game.GameId))],
             vectors,
             lengths,
             affinities,
@@ -374,20 +386,20 @@ public static class NextGames
     }
 
     /// <summary>The candidates scored against the taste, each without its own part, the best first, each with
-    /// the feature its reason leads with. A game the rest of the taste shares nothing with is left out.</summary>
+    /// the feature its reason leads with, the games set aside included. A game the rest of the taste shares
+    /// nothing with is left out.</summary>
     private static List<(RankedGame Next, TasteFeature Lead)> Scored(
         IReadOnlyList<OwnedGame> games,
         IReadOnlyDictionary<Guid, Dictionary<TasteFeature, double>> vectors,
         IReadOnlyDictionary<Guid, double> lengths,
         IReadOnlyDictionary<Guid, double> affinities,
-        IReadOnlyDictionary<TasteFeature, double> taste,
-        IReadOnlySet<Guid> setAside)
+        IReadOnlyDictionary<TasteFeature, double> taste)
     {
         var tasteSquare = taste.Values.Sum(value => value * value);
         var scored = new List<(RankedGame Next, TasteFeature Lead)>();
         foreach (var game in games)
         {
-            if (!vectors.TryGetValue(game.GameId, out var vector) || KindOf(game, setAside.Contains(game.GameId)) is not { } kind)
+            if (!vectors.TryGetValue(game.GameId, out var vector) || KindOf(game, setAside: false) is not { } kind)
             {
                 continue;
             }
