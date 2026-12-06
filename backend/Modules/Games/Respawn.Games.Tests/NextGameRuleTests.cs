@@ -223,6 +223,17 @@ public sealed class NextGameRuleTests
     }
 
     [Fact]
+    public void A_library_whose_only_game_played_is_a_candidate_proposes_none_rather_than_itself()
+    {
+        // Twenty hours of a paused game make the whole taste: it is no reason to propose that very game.
+        var paused = Game(TimeSpan.FromHours(20), normally: 360_000, standing: Hand(GameStatus.Paused), name: "Paused");
+        var other = Game(name: "Other");
+        var ranking = NextGames.Rank([paused, other], Tags((paused, ["steam:p"]), (other, ["steam:z"])), NoNames, NoneAside);
+
+        Assert.Empty(ranking.Games);
+    }
+
+    [Fact]
     public void The_first_proposals_each_lead_with_another_feature_before_the_score_orders_the_rest()
     {
         // The taste is mostly a, a little b: Alpha and Beta, made of a, score above Gamma, made of b.

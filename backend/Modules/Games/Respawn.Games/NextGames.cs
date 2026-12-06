@@ -62,7 +62,7 @@ public enum NextGameKind
 }
 
 /// <summary>A game proposed to play next, as in the library, with its score and why.</summary>
-/// <param name="Score">The cosine between the game and the taste, with the touches of <see cref="NextGames"/>:
+/// <param name="Score">The cosine between the game and the taste without its own part, with the touches of <see cref="NextGames"/>:
 /// only the order means something.</param>
 public sealed record NextGame(OwnedGame Game, NextGameKind Kind, double Score, NextGameReason Reason);
 
@@ -269,7 +269,8 @@ public static class NextGames
 
     /// <summary>
     /// The library's candidates, the best first: the first <see cref="Spread"/> each leading with another
-    /// feature, then by score. A game the taste shares nothing with is left out, and so is one with no feature.
+    /// feature, then by score. A game the taste without its own part shares nothing with is left out (so a library
+    /// whose only games played are candidates proposes none of them), and so is one with no feature.
     /// </summary>
     /// <param name="games">The library, each game with its genres, themes and normal duration as the game
     /// database says them.</param>
@@ -396,18 +397,17 @@ public static class NextGames
             // feature only this game gave is rounding, and counts as nothing.
             var length = lengths[game.GameId];
             var own = affinities.GetValueOrDefault(game.GameId) / length;
-            double Rest(KeyValuePair<TasteFeature, double> feature)
+            var rests = vector.ToDictionary(feature => feature.Key, feature =>
             {
                 var whole = taste.GetValueOrDefault(feature.Key);
                 var rest = whole - (own * feature.Value);
                 return Math.Abs(rest) <= Rounding * Math.Abs(whole) ? 0 : rest;
-            }
+            });
 
             var restSquare = tasteSquare + vector.Sum(feature =>
             {
                 var whole = taste.GetValueOrDefault(feature.Key);
-                var rest = Rest(feature);
-                return (rest * rest) - (whole * whole);
+                return (rests[feature.Key] * rests[feature.Key]) - (whole * whole);
             });
             if (restSquare <= Rounding * tasteSquare)
             {
@@ -415,7 +415,7 @@ public static class NextGames
             }
 
             var shares = vector
-                .Select(feature => (feature.Key, Part: feature.Value * Rest(feature)))
+                .Select(feature => (feature.Key, Part: feature.Value * rests[feature.Key]))
                 .Where(feature => feature.Part > 0)
                 .OrderByDescending(feature => feature.Part)
                 .ThenBy(feature => feature.Key.Key, StringComparer.Ordinal)
@@ -425,7 +425,7 @@ public static class NextGames
                 continue;
             }
 
-            var score = vector.Sum(feature => feature.Value * Rest(feature)) / (length * Math.Sqrt(restSquare));
+            var score = vector.Sum(feature => feature.Value * rests[feature.Key]) / (length * Math.Sqrt(restSquare));
             score = kind switch
             {
                 NextGameKind.ToPlay => score + ToPlayBonus,
