@@ -426,7 +426,9 @@ describe('Account', () => {
     await server.refuse('/me/other-sessions', 503, 'database_unavailable');
     await harness.fixture.whenStable();
 
-    expect(screen.querySelector('[data-sessions-failure]')).not.toBeNull();
+    expect(text(screen, '[data-sessions-failure]')).toBe(
+      'La base de données ne répond pas. Réessayez dans un instant.',
+    );
     expect(screen.querySelector('[data-sessions-closed]')).toBeNull();
   });
 

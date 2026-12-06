@@ -82,8 +82,9 @@
   a hash or a signature check by hand. A request header such as `Remote-User` never identifies anyone.
   "Sign in through Steam" links a library and never opens a session; its exchange is a library's too
   (AspNet.Security.OpenId.Steam), and what it proves is still checked to be a SteamID.
-  Whatever changes how an account signs in (a new password, a provider unlinked, when they come) closes the
-  account's other sessions with `ISessionStore.CloseOthersAsync`, as "sign out everywhere else" does.
+  Whatever takes a way of signing in away from an account or replaces it (a new password, a provider unlinked,
+  when they come) closes the account's other sessions with `ISessionStore.CloseOthersAsync`, as "sign out
+  everywhere else" does; adding one (a provider linked) closes nothing.
 - **Warnings are errors** in a Release build, and `dotnet format --verify-no-changes` is a required check.
 - **Front.** `frontend/`, Angular 22 with signals and no Zone.js, Tailwind 4, Transloco, Vitest, in packages
   under `packages/`: `app` (the shell, its screens in `pages/`), `ui` (the tokens and the base components),
