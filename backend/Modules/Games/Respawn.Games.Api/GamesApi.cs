@@ -25,7 +25,7 @@ public static class GamesApi
     public const string SteamLinkPath = "/api/v1/linked-accounts/steam/link";
 
     /// <summary>What drives the Games module: its routes, the Steam link, and the schedules of the
-    /// sync, of the yearly reviews, of the covers' places, of the game data, of the stores' tags and of the instance's old answers. The host registers a <see cref="TimeProvider"/> and a session other routes are
+    /// sync, of the yearly reviews, of the covers' places, of the game data, of the stores' tags, of the instance's old answers and of the encryption key while it is changed. The host registers a <see cref="TimeProvider"/> and a session other routes are
     /// authorized with, and gives <see cref="SteamLinkPath"/> the instance's public address.</summary>
     public static IServiceCollection AddGamesApi(this IServiceCollection services)
     {
@@ -37,6 +37,7 @@ public static class GamesApi
         services.AddHostedService<GameDataScheduler>();
         services.AddHostedService<StoreTagScheduler>();
         services.AddHostedService<SnapshotRetentionScheduler>();
+        services.AddHostedService<EncryptionKeyScheduler>();
         return services;
     }
 

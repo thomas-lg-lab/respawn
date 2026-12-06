@@ -101,6 +101,8 @@ internal sealed class TestApp : WebApplicationFactory<Program>
             ["RESPAWN_COOKIE_SECURE"] = "false",
             ["RESPAWN_LOCKOUT_THRESHOLD"] = "3",
             ["RESPAWN_AUTH_RATE_LIMIT"] = "1000/minute",
+            // No previous encryption key unless a test gives one: never one found on the machine.
+            ["RESPAWN_ENCRYPTION_KEY_PREVIOUS_FILE"] = "",
         };
         foreach (var (key, value) in overrides ?? [])
         {

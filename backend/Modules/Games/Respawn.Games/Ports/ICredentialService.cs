@@ -17,4 +17,10 @@ public interface ICredentialService
     /// what is not there changes nothing.</summary>
     /// <exception cref="GamesException"><see cref="GamesError.UnknownLinkedAccount"/>.</exception>
     Task RemoveAsync(Guid ownerId, Guid linkedAccountId, CancellationToken ct);
+
+    /// <summary>While the instance's encryption key is changed, seals again with the current key every
+    /// access the previous one sealed (<see cref="ICredentialStore.ResealAsync"/>). Null when no
+    /// previous key is given. Not a use case of an owner: the schedule of the encryption key asks it.</summary>
+    /// <exception cref="CredentialException">The keys the instance was given cannot be used.</exception>
+    Task<CredentialsResealed?> ResealAsync(CancellationToken ct);
 }
