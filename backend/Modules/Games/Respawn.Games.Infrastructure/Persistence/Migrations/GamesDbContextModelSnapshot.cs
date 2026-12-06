@@ -17,7 +17,7 @@ partial class GamesDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261202153007_SetAside";
+    public override string LastMigrationId => "20261206182841_OwnerTimeZones";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -437,6 +437,29 @@ partial class GamesDbContextModelSnapshot : ModelSnapshot
                     {
                         t.HasCheckConstraint("ck_observations_playtime", "playtime_seconds >= 0 AND known_playtime_seconds >= 0 AND recent_playtime_seconds >= 0");
                     });
+            });
+
+        modelBuilder.Entity("Respawn.Games.Infrastructure.Persistence.OwnerTimeZoneRow", b =>
+            {
+                b.Property<Guid>("OwnerId")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("owner_id");
+
+                b.Property<DateTimeOffset>("SetAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("set_at");
+
+                b.Property<string>("TimeZone")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("time_zone");
+
+                b.HasKey("OwnerId")
+                    .HasName("pk_owner_time_zones");
+
+                b.ToTable("owner_time_zones", "games");
             });
 
         modelBuilder.Entity("Respawn.Games.Infrastructure.Persistence.OwnershipRow", b =>

@@ -10,6 +10,7 @@ import {
   LibraryQueries,
   LinkedAccountQueries,
   PROVIDER_OUTCOME,
+  TimeZoneQueries,
   providerOutcome,
   providerSignInAddress,
 } from '@respawn/data';
@@ -175,6 +176,9 @@ export class Shell {
     // Watched here and shown by the screens that need them: asked again when the window is
     // back in front and while a sync is awaited, on the library and the time map too.
     injectQuery(() => this.linkedAccounts.list());
+
+    // An account with no time zone is given this browser's, once: its days are then its owner's.
+    void inject(TimeZoneQueries).adoptBrowserZone();
 
     // A warning about a pick, or about a sign-out that failed, speaks of the screen it was made
     // on: the next one starts clear. A sign-out still on its way is left to end.

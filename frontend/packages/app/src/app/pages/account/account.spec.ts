@@ -419,6 +419,33 @@ describe('Account', () => {
     expect(text(screen, '[data-sessions-closed]')).toBe('Aucune autre session n’était ouverte.');
   });
 
+  it('counts the days in the time zone picked, and says why one was refused', async () => {
+    const { harness, server, screen } = await open([linkedAccount()]);
+    const list = screen.querySelector<HTMLSelectElement>('[data-time-zone-list]')!;
+    expect(list.value).toBe('Europe/Paris');
+
+    list.value = 'Asia/Tokyo';
+    list.dispatchEvent(new Event('change'));
+    const sent = await server.request('/library/time-zone');
+    expect(sent.request.method).toBe('PUT');
+    expect(sent.request.body).toEqual({ time_zone: 'Asia/Tokyo' });
+    // Another pick while it is on its way asks nothing: the list keeps the zone the account has.
+    await vi.waitFor(() => expect(list.getAttribute('aria-busy')).toBe('true'));
+    list.value = 'America/New_York';
+    list.dispatchEvent(new Event('change'));
+    sent.flush({ time_zone: 'Asia/Tokyo' });
+    await harness.fixture.whenStable();
+    expect(list.value).toBe('Asia/Tokyo');
+
+    list.value = 'Europe/Paris';
+    list.dispatchEvent(new Event('change'));
+    await server.refuse('/library/time-zone', 400, 'unknown_time_zone');
+    await harness.fixture.whenStable();
+    expect(text(screen, '[data-time-zone-failure]')).toBe(
+      'Cette instance ne connaît pas ce fuseau horaire.',
+    );
+  });
+
   it('says why signing out elsewhere was refused', async () => {
     const { harness, server, screen } = await open([linkedAccount()]);
 

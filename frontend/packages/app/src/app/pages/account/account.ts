@@ -8,6 +8,7 @@ import {
   type LinkedAccount as LinkedStoreAccount,
   LinkedAccountQueries,
   STEAM_LINK_OUTCOME,
+  TimeZoneQueries,
   Waiting,
   answeredAt,
   awaitsSync,
@@ -24,6 +25,7 @@ import { saidOnce } from '@app/session/said-once';
 import { type AccountNotice, LinkedAccount } from './components/linked-account';
 import { OtherSessions } from './components/other-sessions';
 import { Registration } from './components/registration';
+import { TimeZonePicker } from './components/time-zone';
 import type { GivenKey } from './components/own-key-form';
 
 /** What a card may be waiting for: a reading, its key kept or taken away, its unlinking. */
@@ -53,6 +55,7 @@ type Asked = 'sync' | 'key' | 'unlink';
     LinkedAccount,
     OtherSessions,
     Registration,
+    TimeZonePicker,
   ],
   templateUrl: './account.html',
 })
@@ -76,6 +79,11 @@ export class Account {
 
   /** Closing every other session of the account, this one kept. */
   protected readonly signingOutElsewhere = injectMutation(() => this.queries.signOutElsewhere());
+
+  private readonly timeZones = inject(TimeZoneQueries);
+  /** The time zone the account's days are counted in, and a pick of another. */
+  protected readonly timeZone = injectQuery(() => this.timeZones.zone());
+  protected readonly settingTimeZone = injectMutation(() => this.timeZones.setZone());
 
   private readonly syncing = injectMutation(() => this.linked.syncNow());
   private readonly unlinking = injectMutation(() => this.linked.unlink());

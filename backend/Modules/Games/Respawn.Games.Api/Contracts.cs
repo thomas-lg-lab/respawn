@@ -216,7 +216,7 @@ public sealed record LibraryHistoryResponse(DateTimeOffset? TrackingSince, IRead
         new(history.TrackingSince, [.. history.Days.Select(HistoryDayResponse.From)]);
 }
 
-/// <param name="Date">The day, in UTC, of the reading that showed the time played.</param>
+/// <param name="Date">The day, in the account's time zone (UTC while it has none), the time was played on.</param>
 /// <param name="Games">The games played that day, at least one, the most played first.</param>
 public sealed record HistoryDayResponse(DateOnly Date, IReadOnlyList<HistoryGameResponse> Games)
 {
@@ -237,7 +237,7 @@ public sealed record LibraryYearsResponse(IReadOnlyList<YearResponse> Years)
         new([.. years.Select(YearResponse.From)]);
 }
 
-/// <param name="Year">The calendar year, in UTC.</param>
+/// <param name="Year">The calendar year, in the account's time zone (UTC while it has none).</param>
 /// <param name="Seconds">What was played from first_day to last_day.</param>
 /// <param name="Source">review: the store's review of the year, every month of it, every game played,
 /// owned or not. readings: the growth of the library's totals between two daily readings, from the first
@@ -396,6 +396,18 @@ public sealed record TimeToBeatResponse(int? HastilySeconds, int? NormallySecond
 public sealed record GameCoversResponse(IReadOnlyList<string> Sources, string? Chosen)
 {
     public static GameCoversResponse From(GameCovers covers) => new(covers.Sources, covers.Chosen);
+}
+
+/// <param name="TimeZone">The IANA name of the time zone, Europe/Paris; null while the account has none, and its
+/// days are UTC's.</param>
+public sealed record TimeZoneResponse(string? TimeZone);
+
+/// <param name="TimeZone">The IANA name of the time zone (Europe/Paris), as a browser gives it
+/// (Intl.DateTimeFormat().resolvedOptions().timeZone).</param>
+public sealed class TimeZoneRequest
+{
+    [Required, StringLength(Limits.TimeZone)]
+    public string TimeZone { get; init; } = "";
 }
 
 /// <param name="Source">The source of the cover to show: one of the game's covers' sources (steam, igdb).</param>
@@ -708,7 +720,7 @@ public sealed record GameMonthsResponse(IReadOnlyList<GameMonthResponse> Months)
 /// <param name="Month">The first day of the month.</param>
 /// <param name="Seconds">What was played of the game that month, added up over its entries; more than zero.</param>
 /// <param name="Source">review: the store's review of that year, exact to the month. readings: the growth
-/// of the game's totals between the daily readings of that month, in UTC.</param>
+/// of the game's totals between the daily readings of that month, in the account's time zone.</param>
 public sealed record GameMonthResponse(DateOnly Month, long Seconds, string Source);
 
 /// <summary>What was played in one month, game by game.</summary>

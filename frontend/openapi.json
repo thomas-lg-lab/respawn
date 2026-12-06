@@ -1993,7 +1993,7 @@
           "Library"
         ],
         "summary": "What the signed-in account played, day by day",
-        "description": "Playtime per day and per game since the library is read (tracking_since), over the same games as the library. A day's time is the growth of the stores' totals between two readings in a row, dated by the later one, in UTC; what a game's total was at its first reading is not split over time and is not here. Days and games with nothing played are left out.",
+        "description": "Playtime per day and per game since the library is read (tracking_since), over the same games as the library. A day's time is the growth of the stores' totals between two readings in a row, dated by the later one, in the account's time zone (library/time-zone, UTC while it has none); what a game's total was at its first reading is not split over time and is not here. Days and games with nothing played are left out.",
         "parameters": [
           {
             "name": "from",
@@ -2054,7 +2054,7 @@
           "Library"
         ],
         "summary": "What the signed-in account played, year by year",
-        "description": "Playtime per calendar year (UTC), the earliest first. A year is counted from the store's own review (source review: Steam's Year in Review, every month of it, from 2022 on) when every linked account has one, and otherwise from the daily readings (source readings: the growth of the totals, from the first reading on). A year before the first reading is counted from the reviews of the accounts that have one. first_day and last_day say the days a year covers, and whole whether that is all of it. A review counts every game played, owned or not; the readings count the games of the library.",
+        "description": "Playtime per calendar year of the account's time zone (library/time-zone, UTC while it has none), the earliest first. A year is counted from the store's own review (source review: Steam's Year in Review, every month of it, from 2022 on) when every linked account has one, and otherwise from the daily readings (source readings: the growth of the totals, from the first reading on). A year before the first reading is counted from the reviews of the accounts that have one. first_day and last_day say the days a year covers, and whole whether that is all of it. A review counts every game played, owned or not; the readings count the games of the library.",
         "responses": {
           "200": {
             "description": "OK",
@@ -2090,7 +2090,7 @@
           {
             "name": "month",
             "in": "path",
-            "description": "The month, as YYYY-MM, in UTC.",
+            "description": "The month, as YYYY-MM, in the account's time zone.",
             "required": true,
             "schema": {
               "pattern": "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$",
@@ -2111,6 +2111,116 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/library/time-zone": {
+      "get": {
+        "tags": [
+          "Library"
+        ],
+        "summary": "The time zone the signed-in account's days are counted in",
+        "description": "By its IANA name (Europe/Paris), or null while the account has none: its days, months and years are then UTC's. The day each gain of the history counts for, the months and the years follow it.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeZoneResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Library"
+        ],
+        "summary": "Count the signed-in account's days in a time zone",
+        "description": "From now on, and for what was played until now: the day of every gain of the account's linked accounts is worked out again by it (a few seconds for years of readings), so a session that ended after midnight in that zone counts for the next day, month and year. Setting the zone it has changes nothing. 400 unknown_time_zone for a name that is not an IANA time zone the instance knows (an offset written as a name, UTC+3, is not one).",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TimeZoneRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TimeZoneRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/TimeZoneRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeZoneResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/json": {
                 "schema": {
@@ -4439,6 +4549,33 @@
               "integer"
             ],
             "format": "int32"
+          }
+        }
+      },
+      "TimeZoneRequest": {
+        "required": [
+          "time_zone"
+        ],
+        "type": "object",
+        "properties": {
+          "time_zone": {
+            "maxLength": 64,
+            "minLength": 0,
+            "type": "string"
+          }
+        }
+      },
+      "TimeZoneResponse": {
+        "required": [
+          "time_zone"
+        ],
+        "type": "object",
+        "properties": {
+          "time_zone": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

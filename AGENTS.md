@@ -55,7 +55,8 @@
   worked out at each read too, by `MaybeFinished`; and so are the games to play next, scored against a taste
   drawn from the whole library by `NextGames`, nothing kept of them but the games set aside), and what is read
   back of it all: one game as an owner sees it (`GameService`), and the time played by year, by month of a game and by game of a month, counted by one
-  rule (`PlaytimeService`); and its connectors, one
+  rule (`PlaytimeService`), in the owner's time zone (theirs once set, UTC until then: the day of each gain is written
+  in it, and written again when it changes); and its connectors, one
   project per outside source behind a port of the core (`Respawn.Games.Steam`: the Steam Web API, and
   with no key Steam's store (the covers' places, the players' tags) and its image host; `Respawn.Games.Igdb`: IGDB, with the token Twitch gives the
   instance, optional), tested

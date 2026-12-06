@@ -288,7 +288,7 @@ public sealed record LibraryStats(
 
 /// <summary>What an owner played of a game on one day, as the readings show it: the growth of its
 /// totals between two readings in a row, over every entry the game is owned through.</summary>
-/// <param name="Date">The day, in UTC, the time was played on, as far as the store says: the day the
+/// <param name="Date">The day, in the owner's time zone (UTC while they have none), the time was played on, as far as the store says: the day the
 /// game was last played, when the store gives that moment and it lies between the reading that showed
 /// the growth and the one before; otherwise the day of that reading. A reading of the small hours
 /// holds the evening before it, and this is what keeps that evening in its own day, month and year.</param>
@@ -315,6 +315,9 @@ public static class Limits
     public const int Source = 32;
 
     public const int ExternalId = 128;
+
+    /// <summary>A time zone's name in the IANA database ("Europe/Paris"); the longest is about 30.</summary>
+    public const int TimeZone = 64;
 
     public const int Name = 500;
 

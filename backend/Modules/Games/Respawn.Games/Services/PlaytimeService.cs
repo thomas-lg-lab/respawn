@@ -9,8 +9,43 @@ public sealed class PlaytimeService(
     ICatalogue catalogue,
     ILibraryStore library,
     IYearReviewStore reviews,
+    IUnitOfWork work,
     TimeProvider clock) : IPlaytimeService
 {
+    public Task<string?> GetTimeZoneAsync(Guid ownerId, CancellationToken ct) => library.FindTimeZoneAsync(ownerId, ct);
+
+    public async Task<string> SetTimeZoneAsync(Guid ownerId, string timeZone, CancellationToken ct)
+    {
+        // The runtime counts the years' last day by it, and the database every gain's day: both must know it.
+        if (!TimeZoneInfo.TryFindSystemTimeZoneById(timeZone, out _))
+        {
+            throw new GamesException(GamesError.UnknownTimeZone);
+        }
+
+        await work.RunAsync(
+            async () =>
+            {
+                if (!await library.KnowsTimeZoneAsync(timeZone, ct))
+                {
+                    throw new GamesException(GamesError.UnknownTimeZone);
+                }
+
+                await library.SetTimeZoneAsync(ownerId, timeZone, clock.GetUtcNow(), ct);
+                return true;
+            },
+            ct);
+        return timeZone;
+    }
+
+    /// <summary>The owner's time zone, UTC while they have none (or one the runtime no longer knows).</summary>
+    private async Task<TimeZoneInfo> ZoneAsync(Guid ownerId, CancellationToken ct) =>
+        await library.FindTimeZoneAsync(ownerId, ct) is { } name && TimeZoneInfo.TryFindSystemTimeZoneById(name, out var zone)
+            ? zone
+            : TimeZoneInfo.Utc;
+
+    private static DateOnly DayIn(DateTimeOffset moment, TimeZoneInfo zone) =>
+        DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(moment, zone).DateTime);
+
     public async Task<IReadOnlyList<PlayedYear>> GetYearsAsync(Guid ownerId, CancellationToken ct)
     {
         var cover = await CoverAsync(ownerId, ct);
@@ -106,7 +141,8 @@ public sealed class PlaytimeService(
             return [];
         }
 
-        DateOnly? firstReading = await library.FindFirstSeenAsync(ownerId, ct) is { } seen ? DateOnly.FromDateTime(seen.UtcDateTime) : null;
+        var zone = await ZoneAsync(ownerId, ct);
+        DateOnly? firstReading = await library.FindFirstSeenAsync(ownerId, ct) is { } seen ? DayIn(seen, zone) : null;
         var kept = (await reviews.ListOwnerYearsAsync(ownerId, ct)).ToLookup(pair => pair.Year, pair => pair.LinkedAccountId);
         var years = kept
             .Where(year => firstReading is not { } reached || year.Key < reached.Year || accounts.All(account => year.Contains(account.Id)))
@@ -116,7 +152,7 @@ public sealed class PlaytimeService(
 
         if (firstReading is { } since)
         {
-            var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+            var today = DayIn(clock.GetUtcNow(), zone);
             for (var year = since.Year; year <= today.Year; year++)
             {
                 if (years.ContainsKey(year))

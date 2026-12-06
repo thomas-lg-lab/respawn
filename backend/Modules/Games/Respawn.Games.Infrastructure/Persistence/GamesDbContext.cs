@@ -39,6 +39,8 @@ public sealed class GamesDbContext(DbContextOptions<GamesDbContext> options) : D
 
     public DbSet<CoverChoiceRow> CoverChoices => Set<CoverChoiceRow>();
 
+    public DbSet<OwnerTimeZoneRow> OwnerTimeZones => Set<OwnerTimeZoneRow>();
+
     public DbSet<StatusRow> Statuses => Set<StatusRow>();
 
     public DbSet<EndlessMarkRow> EndlessMarks => Set<EndlessMarkRow>();
@@ -259,6 +261,13 @@ public sealed class GamesDbContext(DbContextOptions<GamesDbContext> options) : D
             tag.HasKey(t => new { t.StoreEntryId, t.TagId });
             tag.Property(t => t.TagId).HasMaxLength(Limits.StoreTagId);
             tag.HasOne<StoreEntryRow>().WithMany().HasForeignKey(t => t.StoreEntryId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<OwnerTimeZoneRow>(zone =>
+        {
+            zone.ToTable("owner_time_zones");
+            zone.HasKey(z => z.OwnerId);
+            zone.Property(z => z.TimeZone).HasMaxLength(Limits.TimeZone);
         });
 
         modelBuilder.Entity<CoverChoiceRow>(choice =>

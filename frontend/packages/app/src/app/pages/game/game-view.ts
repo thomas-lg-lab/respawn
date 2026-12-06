@@ -13,10 +13,13 @@ export function monthOf(day: string): MonthKey {
   return day.slice(0, 7);
 }
 
-/** The month a moment is in, in UTC. */
+/**
+ * The month a moment is in, in this browser's time zone: the one the account counts its months
+ * in once it took it (`TimeZoneQueries.adoptBrowserZone`).
+ */
 export function monthAt(now: number): MonthKey {
   const date = new Date(now);
-  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
 }
 
 /**

@@ -198,7 +198,8 @@ export class Game {
     const share = (part: number, whole: number | null | undefined) =>
       whole ? formatShare(part / whole, language) : null;
 
-    const year = new Date(this.now()).getUTCFullYear();
+    // This year in the browser's time zone, the account's once it took it.
+    const year = new Date(this.now()).getFullYear();
     const months = this.months.data()?.months;
     // The library's year says what of it was counted: nothing counted is not known, and a year
     // counted from a later day says from when.
@@ -251,7 +252,9 @@ export class Game {
    */
   protected readonly quiet = computed(() => {
     const last = this.game.data()?.last_played_at;
-    return !!last && Date.parse(last) < Date.UTC(new Date(this.now()).getUTCFullYear(), 0, 1);
+    return (
+      !!last && Date.parse(last) < new Date(new Date(this.now()).getFullYear(), 0, 1).getTime()
+    );
   });
 
   /** The month the game came out, in the reader's language; none while the database says none. */

@@ -1984,7 +1984,7 @@ export interface paths {
         };
         /**
          * What the signed-in account played, day by day
-         * @description Playtime per day and per game since the library is read (tracking_since), over the same games as the library. A day's time is the growth of the stores' totals between two readings in a row, dated by the later one, in UTC; what a game's total was at its first reading is not split over time and is not here. Days and games with nothing played are left out.
+         * @description Playtime per day and per game since the library is read (tracking_since), over the same games as the library. A day's time is the growth of the stores' totals between two readings in a row, dated by the later one, in the account's time zone (library/time-zone, UTC while it has none); what a game's total was at its first reading is not split over time and is not here. Days and games with nothing played are left out.
          */
         get: {
             parameters: {
@@ -2046,7 +2046,7 @@ export interface paths {
         };
         /**
          * What the signed-in account played, year by year
-         * @description Playtime per calendar year (UTC), the earliest first. A year is counted from the store's own review (source review: Steam's Year in Review, every month of it, from 2022 on) when every linked account has one, and otherwise from the daily readings (source readings: the growth of the totals, from the first reading on). A year before the first reading is counted from the reviews of the accounts that have one. first_day and last_day say the days a year covers, and whole whether that is all of it. A review counts every game played, owned or not; the readings count the games of the library.
+         * @description Playtime per calendar year of the account's time zone (library/time-zone, UTC while it has none), the earliest first. A year is counted from the store's own review (source review: Steam's Year in Review, every month of it, from 2022 on) when every linked account has one, and otherwise from the daily readings (source readings: the growth of the totals, from the first reading on). A year before the first reading is counted from the reviews of the accounts that have one. first_day and last_day say the days a year covers, and whole whether that is all of it. A review counts every game played, owned or not; the readings count the games of the library.
          */
         get: {
             parameters: {
@@ -2101,7 +2101,7 @@ export interface paths {
                 query?: never;
                 header?: never;
                 path: {
-                    /** @description The month, as YYYY-MM, in UTC. */
+                    /** @description The month, as YYYY-MM, in the account's time zone. */
                     month: string;
                 };
                 cookie?: never;
@@ -2138,6 +2138,119 @@ export interface paths {
             };
         };
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/time-zone": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The time zone the signed-in account's days are counted in
+         * @description By its IANA name (Europe/Paris), or null while the account has none: its days, months and years are then UTC's. The day each gain of the history counts for, the months and the years follow it.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TimeZoneResponse"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        /**
+         * Count the signed-in account's days in a time zone
+         * @description From now on, and for what was played until now: the day of every gain of the account's linked accounts is worked out again by it (a few seconds for years of readings), so a session that ended after midnight in that zone counts for the next day, month and year. Setting the zone it has changes nothing. 400 unknown_time_zone for a name that is not an IANA time zone the instance knows (an offset written as a name, UTC+3, is not one).
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["TimeZoneRequest"];
+                    "text/json": components["schemas"]["TimeZoneRequest"];
+                    "application/*+json": components["schemas"]["TimeZoneRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TimeZoneResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unprocessable Entity */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
         post?: never;
         delete?: never;
         options?: never;
@@ -3284,6 +3397,12 @@ export interface components {
             completely_seconds: null | number;
             /** Format: int32 */
             count: null | number;
+        };
+        TimeZoneRequest: {
+            time_zone: string;
+        };
+        TimeZoneResponse: {
+            time_zone: null | string;
         };
         UserResponse: {
             /** Format: uuid */

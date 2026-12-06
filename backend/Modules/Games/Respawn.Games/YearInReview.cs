@@ -45,7 +45,7 @@ public enum YearSource
     Readings,
 }
 
-/// <summary>The time an owner played in one calendar year (UTC), and how much of the year that covers.</summary>
+/// <summary>The time an owner played in one calendar year of their time zone (UTC while they have none), and how much of the year that covers.</summary>
 /// <param name="Year">The year.</param>
 /// <param name="Playtime">What was played over <paramref name="From"/> to <paramref name="To"/>.</param>
 /// <param name="Source">Where it was counted from.</param>

@@ -1,10 +1,22 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import type { EnvironmentProviders, Provider } from '@angular/core';
+import {
+  type EnvironmentProviders,
+  type Provider,
+  inject,
+  provideEnvironmentInitializer,
+} from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, type Routes, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import type { LibraryGame, LinkedAccount, SignInOptions, StoreTag } from '@respawn/data';
+import {
+  type LibraryGame,
+  type LinkedAccount,
+  type SignInOptions,
+  type StoreTag,
+  timeZoneKeys,
+} from '@respawn/data';
+import { QueryClient } from '@tanstack/angular-query';
 import { TEST_ACCOUNT as ACCOUNT, TEST_LINKED_ACCOUNT } from '@respawn/data/testing';
 import { routes } from '@app/app.routes';
 import { provideScreenTitle } from '@app/layout/screen-title';
@@ -46,6 +58,11 @@ export function configureApp(
       provideHttpClientTesting(),
       provideServerState(),
       provideAccountSettings(),
+      // The account has its time zone already: the shell asks for none, and gives it none, on each
+      // screen. What an account with none is given is the data package's to test.
+      provideEnvironmentInitializer(() =>
+        inject(QueryClient).setQueryData(timeZoneKeys.zone, { time_zone: 'Europe/Paris' }),
+      ),
       ...extra,
     ],
   });
