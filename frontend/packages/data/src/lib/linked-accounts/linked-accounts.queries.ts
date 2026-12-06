@@ -14,8 +14,9 @@ export const AWAITING_SYNC_INTERVAL = 5_000;
 
 /**
  * How often the accounts are asked again otherwise, in milliseconds: a sync on the schedule,
- * or details the other schedules found (a cover, IGDB's data, the store's tags), reach an
- * open tab within this time.
+ * or details the other schedules first found (IGDB's data, the store's tags), reach an open
+ * tab within this time. A game IGDB first did not know and knows on a later ask, or a tag
+ * first named later, waits for the next sync.
  */
 export const QUIET_INTERVAL = 2 * 60_000;
 
@@ -72,7 +73,7 @@ export class LinkedAccountQueries {
    * own clock (`answeredAt`). Asked again every few seconds while a sync is awaited
    * (`awaitsSync`: never for ever), every few minutes otherwise (`QUIET_INTERVAL`), and that
    * is where the library is learnt to be stale: a sync ended, or the details awaited
-   * (`awaiting_details`) went down. Either is a change from the answer before, so something
+   * (`awaiting_details`) changed. Either is a change from the answer before, so something
    * must keep asking for as long as a library is shown: the shell does, on every screen.
    */
   list() {

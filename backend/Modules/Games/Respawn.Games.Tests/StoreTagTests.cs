@@ -292,11 +292,11 @@ public sealed class StoreTagTests
         var account = await LinkAsync(app, browser);
         await RecordAsync(app, account, clock.Now, ("620", "Portal 2", 90), ("400", "Portal", 30));
 
-        // A cover's place, a wide image's, IGDB's data and the store's tags, for each of the two games.
-        Assert.Equal(8, await AwaitingDetailsAsync(browser));
+        // IGDB's data and the store's tags, for each of the two games.
+        Assert.Equal(4, await AwaitingDetailsAsync(browser));
 
         Assert.Equal(1, await TagsAsync(app));
-        Assert.Equal(6, await AwaitingDetailsAsync(browser));
+        Assert.Equal(2, await AwaitingDetailsAsync(browser));
 
         // Another owner's games are not counted.
         using var other = await OtherAccountAsync(app, withSameLibrary: false);
@@ -306,7 +306,7 @@ public sealed class StoreTagTests
         var owner = await OwnerAsync(app, account);
         clock.Advance(TimeSpan.FromDays(31));
         Assert.Equal(1, await TagsAsync(app));
-        Assert.Equal(6, await UseAsync(app, library => library.CountAwaitingDetailsAsync(owner, default)));
+        Assert.Equal(2, await UseAsync(app, library => library.CountAwaitingDetailsAsync(owner, default)));
     }
 
     private static async Task<int> AwaitingDetailsAsync(HttpClient browser) =>

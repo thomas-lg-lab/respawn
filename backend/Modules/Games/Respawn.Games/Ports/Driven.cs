@@ -237,9 +237,11 @@ public sealed class NoImageStore : IImageStore
 
 public interface ILibraryStore
 {
-    /// <summary>How many first answers the owner's games still wait for: a cover's place, a wide image's,
-    /// IGDB's data and the store's tags, one each per store entry the owner's accounts list. It goes down
-    /// only when one of them arrives, never when one is asked again.</summary>
+    /// <summary>How many questions about the owner's games the library list shows the answer of are still
+    /// unanswered: IGDB's data and the store's tags, one each per store entry the owner's accounts list. It
+    /// goes down when one is first answered, with data or with none, and never when one is asked again.
+    /// Covers and wide images are not counted: the list holds neither, and a cover's address does not change
+    /// when its place is learnt.</summary>
     Task<int> CountAwaitingDetailsAsync(Guid ownerId, CancellationToken ct);
 
     /// <summary>What is known of a linked account's library, by store entry.</summary>

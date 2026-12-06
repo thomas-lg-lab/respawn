@@ -13,9 +13,9 @@ public interface ILibraryService
     /// <summary>The store accounts linked to an owner, the earliest link first.</summary>
     Task<IReadOnlyList<LinkedAccount>> GetLinkedAccountsAsync(Guid ownerId, CancellationToken ct);
 
-    /// <summary>How many first answers about the owner's games are still awaited from the schedules apart
-    /// from the sync (covers, wide images, IGDB, store tags): a number that changes when one arrives, so a
-    /// client knows its library gained details without a sync.</summary>
+    /// <summary>How many questions about the owner's games are still unanswered by the schedules apart from
+    /// the sync whose answers the library list shows (IGDB, store tags): a number that changes when one is
+    /// first answered, so a client knows its library may have gained details without a sync.</summary>
     Task<int> CountAwaitingDetailsAsync(Guid ownerId, CancellationToken ct);
 
     /// <summary>Unlinks a store account from its owner, and forgets everything that was read from it:

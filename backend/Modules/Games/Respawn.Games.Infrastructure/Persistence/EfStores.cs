@@ -935,8 +935,7 @@ internal sealed class EfLibraryStore(GamesDbContext db) : ILibraryStore
          join account in db.LinkedAccounts on ownership.LinkedAccountId equals account.Id
          join entry in db.StoreEntries on ownership.StoreEntryId equals entry.Id
          where account.OwnerId == ownerId
-         select (entry.CoverAskedAt == null ? 1 : 0) + (entry.HeroAskedAt == null ? 1 : 0)
-             + (entry.IgdbAskedAt == null ? 1 : 0) + (entry.TagsAskedAt == null ? 1 : 0))
+         select (entry.IgdbAskedAt == null ? 1 : 0) + (entry.TagsAskedAt == null ? 1 : 0))
         .SumAsync(ct);
 
     public async Task<IReadOnlyDictionary<Guid, Ownership>> FindOwnershipsAsync(Guid linkedAccountId, CancellationToken ct)
