@@ -32,7 +32,7 @@
   `Modules/Accounts`: `Respawn.Accounts` (the core: use cases and ports, no package), `.Infrastructure` (EF Core
   and its migrations, ASP.NET Core Identity), `.Api` (the controllers, the session cookie, the sign-in through a provider, and `AccountsUpkeep`, the hourly schedule that deletes the expired sessions and puts every account back in the default group, which a sign-in does for its own account only);
   and `Modules/Games`, the same three projects: the catalogue (a game as one record whatever the store), the
-  linked store accounts, the sources' answers kept untouched, ownership and playtime, what each game gained by
+  linked store accounts, the sources' answers kept untouched (a linked account's for good, its history; the instance's own for 90 days, `SnapshotRetentionService`, and `SnapshotRetentionScheduler` in `.Api`), ownership and playtime, what each game gained by
   each reading (written with the reading, and again for the readings after one recorded late: the history adds
   those up and never compares readings at a request), and the sync (what is
   due and what a run becomes are the core's, `SyncService`; the timer that asks every few minutes is an

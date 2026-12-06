@@ -33,6 +33,15 @@ public interface ILinkedAccountStore
 public interface ISnapshotStore
 {
     Task AddAsync(RawSnapshot snapshot, CancellationToken ct);
+
+    /// <summary>Whether an answer of the instance (one with no linked account) was taken before
+    /// <paramref name="before"/>.</summary>
+    Task<bool> AnyInstanceAnswerBeforeAsync(DateTimeOffset before, CancellationToken ct);
+
+    /// <summary>Removes at most <paramref name="limit"/> answers of the instance taken before
+    /// <paramref name="before"/>, the oldest first, and none that anything kept still points to. Returns
+    /// how many were removed.</summary>
+    Task<int> RemoveInstanceAnswersBeforeAsync(DateTimeOffset before, int limit, CancellationToken ct);
 }
 
 public interface ISyncRunStore
