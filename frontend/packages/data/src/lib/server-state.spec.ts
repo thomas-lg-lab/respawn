@@ -1,7 +1,7 @@
 import { MutationObserver } from '@tanstack/angular-query';
 import { accountKeys } from './account/account.queries';
 import { ApiFailure } from './api/api';
-import { serverState } from './server-state';
+import { BUSY_RETRIES, serverState } from './server-state';
 import { TEST_ACCOUNT as ACCOUNT } from './testing/fixtures';
 
 const refusal = (status: number, code: string) =>
@@ -98,5 +98,87 @@ describe('serverState', () => {
     expect(client.getQueryData(accountKeys.me)).toEqual(ACCOUNT);
     expect(client.getQueryData(['library'])).toEqual({ total: 3 });
     expect(ended).not.toHaveBeenCalled();
+  });
+});
+
+describe('serverState while the database is busy', () => {
+  /** A read refused as the API refuses one while the database is being migrated, then answered. */
+  function busyThenAnswered(refusals: number, failure: () => ApiFailure) {
+    let asked = 0;
+    const queryFn = vi.fn(() => {
+      asked += 1;
+      return asked <= refusals ? Promise.reject(failure()) : Promise.resolve('answered');
+    });
+    return queryFn;
+  }
+
+  // A Retry-After of zero: the test does not wait the API's two seconds between two asks.
+  const busy = () => new ApiFailure(503, 'database_unavailable', 'In English, for the log.', 0);
+
+  it('asks a read again when the API said when to, until it is answered', async () => {
+    const client = serverState();
+    const queryFn = busyThenAnswered(3, busy);
+
+    await expect(client.fetchQuery({ queryKey: ['games'], queryFn })).resolves.toBe('answered');
+    expect(queryFn).toHaveBeenCalledTimes(4);
+  });
+
+  it('waits as long as the API said between two asks', async () => {
+    vi.useFakeTimers();
+    try {
+      const client = serverState();
+      const queryFn = busyThenAnswered(
+        1,
+        () => new ApiFailure(503, 'database_unavailable', 'In English, for the log.', 2),
+      );
+      const read = client.fetchQuery({ queryKey: ['games'], queryFn });
+
+      await vi.advanceTimersByTimeAsync(1999);
+      expect(queryFn).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1);
+      await expect(read).resolves.toBe('answered');
+      expect(queryFn).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('gives up after a minute or so, and shows the refusal', async () => {
+    const client = serverState();
+    const queryFn = busyThenAnswered(Number.POSITIVE_INFINITY, busy);
+
+    await expect(client.fetchQuery({ queryKey: ['games'], queryFn })).rejects.toMatchObject({
+      code: 'database_unavailable',
+    });
+    expect(queryFn).toHaveBeenCalledTimes(BUSY_RETRIES + 1);
+  });
+
+  it.each([
+    [
+      'a database that is down (no Retry-After)',
+      () => new ApiFailure(503, 'database_unavailable', ''),
+    ],
+    [
+      'another refusal that says when to ask again',
+      () => new ApiFailure(429, 'too_many_requests', '', 0),
+    ],
+    ['another 503', () => new ApiFailure(503, 'http_error', '', 0)],
+  ])('shows %s as it came', async (_case, failure) => {
+    const client = serverState();
+    const queryFn = busyThenAnswered(1, failure);
+
+    await expect(client.fetchQuery({ queryKey: ['games'], queryFn })).rejects.toBeInstanceOf(
+      ApiFailure,
+    );
+    expect(queryFn).toHaveBeenCalledOnce();
+  });
+
+  it('never asks an action again: the visitor does', async () => {
+    const client = serverState();
+    const mutationFn = busyThenAnswered(1, busy);
+    const action = new MutationObserver(client, { mutationFn });
+
+    await expect(action.mutate()).rejects.toBeInstanceOf(ApiFailure);
+    expect(mutationFn).toHaveBeenCalledOnce();
   });
 });

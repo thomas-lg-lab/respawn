@@ -25,7 +25,7 @@ public sealed class AccountsDbContext(DbContextOptions<AccountsDbContext> option
     public DbSet<Setting> Settings => Set<Setting>();
 
     /// <summary>The one place that says how the context talks to PostgreSQL, shared by the app, the
-    /// migration at first connection and the design-time tools.</summary>
+    /// migration at the start and the design-time tools.</summary>
     public static void Configure(DbContextOptionsBuilder options, DbDataSource dataSource) =>
         options
             .UseNpgsql(dataSource, npgsql => npgsql
@@ -128,12 +128,12 @@ public sealed class AccountsDbContext(DbContextOptions<AccountsDbContext> option
 
 internal sealed class AccountsSchemaMigrator : ISchemaMigrator
 {
-    public void Migrate(DbDataSource dataSource)
+    public async Task MigrateAsync(DbDataSource dataSource, CancellationToken ct)
     {
         var options = new DbContextOptionsBuilder<AccountsDbContext>();
         AccountsDbContext.Configure(options, dataSource);
-        using var context = new AccountsDbContext(options.Options);
-        context.Database.Migrate();
+        await using var context = new AccountsDbContext(options.Options);
+        await context.Database.MigrateAsync(ct);
     }
 }
 

@@ -140,7 +140,7 @@ and adapters around it.
 | Project | Holds | May reference |
 | --- | --- | --- |
 | `Respawn.Host` | composition only: `Program.cs`, the HTTP pipeline, one `Add<Module>()` per module, the front's files | everything, but no database driver; nothing references it but the tests |
-| `Respawn.Persistence` | the database connection: opened on first use, every module's schema migrated then, a rotated password followed | the shared kernel; no module |
+| `Respawn.Persistence` | the database connection: opened, and every module's schema migrated, in the background from the start; a rotated password followed | the shared kernel; no module |
 | `Respawn.SharedKernel` | what modules and the host agree on: the error format, the database contracts, and what a navigation may come back to (a path of the app, never another site) | nothing, not even a package |
 | `Modules/Accounts/Respawn.Accounts` | the core: use cases and the ports they need | nothing; no package |
 | `Modules/Accounts/Respawn.Accounts.Infrastructure` | outbound adapters: EF Core, ASP.NET Core Identity, sessions | its core, the shared kernel |
@@ -209,7 +209,9 @@ dotnet ef migrations add <Name> --project backend/Modules/Accounts/Respawn.Accou
   --startup-project backend/Modules/Accounts/Respawn.Accounts.Infrastructure -o Persistence/Migrations
 ```
 
-Migrations run on the first connection, so they must be safe on a database that already holds data. The
+Migrations run as the app starts, in the background, so they must be safe on a database that already holds
+data, and be stopped part way when the app stops (each runs in a transaction); requests are answered 503 with
+`Retry-After` while one runs. The
 generated files are left as the tools write them: `.editorconfig` marks the folder as generated code.
 Some tables are derived from others: `games.playtime_gains` is written from `games.observations` with each
 reading, so a migration that changes observations writes the gains of the accounts it touches again.

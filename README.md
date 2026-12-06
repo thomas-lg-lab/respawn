@@ -138,8 +138,8 @@ What the app expects from where it runs:
 
 | | |
 | --- | --- |
-| HTTP | port 8080, moved only with `ASPNETCORE_HTTP_PORTS`, the port the `HEALTHCHECK` asks (moved any other way, with `ASPNETCORE_URLS` or `--urls` for one, the probe still asks 8080 and the container shows unhealthy); `GET /healthz` answers `{"status": "ok"}` with no database and no secret, and the image's `HEALTHCHECK` asks it every 30 seconds (`docker ps` shows `healthy`); point a cluster's probes at it |
-| Database | PostgreSQL (tested on 18); the app creates and migrates its own schemas on the first connection |
+| HTTP | port 8080, moved only with `ASPNETCORE_HTTP_PORTS`, the port the `HEALTHCHECK` asks (moved any other way, with `ASPNETCORE_URLS` or `--urls` for one, the probe still asks 8080 and the container shows unhealthy); `GET /healthz` answers `{"status": "ok"}` with no database and no secret, and the image's `HEALTHCHECK` asks it every 30 seconds (`docker ps` shows `healthy`); point a cluster's liveness probe at it. `GET /readyz` answers `{"status": "ready"}` once the database is connected to and its schemas migrated, and as long as it then answers a query within two seconds; 503 `database_unavailable` otherwise: point a readiness probe at it |
+| Database | PostgreSQL (tested on 18); the app creates and migrates its own schemas as it starts, in the background |
 | Filesystem | read-only root filesystem; nothing is written outside `/tmp` and, when `RESPAWN_DATA_DIR` is set, that directory (the covers; `/data` in the image, owned by its user) |
 | User | any non-root user (the image runs as 10001) |
 | Logs | stdout |
@@ -216,9 +216,16 @@ What the app does with it:
 ### The database, when it is not there
 
 The app starts, and `GET /healthz` and the front answer, before the database is reachable; the routes that need
-it answer 503 (`database_unavailable`) until it is. The schema is migrated on the first connection; if a
-migration fails, the routes keep answering 503, the log holds the error and the migration is tried again a
-minute later.
+it answer 503 (`database_unavailable`) until it is. The app connects and migrates its schemas as it starts, in
+the background, and `GET /readyz` answers 200 once it is done, and 503 again if the database stops answering
+later. While a migration runs (an upgrade's may rewrite data and take a while), those routes answer 503
+`database_unavailable` with `Retry-After: 2`, and the front asks again by itself for about a minute; no request
+holds the migration or is held by it. While the app is still connecting, or if the database does not answer,
+they answer 503 without `Retry-After`, and the next request or readiness check after five seconds tries again;
+if a migration fails, the routes keep answering 503 (without `Retry-After`), the log holds the error and the
+migration is tried again a minute later. A trouble that lasts is said once in the log, and again only when it
+changes; the next attempts that fail the same way are said at debug level, so a readiness probe does not fill the
+log. Stopping the app stops a migration under way; the next start runs what it did not finish.
 
 The connection string is read again for every new connection to the database, and its password is used: a
 rotated password is picked up without a restart. Another host, database or user in it is not followed while
@@ -480,7 +487,7 @@ adapters around it.
 | Project | Holds |
 | --- | --- |
 | `Respawn.Host` | Composition only: the HTTP pipeline, one registration per module, the front's files |
-| `Respawn.Persistence` | The database connection: opened on first use, the schemas migrated then, a rotated password followed |
+| `Respawn.Persistence` | The database connection: opened and the schemas migrated in the background from the start, a rotated password followed |
 | `Respawn.SharedKernel` | What modules and the host agree on: the error format, the database contracts, what a navigation may come back to |
 | `Modules/Accounts` | Accounts, sign-in and groups: a core, its infrastructure (EF Core, ASP.NET Core Identity) and its API, which runs the sign-in through a provider |
 | `Modules/Games` | The catalogue and the libraries: games, linked store accounts, what each source answered, the sync and what each game gained by each reading, the yearly reviews, the covers, what IGDB says, the tags the stores' players gave, what each account says of a game (its status, a game with no end, a favourite, a game set aside from the next games), the games that may be finished and the games to play next, and what is read back of it all; with its connectors, one project per outside source (`Respawn.Games.Steam`, `Respawn.Games.Igdb`). [CONTRIBUTING.md](CONTRIBUTING.md#layout) has each project |
@@ -489,7 +496,7 @@ adapters around it.
 | [`frontend/`](frontend/README.md) | The front: Angular 22, Tailwind 4, Transloco and Vitest, in four packages (the app, the base components and design tokens, the display settings, the API: its types, its client and each feature's queries) |
 
 The image builds the front and the app serves it: its files at the root, and its document for every address
-that is neither a file nor under `/api`, `/healthz` or `/docs`, so the front routes its own screens and a reload lands
+that is neither a file nor under `/api`, `/healthz`, `/readyz` or `/docs`, so the front routes its own screens and a reload lands
 on the same one. The document is written with a nonce of its own at each answer, which the content
 security policy needs to let the front's component styles through and nothing else. Its settings (the theme: the system's, dark or light; the character of the labels; the
 language) are kept on the account, and in the browser, which shows them from the first frame; a sign-in brings the account's. Its types come from `frontend/openapi.json`, a copy of the

@@ -395,6 +395,7 @@ public sealed class SteamLinkTests
     [InlineData("/api?x=1", "/")]
     [InlineData("/healthz", "/")]
     [InlineData("/HEALTHZ#top", "/")]
+    [InlineData("/readyz", "/")]
     [InlineData("/docs", "/")]
     [InlineData("/docs/", "/")]
     [InlineData("/docs-of-the-front", "/docs-of-the-front")]

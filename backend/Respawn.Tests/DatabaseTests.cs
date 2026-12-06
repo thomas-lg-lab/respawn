@@ -1,7 +1,9 @@
 using System.Diagnostics;
 using System.Net;
+using System.Net.Sockets;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 using System.Data.Common;
 using Respawn.Accounts.Infrastructure.Persistence;
@@ -17,6 +19,9 @@ public sealed class DatabaseTests
 {
     private const string Role = "respawn_rotation_test";
 
+    /// <summary>The database's own lines at debug level too: a trouble said again is said there.</summary>
+    private const string DebugLog = "Logging:LogLevel:Respawn.Persistence";
+
     [Fact]
     public async Task An_unreachable_database_is_given_up_quickly()
     {
@@ -24,31 +29,45 @@ public sealed class DatabaseTests
         // that the pause before the next attempt lasts as long as the test needs.
         var clock = new TestClock();
         await using var app = TestApp.Create(
-            new() { ["RESPAWN_DATABASE_URL"] = "postgresql://respawn:not-in-the-log@192.0.2.1:5432/respawn_test?connect_timeout=1" },
+            new()
+            {
+                ["RESPAWN_DATABASE_URL"] = "postgresql://respawn:not-in-the-log@192.0.2.1:5432/respawn_test?connect_timeout=1",
+                [DebugLog] = "Debug",
+            },
             services => services.AddSingleton<TimeProvider>(clock));
-        using var client = app.Browser();
-
+        // The first attempt is started with the app, in the background.
         var watch = Stopwatch.StartNew();
-        Assert.Equal(
-            (HttpStatusCode.ServiceUnavailable, "database_unavailable"),
-            await client.GetAsync("/api/v1/config", TestContext.Current.CancellationToken).RefusalAsync());
+        using var client = app.Browser();
+        // A request while it connects is not told the database is busy: nothing says it will answer.
+        var connecting = await client.GetAsync("/api/v1/config", TestContext.Current.CancellationToken);
+        Assert.Equal((HttpStatusCode.ServiceUnavailable, "database_unavailable"), await connecting.RefusalAsync());
+        Assert.Null(connecting.Headers.RetryAfter);
+        await app.Logs.WaitForAsync("database unreachable");
         // The connection string's timeout of one second, not Npgsql's default of fifteen nor what the
         // network stack would wait: a bound far from both, which a slow machine does not reach.
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), $"the attempt took {watch.Elapsed}");
-        Assert.Equal(1, app.Logs.Count("database unreachable"));
 
-        // Until the next attempt is due, requests are answered at once, and no connection is attempted:
-        // each attempt says so in the log.
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, await client.GetAsync("/api/v1/config", TestContext.Current.CancellationToken).StatusAsync());
+        // Until the next attempt is due, requests are answered at once, as down rather than busy (no
+        // Retry-After: nothing is under way), and no connection is attempted: each attempt says so in the log.
+        var down = await client.GetAsync("/api/v1/config", TestContext.Current.CancellationToken);
+        Assert.Equal((HttpStatusCode.ServiceUnavailable, "database_unavailable"), await down.RefusalAsync());
+        Assert.Null(down.Headers.RetryAfter);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, await client.GetAsync("/readyz", TestContext.Current.CancellationToken).StatusAsync());
         clock.Advance(TimeSpan.FromSeconds(4));
         Assert.Equal(HttpStatusCode.ServiceUnavailable, await client.GetAsync("/api/v1/config", TestContext.Current.CancellationToken).StatusAsync());
         Assert.Equal(1, app.Logs.Count("database unreachable"));
         Assert.Equal(HttpStatusCode.OK, await client.GetAsync("/healthz", TestContext.Current.CancellationToken).StatusAsync());
 
-        // Once it is due, the next request attempts again.
+        // Once it is due, the next request or readiness check starts another attempt. It fails as the
+        // first did: that is said at debug level only, so a probe asking every few seconds does not fill
+        // the log.
         clock.Advance(TimeSpan.FromSeconds(2));
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, await client.GetAsync("/api/v1/config", TestContext.Current.CancellationToken).StatusAsync());
-        Assert.Equal(2, app.Logs.Count("database unreachable"));
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, await client.GetAsync("/readyz", TestContext.Current.CancellationToken).StatusAsync());
+        await app.Logs.WaitForAsync("database still unreachable");
+        clock.Advance(TimeSpan.FromSeconds(6));
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, await client.GetAsync("/readyz", TestContext.Current.CancellationToken).StatusAsync());
+        await app.Logs.WaitForAsync("database still unreachable", 2);
+        Assert.Equal(1, app.Logs.Count("Warning database unreachable"));
         Assert.DoesNotContain("not-in-the-log", app.Logs.Text, StringComparison.Ordinal);
     }
 
@@ -84,21 +103,140 @@ public sealed class DatabaseTests
     public async Task A_failed_migration_is_logged_and_not_retried_at_once()
     {
         TestDatabase.EnsureCreated();
-        var migrator = new BrokenMigrator();
-        await using var app = TestApp.Create(services: services => services.AddSingleton<ISchemaMigrator>(migrator));
+        var clock = new TestClock();
+        var migrator = new BrokenMigrator { Failures = 2 };
+        await using var app = TestApp.Create(
+            new() { [DebugLog] = "Debug" },
+            services => services.AddSingleton<TimeProvider>(clock).AddSingleton<ISchemaMigrator>(migrator));
         using var client = app.Browser();
+        await app.Logs.WaitForAsync("schema migration failed");
 
         for (var request = 0; request < 3; request++)
         {
-            Assert.Equal(
-                (HttpStatusCode.ServiceUnavailable, "database_unavailable"),
-                await client.GetAsync("/api/v1/config", TestContext.Current.CancellationToken).RefusalAsync());
+            var refused = await client.GetAsync("/api/v1/config", TestContext.Current.CancellationToken);
+            Assert.Equal((HttpStatusCode.ServiceUnavailable, "database_unavailable"), await refused.RefusalAsync());
+            Assert.Null(refused.Headers.RetryAfter);
         }
 
         Assert.Equal(HttpStatusCode.OK, await client.GetAsync("/healthz", TestContext.Current.CancellationToken).StatusAsync());
         Assert.Equal(1, migrator.Attempts);
         Assert.Contains("schema migration failed", app.Logs.Text, StringComparison.Ordinal);
         Assert.Contains("the migration says what went wrong", app.Logs.Text, StringComparison.Ordinal);
+
+        // A minute later it is tried again and fails the same way: said at debug level only.
+        clock.Advance(TimeSpan.FromSeconds(61));
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, await client.GetAsync("/readyz", TestContext.Current.CancellationToken).StatusAsync());
+        await app.Logs.WaitForAsync("schema migration failed again");
+        Assert.Equal(2, migrator.Attempts);
+        Assert.Equal(1, app.Logs.Count("Error schema migration failed"));
+
+        // The next one works: the database being ready says the trouble is over.
+        clock.Advance(TimeSpan.FromSeconds(61));
+        await app.ReadyAsync(client);
+        Assert.Equal(3, migrator.Attempts);
+        Assert.Equal(1, app.Logs.Count("database ready, schemas up to date"));
+    }
+
+    [Fact]
+    public async Task An_attempt_that_throws_where_nothing_should_still_ends()
+    {
+        // Even what cannot fail (here the log) does not leave an attempt under way for good: the pause
+        // follows, and the next attempt starts once it is over.
+        TestDatabase.EnsureCreated();
+        var clock = new TestClock();
+        using var database = new Database(
+            new DatabaseOptions { Url = TestDatabase.Url },
+            [new BrokenMigrator { Delay = TimeSpan.FromMilliseconds(100) }],
+            clock,
+            new BrokenLog());
+        var first = database.Start();
+        Assert.NotNull(first);
+        // A request waiting for it as it throws is told the database cannot be used, not given a 500.
+        Assert.Throws<DatabaseUnavailableException>(() => database.DataSource());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => first);
+
+        var refused = Assert.Throws<DatabaseUnavailableException>(() => database.DataSource());
+        Assert.Equal("the schema migration failed", refused.Message);
+        Assert.Null(database.Start());
+
+        clock.Advance(TimeSpan.FromSeconds(61));
+        var second = database.Start();
+        Assert.NotNull(second);
+        Assert.NotSame(first, second);
+    }
+
+    [Fact]
+    public async Task Stopping_the_app_stops_the_migration_under_way()
+    {
+        // An app stopped while it migrates does not leave the migration running behind it, on a database
+        // the next app (the next test) uses.
+        TestDatabase.EnsureCreated();
+        var migrator = new EndlessMigrator();
+        using var database = new Database(
+            new DatabaseOptions { Url = TestDatabase.Url }, [migrator], TimeProvider.System, NullLogger<Database>.Instance);
+        var attempt = database.Start();
+        Assert.NotNull(attempt);
+        await migrator.Entered.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+
+        database.Dispose();
+
+        Assert.True(attempt.IsCompleted);
+        Assert.True(migrator.Stopped);
+        Assert.Null(await attempt);
+        Assert.Null(database.Start());
+        Assert.Throws<DatabaseUnavailableException>(() => database.DataSource());
+    }
+
+    [Fact]
+    public void A_database_that_does_not_answer_is_not_said_busy()
+    {
+        // A port that takes the connection and never says a word: the attempt connects until its timeout.
+        // A request waiting meanwhile is not told to come back in a moment, as during a migration.
+        using var silent = new TcpListener(IPAddress.Loopback, 0);
+        silent.Start();
+        var port = ((IPEndPoint)silent.LocalEndpoint).Port;
+        using var database = new Database(
+            new DatabaseOptions { Url = $"Host=127.0.0.1;Port={port};Database=respawn;Username=respawn;Timeout=10" },
+            [], TimeProvider.System, NullLogger<Database>.Instance);
+        Assert.NotNull(database.Start());
+
+        var refused = Assert.Throws<DatabaseUnavailableException>(() => database.DataSource());
+        Assert.False(refused.Busy);
+        Assert.Equal("the database does not answer yet", refused.Message);
+    }
+
+    [Fact]
+    public async Task Readiness_follows_the_database_once_it_was_ready()
+    {
+        // A database lost after the start makes the app not ready again, and ready once it is back.
+        TestDatabase.Admin(
+            $"DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '{Role}') THEN CREATE ROLE \"{Role}\"; END IF; END $$",
+            $"ALTER ROLE \"{Role}\" LOGIN PASSWORD 'readiness'");
+        try
+        {
+            TestDatabase.Fresh(Role, owner: Role);
+            var file = Path.Combine(TestFiles.Directory("secrets"), "database-url");
+            await File.WriteAllTextAsync(file, TestDatabase.UrlFor(Role, Role, "readiness"), TestContext.Current.CancellationToken);
+            await using var app = TestApp.Offline(file);
+            using var client = app.Browser();
+            await app.ReadyAsync(client);
+
+            // The database no longer lets the app in, and its connections drop.
+            TestDatabase.Admin(
+                $"ALTER ROLE \"{Role}\" NOLOGIN",
+                $"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = '{Role}'");
+            // The connections drop a moment after they are told to: the check is asked until it says so.
+            using var lost = await UntilAsync(client, HttpStatusCode.ServiceUnavailable);
+            Assert.Equal((HttpStatusCode.ServiceUnavailable, "database_unavailable"), await lost.RefusalAsync());
+            Assert.Null(lost.Headers.RetryAfter);
+
+            TestDatabase.Admin($"ALTER ROLE \"{Role}\" LOGIN");
+            await app.ReadyAsync(client);
+        }
+        finally
+        {
+            TestDatabase.Admin($"ALTER ROLE \"{Role}\" NOLOGIN PASSWORD NULL");
+        }
     }
 
     [Fact]
@@ -113,7 +251,7 @@ public sealed class DatabaseTests
         using var loggers = new LoggerFactory([logs]);
         using var database = new Database(
             new DatabaseOptions { UrlFile = file }, [new AccountsSchemaMigrator()], TimeProvider.System, loggers.CreateLogger<Database>());
-        var dataSource = database.DataSource();
+        var dataSource = database.Start() is { } attempt ? await attempt ?? database.DataSource() : database.DataSource();
         await File.WriteAllTextAsync(file, other, TestContext.Current.CancellationToken);
 
         // Three connections at once: the pool has to open new ones, with the file naming the other database.
@@ -153,6 +291,7 @@ public sealed class DatabaseTests
 
             await using var app = TestApp.Offline(file);
             using var client = app.Browser();
+            await app.ReadyAsync(client);
             Assert.Equal(HttpStatusCode.OK, await client.GetAsync("/api/v1/config", TestContext.Current.CancellationToken).StatusAsync());
 
             // The operator rotates the password: the database first, then the mounted file; connections drop.
@@ -167,6 +306,24 @@ public sealed class DatabaseTests
         finally
         {
             TestDatabase.Admin($"ALTER ROLE \"{Role}\" NOLOGIN PASSWORD NULL");
+        }
+    }
+
+    /// <summary>Asks /readyz until it answers with that status, for a minute at most.</summary>
+    private static async Task<HttpResponseMessage> UntilAsync(HttpClient client, HttpStatusCode status)
+    {
+        var until = DateTime.UtcNow + TimeSpan.FromSeconds(60);
+        while (true)
+        {
+            var answer = await client.GetAsync("/readyz", TestContext.Current.CancellationToken);
+            if (answer.StatusCode == status)
+            {
+                return answer;
+            }
+
+            answer.Dispose();
+            Assert.True(DateTime.UtcNow < until, $"/readyz did not answer {status} within a minute");
+            await Task.Delay(TimeSpan.FromMilliseconds(100), TestContext.Current.CancellationToken);
         }
     }
 
@@ -188,14 +345,66 @@ public sealed class DatabaseTests
         Assert.False(DatabaseFailures.MeanUnavailable(query));
     }
 
+    /// <summary>A migration that fails, as many times as asked (every time by default), then works.</summary>
     private sealed class BrokenMigrator : ISchemaMigrator
     {
-        public int Attempts { get; private set; }
+        private int _attempts;
 
-        public void Migrate(DbDataSource dataSource)
+        public int Failures { get; init; } = int.MaxValue;
+
+        /// <summary>How long it works before it fails or ends.</summary>
+        public TimeSpan Delay { get; init; }
+
+        public int Attempts => Volatile.Read(ref _attempts);
+
+        public async Task MigrateAsync(DbDataSource dataSource, CancellationToken ct)
         {
-            Attempts++;
-            throw new InvalidOperationException("the migration says what went wrong");
+            var attempt = Interlocked.Increment(ref _attempts);
+            await Task.Delay(Delay, ct);
+            if (attempt <= Failures)
+            {
+                throw new InvalidOperationException("the migration says what went wrong");
+            }
+        }
+    }
+
+    /// <summary>A migration that lasts until the app stops it.</summary>
+    private sealed class EndlessMigrator : ISchemaMigrator
+    {
+        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public bool Stopped { get; private set; }
+
+        public async Task MigrateAsync(DbDataSource dataSource, CancellationToken ct)
+        {
+            Entered.TrySetResult();
+            try
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+            }
+            catch (OperationCanceledException)
+            {
+                Stopped = true;
+                throw;
+            }
+        }
+    }
+
+    /// <summary>A log that throws on what an attempt says when it fails.</summary>
+    private sealed class BrokenLog : ILogger<Database>
+    {
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel >= LogLevel.Warning)
+            {
+                throw new InvalidOperationException("the log is broken");
+            }
         }
     }
 }

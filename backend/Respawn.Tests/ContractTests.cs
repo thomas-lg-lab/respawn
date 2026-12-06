@@ -266,6 +266,7 @@ public sealed class ContractTests
     [InlineData("GET", "/api/v1/nothing", HttpStatusCode.NotFound)]
     [InlineData("GET", "/api", HttpStatusCode.NotFound)]
     [InlineData("GET", "/healthz/nothing", HttpStatusCode.NotFound)]
+    [InlineData("GET", "/readyz/nothing", HttpStatusCode.NotFound)]
     [InlineData("GET", "/main-MISSING0.js", HttpStatusCode.NotFound)]
     [InlineData("GET", "/docs/nothing", HttpStatusCode.NotFound)]
     [InlineData("GET", "/docs/nothing.js", HttpStatusCode.NotFound)]
@@ -319,8 +320,9 @@ public sealed class ContractTests
         using var client = app.Browser();
         Assert.Equal(HttpStatusCode.ServiceUnavailable, await client.GetAsync("/api/v1/config", TestContext.Current.CancellationToken).StatusAsync());
 
-        // The plain URI a managed database hands out.
+        // The plain URI a managed database hands out. The next request starts an attempt, in the background.
         await File.WriteAllTextAsync(file, TestDatabase.Url + "\n", TestContext.Current.CancellationToken);
+        await app.ReadyAsync(client);
         Assert.Equal(HttpStatusCode.OK, await client.GetAsync("/api/v1/config", TestContext.Current.CancellationToken).StatusAsync());
     }
 
@@ -343,6 +345,7 @@ public sealed class ContractTests
     private static readonly string[] OpenRoutes =
     [
         "GET /healthz",
+        "GET /readyz",
         "GET /api/v1/openapi.json",
         "GET /api/v1/config",
         "POST /api/v1/auth/register",
@@ -366,8 +369,8 @@ public sealed class ContractTests
                 .Select(method => (Method: method, Path: "/" + endpoint.RoutePattern.RawText!.TrimStart('/'), endpoint.Metadata)))
             .ToList();
 
-        // Every route of the API is under its version; the only other one says the process is up.
-        Assert.All(routes.Where(route => route.Path != "/healthz"), route => Assert.StartsWith("/api/v1/", route.Path, StringComparison.Ordinal));
+        // Every route of the API is under its version; the only others say the process is up, and ready.
+        Assert.All(routes.Where(route => route.Path is not ("/healthz" or "/readyz")), route => Assert.StartsWith("/api/v1/", route.Path, StringComparison.Ordinal));
 
         var open = routes
             .Where(route => route.Metadata.GetMetadata<IAuthorizeData>() is null || route.Metadata.GetMetadata<IAllowAnonymous>() is not null)
@@ -406,6 +409,7 @@ public sealed class ContractTests
         Assert.True(paths.TryGetProperty("/api/v1/me", out _));
         Assert.True(paths.TryGetProperty("/api/v1/auth/login", out _));
         Assert.False(paths.TryGetProperty("/healthz", out _));
+        Assert.False(paths.TryGetProperty("/readyz", out _));
         // The page that draws this description is not part of what it describes.
         Assert.DoesNotContain(paths.EnumerateObject(), path => path.Name.StartsWith("/docs", StringComparison.Ordinal));
     }

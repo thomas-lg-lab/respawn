@@ -16,12 +16,16 @@ export const HTTP_ERROR = 'http_error';
  * A refusal: the status and the stable `code` of the API's one error format. The `message`
  * is the API's English sentence, for the console; a screen shows its own words, chosen from
  * the code.
+ *
+ * `retryAfter` is the API's Retry-After, in seconds, when it said when to ask again: it does
+ * for a request that came while the database was busy, its schemas being migrated.
  */
 export class ApiFailure extends Error {
   constructor(
     readonly status: number,
     readonly code: string,
     message: string,
+    readonly retryAfter: number | null = null,
   ) {
     super(message);
     this.name = 'ApiFailure';
@@ -34,12 +38,21 @@ function refusalIn(body: unknown): { code: string; message: string } | null {
   return typeof error?.code === 'string' && typeof error.message === 'string' ? error : null;
 }
 
+/** The seconds of a Retry-After header, or `null` without one, or with a date in it. */
+function retryAfterIn(response: HttpErrorResponse): number | null {
+  const header = response.headers.get('Retry-After');
+  const seconds = header === null || header.trim() === '' ? Number.NaN : Number(header);
+  return Number.isInteger(seconds) && seconds >= 0 ? seconds : null;
+}
+
 /** What went wrong, whatever threw: the API's refusal, or a request that got no answer. */
 export function toApiFailure(thrown: unknown): ApiFailure {
   if (thrown instanceof ApiFailure) return thrown;
   if (thrown instanceof HttpErrorResponse) {
     const refusal = refusalIn(thrown.error);
-    if (refusal) return new ApiFailure(thrown.status, refusal.code, refusal.message);
+    if (refusal) {
+      return new ApiFailure(thrown.status, refusal.code, refusal.message, retryAfterIn(thrown));
+    }
     // Status 0: no answer at all (offline, the server gone). Anything else that is not in
     // the error format came from something between the browser and the API.
     return new ApiFailure(

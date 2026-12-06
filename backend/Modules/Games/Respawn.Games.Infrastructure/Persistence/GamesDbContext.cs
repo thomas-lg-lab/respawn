@@ -54,7 +54,7 @@ public sealed class GamesDbContext(DbContextOptions<GamesDbContext> options) : D
     public DbSet<StoreEntryTagRow> StoreEntryTags => Set<StoreEntryTagRow>();
 
     /// <summary>The one place that says how the context talks to PostgreSQL, shared by the app, the
-    /// migration at first connection and the design-time tools.</summary>
+    /// migration at the start and the design-time tools.</summary>
     public static void Configure(DbContextOptionsBuilder options, DbDataSource dataSource) =>
         options
             .UseNpgsql(dataSource, npgsql => npgsql
@@ -320,12 +320,12 @@ public sealed class GamesDbContext(DbContextOptions<GamesDbContext> options) : D
 
 internal sealed class GamesSchemaMigrator : ISchemaMigrator
 {
-    public void Migrate(DbDataSource dataSource)
+    public async Task MigrateAsync(DbDataSource dataSource, CancellationToken ct)
     {
         var options = new DbContextOptionsBuilder<GamesDbContext>();
         GamesDbContext.Configure(options, dataSource);
-        using var context = new GamesDbContext(options.Options);
-        context.Database.Migrate();
+        await using var context = new GamesDbContext(options.Options);
+        await context.Database.MigrateAsync(ct);
     }
 }
 

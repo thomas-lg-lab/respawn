@@ -14,8 +14,8 @@ namespace Respawn.Accounts.Api;
 ///
 /// Nothing here can stop the app: a turn that fails says so and the next one tries again. A trouble
 /// that lasts (no database yet) is said once, when it starts or changes, and once more when it is over.
-/// A turn made while another caller is connecting to the database is skipped in silence; the next one,
-/// which comes soon, says so if the connection is still under way.
+/// A turn made while the database's schemas are being migrated is skipped in silence; the next one,
+/// which comes soon, says so if the migration is still under way.
 /// </summary>
 internal sealed class AccountsUpkeep(IServiceScopeFactory scopes, TimeProvider clock, ILogger<AccountsUpkeep> logger)
     : BackgroundService
@@ -26,13 +26,13 @@ internal sealed class AccountsUpkeep(IServiceScopeFactory scopes, TimeProvider c
     /// <summary>When the next turn comes while none has ended: after the start, as the Games schedules'
     /// first look, so that an app restarted more often than every period still makes its turns, and
     /// after a turn that failed or was skipped, so that one is not put off a whole period. Not at once,
-    /// which would race the first request to open and migrate the database.</summary>
+    /// while the database is still being connected to and migrated, which starts with the app.</summary>
     public static readonly TimeSpan Soon = TimeSpan.FromMinutes(5);
 
     /// <summary>Why the last turn failed, to say it once and not at every turn.</summary>
     private string? _lastFailure;
 
-    /// <summary>Whether the last turn was skipped because another caller was connecting.</summary>
+    /// <summary>Whether the last turn was skipped because the database's schemas were being migrated.</summary>
     private bool _skippedBusy;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -76,7 +76,7 @@ internal sealed class AccountsUpkeep(IServiceScopeFactory scopes, TimeProvider c
         }
         catch (Exception ex) when (!_skippedBusy && DatabaseUnavailableException.OnlyBusy(ex))
         {
-            logger.LogDebug("accounts upkeep: skipped a turn, the database is being connected to");
+            logger.LogDebug("accounts upkeep: skipped a turn, the database is being migrated");
             _skippedBusy = true;
             return false;
         }
