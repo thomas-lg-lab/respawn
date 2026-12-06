@@ -282,6 +282,36 @@ public sealed class StoreTagTests
             ? (HttpStatusCode.OK, FakeSteam.Recorded("tag-names-english.json"))
             : (HttpStatusCode.OK, items ?? FakeSteam.Recorded("store-tags.json"));
 
+    [Fact]
+    public async Task The_accounts_say_how_many_details_their_games_still_await_which_falls_only_as_they_arrive()
+    {
+        // An open tab learns from the accounts' answer that its library gained details without a sync.
+        var (steam, clock) = (Store(), new TestClock());
+        await using var app = await StartAsync(steam, clock);
+        using var browser = app.Browser();
+        var account = await LinkAsync(app, browser);
+        await RecordAsync(app, account, clock.Now, ("620", "Portal 2", 90), ("400", "Portal", 30));
+
+        // IGDB's data and the store's tags, for each of the two games.
+        Assert.Equal(4, await AwaitingDetailsAsync(browser));
+
+        Assert.Equal(1, await TagsAsync(app));
+        Assert.Equal(2, await AwaitingDetailsAsync(browser));
+
+        // Another owner's games are not counted.
+        using var other = await OtherAccountAsync(app, withSameLibrary: false);
+        Assert.Equal(0, await AwaitingDetailsAsync(other));
+
+        // Asked again a month later, the session long closed: nothing arrived for the first time, the number stays.
+        var owner = await OwnerAsync(app, account);
+        clock.Advance(TimeSpan.FromDays(31));
+        Assert.Equal(1, await TagsAsync(app));
+        Assert.Equal(2, await UseAsync(app, library => library.CountAwaitingDetailsAsync(owner, default)));
+    }
+
+    private static async Task<int> AwaitingDetailsAsync(HttpClient browser) =>
+        (await browser.GetAsync("/api/v1/linked-accounts").JsonAsync()).GetProperty("awaiting_details").GetInt32();
+
     /// <summary>The app ids a question about the games names.</summary>
     private static IEnumerable<string> AppIdsOf(Uri address) =>
         System.Text.RegularExpressions.Regex.Matches(Uri.UnescapeDataString(address.Query), "\"appid\":([0-9]+)").Select(match => match.Groups[1].Value);

@@ -32,9 +32,9 @@ export const libraryKeys = {
 export const deckKey = ['maybe-finished-deck'] as const;
 
 /**
- * A query whose answer changes only when a sync ends, under `libraryKeys.everything`: read once,
- * then kept until whatever learns that a sync ended marks it stale, and never asked again on its
- * own in between.
+ * A query whose answer changes when a sync ends or when the other schedules first answer about
+ * its games, under `libraryKeys.everything`: read once, then kept until the linked accounts say
+ * one of those happened and mark it stale, and never asked again on its own in between.
  */
 export function untilNextSync<T, K extends QueryKey>(queryKey: K, queryFn: () => Promise<T>) {
   return queryOptions({ queryKey, queryFn, staleTime: Infinity });

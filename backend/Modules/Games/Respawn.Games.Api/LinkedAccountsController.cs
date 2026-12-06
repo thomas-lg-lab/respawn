@@ -30,7 +30,8 @@ public sealed class LinkedAccountsController(ILibraryService library, ISyncServi
         // Unlinked between the two reads: answered as never read, as it now is.
         return new(
             [.. accounts.Select(account => LinkedAccountResponse.From(account, states.GetValueOrDefault(account.Id) ?? SyncState.Never))],
-            clock.GetUtcNow());
+            clock.GetUtcNow(),
+            await library.CountAwaitingDetailsAsync(Caller.Id(User), ct));
     }
 
     [HttpDelete("{id:guid}")]

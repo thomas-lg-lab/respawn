@@ -27,5 +27,5 @@ export function linkedAccount(
 
 /** The API's answer: these accounts, told at `at` on its clock (now, unless said). */
 export function told(accounts: LinkedAccount[], at = new Date()): LinkedAccounts {
-  return { accounts, answered_at: at.toISOString() };
+  return { accounts, answered_at: at.toISOString(), awaiting_details: 0 };
 }

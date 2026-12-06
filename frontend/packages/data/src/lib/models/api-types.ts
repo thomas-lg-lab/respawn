@@ -3100,6 +3100,8 @@ export interface components {
             accounts: components["schemas"]["LinkedAccountResponse"][];
             /** Format: date-time */
             answered_at: string;
+            /** Format: int32 */
+            awaiting_details: number;
         };
         LoginRequest: {
             email: string;

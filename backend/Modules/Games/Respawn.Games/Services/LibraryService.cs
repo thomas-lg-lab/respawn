@@ -46,6 +46,9 @@ public sealed class LibraryService(
     public async Task<IReadOnlyList<LinkedAccount>> GetLinkedAccountsAsync(Guid ownerId, CancellationToken ct) =>
         [.. (await linkedAccounts.ListAsync(ownerId, ct)).OrderBy(account => account.LinkedAt).ThenBy(account => account.Id)];
 
+    public Task<int> CountAwaitingDetailsAsync(Guid ownerId, CancellationToken ct) =>
+        library.CountAwaitingDetailsAsync(ownerId, ct);
+
     public async Task UnlinkAccountAsync(Guid ownerId, Guid linkedAccountId, CancellationToken ct)
     {
         var unlinked = await unitOfWork.RunAsync(

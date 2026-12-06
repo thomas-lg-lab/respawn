@@ -930,6 +930,14 @@ internal sealed class EfYearReviewStore(GamesDbContext db) : IYearReviewStore
 
 internal sealed class EfLibraryStore(GamesDbContext db) : ILibraryStore
 {
+    public Task<int> CountAwaitingDetailsAsync(Guid ownerId, CancellationToken ct) =>
+        (from ownership in db.Ownerships
+         join account in db.LinkedAccounts on ownership.LinkedAccountId equals account.Id
+         join entry in db.StoreEntries on ownership.StoreEntryId equals entry.Id
+         where account.OwnerId == ownerId
+         select (entry.IgdbAskedAt == null ? 1 : 0) + (entry.TagsAskedAt == null ? 1 : 0))
+        .SumAsync(ct);
+
     public async Task<IReadOnlyDictionary<Guid, Ownership>> FindOwnershipsAsync(Guid linkedAccountId, CancellationToken ct)
     {
         var rows = await db.Ownerships.AsNoTracking().Where(o => o.LinkedAccountId == linkedAccountId).ToListAsync(ct);
