@@ -61,6 +61,9 @@ internal abstract class DueScheduler<TKey>(
     /// <summary>What a turn is about, as the log says it: "linked account ...".</summary>
     protected abstract string Subject(TKey key);
 
+    /// <summary>How the log says that one whose last turn failed ended a turn again.</summary>
+    protected virtual string Recovered => "is read again";
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var timer = new PeriodicTimer(period, clock);
@@ -228,7 +231,7 @@ internal abstract class DueScheduler<TKey>(
         }
         else if (_failing.Remove(key))
         {
-            logger.LogInformation("{Schedule}: {Subject} is read again", name, Subject(key));
+            logger.LogInformation("{Schedule}: {Subject} {Recovered}", name, Subject(key), Recovered);
         }
 
         if (turn.Done is not null)

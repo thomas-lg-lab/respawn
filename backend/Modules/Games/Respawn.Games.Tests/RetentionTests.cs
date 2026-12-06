@@ -42,6 +42,51 @@ public sealed class RetentionTests
         Assert.Equal([personal.Id], await IdsAsync(app));
     }
 
+    [Fact]
+    public async Task An_old_answer_of_the_instance_a_table_points_to_is_kept_and_never_due()
+    {
+        var clock = new TestClock();
+        await using var app = await new FakeSteam().StartAppAsync(services: services => services.AddSingleton<TimeProvider>(clock));
+        using var browser = app.Browser();
+        var account = await LinkAsync(app, browser);
+
+        var pointed = Answer(clock.Now - SnapshotRetention.InstanceAnswersKept - TimeSpan.FromDays(1));
+        await using (var scope = app.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
+            db.RawSnapshots.Add(pointed);
+            db.YearReviews.Add(new YearReviewRow { LinkedAccountId = account, Year = 2020, SnapshotId = pointed.Id });
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        Assert.Equal(0, await TurnAsync<SnapshotRetentionScheduler>(app));
+        Assert.Contains(pointed.Id, await IdsAsync(app));
+    }
+
+    /// <summary>The removal skips every answer one of these tables points to: a table that points to the
+    /// answers and is missing from it would have its delete refused at every turn.</summary>
+    [Fact]
+    public async Task Every_table_that_points_to_an_answer_is_one_the_removal_skips()
+    {
+        await using var app = await new FakeSteam().StartAppAsync();
+        await using var scope = app.Services.CreateAsyncScope();
+        var model = scope.ServiceProvider.GetRequiredService<GamesDbContext>().Model;
+
+        var pointing = model.GetEntityTypes()
+            .SelectMany(entity => entity.GetForeignKeys())
+            .Where(key => key.PrincipalEntityType.ClrType == typeof(RawSnapshotRow))
+            .Select(key => key.DeclaringEntityType.ClrType.Name)
+            .Order();
+
+        Assert.Equal(
+            new[]
+            {
+                nameof(ObservationRow), nameof(PlaytimeGainRow), nameof(OwnershipRow),
+                nameof(SyncRunRow), nameof(YearReviewRow), nameof(MonthlyPlaytimeRow),
+            }.Order(),
+            pointing);
+    }
+
     private static RawSnapshotRow Answer(DateTimeOffset takenAt, Guid? account = null) => new()
     {
         Id = Guid.CreateVersion7(),

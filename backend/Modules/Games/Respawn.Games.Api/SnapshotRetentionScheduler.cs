@@ -27,4 +27,6 @@ internal sealed class SnapshotRetentionScheduler(IServiceScopeFactory scopes, Ti
             : null;
 
     protected override string Subject(string key) => key;
+
+    protected override string Recovered => "are removed again";
 }

@@ -1,3 +1,4 @@
+using System.Globalization;
 using Respawn.Games.Ports;
 
 namespace Respawn.Games.Services;
@@ -16,7 +17,17 @@ public sealed class SnapshotRetentionService(ISnapshotStore snapshots, TimeProvi
         int batch;
         do
         {
-            batch = await snapshots.RemoveInstanceAnswersBeforeAsync(before, SnapshotRetention.Batch, ct);
+            try
+            {
+                batch = await snapshots.RemoveInstanceAnswersBeforeAsync(before, SnapshotRetention.Batch, ct);
+            }
+            catch (Exception ex) when (removed > 0 && ex is not OperationCanceledException)
+            {
+                // Each batch is removed on its own: those already gone are said with the failure.
+                throw new InvalidOperationException(
+                    string.Create(CultureInfo.InvariantCulture, $"{removed} answers were removed before a batch failed: {ex.Message}"), ex);
+            }
+
             removed += batch;
         }
         while (batch == SnapshotRetention.Batch);
