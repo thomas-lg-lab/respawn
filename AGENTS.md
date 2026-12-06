@@ -27,7 +27,7 @@
 
 - **Layout.** `backend/`, .NET 11, split by responsibility: `Respawn.Host` (composition only: `Program.cs`, the
   HTTP pipeline, the front's files served from `wwwroot/`, which only the image fills), `Respawn.Persistence` (the database connection, opened and
-  migrated on first use), `Respawn.SharedKernel` (the error format,
+  migrated in the background from the start), `Respawn.SharedKernel` (the error format,
   the database contracts, what a navigation may come back to; no package), and one hexagonal module per responsibility under `Modules/`. Today
   `Modules/Accounts`: `Respawn.Accounts` (the core: use cases and ports, no package), `.Infrastructure` (EF Core
   and its migrations, ASP.NET Core Identity), `.Api` (the controllers, the session cookie, the sign-in through a provider, and `AccountsUpkeep`, the hourly schedule that deletes the expired sessions and puts every account back in the default group, which a sign-in does for its own account only);
@@ -70,7 +70,9 @@
 - **The public API is a contract.** Routes live under `/api/v1`; a breaking change means a new version. The front
   uses only these routes. Errors are always `{"error": {"code", "message"}}`. A route asks for a session unless it is
   marked `[AllowAnonymous]` and listed as open in `ContractTests`.
-- **Runtime rules.** The app starts and `/healthz` answers with no database and no secret; nothing is written
+- **Runtime rules.** The app starts and `/healthz` answers with no database and no secret; `/readyz` answers
+  once the database is connected to and migrated, which runs in the background and never holds a request (one
+  that comes meanwhile is a 503 `database_unavailable` with `Retry-After`, which the front follows); nothing is written
   outside `/tmp` and the data directory when one is given (`RESPAWN_DATA_DIR`); logs go to stdout. Keep it that way: the image is tested like this in CI. What runs in the
   background (the sync's schedule) never stops the app, and says a trouble that lasts once, not at every turn.
 - **Sign-in code.** Accounts, password checks and lockout go through ASP.NET Core Identity; cryptography comes

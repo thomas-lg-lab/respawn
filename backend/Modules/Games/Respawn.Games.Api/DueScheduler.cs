@@ -21,8 +21,8 @@ internal sealed record Trouble(string Error, string? Detail);
 /// Nothing here can stop the app: a turn that fails says so and the next one tries again. A trouble
 /// that lasts (no database, a key refused, a turn that throws) is said once, when it starts or changes,
 /// and once more when it is over; turns that throw the same way in one look are said in one line more.
-/// A look made while another caller is connecting to the database is skipped in silence:
-/// it is no trouble. A connection still under way at the next look, a whole period later, is one.
+/// A look made while the database is being connected to and migrated is skipped in silence:
+/// it is no trouble. A migration still under way at the next look, a whole period later, is one.
 /// </summary>
 /// <param name="scopes">A scope per look and per turn, as a request would have.</param>
 /// <param name="clock">The app's clock, which a test sets.</param>

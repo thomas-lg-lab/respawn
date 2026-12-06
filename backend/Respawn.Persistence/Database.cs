@@ -28,13 +28,16 @@ public static class DatabaseFailures
 }
 
 /// <summary>
-/// The app's one PostgreSQL database. The connection is opened on first use, and every module's schema
-/// migrated then.
+/// The app's one PostgreSQL database: connected to, and every module's schema migrated, by an attempt
+/// that runs in the background. The first is started with the app (the host calls <see cref="Start"/>); after
+/// a failure, the next is started by the first request, or readiness check, that needs the database once
+/// a pause is over.
 ///
-/// The app must start, and /healthz answer, before the database is reachable: nothing here runs at
-/// start-up. A failed attempt is retried by a later request, after a pause, and a request arriving
-/// during an attempt only waits a moment for it, so an unreachable database or a faulty migration
-/// cannot hold every request for the length of a connection attempt.
+/// The app must start, and /healthz answer, before the database is reachable: an attempt never holds
+/// the start. A request that needs the database while an attempt is under way waits a moment for it,
+/// then is answered 503 as busy, with a Retry-After the front follows: a long migration (one that
+/// rewrites data) holds no request, and no request stops it. A request arriving during the pause after a
+/// failure is answered 503 at once.
 ///
 /// The password may be rotated while the app runs: the connection string is read again for every new
 /// connection and its password is used. Another host, database or user is not followed, it needs a
@@ -52,16 +55,47 @@ internal sealed class Database(
 
     private static readonly TimeSpan MigrationRetry = TimeSpan.FromSeconds(60);
 
-    /// <summary>How long a request waits for the attempt another request is making. Enough for a
-    /// connection that works; an attempt that drags on must not hold a thread per waiting request.</summary>
+    /// <summary>How long a request waits for the attempt under way. Enough for a connection that works
+    /// and schemas already up to date; an attempt that drags on must not hold a thread per waiting
+    /// request.</summary>
     private static readonly TimeSpan Patience = TimeSpan.FromMilliseconds(500);
 
     private readonly Lock _gate = new();
     private volatile NpgsqlDataSource? _dataSource;
     private DateTimeOffset _retryAt = DateTimeOffset.MinValue;
     private string? _notFollowed; // the changed connection string already warned about
+    private Task<NpgsqlDataSource?>? _attempt; // the attempt under way, until it ends
+    private string _failure = "the database is not available yet"; // why the last attempt failed
+    private bool _disposed; // an attempt that ends after the app stopped keeps nothing
 
     DbDataSource IConnectionSource.DataSource() => DataSource();
+
+    void IConnectionSource.Start() => Start();
+
+    /// <summary>Starts an attempt when none is under way, the database is not ready, one is configured
+    /// and no pause is running. Returns the attempt under way, or null.</summary>
+    public Task<NpgsqlDataSource?>? Start()
+    {
+        lock (_gate)
+        {
+            if (_dataSource is not null || _disposed)
+            {
+                return null;
+            }
+
+            if (_attempt is not null)
+            {
+                return _attempt;
+            }
+
+            if (clock.GetUtcNow() < _retryAt || options.Resolve() is not { } text)
+            {
+                return null;
+            }
+
+            return _attempt = Task.Run(() => Attempt(text));
+        }
+    }
 
     /// <exception cref="DatabaseUnavailableException">The database cannot be used yet.</exception>
     public NpgsqlDataSource DataSource()
@@ -71,71 +105,94 @@ internal sealed class Database(
             return ready;
         }
 
-        if (!_gate.TryEnter(Patience))
+        if (Start() is not { } attempt)
         {
-            throw new DatabaseUnavailableException("another request is still connecting", busy: true);
+            if (_dataSource is { } now)
+            {
+                return now;
+            }
+
+            // Within the pause after a failure: why it failed.
+            throw new DatabaseUnavailableException(options.Resolve() is null ? "no database is configured" : _failure);
+        }
+
+        if (!attempt.Wait(Patience))
+        {
+            throw new DatabaseUnavailableException("the database is being connected to and its schemas migrated", busy: true);
+        }
+
+        return attempt.Result ?? throw new DatabaseUnavailableException(_failure);
+    }
+
+    /// <summary>One attempt: connects, then migrates every module's schema. The data source once it is
+    /// ready; null when it failed, said in the log, and not tried again before the pause is over.</summary>
+#pragma warning disable CA1031 // whatever a migration throws, it is said and the next attempt waits
+    private NpgsqlDataSource? Attempt(string text)
+    {
+        NpgsqlDataSource? candidate = null;
+        try
+        {
+            candidate = Build(ConnectionStrings.Parse(text));
+            using var connection = candidate.OpenConnection();
+        }
+        catch (Exception ex)
+        {
+            candidate?.Dispose();
+            // The driver's message names the host and the reason, never the password.
+            logger.LogWarning("database unreachable: {Reason}", FirstLine(ex));
+            return Failed("the database does not answer", Retry);
         }
 
         try
         {
-            if (_dataSource is not null)
+            foreach (var migrator in migrators)
             {
-                return _dataSource;
+                migrator.Migrate(candidate);
             }
+        }
+        catch (Exception ex)
+        {
+            candidate.Dispose();
+            logger.LogError(ex, "schema migration failed, next attempt in {Seconds} s", MigrationRetry.TotalSeconds);
+            return Failed("the schema migration failed", MigrationRetry);
+        }
 
-            if (clock.GetUtcNow() < _retryAt)
-            {
-                throw new DatabaseUnavailableException("the last attempt failed a moment ago");
-            }
-
-            var text = options.Resolve() ?? throw new DatabaseUnavailableException("no database is configured");
-            NpgsqlDataSource? candidate = null;
-            try
-            {
-                candidate = Build(ConnectionStrings.Parse(text));
-                using var connection = candidate.OpenConnection();
-            }
-            catch (Exception ex) when (ex is NpgsqlException or FormatException or InvalidOperationException or IOException)
-            {
-                candidate?.Dispose();
-                _retryAt = clock.GetUtcNow() + Retry;
-                // The driver's message names the host and the reason, never the password.
-                logger.LogWarning("database unreachable: {Reason}", FirstLine(ex));
-                throw new DatabaseUnavailableException("the database does not answer", ex);
-            }
-
-            try
-            {
-                foreach (var migrator in migrators)
-                {
-                    migrator.Migrate(candidate);
-                }
-            }
-            catch (Exception ex)
+        lock (_gate)
+        {
+            _attempt = null;
+            if (_disposed)
             {
                 candidate.Dispose();
-                _retryAt = clock.GetUtcNow() + MigrationRetry;
-                logger.LogError(ex, "schema migration failed, next attempt in {Seconds} s", MigrationRetry.TotalSeconds);
-                throw new DatabaseUnavailableException("the schema migration failed", ex);
+                return null;
             }
 
             _dataSource = candidate;
-            logger.LogInformation("database ready, schemas up to date");
-            return candidate;
         }
-        finally
+
+        logger.LogInformation("database ready, schemas up to date");
+        return candidate;
+    }
+#pragma warning restore CA1031
+
+    private NpgsqlDataSource? Failed(string failure, TimeSpan pause)
+    {
+        lock (_gate)
         {
-            _gate.Exit();
+            _failure = failure;
+            _retryAt = clock.GetUtcNow() + pause;
+            _attempt = null;
         }
+
+        return null;
     }
 
     public void Dispose()
     {
         lock (_gate)
         {
+            _disposed = true;
             _dataSource?.Dispose();
             _dataSource = null;
-            _retryAt = DateTimeOffset.MinValue;
         }
     }
 

@@ -58,11 +58,28 @@ internal sealed class TestApp : WebApplicationFactory<Program>
     {
         TestDatabase.EnsureCreated();
         var app = new TestApp(Settings(settings), services);
-        // The first request migrates the schema; the tables are then emptied for the test.
+        // The schemas are migrated as the app starts; once it is ready, the tables are emptied for the test.
         using var client = app.CreateClient();
-        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/v1/config")).StatusCode);
+        await app.ReadyAsync(client);
         TestDatabase.Truncate();
         return app;
+    }
+
+    /// <summary>Waits until the app says it is ready (/readyz): connected to its database and migrated.</summary>
+    public async Task ReadyAsync(HttpClient client)
+    {
+        var until = DateTime.UtcNow + TimeSpan.FromSeconds(60);
+        while (true)
+        {
+            using var answer = await client.GetAsync("/readyz");
+            if (answer.StatusCode == HttpStatusCode.OK)
+            {
+                return;
+            }
+
+            Assert.True(DateTime.UtcNow < until, $"the app was not ready within a minute: {answer.StatusCode}");
+            await Task.Delay(TimeSpan.FromMilliseconds(100));
+        }
     }
 
     /// <summary>The app as it starts, without touching anything: no request is sent, no table emptied.</summary>
@@ -136,6 +153,18 @@ internal sealed class LogCollector : ILoggerProvider
 
     public int Count(string fragment) => _lines.Count(line => line.Contains(fragment, StringComparison.Ordinal));
 
+    /// <summary>Waits until the log says something at least that many times: what the app does in the
+    /// background (the database's attempts) is said there, after the request that started it.</summary>
+    public async Task WaitForAsync(string fragment, int times = 1)
+    {
+        var until = DateTime.UtcNow + TimeSpan.FromSeconds(60);
+        while (Count(fragment) < times)
+        {
+            Assert.True(DateTime.UtcNow < until, $"the log did not say \"{fragment}\" {times} times within a minute:\n{Text}");
+            await Task.Delay(TimeSpan.FromMilliseconds(50));
+        }
+    }
+
     public ILogger CreateLogger(string categoryName) => new Collector(_lines);
 
     public void Dispose()
@@ -190,9 +219,11 @@ internal static class ApiCalls
         await response.Content.ReadFromJsonAsync<JsonElement>();
 
     /// <summary>The status and the error code of a refusal.</summary>
-    public static async Task<(HttpStatusCode Status, string? Code)> RefusalAsync(this Task<HttpResponseMessage> response)
+    public static async Task<(HttpStatusCode Status, string? Code)> RefusalAsync(this Task<HttpResponseMessage> response) =>
+        await (await response).RefusalAsync();
+
+    public static async Task<(HttpStatusCode Status, string? Code)> RefusalAsync(this HttpResponseMessage answer)
     {
-        var answer = await response;
         var body = await answer.JsonAsync();
         return (answer.StatusCode, body.GetProperty("error").GetProperty("code").GetString());
     }

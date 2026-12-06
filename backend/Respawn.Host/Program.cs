@@ -39,8 +39,10 @@ services.AddSingleton(provider => RespawnSettings.Http(provider.GetRequiredServi
 services.AddHostedService<SettingsCheck>();
 services.TryAddSingleton(TimeProvider.System);
 
-// The one database. Nothing connects here: a module's first query does, and every module is migrated then.
+// The one database, connected to and every module migrated in the background from the start, which
+// never waits for it.
 services.AddDatabase(provider => RespawnSettings.Database(provider.GetRequiredService<IConfiguration>()));
+services.AddHostedService<DatabaseStart>();
 
 // The modules. AddAuthentication, which Accounts calls, brings ASP.NET Core Data Protection along,
 // for the state another site hands back during a navigation; its keys stay in memory (KeysInMemory).
@@ -163,6 +165,14 @@ app.UseAuthorization();
 
 // Answers without the database or any secret: it says the process is up, nothing more.
 app.MapGet("/healthz", () => Results.Json(new { status = "ok" })).ExcludeFromDescription();
+// Answers once the database is connected to and its schemas migrated, 503 database_unavailable until
+// then: what a load balancer or an orchestrator waits for before sending visitors. Asking starts an attempt
+// when none is under way.
+app.MapGet("/readyz", (IConnectionSource database) =>
+{
+    database.DataSource();
+    return Results.Json(new { status = "ready" });
+}).ExcludeFromDescription();
 app.MapOpenApi("/api/v1/openapi.json");
 // A route of the API asks for a session unless it says otherwise: one open to all says so with
 // [AllowAnonymous], so a route written without a word about who may call it is not public.

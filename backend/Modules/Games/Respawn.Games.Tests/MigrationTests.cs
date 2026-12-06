@@ -8,7 +8,7 @@ using static Respawn.Games.Tests.Support.Fixtures;
 namespace Respawn.Games.Tests;
 
 /// <summary>The migrations run on a database that already holds a library, as an instance upgraded
-/// at its first connection does: each one that moves data is reached with the rows it was written
+/// as it starts does: each one that moves data is reached with the rows it was written
 /// for, in the shape the schema had then, and what it made of them is still there at the end.</summary>
 public sealed class MigrationTests
 {

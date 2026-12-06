@@ -25,7 +25,7 @@ public sealed class AccountsDbContext(DbContextOptions<AccountsDbContext> option
     public DbSet<Setting> Settings => Set<Setting>();
 
     /// <summary>The one place that says how the context talks to PostgreSQL, shared by the app, the
-    /// migration at first connection and the design-time tools.</summary>
+    /// migration at the start and the design-time tools.</summary>
     public static void Configure(DbContextOptionsBuilder options, DbDataSource dataSource) =>
         options
             .UseNpgsql(dataSource, npgsql => npgsql

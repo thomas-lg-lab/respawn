@@ -35,6 +35,10 @@ internal static class ApiErrors
 /// its own status, and not an error of the app to log.</summary>
 internal sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) : IExceptionHandler
 {
+    /// <summary>How long a client waits before it asks again while the database is being connected to or
+    /// migrated.</summary>
+    public const string RetryAfterSeconds = "2";
+
     public async ValueTask<bool> TryHandleAsync(HttpContext context, Exception exception, CancellationToken ct)
     {
         if (exception is OperationCanceledException && context.RequestAborted.IsCancellationRequested)
@@ -50,6 +54,13 @@ internal sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) :
 
         if (DatabaseFailures.MeanUnavailable(exception))
         {
+            // The database is being connected to or migrated: it is most likely ready in a moment, and the
+            // front asks again when it is told when.
+            if (DatabaseUnavailableException.OnlyBusy(exception))
+            {
+                context.Response.Headers.RetryAfter = RetryAfterSeconds;
+            }
+
             await ApiErrors.WriteAsync(context, 503, "database_unavailable", "The database is not available yet.");
             return true;
         }

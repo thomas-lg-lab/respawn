@@ -827,7 +827,12 @@ public sealed class SyncTests
         Assert.Equal(0, await TurnAsync(app));
         Assert.Equal(1, app.Logs.Count("library sync: skipped a look, the database is being connected to"));
         migration.Release();
-        Assert.Equal(HttpStatusCode.OK, (await connecting).StatusCode);
+        // The request waited a moment, then was told the database is busy; once migrated, the app is ready.
+        // It says when to ask again, which the front follows.
+        var busy = await connecting;
+        Assert.Equal((HttpStatusCode.ServiceUnavailable, "database_unavailable"), await busy.RefusalAsync());
+        Assert.Equal(TimeSpan.FromSeconds(2), busy.Headers.RetryAfter?.Delta);
+        await app.ReadyAsync(client);
         Assert.Equal(0, await TurnAsync(app));
 
         Assert.Equal(1, app.Logs.Count("skipped a look"));
@@ -850,10 +855,12 @@ public sealed class SyncTests
         Assert.Equal(0, app.Logs.Count("nothing can be scheduled for now"));
         Assert.Equal(0, await TurnAsync(app));
         Assert.Equal(0, await TurnAsync(app));
-        Assert.Equal(1, app.Logs.Count("library sync: nothing can be scheduled for now: another request is still connecting"));
+        Assert.Equal(1, app.Logs.Count("library sync: nothing can be scheduled for now: the database is being connected to and its schemas migrated"));
 
         migration.Release();
-        Assert.Equal(HttpStatusCode.OK, (await connecting).StatusCode);
+        // The request waited a moment, then was told the database is busy; once migrated, the app is ready.
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await connecting).StatusCode);
+        await app.ReadyAsync(client);
         Assert.Equal(0, await TurnAsync(app));
         Assert.Equal(1, app.Logs.Count("library sync: the schedule is back"));
     }
@@ -881,7 +888,9 @@ public sealed class SyncTests
         Assert.Equal(0, app.Logs.Count("the schedule is back"));
 
         migration.Release();
-        Assert.Equal(HttpStatusCode.OK, (await connecting).StatusCode);
+        // The request waited a moment, then was told the database is busy; once migrated, the app is ready.
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await connecting).StatusCode);
+        await app.ReadyAsync(client);
         Assert.Equal(0, await TurnAsync(app));
         Assert.Equal(1, app.Logs.Count("nothing can be scheduled for now"));
         Assert.Equal(1, app.Logs.Count("library sync: the schedule is back"));
