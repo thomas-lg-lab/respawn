@@ -133,6 +133,28 @@ internal sealed class EfSnapshotStore(GamesDbContext db) : ISnapshotStore
         });
         await db.SaveChangesAsync(ct);
     }
+
+    public Task<bool> AnyInstanceAnswerBeforeAsync(DateTimeOffset before, CancellationToken ct) =>
+        Expired(before).AnyAsync(ct);
+
+    /// <summary>On the index of the snapshots by linked account and date, one statement per batch. What a
+    /// table points to is never removed: nothing does today, and a delete refused by a foreign key would
+    /// fail every turn.</summary>
+    public Task<int> RemoveInstanceAnswersBeforeAsync(DateTimeOffset before, int limit, CancellationToken ct) =>
+        Expired(before)
+            .OrderBy(s => s.TakenAt)
+            .ThenBy(s => s.Id)
+            .Take(limit)
+            .ExecuteDeleteAsync(ct);
+
+    private IQueryable<RawSnapshotRow> Expired(DateTimeOffset before) =>
+        db.RawSnapshots.Where(s => s.LinkedAccountId == null && s.TakenAt < before
+            && !db.Observations.Any(o => o.SnapshotId == s.Id)
+            && !db.PlaytimeGains.Any(g => g.SnapshotId == s.Id)
+            && !db.Ownerships.Any(o => o.SnapshotId == s.Id)
+            && !db.SyncRuns.Any(r => r.SnapshotId == s.Id)
+            && !db.YearReviews.Any(r => r.SnapshotId == s.Id)
+            && !db.MonthlyPlaytime.Any(m => m.SnapshotId == s.Id));
 }
 
 internal sealed class EfSyncRunStore(GamesDbContext db) : ISyncRunStore

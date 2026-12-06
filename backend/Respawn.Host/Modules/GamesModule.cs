@@ -45,6 +45,8 @@ internal static class GamesModule
         // The tags the stores' players gave the catalogue's games, asked apart from the sync.
         services.AddScoped<IStoreTagService, StoreTagService>();
         services.AddSingleton<StoreTagGate>();
+        // The instance's answers removed once they are old enough; a linked account's are its history.
+        services.AddScoped<ISnapshotRetentionService, SnapshotRetentionService>();
         services.AddGamesInfrastructure(provider => RespawnSettings.Encryption(provider.GetRequiredService<IConfiguration>()));
         services.AddGamesApi();
         services.AddSteamConnector(provider => RespawnSettings.Steam(provider.GetRequiredService<IConfiguration>()));
