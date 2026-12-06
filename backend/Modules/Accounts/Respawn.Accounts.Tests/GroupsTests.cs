@@ -289,5 +289,7 @@ public sealed class GroupsTests
         public Task CloseAsync(string token, CancellationToken ct) => Task.CompletedTask;
 
         public Task<int> CloseExpiredAsync(CancellationToken ct) => Task.FromResult(0);
+
+        public Task<int> CloseOthersAsync(Guid accountId, string kept, CancellationToken ct) => Task.FromResult(0);
     }
 }

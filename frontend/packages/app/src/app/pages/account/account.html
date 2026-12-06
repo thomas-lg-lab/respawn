@@ -84,6 +84,16 @@
     }
   </section>
 
+  <section class="flex flex-col gap-4" data-sessions>
+    <h2 class="type-card-title">{{ t('account.sessions.title') }}</h2>
+    <rs-other-sessions
+      [busy]="signingOutElsewhere.isPending()"
+      [closed]="signingOutElsewhere.data()?.closed ?? null"
+      [failure]="signingOutElsewhere.isError() ? failureKey(signingOutElsewhere.error()) : null"
+      (signOut)="signingOutElsewhere.mutate()"
+    />
+  </section>
+
   <!-- The instance, for its administrator: nobody else is told what it offers here. -->
   @if (me.data()?.is_admin && offered.data(); as options) {
     <section class="flex flex-col gap-4" data-instance>

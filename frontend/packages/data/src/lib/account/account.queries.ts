@@ -6,6 +6,7 @@ import type {
   AccountProvider,
   LoginRequest,
   RegisterRequest,
+  SessionsClosed,
   SettingsRequest,
   SignInOptions,
 } from '../models/models';
@@ -146,6 +147,16 @@ export class AccountQueries {
     return mutationOptions({
       mutationFn: () => this.api.post<void>('/auth/logout', {}),
       onSuccess: () => closeSession(this.client),
+    });
+  }
+
+  /**
+   * Closes every other session of the account: the other browsers are signed out at their
+   * next request, this one stays signed in, so nothing it read changes.
+   */
+  signOutElsewhere() {
+    return mutationOptions({
+      mutationFn: () => this.api.delete<SessionsClosed>('/me/other-sessions'),
     });
   }
 

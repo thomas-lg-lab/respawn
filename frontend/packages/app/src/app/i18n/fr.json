@@ -129,6 +129,14 @@
       "title": "Cette instance",
       "text": "Ce que vous décidez ici comme administrateur vaut pour tout le monde."
     },
+    "sessions": {
+      "title": "Sessions",
+      "text": "Connecté sur un navigateur ou un appareil que vous n’utilisez plus, ou prêté ? Déconnectez-les tous : celui-ci reste connecté.",
+      "signOut": "Se déconnecter partout ailleurs",
+      "closedNone": "Aucune autre session n’était ouverte.",
+      "closedOne": "1 autre session fermée.",
+      "closedMany": "{{count}} autres sessions fermées."
+    },
     "registration": {
       "open": "Les inscriptions sont ouvertes",
       "openText": "Toute personne qui atteint cette instance peut y créer un compte.",

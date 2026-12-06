@@ -28,6 +28,9 @@ export type SignInOptions = Schemas['ConfigResponse'];
 /** A provider as the signed-in account sees it: linked to it or not (`GET /api/v1/me/providers`). */
 export type AccountProvider = Schemas['AccountProviderResponse'];
 
+/** How many other sessions a "sign out everywhere else" closed (`DELETE /api/v1/me/other-sessions`). */
+export type SessionsClosed = Schemas['SessionsClosedResponse'];
+
 /** One page of the library (`GET /api/v1/library`). */
 export type Library = Schemas['LibraryResponse'];
 

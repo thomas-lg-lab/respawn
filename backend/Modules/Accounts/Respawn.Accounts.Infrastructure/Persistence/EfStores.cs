@@ -274,4 +274,14 @@ internal sealed class EfSessionStore(AccountsDbContext db, TimeProvider clock) :
         var hash = Tokens.Digest(token);
         await db.Sessions.Where(s => s.TokenHash == hash).ExecuteDeleteAsync(ct);
     }
+
+    public Task<int> CloseOthersAsync(Guid accountId, string kept, CancellationToken ct)
+    {
+        var hash = Tokens.Digest(kept);
+        var now = clock.GetUtcNow();
+        // The open ones only: an expired session signs nobody in, and is the upkeep's to delete.
+        return db.Sessions
+            .Where(s => s.UserId == accountId && s.TokenHash != hash && s.ExpiresAt > now)
+            .ExecuteDeleteAsync(ct);
+    }
 }

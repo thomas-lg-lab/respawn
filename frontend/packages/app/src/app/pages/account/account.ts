@@ -22,6 +22,7 @@ import { LanguageSetting } from '@app/i18n/language';
 import { syncErrorKey, syncRefusalKey } from '@app/sync/sync-view';
 import { saidOnce } from '@app/session/said-once';
 import { type AccountNotice, LinkedAccount } from './components/linked-account';
+import { OtherSessions } from './components/other-sessions';
 import { Registration } from './components/registration';
 import type { GivenKey } from './components/own-key-form';
 
@@ -50,6 +51,7 @@ type Asked = 'sync' | 'key' | 'unlink';
     QueryFailure,
     Skeleton,
     LinkedAccount,
+    OtherSessions,
     Registration,
   ],
   templateUrl: './account.html',
@@ -71,6 +73,9 @@ export class Account {
     enabled: this.me.data()?.is_admin === true,
   }));
   protected readonly settingRegistration = injectMutation(() => this.queries.setRegistration());
+
+  /** Closing every other session of the account, this one kept. */
+  protected readonly signingOutElsewhere = injectMutation(() => this.queries.signOutElsewhere());
 
   private readonly syncing = injectMutation(() => this.linked.syncNow());
   private readonly unlinking = injectMutation(() => this.linked.unlink());

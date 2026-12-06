@@ -397,6 +397,37 @@
         }
       }
     },
+    "/api/v1/me/other-sessions": {
+      "delete": {
+        "tags": [
+          "Me"
+        ],
+        "summary": "Sign out everywhere else",
+        "description": "Closes every session of the signed-in account but the one making the request, which stays open: every other browser is signed out at its next request. The answer says how many were closed.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionsClosedResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/games/{id}": {
       "get": {
         "tags": [
@@ -4079,6 +4110,18 @@
             "items": {
               "$ref": "#/components/schemas/RemovedGameResponse"
             }
+          }
+        }
+      },
+      "SessionsClosedResponse": {
+        "required": [
+          "closed"
+        ],
+        "type": "object",
+        "properties": {
+          "closed": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
