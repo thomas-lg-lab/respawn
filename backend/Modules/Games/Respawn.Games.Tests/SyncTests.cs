@@ -875,6 +875,9 @@ public sealed class SyncTests
         await using var app = TestApp.Create(services: services => services
             .AddSingleton<TimeProvider>(clock)
             .AddSingleton<ISchemaMigrator>(migration));
+        // The app starts, and with it the first attempt, which fails in its migration.
+        _ = app.Services;
+        await app.Logs.WaitForAsync("schema migration failed");
         Assert.Equal(0, await TurnAsync(app));
         Assert.Equal(1, app.Logs.Count("library sync: nothing can be scheduled for now: the schema migration failed"));
 

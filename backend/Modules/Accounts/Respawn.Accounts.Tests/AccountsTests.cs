@@ -658,6 +658,7 @@ public sealed class AccountsTests
 
         await using var after = TestApp.Create(new() { ["RESPAWN_COOKIE_SECURE"] = "true" });
         using var updated = after.Browser();
+        await after.ReadyAsync(updated);
         using var signIn = new HttpRequestMessage(HttpMethod.Post, "/api/v1/auth/login")
         {
             Content = JsonContent.Create(new { email = "first@example.org", password = TestApp.Password }),

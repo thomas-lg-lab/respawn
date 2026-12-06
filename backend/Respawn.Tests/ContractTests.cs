@@ -320,8 +320,9 @@ public sealed class ContractTests
         using var client = app.Browser();
         Assert.Equal(HttpStatusCode.ServiceUnavailable, await client.GetAsync("/api/v1/config", TestContext.Current.CancellationToken).StatusAsync());
 
-        // The plain URI a managed database hands out.
+        // The plain URI a managed database hands out. The next request starts an attempt, in the background.
         await File.WriteAllTextAsync(file, TestDatabase.Url + "\n", TestContext.Current.CancellationToken);
+        await app.ReadyAsync(client);
         Assert.Equal(HttpStatusCode.OK, await client.GetAsync("/api/v1/config", TestContext.Current.CancellationToken).StatusAsync());
     }
 

@@ -752,6 +752,11 @@ public sealed class LibraryTests
 
         // The snapshot and the catalogue are one transaction with the library: a failure half-way keeps none.
         await using var broken = TestApp.Create(services: services => services.AddScoped<ILibraryStore, FailingLibrary>());
+        using (var client = broken.CreateClient())
+        {
+            await broken.ReadyAsync(client);
+        }
+
         await Assert.ThrowsAsync<InvalidOperationException>(() => RecordAsync(broken, account.Id, Day(1), "{}", ("620", "Portal 2", 1, null)));
 
         await using var scope = app.Services.CreateAsyncScope();
