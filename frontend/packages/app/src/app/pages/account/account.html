@@ -94,6 +94,11 @@
         (picked)="settingTimeZone.mutate($event)"
       />
     </section>
+  } @else if (timeZone.isError()) {
+    <section class="flex flex-col gap-4" data-time-zone-section>
+      <h2 class="type-card-title">{{ t('account.timeZone.title') }}</h2>
+      <rs-query-failure [error]="timeZone.error()" (retry)="timeZone.refetch()" />
+    </section>
   }
 
   <section class="flex flex-col gap-4" data-sessions>

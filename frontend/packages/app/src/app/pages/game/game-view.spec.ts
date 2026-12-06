@@ -1,5 +1,5 @@
 import type { GameMonth, LibraryMonth, LibraryYear } from '@respawn/data';
-import { type CalendarYear, calendar, monthAt, monthDetail, secondsIn } from './game-view';
+import { type CalendarYear, calendar, monthAt, monthDetail, secondsIn, yearAt } from './game-view';
 
 const HOUR = 3600;
 /** 26 November 2026, noon UTC: November is the current month. */
@@ -123,9 +123,12 @@ describe('the calendar of a game', () => {
     });
   });
 
-  it('counts a year and names the current month in UTC', () => {
+  it("counts a year and names the current month and year in the account's time zone", () => {
     expect(secondsIn([month('2025-05', 10), month('2026-01', 2)], 2025)).toBe(10 * HOUR);
-    expect(monthAt(Date.UTC(2026, 0, 1, 0, 30))).toBe('2026-01');
+    expect(monthAt(Date.UTC(2026, 0, 1, 0, 30), 'UTC')).toBe('2026-01');
+    expect(monthAt(Date.UTC(2026, 0, 1, 0, 30), 'America/New_York')).toBe('2025-12');
+    expect(yearAt(Date.UTC(2026, 11, 31, 23, 30), 'Europe/Paris')).toBe(2027);
+    expect(yearAt(Date.UTC(2026, 11, 31, 23, 30), 'UTC')).toBe(2026);
   });
 });
 

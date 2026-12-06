@@ -1,4 +1,4 @@
-import { Component, computed, input, output } from '@angular/core';
+import { Component, computed, input, linkedSignal, output } from '@angular/core';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { Banner, Card, Select } from '@respawn/ui';
 
@@ -31,23 +31,38 @@ export class TimeZonePicker {
   /** The owner picks a zone. */
   readonly picked = output<string>();
 
-  /** The zones to pick from, the account's own among them whatever this browser lists. */
+  /**
+   * The zones to pick from: UTC first, which a browser may leave out of its list, then the
+   * others by name, the account's own among them whatever this browser lists.
+   */
   protected readonly zones = computed(() => {
     const zone = this.zone();
-    const known = knownZones();
-    return zone === null || known.includes(zone) ? known : [...known, zone].sort();
+    const others = new Set(knownZones());
+    if (zone !== null) others.add(zone);
+    others.delete('UTC');
+    return ['UTC', ...[...others].sort()];
   });
 
   /**
-   * A pick while another is on its way is not asked: the list goes back to the zone the
-   * account has, which the answer to the first one will say.
+   * The zone the list shows: the one picked while it is on its way, then the account's once
+   * the answer came, the same one again when the pick was refused.
+   */
+  protected readonly shown = linkedSignal<{ busy: boolean; zone: string | null }, string | null>({
+    source: () => ({ busy: this.busy(), zone: this.zone() }),
+    computation: ({ busy, zone }, previous) => (busy && previous ? previous.value : zone),
+  });
+
+  /**
+   * A pick while another is on its way is not asked: the list goes back to the zone it
+   * showed, which the answer to the first one will settle.
    */
   protected pick(event: Event): void {
     const list = event.target as HTMLSelectElement;
     if (this.busy() || !list.value) {
-      list.value = this.zone() ?? '';
+      list.value = this.shown() ?? '';
       return;
     }
+    this.shown.set(list.value);
     this.picked.emit(list.value);
   }
 }

@@ -2,7 +2,7 @@ import type { GameMonth, LibraryMonth, LibraryYear } from '@respawn/data';
 
 /**
  * What the page of a game makes of what the API said of it: its calendar, its best month, and
- * what else was played in a month. All of it in UTC, as the API counts months and years.
+ * what else was played in a month. All of it in the account's time zone, as the API counts months and years.
  */
 
 /** A month as `YYYY-MM`. */
@@ -13,13 +13,31 @@ export function monthOf(day: string): MonthKey {
   return day.slice(0, 7);
 }
 
+const monthsIn = new Map<string, Intl.DateTimeFormat>();
+
 /**
- * The month a moment is in, in this browser's time zone: the one the account counts its months
- * in once it took it (`TimeZoneQueries.adoptBrowserZone`).
+ * The month a moment is in, in the time zone the account counts its months in (`zone`, UTC
+ * while it has none).
  */
-export function monthAt(now: number): MonthKey {
-  const date = new Date(now);
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+export function monthAt(now: number, zone: string): MonthKey {
+  let formatter = monthsIn.get(zone);
+  if (formatter === undefined) {
+    formatter = new Intl.DateTimeFormat('en', {
+      year: 'numeric',
+      month: '2-digit',
+      timeZone: zone,
+    });
+    monthsIn.set(zone, formatter);
+  }
+  const parts = formatter.formatToParts(now);
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((each) => each.type === type)?.value ?? '';
+  return `${part('year')}-${part('month')}`;
+}
+
+/** The year a moment is in, in the account's time zone as {@link monthAt} says it. */
+export function yearAt(now: number, zone: string): number {
+  return Number(monthAt(now, zone).slice(0, 4));
 }
 
 /**
@@ -81,13 +99,14 @@ const HOUR = 3600;
  * The calendar of a game: a row of twelve months per year played, from the first to the
  * current one; years with none folded. `years` are the library's, which say what days were
  * counted at all; `total` is the game's playtime, `now` the moment the current month is taken
- * from.
+ * from, in the account's time zone `zone`.
  */
 export function calendar(
   months: readonly GameMonth[],
   years: readonly LibraryYear[],
   total: number | null,
   now: number,
+  zone = 'UTC',
 ): Calendar {
   const played = new Map<MonthKey, number>();
   for (const month of months) {
@@ -103,7 +122,7 @@ export function calendar(
   if (!earliest || !latest) return { rows: [], best: null, last: null, unplaced };
 
   const best = Math.max(...played.values());
-  const current = monthAt(now);
+  const current = monthAt(now, zone);
   // A month was counted when one of the library's years covers any of its days.
   const counted = (key: MonthKey) =>
     years.some((year) => `${key}-01` <= year.last_day && `${key}-31` >= year.first_day);

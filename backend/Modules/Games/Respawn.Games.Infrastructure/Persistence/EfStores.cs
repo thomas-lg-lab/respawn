@@ -1294,7 +1294,7 @@ internal sealed class EfLibraryStore(GamesDbContext db) : ILibraryStore
             .SqlQuery<bool>($"SELECT EXISTS (SELECT 1 FROM pg_timezone_names WHERE name = {timeZone}) AS \"Value\"")
             .SingleAsync(ct);
 
-    public async Task SetTimeZoneAsync(Guid ownerId, string timeZone, DateTimeOffset at, CancellationToken ct)
+    public async Task SetTimeZoneAsync(Guid ownerId, string timeZone, DateTimeOffset at, bool rewrite, CancellationToken ct)
     {
         await db.Database.ExecuteSqlAsync(
             $"""
@@ -1302,6 +1302,10 @@ internal sealed class EfLibraryStore(GamesDbContext db) : ILibraryStore
             ON CONFLICT (owner_id) DO UPDATE SET time_zone = excluded.time_zone, set_at = excluded.set_at
             """,
             ct);
+        if (!rewrite)
+        {
+            return;
+        }
 
         // Every gain of the owner's accounts written again, from each one's first reading: GainsSince reads
         // the zone it counts days in for itself. About 2.5 s for three years of daily readings of 1,300 games.

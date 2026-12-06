@@ -1,7 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Respawn.Games.Infrastructure.Persistence;
 using Respawn.Games.Tests.Support;
 using Respawn.Testing;
 using static Respawn.Games.Tests.Support.Fixtures;
@@ -73,6 +75,37 @@ public sealed class TimeZoneTests
         Assert.Equal(new DateOnly(2026, 12, 31), Assert.Single(await DaysAsync(other)).Date);
     }
 
+    [Fact]
+    public async Task A_zone_that_moves_no_day_writes_none_again()
+    {
+        await using var app = await StartAsync();
+        using var browser = app.Browser();
+        var account = await LinkAsync(app, await OwnerAsync(browser), "76561190000000001");
+        await RecordAsync(app, account.Id, Now.AddHours(-13), ("620", "Portal 2", 90));
+        await RecordAsync(app, account.Id, Now.AddMinutes(-5), Now.AddMinutes(-15), ("620", "Portal 2", 150));
+
+        // A day moved by hand, which only writing the days again would put back.
+        var moved = new DateOnly(2026, 6, 1);
+        await MoveDaysAsync(app, moved);
+
+        // UTC while none was set, then the same zone again: kept, every day left where it was.
+        foreach (var zone in new[] { "UTC", "UTC" })
+        {
+            var set = await browser.PutAsJsonAsync("/api/v1/library/time-zone", new { time_zone = zone }, cancellationToken: TestContext.Current.CancellationToken).JsonAsync();
+            Assert.Equal("UTC", set.GetProperty("time_zone").GetString());
+            Assert.Equal(moved, Assert.Single(await DaysAsync(browser)).Date);
+        }
+
+        Assert.Equal("UTC", (await browser.GetAsync("/api/v1/library/time-zone", TestContext.Current.CancellationToken).JsonAsync()).GetProperty("time_zone").GetString());
+
+        // Another zone writes them all again.
+        await browser.PutAsJsonAsync("/api/v1/library/time-zone", new { time_zone = "Europe/Paris" }, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(new DateOnly(2027, 1, 1), Assert.Single(await DaysAsync(browser)).Date);
+        await MoveDaysAsync(app, moved);
+        await browser.PutAsJsonAsync("/api/v1/library/time-zone", new { time_zone = "Europe/Paris" }, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(moved, Assert.Single(await DaysAsync(browser)).Date);
+    }
+
     [Theory]
     [InlineData("Not/A_Zone")]
     [InlineData("UTC+3")] // an offset written as a name, which the database reads the other way round
@@ -100,6 +133,13 @@ public sealed class TimeZoneTests
 
     private static Task<TestApp> StartAsync() =>
         TestApp.StartAsync(services: services => services.AddSingleton<TimeProvider>(new TestClock { Now = Now }));
+
+    private static async Task MoveDaysAsync(TestApp app, DateOnly day)
+    {
+        await using var scope = app.Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<GamesDbContext>().PlaytimeGains
+            .ExecuteUpdateAsync(gains => gains.SetProperty(gain => gain.Day, day), TestContext.Current.CancellationToken);
+    }
 
     /// <summary>The history, flat: one item per day and game.</summary>
     private static async Task<(DateOnly Date, Guid Game, long Seconds)[]> DaysAsync(HttpClient browser) =>

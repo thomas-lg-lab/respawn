@@ -4,10 +4,10 @@
     <span class="type-label text-muted">{{ t('account.timeZone.label') }}</span>
     <select rsSelect data-time-zone-list [attr.aria-busy]="busy() || null" (change)="pick($event)">
       @if (zone() === null) {
-        <option value="" selected>{{ t('account.timeZone.unset') }}</option>
+        <option value="" [selected]="shown() === null">{{ t('account.timeZone.unset') }}</option>
       }
       @for (each of zones(); track each) {
-        <option [value]="each" [selected]="each === zone()">{{ each }}</option>
+        <option [value]="each" [selected]="each === shown()">{{ each }}</option>
       }
     </select>
   </label>

@@ -30,12 +30,23 @@ public sealed class PlaytimeService(
                     throw new GamesException(GamesError.UnknownTimeZone);
                 }
 
-                await library.SetTimeZoneAsync(ownerId, timeZone, clock.GetUtcNow(), ct);
+                // The same zone again, or UTC while none was set, leaves every day where it is: kept without
+                // writing them again, which holds the catalogue's lock for seconds on a large library.
+                var before = await library.FindTimeZoneAsync(ownerId, ct);
+                if (before == timeZone)
+                {
+                    return true;
+                }
+
+                await library.SetTimeZoneAsync(ownerId, timeZone, clock.GetUtcNow(), rewrite: (before ?? Utc) != timeZone, ct);
                 return true;
             },
             ct);
         return timeZone;
     }
+
+    /// <summary>The name of the zone days are counted in while an owner has none.</summary>
+    private const string Utc = "UTC";
 
     /// <summary>The owner's time zone, UTC while they have none (or one the runtime no longer knows).</summary>
     private async Task<TimeZoneInfo> ZoneAsync(Guid ownerId, CancellationToken ct) =>

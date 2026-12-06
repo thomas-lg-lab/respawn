@@ -34,6 +34,7 @@ import { formatMoment } from '@app/format/format';
 import { type AsideTrouble, namesStoreTags, proposalView, tagNames } from '@app/games/next-game';
 import { timeTiles } from '@app/games/time-tiles';
 import { LanguageSetting } from '@app/i18n/language';
+import { injectAccountZone } from '@app/format/account-zone';
 import { focusScreen } from '@app/layout/screen-focus';
 import { saidOnce } from '@app/session/said-once';
 import { Activity } from './components/activity';
@@ -129,6 +130,7 @@ export class Home {
   private readonly gameQueries = inject(GameQueries);
   private readonly linked = inject(LinkedAccountQueries);
   private readonly language = inject(LanguageSetting);
+  protected readonly zone = injectAccountZone();
   private readonly router = inject(Router);
   private readonly document = inject(DOCUMENT);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;

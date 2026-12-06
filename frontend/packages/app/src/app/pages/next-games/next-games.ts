@@ -33,6 +33,7 @@ import {
   timeFilter,
 } from '@app/games/next-game';
 import { LanguageSetting } from '@app/i18n/language';
+import { injectAccountZone } from '@app/format/account-zone';
 import { focusScreen } from '@app/layout/screen-focus';
 import { AsideRow } from './components/aside-row';
 import { ProposalRow } from './components/proposal-row';
@@ -95,6 +96,7 @@ export class NextGames {
   private readonly queries = inject(NextGameQueries);
   private readonly library = inject(LibraryQueries);
   private readonly language = inject(LanguageSetting);
+  private readonly zone = injectAccountZone();
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly injector = inject(Injector);
@@ -151,7 +153,7 @@ export class NextGames {
 
   /** The games set aside, as the list below the table and the lines left in it draw them. */
   protected readonly asideViews = computed(() =>
-    setAsideViews(this.setAside.data()?.games ?? [], this.language.current()),
+    setAsideViews(this.setAside.data()?.games ?? [], this.language.current(), this.zone()),
   );
 
   /** When each game set aside may come back, by game. */

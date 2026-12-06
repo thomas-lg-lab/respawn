@@ -275,10 +275,10 @@ public interface ILibraryStore
     /// written as a name ("UTC+3"), which it would read the other way round.</summary>
     Task<bool> KnowsTimeZoneAsync(string timeZone, CancellationToken ct);
 
-    /// <summary>Keeps the time zone the owner's days are counted in, set at that moment, and writes again
-    /// the day of every gain of their linked accounts by it. Run inside the catalogue's lock, so that no
-    /// reading is recorded by the zone before.</summary>
-    Task SetTimeZoneAsync(Guid ownerId, string timeZone, DateTimeOffset at, CancellationToken ct);
+    /// <summary>Keeps the time zone the owner's days are counted in, set at that moment, and, when
+    /// <paramref name="rewrite"/>, writes again the day of every gain of their linked accounts by it. Run
+    /// inside the catalogue's lock, so that no reading is recorded by the zone before.</summary>
+    Task SetTimeZoneAsync(Guid ownerId, string timeZone, DateTimeOffset at, bool rewrite, CancellationToken ct);
 
     /// <summary>The source of the cover the owner chose for a game; null while they chose none.</summary>
     Task<string?> FindCoverChoiceAsync(Guid ownerId, Guid gameId, CancellationToken ct);
