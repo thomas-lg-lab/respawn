@@ -321,7 +321,7 @@ describe('Maybe finished', () => {
       );
 
     expect(text(screen, '[data-keys]')).toBe(
-      'Au clavier : ← pas fini · ↑ sans fin · → fini · Ctrl+Z annule.',
+      'Au clavier : ← pas fini · ↑ sans fin depuis les boutons · → fini · Ctrl+Z annule.',
     );
 
     // Written in the search field, or with another key held, an arrow answers nothing.
@@ -332,12 +332,19 @@ describe('Maybe finished', () => {
     press('ArrowRight', { shiftKey: true });
     server.http.expectNone(() => true);
 
-    press('ArrowRight');
+    // With nothing focused, a browser sends the key to the body.
+    press('ArrowRight', {}, document.body);
     (await server.request(`/games/${hades!.game_id}/status`)).flush(
       standing({ status: { value: 'finished', set_by: 'hand', since: SINCE } }),
     );
     await harness.fixture.whenStable();
     expect(text(screen, '[data-deck-card] [data-name]')).toBe('Celeste');
+
+    // The undo button stands on the screen, outside the answers: up scrolls from it.
+    const up = new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true });
+    screen.querySelector('[data-undo]')!.dispatchEvent(up);
+    expect(up.defaultPrevented).toBe(false);
+    server.http.expectNone(() => true);
 
     press('z', { ctrlKey: true });
     const undone = await server.request(`/games/${hades!.game_id}/status`);
@@ -346,12 +353,23 @@ describe('Maybe finished', () => {
     await harness.fixture.whenStable();
     expect(text(screen, '[data-deck-card] [data-name]')).toBe('Hades');
 
-    press('ArrowUp');
+    // With nothing focused, up is the page's scroll; from the answers, it says no end.
+    const scroll = new KeyboardEvent('keydown', {
+      key: 'ArrowUp',
+      bubbles: true,
+      cancelable: true,
+    });
+    document.body.dispatchEvent(scroll);
+    expect(scroll.defaultPrevented).toBe(false);
+    server.http.expectNone(() => true);
+    press('ArrowUp', {}, answer(screen, 'finished'));
     (await server.request(`/games/${hades!.game_id}/endless`)).flush(
       standing({ endless_since: SINCE }),
     );
     await harness.fixture.whenStable();
-    press('ArrowLeft');
+
+    // The screen's main, where the focus is once the screen is shown, takes left and right.
+    press('ArrowLeft', {}, screen.querySelector('main')!);
     (await server.request(`/games/${celeste!.game_id}/not-finished`)).flush(
       standing({ not_finished: { playtime_seconds: 19 * HOUR, at: SINCE } }),
     );
@@ -365,9 +383,9 @@ describe('Maybe finished', () => {
 
     // The header's tabs, its menu: they keep their arrows.
     const tab = screen.querySelector<HTMLElement>('[data-tabs] a')!;
-    tab.dispatchEvent(
-      new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }),
-    );
+    for (const key of ['ArrowLeft', 'ArrowUp', 'ArrowRight']) {
+      tab.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    }
     tab.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true }),
     );

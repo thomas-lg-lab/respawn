@@ -616,7 +616,7 @@
       "not_finished": "{{ name }} : pas fini. Il reviendra si vous y jouez encore une bonne part de son temps.",
       "endless": "{{ name }} : sans fin. Il ne reviendra pas ici."
     },
-    "keys": "Au clavier : ← pas fini · ↑ sans fin · → fini · {{ undo }} annule.",
+    "keys": "Au clavier : ← pas fini · ↑ sans fin depuis les boutons · → fini · {{ undo }} annule.",
     "undo": "Annuler",
     "refused": "Votre réponse n’a pas été enregistrée. Réessayez.",
     "undoRefused": "Votre réponse n’a pas pu être annulée. Réessayez.",
