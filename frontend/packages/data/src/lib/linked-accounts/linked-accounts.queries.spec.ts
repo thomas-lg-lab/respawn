@@ -12,6 +12,7 @@ import {
   AWAITING_SYNC_INTERVAL,
   FIRST_SYNC_WAIT,
   LinkedAccountQueries,
+  QUIET_INTERVAL,
   answeredAt,
   awaitsSync,
   linkedAccountKeys,
@@ -26,10 +27,11 @@ const JUST_LINKED: LinkedAccount = {
   sync: { running: false, last: null, last_succeeded_at: null },
 };
 
-/** The API's answer: these accounts, told at `at` on its clock. */
-const told = (accounts: LinkedAccount[], at = NOW): LinkedAccounts => ({
+/** The API's answer: these accounts, told at `at` on its clock, `awaiting` details still to come. */
+const told = (accounts: LinkedAccount[], at = NOW, awaiting = 0): LinkedAccounts => ({
   accounts,
   answered_at: new Date(at).toISOString(),
+  awaiting_details: awaiting,
 });
 
 /** Another store account of the same owner, linked a moment ago. */
@@ -95,7 +97,7 @@ describe('LinkedAccountQueries', () => {
       const answer = await accounts;
 
       expect(awaitsSync(JUST_LINKED, answeredAt(answer))).toBe(false);
-      expect(interval(answer)).toBe(false);
+      expect(interval(answer)).toBe(QUIET_INTERVAL);
     });
 
     it("still awaits the first reading when the browser's clock runs a quarter of an hour ahead", async () => {
@@ -111,16 +113,16 @@ describe('LinkedAccountQueries', () => {
       expect(interval(answer)).toBe(AWAITING_SYNC_INTERVAL);
     });
 
-    it('asks again every few seconds only while a sync is awaited', () => {
+    it('asks again every few seconds while a sync is awaited, every few minutes otherwise', () => {
       const linkedAt = Date.parse(JUST_LINKED.linked_at);
       expect(interval(told([JUST_LINKED]))).toBe(AWAITING_SYNC_INTERVAL);
-      expect(interval(told([ACCOUNT]))).toBe(false);
-      expect(interval(undefined)).toBe(false);
+      expect(interval(told([ACCOUNT]))).toBe(QUIET_INTERVAL);
+      expect(interval(undefined)).toBe(QUIET_INTERVAL);
       // A first reading awaited long enough: the accounts are no longer asked for it.
       expect(interval(told([JUST_LINKED], linkedAt + FIRST_SYNC_WAIT - 1))).toBe(
         AWAITING_SYNC_INTERVAL,
       );
-      expect(interval(told([JUST_LINKED], linkedAt + FIRST_SYNC_WAIT))).toBe(false);
+      expect(interval(told([JUST_LINKED], linkedAt + FIRST_SYNC_WAIT))).toBe(QUIET_INTERVAL);
     });
   });
 
@@ -154,12 +156,23 @@ describe('LinkedAccountQueries', () => {
     expect(stale(libraryKeys.stats)).toBe(true);
   });
 
-  it('leaves the library alone while no sync ended', async () => {
-    client.setQueryData(linkedAccountKeys.list, told([ACCOUNT]));
+  it('marks the library stale when the other schedules found details about its games', async () => {
+    client.setQueryData(linkedAccountKeys.list, told([ACCOUNT], NOW, 12));
     client.setQueryData(libraryKeys.stats, TEST_LIBRARY_STATS);
 
     const accounts = client.fetchQuery({ ...queries.list(), staleTime: 0 });
-    (await request('/api/v1/linked-accounts')).flush(told([ACCOUNT]));
+    (await request('/api/v1/linked-accounts')).flush(told([ACCOUNT], NOW + 1, 9));
+    await accounts;
+
+    expect(stale(libraryKeys.stats)).toBe(true);
+  });
+
+  it('leaves the library alone while no sync ended and no detail came', async () => {
+    client.setQueryData(linkedAccountKeys.list, told([ACCOUNT], NOW, 12));
+    client.setQueryData(libraryKeys.stats, TEST_LIBRARY_STATS);
+
+    const accounts = client.fetchQuery({ ...queries.list(), staleTime: 0 });
+    (await request('/api/v1/linked-accounts')).flush(told([ACCOUNT], NOW + 1, 12));
     await accounts;
 
     expect(stale(libraryKeys.stats)).toBe(false);

@@ -3734,7 +3734,8 @@
       "LinkedAccountsResponse": {
         "required": [
           "accounts",
-          "answered_at"
+          "answered_at",
+          "awaiting_details"
         ],
         "type": "object",
         "properties": {
@@ -3747,6 +3748,10 @@
           "answered_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "awaiting_details": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

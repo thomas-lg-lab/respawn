@@ -909,6 +909,8 @@ public sealed class LibraryTests
     /// <summary>The last step of a recording, failing.</summary>
     private sealed class FailingLibrary : ILibraryStore
     {
+        public Task<int> CountAwaitingDetailsAsync(Guid ownerId, CancellationToken ct) => Task.FromResult(0);
+
         public Task<IReadOnlyDictionary<Guid, Ownership>> FindOwnershipsAsync(Guid linkedAccountId, CancellationToken ct) =>
             Task.FromResult<IReadOnlyDictionary<Guid, Ownership>>(new Dictionary<Guid, Ownership>());
 

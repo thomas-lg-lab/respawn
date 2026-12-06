@@ -237,6 +237,11 @@ public sealed class NoImageStore : IImageStore
 
 public interface ILibraryStore
 {
+    /// <summary>How many first answers the owner's games still wait for: a cover's place, a wide image's,
+    /// IGDB's data and the store's tags, one each per store entry the owner's accounts list. It goes down
+    /// only when one of them arrives, never when one is asked again.</summary>
+    Task<int> CountAwaitingDetailsAsync(Guid ownerId, CancellationToken ct);
+
     /// <summary>What is known of a linked account's library, by store entry.</summary>
     Task<IReadOnlyDictionary<Guid, Ownership>> FindOwnershipsAsync(Guid linkedAccountId, CancellationToken ct);
 

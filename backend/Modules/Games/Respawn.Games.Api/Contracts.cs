@@ -123,7 +123,10 @@ public sealed record LibraryEntryResponse(
 /// <param name="Accounts">The store accounts linked to the signed-in account, the earliest link first.</param>
 /// <param name="AnsweredAt">When the API answered, on its own clock: the moment the other dates of the answer
 /// are to be compared with (how long ago an account was linked), whatever the client's clock says.</param>
-public sealed record LinkedAccountsResponse(IReadOnlyList<LinkedAccountResponse> Accounts, DateTimeOffset AnsweredAt);
+/// <param name="AwaitingDetails">How many first answers about the signed-in account's games the schedules apart
+/// from the sync still wait for (a cover's place, a wide image's, IGDB's data, the store's tags): it goes down
+/// as they arrive, so a client that sees it change knows its library gained details without a sync.</param>
+public sealed record LinkedAccountsResponse(IReadOnlyList<LinkedAccountResponse> Accounts, DateTimeOffset AnsweredAt, int AwaitingDetails);
 
 /// <param name="Id">The link. A library entry names it as its linked_account_id.</param>
 /// <param name="Source">The store.</param>

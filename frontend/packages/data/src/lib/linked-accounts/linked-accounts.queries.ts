@@ -13,6 +13,13 @@ export const linkedAccountKeys = {
 export const AWAITING_SYNC_INTERVAL = 5_000;
 
 /**
+ * How often the accounts are asked again otherwise, in milliseconds: a sync on the schedule,
+ * or details the other schedules found (a cover, IGDB's data, the store's tags), reach an
+ * open tab within this time.
+ */
+export const QUIET_INTERVAL = 2 * 60_000;
+
+/**
  * How long the first reading of an account just linked is awaited, in milliseconds. The API
  * starts it within minutes; past this, something kept it from ending and waiting longer
  * would bring nothing.
@@ -42,9 +49,13 @@ export interface OwnKey {
   readonly key: string;
 }
 
-/** The last finished run of each account, as one word: it changes when any sync ends. */
-function lastRuns(accounts: LinkedAccount[]): string {
-  return accounts.map((account) => `${account.id}:${account.sync.last?.id}`).join();
+/**
+ * The last finished run of each account and the details still awaited, as one word: it
+ * changes when any sync ends or when the other schedules found something new about a game.
+ */
+function libraryMark(answer: LinkedAccounts): string {
+  const runs = answer.accounts.map((account) => `${account.id}:${account.sync.last?.id}`);
+  return `${runs.join()}/${answer.awaiting_details}`;
 }
 
 /**
@@ -58,11 +69,11 @@ export class LinkedAccountQueries {
 
   /**
    * The linked accounts, each with the state of its sync, and when the API told them on its
-   * own clock (`answeredAt`). Asked again every few seconds
-   * while a sync is awaited (`awaitsSync`: never for ever), and that is where the end of one
-   * is learnt: the library it read is then stale. The end of a sync is a change from the
-   * answer before, so something must keep asking for as long as a library is shown: the
-   * shell does, on every screen.
+   * own clock (`answeredAt`). Asked again every few seconds while a sync is awaited
+   * (`awaitsSync`: never for ever), every few minutes otherwise (`QUIET_INTERVAL`), and that
+   * is where the library is learnt to be stale: a sync ended, or the details awaited
+   * (`awaiting_details`) went down. Either is a change from the answer before, so something
+   * must keep asking for as long as a library is shown: the shell does, on every screen.
    */
   list() {
     return queryOptions({
@@ -70,7 +81,7 @@ export class LinkedAccountQueries {
       queryFn: async (): Promise<LinkedAccounts> => {
         const known = this.client.getQueryData<LinkedAccounts>(linkedAccountKeys.list);
         const answer = await this.api.get<LinkedAccounts>('/linked-accounts');
-        if (known && lastRuns(known.accounts) !== lastRuns(answer.accounts)) this.libraryChanged();
+        if (known && libraryMark(known) !== libraryMark(answer)) this.libraryChanged();
         return answer;
       },
       // "Now" is when the API answered: the screen reads the same moment, so the answer that
@@ -78,7 +89,7 @@ export class LinkedAccountQueries {
       refetchInterval: ({ state: { data } }) =>
         data?.accounts.some((account) => awaitsSync(account, answeredAt(data)))
           ? AWAITING_SYNC_INTERVAL
-          : false,
+          : QUIET_INTERVAL,
     });
   }
 
