@@ -44,4 +44,6 @@ public sealed class CredentialService(
             throw new GamesException(GamesError.UnknownLinkedAccount);
         }
     }
+
+    public Task<CredentialsResealed?> ResealAsync(CancellationToken ct) => credentials.ResealAsync(ct);
 }

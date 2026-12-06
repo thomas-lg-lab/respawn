@@ -17,4 +17,15 @@ public interface ICredentialStore
     /// <summary>The access the owner gave on a linked account; null when they gave none.</summary>
     /// <exception cref="CredentialException">One was given, and cannot be read back.</exception>
     Task<string?> FindAsync(Guid linkedAccountId, CancellationToken ct);
+
+    /// <summary>While the instance's encryption key is changed: every access the previous key sealed is
+    /// sealed again with the current one. Null when no previous key is given.</summary>
+    /// <exception cref="CredentialException">The instance has no usable encryption key, or what it was
+    /// given as the previous one is not a key.</exception>
+    Task<CredentialsResealed?> ResealAsync(CancellationToken ct);
 }
+
+/// <summary>What a pass over the accesses given did while the encryption key is changed.</summary>
+/// <param name="Resealed">How many were sealed again with the current key.</param>
+/// <param name="Unreadable">How many neither key opens: their owners have to give them again.</param>
+public sealed record CredentialsResealed(int Resealed, int Unreadable);

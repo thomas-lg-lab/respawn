@@ -18,6 +18,7 @@ public static class DependencyInjection
         this IServiceCollection services, Func<IServiceProvider, EncryptionOptions> encryption)
     {
         services.AddSingleton(provider => new CredentialCipher(() => encryption(provider)));
+        services.AddSingleton<ResealTrouble>();
         services.AddScoped<ICredentialStore, EfCredentialStore>();
 
         // The module's schema. Nothing connects here: the context's options are built when a request

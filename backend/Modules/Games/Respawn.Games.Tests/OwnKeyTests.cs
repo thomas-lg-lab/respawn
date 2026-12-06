@@ -206,9 +206,103 @@ public sealed class OwnKeyTests
             File.Delete(file);
             File.Delete(previous);
         }
+    }
 
-        static (string?, bool) Outcome(JsonElement run) =>
-            (run.GetProperty("outcome").GetString(), run.GetProperty("own_key").GetBoolean());
+    [Fact]
+    public async Task While_the_key_changes_the_schedule_seals_again_every_key_and_says_when_the_previous_one_can_go()
+    {
+        var (steam, clock) = (new FakeSteam(), new TestClock());
+        var file = Path.Combine(Path.GetTempPath(), $"respawn-encryption-key-{Guid.NewGuid():N}");
+        var previous = file + "-previous";
+        await File.WriteAllTextAsync(file, Encryption, TestContext.Current.CancellationToken);
+        try
+        {
+            await using var app = await StartAsync(steam, new()
+            {
+                ["RESPAWN_ENCRYPTION_KEY"] = null,
+                ["RESPAWN_ENCRYPTION_KEY_FILE"] = file,
+                ["RESPAWN_ENCRYPTION_KEY_PREVIOUS_FILE"] = previous,
+            }, clock);
+            using var browser = app.Browser();
+            var account = await LinkAsync(app, browser);
+            await SetKeyAsync(browser, account);
+
+            // No previous key: the schedule reads nothing and says nothing.
+            Assert.Equal(1, await TurnAsync<EncryptionKeyScheduler>(app));
+            Assert.Equal(0, app.Logs.Count("encryption key:"));
+
+            // A previous key that is not one is said once, while it lasts.
+            await File.WriteAllTextAsync(previous, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", TestContext.Current.CancellationToken);
+            await TurnAsync<EncryptionKeyScheduler>(app);
+            await TurnAsync<EncryptionKeyScheduler>(app);
+            Assert.Equal(1, app.Logs.Count("previous encryption key is not random"));
+
+            // The key changes: the account is sealed again without being synced, and the log says, once,
+            // that the previous key can go.
+            await File.WriteAllTextAsync(file, OtherEncryption, TestContext.Current.CancellationToken);
+            await File.WriteAllTextAsync(previous, Encryption, TestContext.Current.CancellationToken);
+            await TurnAsync<EncryptionKeyScheduler>(app);
+            await TurnAsync<EncryptionKeyScheduler>(app);
+            Assert.Equal(1, app.Logs.Count("1 sealed again with the current encryption key"));
+            Assert.Equal(1, app.Logs.Count("RESPAWN_ENCRYPTION_KEY_PREVIOUS (or its file) can be removed"));
+            Assert.Empty(steam.Requests);
+
+            File.Delete(previous);
+            Assert.Equal(("succeeded", true), Outcome(await SyncNowAsync(browser, account)));
+            Assert.Equal([OwnKey], steam.Requests.Select(request => request.Key));
+            Assert.DoesNotContain(OwnKey, app.Logs.Text, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            File.Delete(file);
+            File.Delete(previous);
+        }
+    }
+
+    [Fact]
+    public async Task A_key_given_between_its_read_and_its_sealing_again_is_never_overwritten()
+    {
+        const string NewKey = "0123456789ABCDEF0123456789ABCDEF";
+        var steam = new FakeSteam();
+        var file = Path.Combine(Path.GetTempPath(), $"respawn-encryption-key-{Guid.NewGuid():N}");
+        var previous = file + "-previous";
+        await File.WriteAllTextAsync(file, Encryption, TestContext.Current.CancellationToken);
+        try
+        {
+            await using var app = await StartAsync(steam, new()
+            {
+                ["RESPAWN_ENCRYPTION_KEY"] = null,
+                ["RESPAWN_ENCRYPTION_KEY_FILE"] = file,
+                ["RESPAWN_ENCRYPTION_KEY_PREVIOUS_FILE"] = previous,
+            });
+            using var browser = app.Browser();
+            var account = await LinkAsync(app, browser);
+            await SetKeyAsync(browser, account);
+            await File.WriteAllTextAsync(file, OtherEncryption, TestContext.Current.CancellationToken);
+            await File.WriteAllTextAsync(previous, Encryption, TestContext.Current.CancellationToken);
+
+            // A read opens the old key with the previous encryption key...
+            await using var scope = app.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
+            var kept = (await db.LinkedAccounts.AsNoTracking().SingleAsync(TestContext.Current.CancellationToken)).Credential!;
+            var opened = scope.ServiceProvider.GetRequiredService<CredentialCipher>().Open(account, kept);
+            var sealedAgain = Assert.IsType<byte[]>(opened.SealedAgain);
+
+            // ...the owner gives another one meanwhile...
+            Assert.Equal(HttpStatusCode.NoContent, await browser.PutAsJsonAsync($"/api/v1/linked-accounts/{account}/key", new { key = NewKey }, cancellationToken: TestContext.Current.CancellationToken).StatusAsync());
+
+            // ...and the read's sealing again does not put the old one back.
+            var store = Assert.IsType<EfCredentialStore>(scope.ServiceProvider.GetRequiredService<ICredentialStore>());
+            Assert.False(await store.KeepSealedAgainAsync(account, kept, sealedAgain, TestContext.Current.CancellationToken));
+            Assert.Equal(NewKey, await store.FindAsync(account, TestContext.Current.CancellationToken));
+            Assert.Equal(("succeeded", true), Outcome(await SyncNowAsync(browser, account)));
+            Assert.Equal([NewKey], steam.Requests.Select(request => request.Key));
+        }
+        finally
+        {
+            File.Delete(file);
+            File.Delete(previous);
+        }
     }
 
     [Fact]
@@ -355,23 +449,23 @@ public sealed class OwnKeyTests
     [Fact]
     public void A_sealed_key_opens_only_for_its_account_and_with_its_encryption_key()
     {
-        var encryption = new EncryptionOptions { Key = Encryption, KeyFile = "" };
+        var encryption = new EncryptionOptions { Key = Encryption, KeyFile = "", PreviousKeyFile = "" };
         var cipher = new CredentialCipher(() => encryption);
         var (one, two) = (Guid.CreateVersion7(), Guid.CreateVersion7());
 
         var kept = cipher.Seal(one, OwnKey);
 
-        Assert.Equal((OwnKey, false), cipher.Open(one, kept));
+        Assert.Equal(new Opened(OwnKey, null), cipher.Open(one, kept));
         // A new nonce each time: the same key sealed twice is never the same bytes.
         Assert.NotEqual(kept, cipher.Seal(one, OwnKey));
         Assert.Throws<CredentialException>(() => cipher.Open(two, kept));
-        var other = new CredentialCipher(() => new EncryptionOptions { Key = OtherEncryption, KeyFile = "" });
+        var other = new CredentialCipher(() => new EncryptionOptions { Key = OtherEncryption, KeyFile = "", PreviousKeyFile = "" });
         Assert.Throws<CredentialException>(() => other.Open(one, kept));
         var tampered = kept.ToArray();
         tampered[^1] ^= 1;
         Assert.Throws<CredentialException>(() => cipher.Open(one, tampered));
         Assert.Throws<CredentialException>(() => cipher.Open(one, [2, .. kept[1..]]));
-        Assert.Throws<CredentialException>(() => new CredentialCipher(() => new EncryptionOptions { Key = "c2hvcnQ=", KeyFile = "" }).Seal(one, OwnKey));
+        Assert.Throws<CredentialException>(() => new CredentialCipher(() => new EncryptionOptions { Key = "c2hvcnQ=", KeyFile = "", PreviousKeyFile = "" }).Seal(one, OwnKey));
     }
 
     [Fact]
@@ -387,12 +481,14 @@ public sealed class OwnKeyTests
             PreviousKey = Encryption,
             PreviousKeyFile = "",
         });
-        Assert.Equal((OwnKey, true), rotating.Open(one, kept));
+        var opened = rotating.Open(one, kept);
+        Assert.Equal(OwnKey, opened.Credential);
         Assert.Throws<CredentialException>(() => rotating.Open(two, kept));
 
-        // Sealed again, the current key opens it alone.
-        var again = rotating.Seal(one, OwnKey);
-        Assert.Equal((OwnKey, false), rotating.Open(one, again));
+        // Sealed again as it was opened, with the current key: that key opens it alone.
+        var current = new CredentialCipher(() => new EncryptionOptions { Key = OtherEncryption, KeyFile = "", PreviousKeyFile = "" });
+        Assert.Equal(new Opened(OwnKey, null), current.Open(one, Assert.IsType<byte[]>(opened.SealedAgain)));
+        Assert.Equal(new Opened(OwnKey, null), rotating.Open(one, opened.SealedAgain));
 
         // A previous key that is not the one it was sealed with opens nothing, and a placeholder is refused.
         var wrong = new CredentialCipher(() => new EncryptionOptions
@@ -410,7 +506,16 @@ public sealed class OwnKeyTests
             PreviousKey = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
             PreviousKeyFile = "",
         });
-        Assert.Contains("previous encryption key is not random", Assert.Throws<CredentialException>(() => placeholder.Open(one, kept)).Message, StringComparison.Ordinal);
+        // Said with what it hides: the current key does not open it either.
+        Assert.Equal(
+            "the instance's encryption key is not the one it was kept with, and what the instance was given as its previous encryption key is not random: make one with openssl rand -base64 32",
+            Assert.Throws<CredentialException>(() => placeholder.Open(one, kept)).Message);
+        Assert.Throws<CredentialException>(() => placeholder.HasPrevious());
+
+        // With no previous key, nothing is checked: an instance without any encryption key is fine too.
+        Assert.False(current.HasPrevious());
+        Assert.False(new CredentialCipher(() => new EncryptionOptions { KeyFile = "", PreviousKeyFile = "" }).HasPrevious());
+        Assert.True(rotating.HasPrevious());
     }
 
     [Theory]
@@ -419,7 +524,7 @@ public sealed class OwnKeyTests
     [InlineData("Y2hhbmdlbWVjaGFuZ2VtZWNoYW5nZW1lY2hhbmdlbWU=")] // "changeme" 4 times
     public void A_placeholder_is_not_taken_as_an_encryption_key(string placeholder)
     {
-        var error = Assert.Throws<CredentialException>(() => new EncryptionOptions { Key = placeholder, KeyFile = "" }.Resolve());
+        var error = Assert.Throws<CredentialException>(() => new EncryptionOptions { Key = placeholder, KeyFile = "", PreviousKeyFile = "" }.Resolve());
         Assert.Contains("not random", error.Message, StringComparison.Ordinal);
         Assert.DoesNotContain(placeholder, error.Message, StringComparison.Ordinal);
     }
@@ -455,6 +560,9 @@ public sealed class OwnKeyTests
 
     private static async Task<bool> HasOwnKeyAsync(HttpClient browser) =>
         (await browser.GetAsync("/api/v1/linked-accounts").JsonAsync()).GetProperty("accounts")[0].GetProperty("has_own_key").GetBoolean();
+
+    private static (string?, bool) Outcome(JsonElement run) =>
+        (run.GetProperty("outcome").GetString(), run.GetProperty("own_key").GetBoolean());
 
     private static async Task<JsonElement> SyncNowAsync(HttpClient browser, Guid account)
     {
