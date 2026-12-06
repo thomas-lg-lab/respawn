@@ -7,7 +7,9 @@
 #                                    `docker compose exec` (CONTRIBUTING.md)
 services:
   db:
-    image: pgvector/pgvector:pg18@sha256:38681dc6eaf55308e2a4c6de392d131652dcfac70e1263e35cd9b5ea3fe39782
+    # The stock image, as the README asks of a self-hosted database; on Debian bookworm, whose collations
+    # the databases already made by this file were made with.
+    image: postgres:18-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
     environment:
       POSTGRES_USER: respawn
       POSTGRES_PASSWORD: respawn
