@@ -248,7 +248,8 @@ public sealed class PlaytimeGainRow
     /// <summary>The reading's linked account, kept here for the history to read a range of days by it.</summary>
     public Guid LinkedAccountId { get; set; }
 
-    /// <summary>The day the gain counts for (UTC): the day the game was last played, when the reading says
+    /// <summary>The day the gain counts for, in its owner's time zone (<see cref="OwnerTimeZoneRow"/>, UTC
+    /// while they have none): the day the game was last played, when the reading says
     /// so and that moment lies after the reading before and not after its own; otherwise the reading's
     /// day.</summary>
     public DateOnly Day { get; set; }
@@ -381,6 +382,18 @@ public sealed class ImageRow
 
     /// <summary>When its source was last asked for it.</summary>
     public DateTimeOffset CheckedAt { get; set; }
+}
+
+/// <summary>The time zone an owner's days are counted in (<see cref="PlaytimeGainRow.Day"/>, the years):
+/// theirs alone; UTC for an owner who has none.</summary>
+public sealed class OwnerTimeZoneRow
+{
+    public Guid OwnerId { get; set; }
+
+    /// <summary>Its name in the IANA database, as PostgreSQL and .NET both know it.</summary>
+    public string TimeZone { get; set; } = "";
+
+    public DateTimeOffset SetAt { get; set; }
 }
 
 /// <summary>The cover an owner chose for a game, by its source: theirs alone, every other account

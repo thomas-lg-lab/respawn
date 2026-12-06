@@ -19,6 +19,8 @@ import { isMissing } from '@app/games/game-traits';
 export class LibraryNotice {
   readonly game = input.required<Game>();
   readonly language = input.required<string>();
+  /** The account's time zone, which the notices' days are written in. */
+  readonly zone = input.required<string>();
   /** It was taken out from this page a moment ago: putting it back undoes that. */
   readonly justTakenOut = input(false);
   /** An answer is awaited: nothing is asked twice. */
@@ -31,7 +33,10 @@ export class LibraryNotice {
     const game = this.game();
     const language = this.language();
     if (game.removed?.back_since) {
-      return { kind: 'back' as const, since: formatDate(game.removed.back_since, language) };
+      return {
+        kind: 'back' as const,
+        since: formatDate(game.removed.back_since, language, this.zone()),
+      };
     }
     if (game.removed) return { kind: 'removed' as const };
     if (isMissing(game)) {
@@ -40,7 +45,10 @@ export class LibraryNotice {
         .map((entry) => entry.missing_since ?? '')
         .sort()
         .at(-1);
-      return { kind: 'missing' as const, since: since ? formatDate(since, language) : null };
+      return {
+        kind: 'missing' as const,
+        since: since ? formatDate(since, language, this.zone()) : null,
+      };
     }
     return null;
   });

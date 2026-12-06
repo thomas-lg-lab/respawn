@@ -28,13 +28,15 @@ import type { PlayedDay } from '../history-blocks';
 })
 export class Activity {
   readonly days = input.required<readonly PlayedDay[]>();
-  /** When the history starts: the first sync, said in UTC. `null` while no reading listed a game. */
+  /** When the history starts: the moment of the first sync. `null` while no reading listed a game. */
   readonly since = input.required<string | null>();
   readonly language = input.required<string>();
+  /** The account's time zone, which the day reading began is written in. */
+  readonly zone = input.required<string>();
 
   protected readonly sinceDate = computed(() => {
     const since = this.since();
-    return since === null ? null : formatDate(since, this.language());
+    return since === null ? null : formatDate(since, this.language(), this.zone());
   });
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);

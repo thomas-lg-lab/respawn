@@ -73,6 +73,12 @@ export type HistoryDay = Schemas['HistoryDayResponse'];
  */
 export type LibraryYears = Schemas['LibraryYearsResponse'];
 
+/**
+ * The time zone the account's days, months and years are counted in
+ * (`GET /api/v1/library/time-zone`): its IANA name, or null while it has none and they are UTC's.
+ */
+export type TimeZone = Schemas['TimeZoneResponse'];
+
 /** A year of it: its time, where it was counted from, and the days it covers. */
 export type LibraryYear = Schemas['YearResponse'];
 

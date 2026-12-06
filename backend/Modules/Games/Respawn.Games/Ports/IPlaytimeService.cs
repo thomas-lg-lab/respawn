@@ -7,7 +7,7 @@ namespace Respawn.Games.Ports;
 /// reading is counted from the reviews of the accounts that have one.</summary>
 public interface IPlaytimeService
 {
-    /// <summary>What an owner played per calendar year (UTC), the earliest first, each year saying
+    /// <summary>What an owner played per calendar year of their time zone, the earliest first, each year saying
     /// where it is counted from and the days it covers. Empty while nothing was read.</summary>
     Task<IReadOnlyList<PlayedYear>> GetYearsAsync(Guid ownerId, CancellationToken ct);
 
@@ -23,4 +23,14 @@ public interface IPlaytimeService
     /// counted as the month's year is. A month nothing counts (before the first reading in a year with
     /// no review, or still to come) is answered with no source and no game.</summary>
     Task<LibraryMonth> GetMonthAsync(Guid ownerId, DateOnly month, CancellationToken ct);
+
+    /// <summary>The time zone an owner's days, months and years are counted in, by its IANA name; null while
+    /// they have none, and those are UTC's.</summary>
+    Task<string?> GetTimeZoneAsync(Guid ownerId, CancellationToken ct);
+
+    /// <summary>Counts an owner's days, months and years in this time zone from now on, and the days of what
+    /// they played until now again by it. Setting the zone they have changes nothing.</summary>
+    /// <exception cref="GamesException"><see cref="GamesError.UnknownTimeZone"/>: not an IANA name both the
+    /// database and the runtime know.</exception>
+    Task<string> SetTimeZoneAsync(Guid ownerId, string timeZone, CancellationToken ct);
 }

@@ -11,7 +11,7 @@ import { injectMutation, injectQuery } from '@tanstack/angular-query';
 import { failureKey } from '@app/errors/failure-message';
 import {
   formatCount,
-  formatDate,
+  formatDateOfDay,
   formatMonthOf,
   formatMonthOfMoment,
   formatShare,
@@ -22,6 +22,7 @@ import { gameTags } from '@app/games/game-list';
 import { igdbPage } from '@app/games/game-traits';
 import { ORIGINS, type Origin, gamePageOrigin } from '@app/games/game-page';
 import { LanguageSetting } from '@app/i18n/language';
+import { injectAccountZone } from '@app/format/account-zone';
 import { ScreenTitle } from '@app/layout/screen-title';
 import { GameAbout } from './components/game-about';
 import { GameDurations } from './components/game-durations';
@@ -30,7 +31,7 @@ import { GameSimilar } from './components/game-similar';
 import { LibraryNotice } from './components/library-notice';
 import { MonthCalendar, monthName } from './components/month-calendar';
 import { MonthDetail } from './components/month-detail';
-import { type MonthKey, calendar, monthDetail, secondsIn } from './game-view';
+import { type MonthKey, calendar, monthDetail, secondsIn, yearAt } from './game-view';
 
 /**
  * The page of one game, as its owner sees it: where it stands, its figures, what was played of
@@ -65,6 +66,7 @@ export class Game {
   private readonly location = inject(Location);
   private readonly router = inject(Router);
   private readonly language = inject(LanguageSetting);
+  protected readonly zone = injectAccountZone();
 
   protected readonly failureKey = failureKey;
   protected readonly igdbPage = igdbPage;
@@ -157,7 +159,7 @@ export class Game {
     // not be told from one nothing counted.
     const years = this.years.data();
     if (!game || !months || !years) return null;
-    return calendar(months.months, years.years, game.playtime_seconds, this.now());
+    return calendar(months.months, years.years, game.playtime_seconds, this.now(), this.zone());
   });
 
   /** The month pressed; the last month played until one is, and again on another game. */
@@ -198,7 +200,8 @@ export class Game {
     const share = (part: number, whole: number | null | undefined) =>
       whole ? formatShare(part / whole, language) : null;
 
-    const year = new Date(this.now()).getUTCFullYear();
+    // This year in the account's time zone, as the library's years are counted.
+    const year = yearAt(this.now(), this.zone());
     const months = this.months.data()?.months;
     // The library's year says what of it was counted: nothing counted is not known, and a year
     // counted from a later day says from when.
@@ -230,7 +233,7 @@ export class Game {
           : null,
       yearSince:
         thisYear !== null && counted && !counted.whole
-          ? formatDate(counted.first_day, language)
+          ? formatDateOfDay(counted.first_day, language)
           : null,
       recent: time(recent),
       recentShare:
@@ -251,7 +254,8 @@ export class Game {
    */
   protected readonly quiet = computed(() => {
     const last = this.game.data()?.last_played_at;
-    return !!last && Date.parse(last) < Date.UTC(new Date(this.now()).getUTCFullYear(), 0, 1);
+    const zone = this.zone();
+    return !!last && yearAt(Date.parse(last), zone) < yearAt(this.now(), zone);
   });
 
   /** The month the game came out, in the reader's language; none while the database says none. */

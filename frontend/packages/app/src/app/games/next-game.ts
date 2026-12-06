@@ -67,15 +67,16 @@ export interface SetAsideView {
   readonly until: string;
 }
 
-/** The games set aside, as the records page draws them. */
+/** The games set aside, as the records page draws them, their days in the account's `zone`. */
 export function setAsideViews(
   games: readonly SetAsideGame[],
   language: string,
+  zone: string,
 ): readonly SetAsideView[] {
   return games.map((each) => ({
     id: each.game.game_id,
     name: each.game.name,
-    until: formatDate(each.until, language),
+    until: formatDate(each.until, language, zone),
   }));
 }
 

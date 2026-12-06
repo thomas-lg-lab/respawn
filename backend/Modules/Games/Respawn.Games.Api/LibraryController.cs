@@ -126,7 +126,7 @@ public sealed class LibraryController(ILibraryService library, IPlaytimeService 
     [EndpointDescription(
         "Playtime per day and per game since the library is read (tracking_since), over the same games as "
         + "the library. A day's time is the growth of the stores' totals between two readings in a row, dated "
-        + "by the later one, in UTC; what a game's total was at its first reading is not split over time and "
+        + "by the later one, in the account's time zone (library/time-zone, UTC while it has none); what a game's total was at its first reading is not split over time and "
         + "is not here. Days and games with nothing played are left out.")]
     [ProducesResponseType<LibraryHistoryResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
@@ -143,7 +143,7 @@ public sealed class LibraryController(ILibraryService library, IPlaytimeService 
     [Authorize]
     [EndpointSummary("What the signed-in account played, year by year")]
     [EndpointDescription(
-        "Playtime per calendar year (UTC), the earliest first. A year is counted from the store's own review "
+        "Playtime per calendar year of the account's time zone (library/time-zone, UTC while it has none), the earliest first. A year is counted from the store's own review "
         + "(source review: Steam's Year in Review, every month of it, from 2022 on) when every linked account has "
         + "one, and otherwise from the daily readings (source readings: the growth of the totals, from the "
         + "first reading on). A year before the first reading is counted from the reviews of the accounts that "
@@ -167,10 +167,39 @@ public sealed class LibraryController(ILibraryService library, IPlaytimeService 
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status422UnprocessableEntity)]
     public async Task<LibraryMonthResponse> Month(
-        [RegularExpression(Months.Pattern), Description("The month, as YYYY-MM, in UTC.")]
+        [RegularExpression(Months.Pattern), Description("The month, as YYYY-MM, in the account's time zone.")]
         string month,
         CancellationToken ct) =>
         LibraryMonthResponse.From(await playtime.GetMonthAsync(Caller.Id(User), Months.Parse(month), ct));
+
+    [HttpGet("library/time-zone")]
+    [Authorize]
+    [EndpointSummary("The time zone the signed-in account's days are counted in")]
+    [EndpointDescription(
+        "By its IANA name (Europe/Paris), or null while the account has none: its days, months and years are "
+        + "then UTC's. The day each gain of the history counts for, the months and the years follow it.")]
+    [ProducesResponseType<TimeZoneResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
+    public async Task<TimeZoneResponse> TimeZone(CancellationToken ct) =>
+        new(await playtime.GetTimeZoneAsync(Caller.Id(User), ct));
+
+    [HttpPut("library/time-zone")]
+    [Authorize]
+    [Produces("application/json")]
+    [EndpointSummary("Count the signed-in account's days in a time zone")]
+    [EndpointDescription(
+        "From now on, and for what was played until now: the day of every gain of the account's linked "
+        + "accounts is worked out again by it (a few seconds for years of readings), so a session that ended "
+        + "after midnight in that zone counts for the next day, month and year. Setting the zone it has changes "
+        + "nothing. 400 unknown_time_zone for a name that is not an IANA time zone the instance knows (an offset "
+        + "written as a name, UTC+3, is not one).")]
+    [ProducesResponseType<TimeZoneResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<TimeZoneResponse> SetTimeZone(TimeZoneRequest request, CancellationToken ct) =>
+        new(await playtime.SetTimeZoneAsync(Caller.Id(User), request.TimeZone, ct));
 
     [HttpDelete("library/games/{id:guid}")]
     [Authorize]

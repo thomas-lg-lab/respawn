@@ -63,6 +63,7 @@ public static class GamesApi
         GamesError.StillListed => Error(409, "still_listed", "This game is still listed by its store."),
         GamesError.NotRemoved => Error(404, "not_removed", "This game was not taken out of the library."),
         GamesError.NotBack => Error(409, "not_back", "No store lists this game again."),
+        GamesError.UnknownTimeZone => Error(400, "unknown_time_zone", "This is not a time zone this instance knows."),
         _ => throw new ArgumentOutOfRangeException(nameof(error), error, null),
     };
 }

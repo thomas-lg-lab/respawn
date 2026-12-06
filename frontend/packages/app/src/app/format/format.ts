@@ -160,9 +160,17 @@ export function agoInSentence(moment: string, now: number, language: string): st
   return text.charAt(0).toLocaleLowerCase(language) + text.slice(1);
 }
 
-const utcDates = perLanguage(
-  (language) => new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: 'UTC' }),
-);
+const zonedDates = new Map<string, Intl.DateTimeFormat>();
+
+function datesIn(language: string, zone: string): Intl.DateTimeFormat {
+  const key = `${language} ${zone}`;
+  let formatter = zonedDates.get(key);
+  if (formatter === undefined) {
+    formatter = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: zone });
+    zonedDates.set(key, formatter);
+  }
+  return formatter;
+}
 const utcDays = perLanguage(
   (language) =>
     new Intl.DateTimeFormat(language, {
@@ -174,12 +182,18 @@ const utcDays = perLanguage(
 );
 
 /**
- * The day of a moment, in UTC: "Nov 18, 2026". It is written beside days and years the API
- * counts in UTC (the history), and names the same ones: the reader's time zone would put a
- * first sync late on 31 December in the year after the one its column is drawn in.
+ * The day of a moment, in the account's time zone (`zone`, UTC while it has none): "Nov 18,
+ * 2026". It is written beside the days and years the API counts in that zone (the history),
+ * and names the same ones: the reader's own clock could put a first sync late on 31 December
+ * in the year after the one its column is drawn in.
  */
-export function formatDate(moment: string, language: string): string {
-  return utcDates(language).format(new Date(moment));
+export function formatDate(moment: string, language: string, zone: string): string {
+  return datesIn(language, zone).format(new Date(moment));
+}
+
+/** A day the API gave as `YYYY-MM-DD`, as {@link formatDate} writes one: "Nov 18, 2026". */
+export function formatDateOfDay(day: string, language: string): string {
+  return datesIn(language, 'UTC').format(new Date(`${day}T00:00:00Z`));
 }
 
 const utcMonths = perLanguage(

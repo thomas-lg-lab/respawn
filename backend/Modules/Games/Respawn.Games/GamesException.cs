@@ -51,6 +51,9 @@ public enum GamesError
 
     /// <summary>No store lists again what the owner took out of the game: there is no notice to dismiss.</summary>
     NotBack,
+
+    /// <summary>The name given is not a time zone of the IANA database that the instance knows.</summary>
+    UnknownTimeZone,
 }
 
 public sealed class GamesException(GamesError error) : Exception(error.ToString())

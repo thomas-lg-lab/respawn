@@ -9,8 +9,57 @@ public sealed class PlaytimeService(
     ICatalogue catalogue,
     ILibraryStore library,
     IYearReviewStore reviews,
+    IUnitOfWork work,
     TimeProvider clock) : IPlaytimeService
 {
+    public Task<string?> GetTimeZoneAsync(Guid ownerId, CancellationToken ct) => library.FindTimeZoneAsync(ownerId, ct);
+
+    public async Task<string> SetTimeZoneAsync(Guid ownerId, string timeZone, CancellationToken ct)
+    {
+        // The runtime counts the years' last day by it, and the database every gain's day: both must know it.
+        if (!TimeZoneInfo.TryFindSystemTimeZoneById(timeZone, out _))
+        {
+            throw new GamesException(GamesError.UnknownTimeZone);
+        }
+
+        await work.RunAsync(
+            async () =>
+            {
+                if (!await library.KnowsTimeZoneAsync(timeZone, ct))
+                {
+                    throw new GamesException(GamesError.UnknownTimeZone);
+                }
+
+                // The same zone again, or UTC while none was set, leaves every day where it is: kept without
+                // writing them again, which holds the catalogue's lock for seconds on a large library.
+                var before = await library.FindTimeZoneAsync(ownerId, ct);
+                if (before == timeZone)
+                {
+                    return true;
+                }
+
+                await library.SetTimeZoneAsync(ownerId, timeZone, clock.GetUtcNow(), rewrite: (before ?? Utc) != timeZone, ct);
+                return true;
+            },
+            ct);
+        return timeZone;
+    }
+
+    /// <summary>The name of the zone days are counted in while an owner has none.</summary>
+    private const string Utc = "UTC";
+
+    /// <summary>The owner's time zone, UTC while they have none. A zone set is one the runtime knew; should
+    /// it no longer know it (its time zone data older than the database's), the years' bounds are UTC's
+    /// while the database still dates each gain in the zone: the app's image and the database must carry
+    /// time zone data of the same age.</summary>
+    private async Task<TimeZoneInfo> ZoneAsync(Guid ownerId, CancellationToken ct) =>
+        await library.FindTimeZoneAsync(ownerId, ct) is { } name && TimeZoneInfo.TryFindSystemTimeZoneById(name, out var zone)
+            ? zone
+            : TimeZoneInfo.Utc;
+
+    private static DateOnly DayIn(DateTimeOffset moment, TimeZoneInfo zone) =>
+        DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(moment, zone).DateTime);
+
     public async Task<IReadOnlyList<PlayedYear>> GetYearsAsync(Guid ownerId, CancellationToken ct)
     {
         var cover = await CoverAsync(ownerId, ct);
@@ -106,7 +155,8 @@ public sealed class PlaytimeService(
             return [];
         }
 
-        DateOnly? firstReading = await library.FindFirstSeenAsync(ownerId, ct) is { } seen ? DateOnly.FromDateTime(seen.UtcDateTime) : null;
+        var zone = await ZoneAsync(ownerId, ct);
+        DateOnly? firstReading = await library.FindFirstSeenAsync(ownerId, ct) is { } seen ? DayIn(seen, zone) : null;
         var kept = (await reviews.ListOwnerYearsAsync(ownerId, ct)).ToLookup(pair => pair.Year, pair => pair.LinkedAccountId);
         var years = kept
             .Where(year => firstReading is not { } reached || year.Key < reached.Year || accounts.All(account => year.Contains(account.Id)))
@@ -116,7 +166,7 @@ public sealed class PlaytimeService(
 
         if (firstReading is { } since)
         {
-            var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+            var today = DayIn(clock.GetUtcNow(), zone);
             for (var year = since.Year; year <= today.Year; year++)
             {
                 if (years.ContainsKey(year))

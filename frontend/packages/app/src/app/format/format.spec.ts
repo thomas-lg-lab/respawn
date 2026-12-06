@@ -3,6 +3,7 @@ import {
   formatAgo,
   formatCount,
   formatDate,
+  formatDateOfDay,
   formatDay,
   formatMoment,
   ordinalForm,
@@ -74,12 +75,14 @@ describe('format', () => {
     expect(ago(400, 'fr')).toBe('il y a 1 an');
   });
 
-  it('writes the day of a moment', () => {
-    expect(formatDate('2026-11-18T10:05:00Z', 'en')).toBe('Nov 18, 2026');
-    expect(formatDate('2026-11-18T10:05:00Z', 'fr')).toBe('18 nov. 2026');
-    // In UTC, as the years of the history are: the last evening of a year stays in it.
-    expect(formatDate('2026-12-31T23:30:00Z', 'en')).toBe('Dec 31, 2026');
-    expect(formatDate('2027-01-01T00:30:00Z', 'en')).toBe('Jan 1, 2027');
+  it("writes the day of a moment in the account's time zone, and a day as it is", () => {
+    expect(formatDate('2026-11-18T10:05:00Z', 'en', 'UTC')).toBe('Nov 18, 2026');
+    expect(formatDate('2026-11-18T10:05:00Z', 'fr', 'UTC')).toBe('18 nov. 2026');
+    // In the zone the years of the history are counted in, whatever the reader's.
+    expect(formatDate('2026-12-31T23:30:00Z', 'en', 'UTC')).toBe('Dec 31, 2026');
+    expect(formatDate('2026-12-31T23:30:00Z', 'en', 'Europe/Paris')).toBe('Jan 1, 2027');
+    expect(formatDate('2027-01-01T00:30:00Z', 'en', 'America/New_York')).toBe('Dec 31, 2026');
+    expect(formatDateOfDay('2027-01-01', 'en')).toBe('Jan 1, 2027');
   });
 
   it('writes a day the API gave with its weekday, as it is in UTC', () => {

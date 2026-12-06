@@ -911,6 +911,13 @@ public sealed class LibraryTests
     {
         public Task<int> CountAwaitingDetailsAsync(Guid ownerId, CancellationToken ct) => Task.FromResult(0);
 
+        public Task<string?> FindTimeZoneAsync(Guid ownerId, CancellationToken ct) => Task.FromResult<string?>(null);
+
+        public Task<bool> KnowsTimeZoneAsync(string timeZone, CancellationToken ct) => Task.FromResult(true);
+
+        public Task SetTimeZoneAsync(Guid ownerId, string timeZone, DateTimeOffset at, bool rewrite, CancellationToken ct) =>
+            throw new InvalidOperationException("the library cannot be written");
+
         public Task<IReadOnlyDictionary<Guid, Ownership>> FindOwnershipsAsync(Guid linkedAccountId, CancellationToken ct) =>
             Task.FromResult<IReadOnlyDictionary<Guid, Ownership>>(new Dictionary<Guid, Ownership>());
 
