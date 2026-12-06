@@ -167,7 +167,8 @@ public sealed record NextGamesPage(int Total, int SetAside, IReadOnlyList<NextGa
 /// (<see cref="GameDataStrength"/>); each feature weighed by how rare it is in the library (the logarithm of the
 /// games over the games that have it), so a tag every game has says little. The taste is the sum of the played
 /// games, each made of length one and weighed by its affinity (<see cref="Affinity"/>). A candidate's score is
-/// the cosine between it and the taste. Measured on a library of 1,309 games (R.0, 2 December 2026): both
+/// the cosine between it and the taste without its own part: a game played, paused since, shapes the taste for
+/// the others but never proposes itself. Measured on a library of 1,309 games (R.0, 2 December 2026): both
 /// sources with the rarity give a top that holds; one source alone, or no rarity, does not.
 /// </summary>
 public static class NextGames
@@ -188,6 +189,9 @@ public static class NextGames
     /// <summary>How many of the first proposals each lead with another feature (their reason's first): the
     /// first proposals are spread over the sides of the taste, then the score alone orders the rest.</summary>
     public const int Spread = 6;
+
+    /// <summary>What is left of a taste once a game's own part is taken out, below which it is rounding.</summary>
+    private const double Rounding = 1e-9;
 
     /// <summary>The features a reason gives.</summary>
     public const int ReasonFeatures = 3;
@@ -297,7 +301,7 @@ public static class NextGames
         var liked = affinities.Where(game => game.Value > LikeAffinity && vectors.ContainsKey(game.Key)).Select(game => game.Key).ToList();
 
         return new NextGamesRanking(
-            SpreadOut(Scored(games, vectors, lengths, taste, setAside)),
+            SpreadOut(Scored(games, vectors, lengths, affinities, taste, setAside)),
             vectors,
             lengths,
             affinities,
@@ -368,16 +372,17 @@ public static class NextGames
         return Length(taste) == 0 ? [] : taste;
     }
 
-    /// <summary>The candidates scored against the taste, the best first, each with the feature its reason
-    /// leads with. A game the taste shares nothing with is left out.</summary>
+    /// <summary>The candidates scored against the taste, each without its own part, the best first, each with
+    /// the feature its reason leads with. A game the rest of the taste shares nothing with is left out.</summary>
     private static List<(RankedGame Next, TasteFeature Lead)> Scored(
         IReadOnlyList<OwnedGame> games,
         IReadOnlyDictionary<Guid, Dictionary<TasteFeature, double>> vectors,
         IReadOnlyDictionary<Guid, double> lengths,
+        IReadOnlyDictionary<Guid, double> affinities,
         IReadOnlyDictionary<TasteFeature, double> taste,
         IReadOnlySet<Guid> setAside)
     {
-        var tasteLength = Length(taste);
+        var tasteSquare = taste.Values.Sum(value => value * value);
         var scored = new List<(RankedGame Next, TasteFeature Lead)>();
         foreach (var game in games)
         {
@@ -386,8 +391,31 @@ public static class NextGames
                 continue;
             }
 
+            // The taste without what this game put in it (Taste: affinity times the game made of length one),
+            // worked out on its own features alone: the others are the taste's as they are. What is left of a
+            // feature only this game gave is rounding, and counts as nothing.
+            var length = lengths[game.GameId];
+            var own = affinities.GetValueOrDefault(game.GameId) / length;
+            double Rest(KeyValuePair<TasteFeature, double> feature)
+            {
+                var whole = taste.GetValueOrDefault(feature.Key);
+                var rest = whole - (own * feature.Value);
+                return Math.Abs(rest) <= Rounding * Math.Abs(whole) ? 0 : rest;
+            }
+
+            var restSquare = tasteSquare + vector.Sum(feature =>
+            {
+                var whole = taste.GetValueOrDefault(feature.Key);
+                var rest = Rest(feature);
+                return (rest * rest) - (whole * whole);
+            });
+            if (restSquare <= Rounding * tasteSquare)
+            {
+                continue;
+            }
+
             var shares = vector
-                .Select(feature => (feature.Key, Part: feature.Value * taste.GetValueOrDefault(feature.Key)))
+                .Select(feature => (feature.Key, Part: feature.Value * Rest(feature)))
                 .Where(feature => feature.Part > 0)
                 .OrderByDescending(feature => feature.Part)
                 .ThenBy(feature => feature.Key.Key, StringComparer.Ordinal)
@@ -397,7 +425,7 @@ public static class NextGames
                 continue;
             }
 
-            var score = vector.Sum(feature => feature.Value * taste.GetValueOrDefault(feature.Key)) / (lengths[game.GameId] * tasteLength);
+            var score = vector.Sum(feature => feature.Value * Rest(feature)) / (length * Math.Sqrt(restSquare));
             score = kind switch
             {
                 NextGameKind.ToPlay => score + ToPlayBonus,

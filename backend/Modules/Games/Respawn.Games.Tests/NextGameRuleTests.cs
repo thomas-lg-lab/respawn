@@ -190,6 +190,39 @@ public sealed class NextGameRuleTests
     }
 
     [Fact]
+    public void A_candidate_is_scored_against_the_taste_without_its_own_part_which_still_counts_for_the_others()
+    {
+        // Twenty hours of a paused game made of p: they put p in the taste. A new game made of p is proposed for
+        // it; the paused game itself is scored against the rest of the taste, a alone, and shares nothing with it.
+        var played = Game(TimeSpan.FromHours(10), name: "Played", standing: Hand(GameStatus.Finished));
+        var paused = Game(TimeSpan.FromHours(20), normally: 360_000, standing: Hand(GameStatus.Paused), name: "Paused");
+        var fresh = Game(name: "Fresh");
+        var ranking = NextGames.Rank(
+            [played, paused, fresh],
+            Tags((played, ["steam:a"]), (paused, ["steam:p"]), (fresh, ["steam:p"])),
+            NoNames,
+            NoneAside);
+
+        Assert.Equal(["Fresh"], ranking.Games.Select(game => game.Game.Name));
+        Assert.Equal(paused.GameId, Assert.Single(ranking.Reasoned(ranking.Games[0]).Reason.Like).GameId);
+
+        // Made of a as well, it is scored by a alone, the played game's: its own hours add nothing. Two games
+        // made of z keep a and p rare enough to weigh (a in 3 games of 5, p in 2).
+        var both = Game(TimeSpan.FromHours(20), normally: 360_000, standing: Hand(GameStatus.Paused), name: "Both");
+        var twin = Game(name: "Twin");
+        var (z1, z2) = (Game(name: "Z1"), Game(name: "Z2"));
+        ranking = NextGames.Rank(
+            [played, both, twin, z1, z2],
+            Tags((played, ["steam:a"]), (both, ["steam:a", "steam:p"]), (twin, ["steam:a", "steam:p"]), (z1, ["steam:z"]), (z2, ["steam:z"])),
+            NoNames,
+            NoneAside);
+        var scores = ranking.Games.ToDictionary(game => game.Game.Name!, game => game.Score);
+        var (a, p) = (Math.Log(5.0 / 3), Math.Log(5.0 / 2));
+        Assert.Equal(a / Math.Sqrt((a * a) + (p * p)) * NextGames.PausedFactor, scores["Both"], 9);
+        Assert.True(scores["Twin"] > scores["Both"]);
+    }
+
+    [Fact]
     public void The_first_proposals_each_lead_with_another_feature_before_the_score_orders_the_rest()
     {
         // The taste is mostly a, a little b: Alpha and Beta, made of a, score above Gamma, made of b.
