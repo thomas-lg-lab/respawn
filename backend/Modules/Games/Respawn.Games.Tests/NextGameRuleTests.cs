@@ -152,8 +152,9 @@ public sealed class NextGameRuleTests
     [Fact]
     public void A_paused_game_gives_way_to_a_new_one_and_one_set_to_play_gains_a_little()
     {
+        // Paused by hand and never played: it says nothing of the taste, which is the played game's alone.
         var played = Game(TimeSpan.FromHours(10), name: "Played", standing: Hand(GameStatus.Finished));
-        var paused = Game(TimeSpan.FromHours(2), 36_000, new GameStanding(new StatusSet(GameStatus.Paused, StatusOrigin.Play, Now), null), "Paused");
+        var paused = Game(normally: 36_000, standing: Hand(GameStatus.Paused), name: "Paused");
         var fresh = Game(name: "Fresh");
         var toPlay = Game(name: "To play", standing: Hand(GameStatus.ToPlay));
         var other = Game(name: "Other");
@@ -163,9 +164,46 @@ public sealed class NextGameRuleTests
             NoNames,
             NoneAside);
 
+        Assert.Equal(["To play", "Fresh", "Paused"], ranking.Games.Select(game => game.Game.Name));
         var scores = ranking.Games.ToDictionary(game => game.Game.Name!, game => game.Score);
         Assert.Equal(scores["Fresh"] * NextGames.PausedFactor, scores["Paused"], 12);
         Assert.Equal(scores["Fresh"] + NextGames.ToPlayBonus, scores["To play"], 12);
+    }
+
+    [Fact]
+    public void A_paused_game_under_zero_still_gives_way_to_a_new_one()
+    {
+        // The taste likes a (1.5) and dislikes b (-1); the candidates are made mostly of b, so they score under zero.
+        var liked = Game(name: "Liked", standing: Hand(GameStatus.Finished));
+        var dropped = Game(TimeSpan.FromHours(10), name: "Dropped", standing: Hand(GameStatus.Dropped));
+        var fresh = Game(name: "Fresh");
+        var paused = Game(normally: 36_000, standing: Hand(GameStatus.Paused), name: "Paused");
+        var tags = Tags((liked, ["steam:a"]), (dropped, ["steam:b"]));
+        tags[fresh.GameId] = [new WeightedStoreTag("steam:b", 100, 0), new WeightedStoreTag("steam:a", 50, 1)];
+        tags[paused.GameId] = tags[fresh.GameId];
+        var ranking = NextGames.Rank([liked, dropped, fresh, paused], tags, NoNames, NoneAside);
+
+        Assert.Equal(["Fresh", "Paused"], ranking.Games.Select(game => game.Game.Name));
+        var scores = ranking.Games.ToDictionary(game => game.Game.Name!, game => game.Score);
+        Assert.True(scores["Fresh"] < 0);
+        Assert.Equal(scores["Fresh"] / NextGames.PausedFactor, scores["Paused"], 12);
+    }
+
+    [Fact]
+    public void The_first_proposals_each_lead_with_another_feature_before_the_score_orders_the_rest()
+    {
+        // The taste is mostly a, a little b: Alpha and Beta, made of a, score above Gamma, made of b.
+        var played = Game(TimeSpan.FromHours(10), name: "Played", standing: Hand(GameStatus.Finished));
+        var alpha = Game(name: "Alpha");
+        var beta = Game(name: "Beta");
+        var gamma = Game(name: "Gamma");
+        var tags = Tags((alpha, ["steam:a"]), (beta, ["steam:a"]), (gamma, ["steam:b"]));
+        tags[played.GameId] = [new WeightedStoreTag("steam:a", 100, 0), new WeightedStoreTag("steam:b", 20, 1)];
+        var ranking = NextGames.Rank([played, alpha, beta, gamma], tags, NoNames, NoneAside);
+
+        // Beta leads with a, already Alpha's lead: Gamma, leading with b, takes its turn.
+        Assert.Equal(["Alpha", "Gamma", "Beta"], ranking.Games.Select(game => game.Game.Name));
+        Assert.True(ranking.Games[1].Score < ranking.Games[2].Score);
     }
 
     private static OwnedGame Game(TimeSpan? playtime = null, int? normally = null, GameStanding? standing = null, string? name = "A game")
