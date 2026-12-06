@@ -285,13 +285,15 @@ export class MaybeFinished {
    * system's undo takes the last answer back. Never while a field is written in, nor from what
    * stands outside the deck (the header's menu, its tabs), nor with another key held, so the
    * browser's shortcuts stay its own. The page never scrolls sideways, so left, right and undo
-   * also answer with nothing focused, or with the focus on the screen's `main`, where it is put
-   * when the screen is shown; up scrolls the page there, and answers only from the deck.
+   * answer from anywhere on the screen, with nothing focused, or with the focus on the screen's
+   * `main`, where it is put when the screen is shown. Up scrolls the page: it answers only from
+   * the answers' buttons, the deck's only focusable part.
    */
   protected key(event: KeyboardEvent): void {
     if (event.defaultPrevented || event.isComposing || writing(event.target)) return;
-    const onDeck = event.target instanceof Node && this.host.nativeElement.contains(event.target);
-    if (!onDeck && !this.onScreen(event.target)) return;
+    if (!this.onScreen(event.target)) return;
+    const answers = this.host.nativeElement.querySelector('[data-answers]');
+    const onDeck = event.target instanceof Node && !!answers?.contains(event.target);
     const held = APPLE ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
     if (held && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'z') {
       event.preventDefault();
@@ -305,13 +307,14 @@ export class MaybeFinished {
     if (!event.repeat) this.answer(answer);
   }
 
-  /** Whether a key was pressed with nothing focused, or on the screen's `main`. */
+  /** Whether a key was pressed on this screen, on its `main`, or with nothing focused. */
   private onScreen(target: EventTarget | null): boolean {
     return (
       !(target instanceof Element) ||
       target === this.document.body ||
       target === this.document.documentElement ||
-      target === this.host.nativeElement.closest('main')
+      target === this.host.nativeElement.closest('main') ||
+      this.host.nativeElement.contains(target)
     );
   }
 
