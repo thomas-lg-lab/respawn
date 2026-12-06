@@ -700,7 +700,7 @@
     },
     "empty": {
       "firstTitle": "Insérez une pièce",
-      "first": "Jouez quelques heures : respawn apprend vos goûts de ce que vous jouez, puis propose votre prochain jeu ici. Si vous avez déjà joué, les tags de vos jeux ne sont peut-être pas encore lus.",
+      "first": "Jouez quelques heures, à plusieurs jeux : respawn apprend vos goûts de ce que vous jouez, puis propose ici d'autres jeux de votre bibliothèque qui s'en approchent. Si vous avez déjà joué, les tags de vos jeux ne sont peut-être pas encore lus.",
       "asideTitle": "Plus rien à proposer",
       "aside": "Vous avez tout mis de côté pour l’instant. Ces jeux pourront être proposés à nouveau dans 30 jours, ou dès maintenant depuis la page des records.",
       "asideHere": "Vous avez tout mis de côté pour l’instant. Ces jeux pourront être proposés à nouveau dans 30 jours, ou dès maintenant ci-dessous.",

@@ -700,7 +700,7 @@
     },
     "empty": {
       "firstTitle": "Insert coin",
-      "first": "Play for a few hours: respawn learns your taste from what you play, then proposes your next game here. If you have played already, your games' tags may not be read yet.",
+      "first": "Play for a few hours, on a few games: respawn learns your taste from what you play, then proposes here other games of your library close to it. If you have played already, your games' tags may not be read yet.",
       "asideTitle": "Nothing left to propose",
       "aside": "You have set everything aside for now. These games may be proposed again in 30 days, or right away from the records page.",
       "asideHere": "You have set everything aside for now. These games may be proposed again in 30 days, or right away below.",

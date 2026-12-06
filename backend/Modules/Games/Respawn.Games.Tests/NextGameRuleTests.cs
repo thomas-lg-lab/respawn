@@ -190,6 +190,93 @@ public sealed class NextGameRuleTests
     }
 
     [Fact]
+    public void A_candidate_is_scored_against_the_taste_without_its_own_part_which_still_counts_for_the_others()
+    {
+        // Twenty hours of a paused game made of p: they put p in the taste. A new game made of p is proposed for
+        // it; the paused game itself is scored against the rest of the taste, a alone, and shares nothing with it.
+        var played = Game(TimeSpan.FromHours(10), name: "Played", standing: Hand(GameStatus.Finished));
+        var paused = Game(TimeSpan.FromHours(20), normally: 360_000, standing: Hand(GameStatus.Paused), name: "Paused");
+        var fresh = Game(name: "Fresh");
+        var ranking = NextGames.Rank(
+            [played, paused, fresh],
+            Tags((played, ["steam:a"]), (paused, ["steam:p"]), (fresh, ["steam:p"])),
+            NoNames,
+            NoneAside);
+
+        Assert.Equal(["Fresh"], ranking.Games.Select(game => game.Game.Name));
+        Assert.Equal(paused.GameId, Assert.Single(ranking.Reasoned(ranking.Games[0]).Reason.Like).GameId);
+
+        // Made of a as well, it is scored by a alone, the played game's: its own hours add nothing. Two games
+        // made of z keep a and p rare enough to weigh (a in 3 games of 5, p in 2).
+        var both = Game(TimeSpan.FromHours(20), normally: 360_000, standing: Hand(GameStatus.Paused), name: "Both");
+        var twin = Game(name: "Twin");
+        var (z1, z2) = (Game(name: "Z1"), Game(name: "Z2"));
+        ranking = NextGames.Rank(
+            [played, both, twin, z1, z2],
+            Tags((played, ["steam:a"]), (both, ["steam:a", "steam:p"]), (twin, ["steam:a", "steam:p"]), (z1, ["steam:z"]), (z2, ["steam:z"])),
+            NoNames,
+            NoneAside);
+        var scores = ranking.Games.ToDictionary(game => game.Game.Name!, game => game.Score);
+        var (a, p) = (Math.Log(5.0 / 3), Math.Log(5.0 / 2));
+        Assert.Equal(a / Math.Sqrt((a * a) + (p * p)) * NextGames.PausedFactor, scores["Both"], 9);
+        Assert.True(scores["Twin"] > scores["Both"]);
+    }
+
+    [Fact]
+    public void A_game_to_play_and_loved_is_scored_without_its_own_part_and_its_reason_too()
+    {
+        // Set to play by hand and a favourite, with twenty hours: its affinity is the highest of the library, and
+        // none of it counts for itself. Scored by a alone, the played game's, and its reason says a alone: what
+        // it gave p is not a reason to propose it.
+        var played = Game(TimeSpan.FromHours(10), name: "Played", standing: Hand(GameStatus.Finished));
+        var loved = Game(TimeSpan.FromHours(20), standing: Hand(GameStatus.ToPlay) with { FavouriteSince = Now }, name: "Loved");
+        var (z1, z2) = (Game(name: "Z1"), Game(name: "Z2"));
+        var ranking = NextGames.Rank(
+            [played, loved, z1, z2],
+            Tags((played, ["steam:a"]), (loved, ["steam:a", "steam:p"]), (z1, ["steam:z"]), (z2, ["steam:z"])),
+            NoNames,
+            NoneAside);
+
+        var ranked = Assert.Single(ranking.Games, game => game.Game.Name == "Loved");
+        Assert.Equal(NextGameKind.ToPlay, ranked.Kind);
+        var (a, p) = (Math.Log(4.0 / 2), Math.Log(4.0 / 1));
+        Assert.Equal((a / Math.Sqrt((a * a) + (p * p))) + NextGames.ToPlayBonus, ranked.Score, 9);
+        var feature = Assert.Single(ranked.Features);
+        Assert.Equal(("steam:a", 1.0), (feature.Feature.Key, feature.Share));
+    }
+
+    [Fact]
+    public void A_game_set_aside_is_counted_only_while_it_would_be_proposed_otherwise()
+    {
+        // Fresh shares a with the played game: proposed if it were not set aside, so it waits. Paused is made of
+        // p, which only it gave the taste: it would not be proposed, so it waits for nothing. Done is finished.
+        var played = Game(TimeSpan.FromHours(10), name: "Played", standing: Hand(GameStatus.Finished));
+        var fresh = Game(name: "Fresh");
+        var paused = Game(TimeSpan.FromHours(20), normally: 360_000, standing: Hand(GameStatus.Paused), name: "Paused");
+        var done = Game(TimeSpan.FromHours(5), standing: Hand(GameStatus.Finished), name: "Done");
+        var other = Game(name: "Other");
+        var ranking = NextGames.Rank(
+            [played, fresh, paused, done, other],
+            Tags((played, ["steam:a"]), (fresh, ["steam:a"]), (paused, ["steam:p"]), (done, ["steam:a"]), (other, ["steam:z"])),
+            NoNames,
+            new HashSet<Guid> { fresh.GameId, paused.GameId, done.GameId });
+
+        Assert.Empty(ranking.Games);
+        Assert.Equal([fresh.GameId], ranking.SetAside.Select(game => game.GameId));
+    }
+
+    [Fact]
+    public void A_library_whose_only_game_played_is_a_candidate_proposes_none_rather_than_itself()
+    {
+        // Twenty hours of a paused game make the whole taste: it is no reason to propose that very game.
+        var paused = Game(TimeSpan.FromHours(20), normally: 360_000, standing: Hand(GameStatus.Paused), name: "Paused");
+        var other = Game(name: "Other");
+        var ranking = NextGames.Rank([paused, other], Tags((paused, ["steam:p"]), (other, ["steam:z"])), NoNames, NoneAside);
+
+        Assert.Empty(ranking.Games);
+    }
+
+    [Fact]
     public void The_first_proposals_each_lead_with_another_feature_before_the_score_orders_the_rest()
     {
         // The taste is mostly a, a little b: Alpha and Beta, made of a, score above Gamma, made of b.
