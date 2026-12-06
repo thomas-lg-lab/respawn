@@ -5,7 +5,7 @@ import type { HistoryDay, LibraryGame, LibraryHistory, LibraryYears } from '@res
  * Year in Review for the years it covers, the syncs for the others), and the latest days
  * something was played. The history starts at the first sync and is counted reading after
  * reading: a day's time is what its reading found more than the one before, and the day is
- * that reading's, in UTC.
+ * that reading's, in the account's time zone (UTC while it has none).
  */
 
 /** How many days the activity shows, the latest first. */
@@ -70,7 +70,7 @@ export interface PlayedGame {
 
 /** A day of the activity: its games, the most played first, and those it does not name. */
 export interface PlayedDay {
-  /** The day, as the API writes it: `YYYY-MM-DD`, in UTC. */
+  /** The day, as the API writes it: `YYYY-MM-DD`, in the account's time zone. */
   readonly date: string;
   readonly games: readonly PlayedGame[];
   /** The games it does not name at first, its least played: shown on request. */

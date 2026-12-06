@@ -56,6 +56,14 @@ describe('TimeZoneQueries', () => {
 
   it('leaves the days as they were when the zone is refused or cannot be read', async () => {
     let adopted = queries.adoptBrowserZone();
+    (await request(ADDRESS)).flush(
+      { error: { code: 'database_unavailable', message: 'In English, for the log.' } },
+      { status: 503, statusText: '' },
+    );
+    await expect(adopted).resolves.toBeUndefined();
+
+    client.removeQueries({ queryKey: timeZoneKeys.zone });
+    adopted = queries.adoptBrowserZone();
     (await request(ADDRESS)).flush({ time_zone: null });
     (await request(ADDRESS)).flush(
       { error: { code: 'unknown_time_zone', message: 'In English, for the log.' } },
@@ -63,14 +71,8 @@ describe('TimeZoneQueries', () => {
     );
     await expect(adopted).resolves.toBeUndefined();
     expect(stale()).toBe(false);
-
-    client.removeQueries({ queryKey: timeZoneKeys.zone });
-    adopted = queries.adoptBrowserZone();
-    (await request(ADDRESS)).flush(
-      { error: { code: 'database_unavailable', message: 'In English, for the log.' } },
-      { status: 503, statusText: '' },
-    );
-    await expect(adopted).resolves.toBeUndefined();
+    // A zone refused is not offered again: nothing is asked.
+    await queries.adoptBrowserZone();
   });
 
   it('sets a zone the owner picked, and the library is stale', async () => {

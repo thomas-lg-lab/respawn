@@ -1,6 +1,6 @@
 import { Service, inject } from '@angular/core';
 import { QueryClient, mutationOptions, queryOptions } from '@tanstack/angular-query';
-import { Api } from '../api/api';
+import { Api, ApiFailure } from '../api/api';
 import { libraryKeys } from '../library/library.queries';
 import type { TimeZone } from '../models/models';
 
@@ -27,6 +27,8 @@ export function browserTimeZone(): string | undefined {
 export class TimeZoneQueries {
   private readonly api = inject(Api);
   private readonly client = inject(QueryClient);
+  /** The browser's zone the API refused, which is not offered again. */
+  private refused: string | undefined;
 
   /** The account's zone; `time_zone` null while it has none, and its days are UTC's. */
   zone() {
@@ -52,12 +54,17 @@ export class TimeZoneQueries {
    */
   async adoptBrowserZone(): Promise<void> {
     const zone = browserTimeZone();
-    if (!zone) return;
+    if (!zone || this.refused === zone) return;
     const known = await this.client.ensureQueryData(this.zone()).catch(() => undefined);
     if (!known || known.time_zone !== null) return;
     await this.put(zone).then(
       (answer) => this.changed(answer),
-      () => undefined,
+      (failure: unknown) => {
+        // A zone the API does not know is not asked again until the page is loaded anew.
+        if (failure instanceof ApiFailure && failure.code === 'unknown_time_zone') {
+          this.refused = zone;
+        }
+      },
     );
   }
 

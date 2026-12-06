@@ -48,7 +48,10 @@ public sealed class PlaytimeService(
     /// <summary>The name of the zone days are counted in while an owner has none.</summary>
     private const string Utc = "UTC";
 
-    /// <summary>The owner's time zone, UTC while they have none (or one the runtime no longer knows).</summary>
+    /// <summary>The owner's time zone, UTC while they have none. A zone set is one the runtime knew; should
+    /// it no longer know it (its time zone data older than the database's), the years' bounds are UTC's
+    /// while the database still dates each gain in the zone: the app's image and the database must carry
+    /// time zone data of the same age.</summary>
     private async Task<TimeZoneInfo> ZoneAsync(Guid ownerId, CancellationToken ct) =>
         await library.FindTimeZoneAsync(ownerId, ct) is { } name && TimeZoneInfo.TryFindSystemTimeZoneById(name, out var zone)
             ? zone

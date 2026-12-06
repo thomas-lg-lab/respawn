@@ -29,7 +29,7 @@ public interface IPlaytimeService
     Task<string?> GetTimeZoneAsync(Guid ownerId, CancellationToken ct);
 
     /// <summary>Counts an owner's days, months and years in this time zone from now on, and the days of what
-    /// they played until now again by it. Setting the zone they have changes nothing but its date.</summary>
+    /// they played until now again by it. Setting the zone they have changes nothing.</summary>
     /// <exception cref="GamesException"><see cref="GamesError.UnknownTimeZone"/>: not an IANA name both the
     /// database and the runtime know.</exception>
     Task<string> SetTimeZoneAsync(Guid ownerId, string timeZone, CancellationToken ct);
