@@ -95,6 +95,8 @@ internal static partial class RespawnSettings
     {
         Key = configuration["RESPAWN_ENCRYPTION_KEY"],
         KeyFile = configuration["RESPAWN_ENCRYPTION_KEY_FILE"] ?? "/secrets/encryption-key",
+        PreviousKey = configuration["RESPAWN_ENCRYPTION_KEY_PREVIOUS"],
+        PreviousKeyFile = configuration["RESPAWN_ENCRYPTION_KEY_PREVIOUS_FILE"] ?? "/secrets/encryption-key-previous",
     };
 
     public static HttpSettings Http(IConfiguration configuration)

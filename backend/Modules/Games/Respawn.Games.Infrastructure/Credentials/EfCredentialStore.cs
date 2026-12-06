@@ -21,11 +21,29 @@ internal sealed class EfCredentialStore(GamesDbContext db, CredentialCipher ciph
             .Where(a => a.Id == linkedAccountId)
             .ExecuteUpdateAsync(set => set.SetProperty(a => a.Credential, (byte[]?)null).SetProperty(a => a.CredentialSetAt, (DateTimeOffset?)null), ct) == 1;
 
-    public async Task<string?> FindAsync(Guid linkedAccountId, CancellationToken ct) =>
-        await db.LinkedAccounts.AsNoTracking()
+    /// <summary>The owner's access, opened. Opened with the previous encryption key, it is sealed again
+    /// with the current one and kept, unless it changed meanwhile: the previous key can then be taken
+    /// away once every account that gave one was read once.</summary>
+    public async Task<string?> FindAsync(Guid linkedAccountId, CancellationToken ct)
+    {
+        var kept = await db.LinkedAccounts.AsNoTracking()
             .Where(a => a.Id == linkedAccountId)
             .Select(a => a.Credential)
-            .FirstOrDefaultAsync(ct) is { } kept
-            ? cipher.Open(linkedAccountId, kept)
-            : null;
+            .FirstOrDefaultAsync(ct);
+        if (kept is null)
+        {
+            return null;
+        }
+
+        var (credential, underPrevious) = cipher.Open(linkedAccountId, kept);
+        if (underPrevious)
+        {
+            var sealedAgain = cipher.Seal(linkedAccountId, credential);
+            await db.LinkedAccounts
+                .Where(a => a.Id == linkedAccountId && a.Credential == kept)
+                .ExecuteUpdateAsync(set => set.SetProperty(a => a.Credential, sealedAgain), ct);
+        }
+
+        return credential;
+    }
 }
