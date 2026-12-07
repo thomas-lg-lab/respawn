@@ -420,29 +420,53 @@ describe('Account', () => {
     expect(text(screen, '[data-sessions-closed]')).toBe('Aucune autre session n’était ouverte.');
   });
 
-  it('counts the days in the time zone picked, and says why one was refused', async () => {
+  it('counts the days in the time zone applied, and says why one was refused', async () => {
     const { harness, server, screen } = await open([linkedAccount()]);
     const list = screen.querySelector<HTMLSelectElement>('[data-time-zone-list]')!;
+    const choose = async (zone: string) => {
+      list.value = zone;
+      list.dispatchEvent(new Event('change'));
+      await harness.fixture.whenStable();
+    };
     expect(list.value).toBe('Europe/Paris');
     // UTC is offered first, whether this browser lists it or not.
     expect(list.options[0]!.value).toBe('UTC');
+    // Nothing to apply while the list shows the account's zone.
+    expect(screen.querySelector('[data-time-zone-apply]')).toBeNull();
 
-    list.value = 'Asia/Tokyo';
-    list.dispatchEvent(new Event('change'));
+    // Walking the list asks nothing: each zone would count every day again.
+    await choose('Europe/Podgorica');
+    await choose('Asia/Tokyo');
+    server.http.expectNone('/api/v1/library/time-zone');
+    expect(text(screen, '[data-time-zone-apply]')).toBe('Compter dans ce fuseau');
+    // Back on the account's zone, there is nothing to apply again.
+    await choose('Europe/Paris');
+    expect(screen.querySelector('[data-time-zone-apply]')).toBeNull();
+
+    await choose('Asia/Tokyo');
+    click(screen, '[data-time-zone-apply]');
     const sent = await server.request('/library/time-zone');
     expect(sent.request.method).toBe('PUT');
     expect(sent.request.body).toEqual({ time_zone: 'Asia/Tokyo' });
-    // Another pick while it is on its way asks nothing: the list keeps the zone on its way.
     await vi.waitFor(() => expect(list.getAttribute('aria-busy')).toBe('true'));
+    // The button waits rather than leaves, and the focus is on the list already.
+    expect(screen.querySelector('[data-time-zone-apply]')!.getAttribute('aria-disabled')).toBe(
+      'true',
+    );
+    expect(document.activeElement).toBe(list);
+    // Another choice while it is on its way is not taken: the list keeps the zone on its way.
+    // (Not waited for: the app is not stable until the answer comes.)
     list.value = 'America/New_York';
     list.dispatchEvent(new Event('change'));
     expect(list.value).toBe('Asia/Tokyo');
     sent.flush({ time_zone: 'Asia/Tokyo' });
     await harness.fixture.whenStable();
     expect(list.value).toBe('Asia/Tokyo');
+    expect(screen.querySelector('[data-time-zone-apply]')).toBeNull();
+    expect(document.activeElement).toBe(list);
 
-    list.value = 'Europe/Paris';
-    list.dispatchEvent(new Event('change'));
+    await choose('Europe/Paris');
+    click(screen, '[data-time-zone-apply]');
     await server.refuse('/library/time-zone', 400, 'unknown_time_zone');
     await harness.fixture.whenStable();
     expect(text(screen, '[data-time-zone-failure]')).toBe(
@@ -450,6 +474,7 @@ describe('Account', () => {
     );
     // The list shows the zone the account still has.
     expect(list.value).toBe('Asia/Tokyo');
+    expect(screen.querySelector('[data-time-zone-apply]')).toBeNull();
   });
 
   it('says the time zone could not be read, and reads it again on a retry', async () => {
