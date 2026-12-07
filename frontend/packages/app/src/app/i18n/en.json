@@ -134,7 +134,9 @@
       "title": "Time zone",
       "text": "Your days, months and years are counted in this time zone: a session that ends after midnight there counts for the next day. Changing it counts what you played until now again.",
       "label": "Count my days in",
-      "unset": "UTC (none chosen)"
+      "unset": "UTC (none chosen)",
+      "apply": "Count in this zone",
+      "cancel": "Cancel"
     },
     "sessions": {
       "title": "Sessions",

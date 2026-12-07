@@ -285,7 +285,7 @@ public sealed class MeController(IAccountService accounts) : ControllerBase
         await accounts.SaveSettingsAsync(SignedIn.Id, body.ToSettings(), ct) is { } account
             ? UserResponse.From(account)
             // The account went away during the request: its session goes with it.
-            : AccountsApi.Error(StatusCodes.Status401Unauthorized, "not_signed_in", "Sign in to continue.");
+            : AccountsApi.Error(AccountErrors.NotSignedIn);
 
     [HttpDelete("me/other-sessions")]
     [Authorize]
@@ -298,7 +298,7 @@ public sealed class MeController(IAccountService accounts) : ControllerBase
     public async Task<ActionResult<SessionsClosedResponse>> SignOutElsewhere(CancellationToken ct) =>
         SessionCookie.Carried(HttpContext) is { Length: > 0 } token
             ? new SessionsClosedResponse(await accounts.SignOutElsewhereAsync(SignedIn, token, ct))
-            : AccountsApi.Error(StatusCodes.Status401Unauthorized, "not_signed_in", "Sign in to continue.");
+            : AccountsApi.Error(AccountErrors.NotSignedIn);
 
     private Account SignedIn => HttpContext.Features.GetRequiredFeature<Account>();
 }

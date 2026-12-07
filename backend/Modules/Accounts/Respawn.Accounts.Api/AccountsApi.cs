@@ -75,21 +75,21 @@ public static class AccountsApi
     /// <summary>The role of an administrator, and the policy a route asks for it with.</summary>
     internal const string Administrator = "administrator";
 
-    internal static ObjectResult Error(int status, string code, string message) =>
-        new(new ErrorResponse(code, message)) { StatusCode = status };
+    internal static ObjectResult Error(ApiError error) =>
+        new(new ErrorResponse(error)) { StatusCode = error.Status };
 
-    /// <summary>The status, code and message of each account refusal a route answers. The refusals of a
-    /// sign-in through a provider are not here: they are outcomes on the address the browser comes back to
+    /// <summary>The refusal each account error a route answers. The refusals of a sign-in through a provider
+    /// are not here: they are outcomes on the address the browser comes back to
     /// (<see cref="ProviderSignIn"/>).</summary>
-    internal static ObjectResult Refusal(AccountError error, AccountOptions options) => error switch
+    internal static ApiError Refusal(AccountError error, AccountOptions options) => error switch
     {
-        AccountError.InvalidEmail => Error(422, "invalid_email", "Enter a valid e-mail address."),
-        AccountError.WeakPassword => Error(422, "weak_password", $"The password needs at least {options.PasswordMinLength} characters."),
-        AccountError.RegistrationClosed => Error(403, "registration_closed", "Registration is closed on this instance."),
-        AccountError.AccountExists => Error(409, "account_exists", "An account already uses this e-mail address."),
-        AccountError.LocalSignInDisabled => Error(403, "local_sign_in_disabled", "Local sign-in is disabled on this instance."),
-        AccountError.Forbidden => Error(403, "forbidden", "This account may not do that."),
-        AccountError.InvalidCredentials => Error(401, "invalid_credentials", "Wrong e-mail or password, or the account is locked for a while."),
+        AccountError.InvalidEmail => AccountErrors.InvalidEmail,
+        AccountError.WeakPassword => AccountErrors.WeakPassword.Saying($"The password needs at least {options.PasswordMinLength} characters."),
+        AccountError.RegistrationClosed => AccountErrors.RegistrationClosed,
+        AccountError.AccountExists => AccountErrors.AccountExists,
+        AccountError.LocalSignInDisabled => AccountErrors.LocalSignInDisabled,
+        AccountError.Forbidden => AccountErrors.Forbidden,
+        AccountError.InvalidCredentials => AccountErrors.InvalidCredentials,
         _ => throw new ArgumentOutOfRangeException(nameof(error), error, null),
     };
 }
@@ -104,7 +104,7 @@ internal sealed class AccountRefusalsAttribute : ExceptionFilterAttribute
         if (context.Exception is AccountException refusal)
         {
             var options = context.HttpContext.RequestServices.GetRequiredService<AccountOptions>();
-            context.Result = AccountsApi.Refusal(refusal.Error, options);
+            context.Result = AccountsApi.Error(AccountsApi.Refusal(refusal.Error, options));
             context.ExceptionHandled = true;
         }
     }

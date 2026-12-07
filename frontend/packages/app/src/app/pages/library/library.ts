@@ -313,7 +313,7 @@ export class Library {
    * step, and the window stays where it is.
    */
   protected changeFilters(filters: LibraryFilters): void {
-    this.rewrite(filterWords(filters), true);
+    this.rewrite(filterWords(filters, this.filters()), true);
   }
 
   protected pickSort(sort: LibrarySort): void {
@@ -321,12 +321,15 @@ export class Library {
   }
 
   /**
-   * This address with some of its words changed, `null` taking one off. Not with the words it
-   * carried for one arrival, which the router still holds: they were said.
+   * This address with some of its words changed, `null` taking one off: the one a navigation
+   * already under way goes to, if any, so that a change made before it lands is not lost. Not
+   * with the words it carried for one arrival, which the router still holds: they were said.
    */
   private rewrite(words: Record<string, string | string[] | null>, inPlace = false): void {
     this.favouriteRefused.set(false);
-    const there = this.router.parseUrl(withoutSaidOnce(this.router, this.router.url));
+    const going = this.router.currentNavigation()?.extractedUrl;
+    const from = going ? this.router.serializeUrl(going) : this.router.url;
+    const there = this.router.parseUrl(withoutSaidOnce(this.router, from));
     there.queryParams = Object.fromEntries(
       Object.entries({ ...there.queryParams, ...words }).filter(
         ([, value]) => value !== null && !(Array.isArray(value) && value.length === 0),

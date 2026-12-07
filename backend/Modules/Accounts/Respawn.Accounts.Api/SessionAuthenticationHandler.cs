@@ -56,14 +56,14 @@ internal sealed class SessionAuthenticationHandler(
     }
 
     protected override Task HandleChallengeAsync(AuthenticationProperties properties) =>
-        WriteAsync(StatusCodes.Status401Unauthorized, "not_signed_in", "Sign in to continue.");
+        WriteAsync(AccountErrors.NotSignedIn);
 
     protected override Task HandleForbiddenAsync(AuthenticationProperties properties) =>
-        WriteAsync(StatusCodes.Status403Forbidden, "forbidden", "This account may not do that.");
+        WriteAsync(AccountErrors.Forbidden);
 
-    private Task WriteAsync(int status, string code, string message)
+    private Task WriteAsync(ApiError error)
     {
-        Response.StatusCode = status;
-        return Response.WriteAsJsonAsync(new ErrorResponse(code, message), Context.RequestAborted);
+        Response.StatusCode = error.Status;
+        return Response.WriteAsJsonAsync(new ErrorResponse(error), Context.RequestAborted);
     }
 }
