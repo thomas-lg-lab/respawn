@@ -1,16 +1,46 @@
 <rs-card class="flex flex-col gap-4" data-time-zone *transloco="let t">
   <p class="max-w-[44em] text-muted">{{ t('account.timeZone.text') }}</p>
-  <label class="flex flex-col gap-1.5 self-start">
-    <span class="type-label text-muted">{{ t('account.timeZone.label') }}</span>
-    <select rsSelect data-time-zone-list [attr.aria-busy]="busy() || null" (change)="pick($event)">
-      @if (zone() === null) {
-        <option value="" [selected]="shown() === null">{{ t('account.timeZone.unset') }}</option>
-      }
-      @for (each of zones(); track each) {
-        <option [value]="each" [selected]="each === shown()">{{ each }}</option>
-      }
-    </select>
-  </label>
+  <div class="flex flex-wrap items-end gap-3">
+    <label class="flex flex-col gap-1.5">
+      <span class="type-label text-muted">{{ t('account.timeZone.label') }}</span>
+      <select
+        rsSelect
+        data-time-zone-list
+        [attr.aria-busy]="busy() || null"
+        (change)="choose($event)"
+      >
+        @if (zone() === null) {
+          <option value="" [selected]="shown() === null">{{ t('account.timeZone.unset') }}</option>
+        }
+        @for (each of zones(); track each) {
+          <option [value]="each" [selected]="each === shown()">{{ each }}</option>
+        }
+      </select>
+    </label>
+    @if (unapplied()) {
+      <div class="flex flex-wrap gap-2">
+        <button
+          rsButton
+          variant="primary"
+          type="button"
+          data-time-zone-apply
+          [attr.aria-disabled]="busy() || null"
+          (click)="apply()"
+        >
+          {{ t('account.timeZone.apply') }}
+        </button>
+        <button
+          rsButton
+          type="button"
+          data-time-zone-cancel
+          [attr.aria-disabled]="busy() || null"
+          (click)="cancel()"
+        >
+          {{ t('account.timeZone.cancel') }}
+        </button>
+      </div>
+    }
+  </div>
   @if (failure(); as key) {
     <rs-banner tone="warn" role="alert" data-time-zone-failure>{{ t(key) }}</rs-banner>
   }
