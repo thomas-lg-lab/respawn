@@ -135,7 +135,8 @@
       "text": "Vos jours, mois et années sont comptés dans ce fuseau : une session finie après minuit là-bas compte pour le lendemain. En changer recompte ce que vous avez joué jusqu’ici.",
       "label": "Compter mes jours en",
       "unset": "UTC (aucun choisi)",
-      "apply": "Compter dans ce fuseau"
+      "apply": "Compter dans ce fuseau",
+      "cancel": "Annuler"
     },
     "sessions": {
       "title": "Sessions",

@@ -18,16 +18,27 @@
       </select>
     </label>
     @if (unapplied()) {
-      <button
-        rsButton
-        variant="primary"
-        type="button"
-        data-time-zone-apply
-        [attr.aria-disabled]="busy() || null"
-        (click)="apply()"
-      >
-        {{ t('account.timeZone.apply') }}
-      </button>
+      <div class="flex flex-wrap gap-2">
+        <button
+          rsButton
+          variant="primary"
+          type="button"
+          data-time-zone-apply
+          [attr.aria-disabled]="busy() || null"
+          (click)="apply()"
+        >
+          {{ t('account.timeZone.apply') }}
+        </button>
+        <button
+          rsButton
+          type="button"
+          data-time-zone-cancel
+          [attr.aria-disabled]="busy() || null"
+          (click)="cancel()"
+        >
+          {{ t('account.timeZone.cancel') }}
+        </button>
+      </div>
     }
   </div>
   @if (failure(); as key) {

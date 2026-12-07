@@ -59,14 +59,15 @@ export class TimeZonePicker {
 
   /**
    * The zone the list shows: the one the owner chose and has not applied yet, kept while it is
-   * on its way; the account's once the answer came, and again when it was refused.
+   * on its way (whatever the last refusal said); the account's once the answer came, and again
+   * when it was refused.
    */
   protected readonly shown = linkedSignal<
-    { zone: string | null; failure: string | null },
+    { zone: string | null; failure: string | null; busy: boolean },
     string | null
   >({
-    source: () => ({ zone: this.zone(), failure: this.failure() }),
-    computation: ({ zone }) => zone,
+    source: () => ({ zone: this.zone(), failure: this.failure(), busy: this.busy() }),
+    computation: ({ zone, busy }, previous) => (busy && previous ? previous.value : zone),
   });
 
   /** A zone chosen that is not the account's yet: what the button would apply. */
@@ -88,13 +89,24 @@ export class TimeZonePicker {
   }
 
   /**
-   * The button leaves once the answer came: the focus goes back to the list at once, which
-   * says it is busy until then, rather than to the page.
+   * The buttons leave once the answer came: the focus goes back to the list at once, which
+   * says it is busy until then, rather than to the page. After a click no ring is drawn on it.
    */
   protected apply(): void {
     const zone = this.unapplied();
     if (this.busy() || zone === null) return;
     this.picked.emit(zone);
+    this.focusList();
+  }
+
+  /** The choice taken back: the list shows the account's zone again, and the buttons leave. */
+  protected cancel(): void {
+    if (this.busy()) return;
+    this.shown.set(this.zone());
+    this.focusList();
+  }
+
+  private focusList(): void {
     afterNextRender(
       () => this.host.nativeElement.querySelector<HTMLElement>('[data-time-zone-list]')?.focus(),
       { injector: this.injector },

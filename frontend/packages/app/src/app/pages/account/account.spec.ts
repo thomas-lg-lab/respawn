@@ -475,6 +475,38 @@ describe('Account', () => {
     // The list shows the zone the account still has.
     expect(list.value).toBe('Asia/Tokyo');
     expect(screen.querySelector('[data-time-zone-apply]')).toBeNull();
+
+    // Applied after a refusal, the zone chosen stays shown while it is on its way.
+    await choose('Asia/Seoul');
+    click(screen, '[data-time-zone-apply]');
+    const again = await server.request('/library/time-zone');
+    await vi.waitFor(() => expect(list.getAttribute('aria-busy')).toBe('true'));
+    expect(list.value).toBe('Asia/Seoul');
+    expect(screen.querySelector('[data-time-zone-apply]')!.getAttribute('aria-disabled')).toBe(
+      'true',
+    );
+    again.flush({ time_zone: 'Asia/Seoul' });
+    await harness.fixture.whenStable();
+    expect(list.value).toBe('Asia/Seoul');
+    expect(screen.querySelector('[data-time-zone-failure]')).toBeNull();
+  });
+
+  it('takes a time zone chosen back without asking anything', async () => {
+    const { harness, server, screen } = await open([linkedAccount()]);
+    const list = screen.querySelector<HTMLSelectElement>('[data-time-zone-list]')!;
+    list.value = 'Asia/Tokyo';
+    list.dispatchEvent(new Event('change'));
+    await harness.fixture.whenStable();
+    expect(text(screen, '[data-time-zone-cancel]')).toBe('Annuler');
+
+    click(screen, '[data-time-zone-cancel]');
+    await harness.fixture.whenStable();
+    server.http.expectNone('/api/v1/library/time-zone');
+    expect(list.value).toBe('Europe/Paris');
+    expect(screen.querySelector('[data-time-zone-apply]')).toBeNull();
+    expect(screen.querySelector('[data-time-zone-cancel]')).toBeNull();
+    // The buttons left: the focus is on the list, not dropped to the page.
+    expect(document.activeElement).toBe(list);
   });
 
   it('says the time zone could not be read, and reads it again on a retry', async () => {
