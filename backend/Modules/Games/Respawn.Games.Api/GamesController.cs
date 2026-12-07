@@ -309,7 +309,7 @@ public sealed class GamesController(ICoverService covers, IGameService games, IP
             // Said to the browser and not to the log: a source that is down would write a line per
             // image of a screen.
             Response.Headers.CacheControl = NotKept;
-            return GamesApi.Error(StatusCodes.Status503ServiceUnavailable, "cover_unavailable", "The cover cannot be fetched for now.");
+            return GamesApi.Error(GamesErrors.CoverUnavailable);
         }
 
         return Image(answer, GamesError.NoCover);
@@ -341,7 +341,7 @@ public sealed class GamesController(ICoverService covers, IGameService games, IP
         catch (SourceException)
         {
             Response.Headers.CacheControl = NotKept;
-            return GamesApi.Error(StatusCodes.Status503ServiceUnavailable, "hero_unavailable", "The wide image cannot be fetched for now.");
+            return GamesApi.Error(GamesErrors.HeroUnavailable);
         }
 
         return Image(answer, GamesError.NoHero);
@@ -354,7 +354,7 @@ public sealed class GamesController(ICoverService covers, IGameService games, IP
         if (answer.Cover is not { } cover)
         {
             Response.Headers.CacheControl = answer.Settled ? KeptAnHour : NotKept;
-            return GamesApi.Refusal(none);
+            return GamesApi.Error(GamesApi.Refusal(none));
         }
 
         Response.Headers.CacheControl = answer.Settled ? KeptAWeek : KeptAnHour;

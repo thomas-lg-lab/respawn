@@ -364,7 +364,7 @@ Errors always have the same shape, whatever answered:
 
 | Status | Codes |
 | --- | --- |
-| 400 | `invalid_key`, `http_error` |
+| 400 | `invalid_key`, `unknown_time_zone`, `http_error` |
 | 401 | `not_signed_in`, `invalid_credentials` |
 | 403 | `registration_closed`, `local_sign_in_disabled`, `cross_site_request`, `forbidden` |
 | 404 | `unknown_linked_account`, `unknown_game`, `no_cover`, `no_hero`, `not_in_library`, `not_removed`, `http_error` |
