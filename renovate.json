@@ -41,15 +41,27 @@
       "groupName": "xunit.v3"
     },
     {
-      "description": "Node is one version for the front's checks and the image: frontend/.nvmrc (which the CI and the dev tools read), the Dockerfile's front stage and the compose file's node service move in one PR. Not engines.node, which lists every major Angular supports (below).",
+      "description": "Node is one version for the front's checks and the image: frontend/.nvmrc (which the CI and the dev tools read), the Dockerfile's front stage and the compose file's node service move in one PR. Not engines.node, which lists every major Angular supports (below). Reviewed by hand: the image waits three days from its push to Docker Hub, .nvmrc from Node's release, so the group may come with .nvmrc alone first: such a PR waits until the image's update joins it (Renovate adds it to the branch once three days old), or the CI checks the front on another Node than the image's.",
       "matchManagers": ["nvm", "dockerfile", "docker-compose"],
       "matchDepNames": ["node"],
-      "groupName": "node"
+      "groupName": "node",
+      "automerge": false
     },
     {
-      "description": "Images are reviewed by hand, digests included: the shared preset's three-day release age leaves the docker datasource out (not every registry gives a release date), so an image published an hour ago would otherwise merge on its own. Kept after the rule that enables auto-merge, which it overrides.",
+      "description": "Images are reviewed by hand, digests included, unless the rule below lets one merge: the shared preset's three-day release age only holds back Docker Hub's images, the one registry that gives a release date; MCR's and GHCR's would otherwise merge an hour after they were published. Kept after the rule that enables auto-merge, which it overrides.",
       "matchDatasources": ["docker"],
       "automerge": false
+    },
+    {
+      "description": "postgres, a Docker Hub image, merges on its own once three days old like the rest. Its compose service and the CI's database move in one PR of their own: the CI's copy, read by the github-actions manager, would otherwise sit in the actions' group, reviewed by hand, and the two would drift apart. Not node: its group also holds .nvmrc, whose date is Node's release and comes before the image's push, so the group could merge it alone; it stays reviewed by hand (see its group). Its own three days, a date required: an update Docker Hub gives no date for is held, never merged undelayed, whatever the shared preset says. Limited to the compose file and the workflows, where it is used today. An image of another registry, or not listed here, stays reviewed by hand.",
+      "matchDatasources": ["docker"],
+      "matchManagers": ["docker-compose", "github-actions"],
+      "matchPackageNames": ["postgres"],
+      "matchUpdateTypes": ["minor", "patch", "digest", "pinDigest"],
+      "groupName": "postgres",
+      "minimumReleaseAge": "3 days",
+      "minimumReleaseAgeBehaviour": "timestamp-required",
+      "automerge": true
     },
     {
       "description": "One PR for every npm minor and patch of the front: they share one lock file, and separate PRs would conflict with each other one merge at a time.",
