@@ -453,6 +453,44 @@ describe('Library', () => {
     expect(going).toHaveBeenCalledTimes(3);
   });
 
+  it('keeps the words of an old link that a filter picked does not touch', async () => {
+    const { harness, screen } = await open(
+      library(),
+      'fr',
+      '/library?length=bogus&favourites=yes&status=finished',
+    );
+    const location = TestBed.inject(Location);
+
+    pill(screen, 'never').click();
+    await harness.fixture.whenStable();
+    expect(location.path()).toBe(
+      '/library?length=bogus&favourites=yes&status=finished&filter=never',
+    );
+  });
+
+  it('keeps an explicit first filter until that menu changes', async () => {
+    const { harness, screen } = await open(library(), 'fr', '/library?filter=all');
+    const location = TestBed.inject(Location);
+
+    screen.querySelector<HTMLButtonElement>('[data-favourites]')!.click();
+    await harness.fixture.whenStable();
+    expect(location.path()).toBe('/library?filter=all&favourites=1');
+    pill(screen, 'never').click();
+    await harness.fixture.whenStable();
+    expect(location.path()).toBe('/library?filter=never&favourites=1');
+  });
+
+  it('keeps both of two filters changed one right after the other', async () => {
+    const { harness, screen } = await open(library(), 'fr', '/library');
+    const location = TestBed.inject(Location);
+
+    // Two presses in a row, nothing waited for between them.
+    pill(screen, 'never').click();
+    screen.querySelector<HTMLButtonElement>('[data-favourites]')!.click();
+    await harness.fixture.whenStable();
+    expect(location.path()).toBe('/library?filter=never&favourites=1');
+  });
+
   it('sorts by playtime or by title', async () => {
     const { harness, screen } = await open();
     const sort = screen.querySelector<HTMLSelectElement>('[data-sort]')!;

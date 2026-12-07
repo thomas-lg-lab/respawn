@@ -337,22 +337,26 @@ describe('the Library’s filters as one value', () => {
       favourites: '1',
     });
     expect(libraryWords({ filter: 'all', sort: 'last_played' })).toEqual({});
-    expect(filterWords(filters)).toEqual({
-      filter: null,
-      genre: ['Indie'],
-      tag: null,
-      length: null,
-      status: null,
-      favourites: '1',
-    });
+    // Only what changed is written: here the genres and the favourites, from nothing.
+    expect(filterWords(filters, NO_FILTERS)).toEqual({ genre: ['Indie'], favourites: '1' });
+    // A filter taken off is taken off the address; the others are not touched.
+    expect(filterWords({ ...filters, favourites: false }, filters)).toEqual({ favourites: null });
     // Read back, the words give the same filters.
-    const written = filterWords({ ...filters, lengths: ['long'], filter: 'never' });
+    const next = { ...filters, lengths: ['long'] as const, filter: 'never' as const };
+    const written = filterWords(next, NO_FILTERS);
     const kept = Object.fromEntries(Object.entries(written).filter(([, value]) => value !== null));
-    expect(askedFilters(convertToParamMap(kept))).toEqual({
-      ...filters,
-      lengths: ['long'],
-      filter: 'never',
-    });
+    expect(askedFilters(convertToParamMap(kept))).toEqual(next);
+  });
+
+  it('keeps the words of an old link that a change does not touch', () => {
+    const words = { length: 'bogus', favourites: 'yes', filter: 'all', status: 'finished' };
+    const read = askedFilters(convertToParamMap(words));
+    expect(read).toEqual({ ...NO_FILTERS, statuses: ['finished'] });
+
+    // A genre picked: none of those words is written again, so none is lost.
+    expect(filterWords({ ...read, tags: ['Indie'] }, read)).toEqual({ genre: ['Indie'] });
+    // The status menu changed: its own word is rewritten, the others stay.
+    expect(filterWords({ ...read, statuses: [] }, read)).toEqual({ status: null });
   });
 
   it('picks a tag after the others, and a length or a status in its menu’s order', () => {
