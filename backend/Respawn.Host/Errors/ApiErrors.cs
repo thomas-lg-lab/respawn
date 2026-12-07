@@ -6,13 +6,34 @@ using Respawn.SharedKernel;
 
 namespace Respawn.Host.Errors;
 
+/// <summary>Every refusal the pipeline itself answers, declared once (the README's table of codes is checked
+/// against them, and against the modules' own).</summary>
+internal static class HostErrors
+{
+    public static readonly ApiError InvalidRequest = new(422, "invalid_request", "Check the request's fields.");
+    public static readonly ApiError CrossSiteRequest = new(403, "cross_site_request", "This request comes from another site.");
+    public static readonly ApiError TooManyRequests = new(429, "too_many_requests", "Too many attempts. Wait a moment and try again.");
+    public static readonly ApiError DatabaseUnavailable = new(503, "database_unavailable", "The database is not available yet.");
+    public static readonly ApiError InternalError = new(500, "internal_error", "Something went wrong on the server.");
+
+    /// <summary>A status answered without a body of its own, by the framework rather than by a route: an unknown
+    /// route (404), a method the route does not allow (405), a body of a type it does not read (415), a request the
+    /// server could not read (400, 408, 413). A claim, not derived from the framework: <see cref="HttpError"/> takes
+    /// any status, and one the framework starts answering must be added here and to the README.</summary>
+    public static readonly IReadOnlyList<ApiError> HttpErrors =
+        [.. new[] { 400, 404, 405, 408, 413, 415 }.Select(HttpError)];
+
+    /// <summary>The refusal of a status answered without a body of its own.</summary>
+    public static ApiError HttpError(int status) => new(status, "http_error", ReasonPhrases.GetReasonPhrase(status));
+}
+
 /// <summary>The errors the pipeline itself answers, in the API's one format.</summary>
 internal static class ApiErrors
 {
-    public static Task WriteAsync(HttpContext context, int status, string code, string message)
+    public static Task WriteAsync(HttpContext context, ApiError error)
     {
-        context.Response.StatusCode = status;
-        return context.Response.WriteAsJsonAsync(new ErrorResponse(code, message), context.RequestAborted);
+        context.Response.StatusCode = error.Status;
+        return context.Response.WriteAsJsonAsync(new ErrorResponse(error), context.RequestAborted);
     }
 
     /// <summary>A request that does not have the shape the route expects.</summary>
@@ -23,8 +44,8 @@ internal static class ApiErrors
             .Select(entry => entry.Key is "" or "$" ? "body" : entry.Key.TrimStart('$', '.'))
             .Distinct()
             .Order(StringComparer.Ordinal);
-        var error = new ErrorResponse("invalid_request", $"Check these fields: {string.Join(", ", fields)}.");
-        return new ObjectResult(error) { StatusCode = StatusCodes.Status422UnprocessableEntity };
+        var error = HostErrors.InvalidRequest.Saying($"Check these fields: {string.Join(", ", fields)}.");
+        return new ObjectResult(new ErrorResponse(error)) { StatusCode = error.Status };
     }
 }
 
@@ -48,7 +69,7 @@ internal sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) :
 
         if (exception is BadHttpRequestException badRequest)
         {
-            await ApiErrors.WriteAsync(context, badRequest.StatusCode, "http_error", ReasonPhrases.GetReasonPhrase(badRequest.StatusCode));
+            await ApiErrors.WriteAsync(context, HostErrors.HttpError(badRequest.StatusCode));
             return true;
         }
 
@@ -61,14 +82,14 @@ internal sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) :
                 context.Response.Headers.RetryAfter = RetryAfterSeconds;
             }
 
-            await ApiErrors.WriteAsync(context, 503, "database_unavailable", "The database is not available yet.");
+            await ApiErrors.WriteAsync(context, HostErrors.DatabaseUnavailable);
             return true;
         }
 
         // What answered, as the app names it, and never the request's own words: a path or a method
         // the client wrote could forge lines of the log.
         logger.LogError(exception, "unhandled error in {Endpoint}", context.GetEndpoint()?.DisplayName ?? "no endpoint");
-        await ApiErrors.WriteAsync(context, 500, "internal_error", "Something went wrong on the server.");
+        await ApiErrors.WriteAsync(context, HostErrors.InternalError);
         return true;
     }
 }

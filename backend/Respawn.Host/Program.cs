@@ -128,7 +128,7 @@ services.AddOptions<RateLimiterOptions>().Configure(limiter =>
                 .ExecuteAsync(http));
         }
 
-        return new ValueTask(ApiErrors.WriteAsync(http, 429, "too_many_requests", "Too many attempts. Wait a moment and try again."));
+        return new ValueTask(ApiErrors.WriteAsync(http, HostErrors.TooManyRequests));
     });
 services.AddOptions<ForwardedHeadersOptions>().Configure<HttpSettings>((forwarded, http) =>
 {
@@ -153,9 +153,7 @@ app.UseExceptionHandler(_ => { });
 // error format.
 app.UseStatusCodePages(context => ApiErrors.WriteAsync(
     context.HttpContext,
-    context.HttpContext.Response.StatusCode,
-    "http_error",
-    ReasonPhrases.GetReasonPhrase(context.HttpContext.Response.StatusCode)));
+    HostErrors.HttpError(context.HttpContext.Response.StatusCode)));
 app.UseFront();
 app.UseRouting();
 app.UseRateLimiter();

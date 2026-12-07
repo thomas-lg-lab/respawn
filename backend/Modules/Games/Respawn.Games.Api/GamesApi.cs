@@ -41,29 +41,29 @@ public static class GamesApi
         return services;
     }
 
-    internal static ObjectResult Error(int status, string code, string message) =>
-        new(new ErrorResponse(code, message)) { StatusCode = status };
+    internal static ObjectResult Error(ApiError error) =>
+        new(new ErrorResponse(error)) { StatusCode = error.Status };
 
-    /// <summary>The status, code and message of each refusal of the module.</summary>
-    internal static ObjectResult Refusal(GamesError error) => error switch
+    /// <summary>The refusal each error of the module answers.</summary>
+    internal static ApiError Refusal(GamesError error) => error switch
     {
-        GamesError.UnknownLinkedAccount => Error(404, "unknown_linked_account", "No such linked account."),
-        GamesError.CrossSiteLink => Error(403, "cross_site_request", "This request comes from another site."),
-        GamesError.LinkedToAnotherAccount => Error(409, "linked_to_another_account", "This store account is linked to another account of this instance."),
-        GamesError.SyncInProgress => Error(409, "sync_in_progress", "This store account is being read right now."),
-        GamesError.SyncTooSoon => Error(429, "too_many_requests", "This store account was read a moment ago. Wait a minute and try again."),
-        GamesError.InvalidCredential => Error(400, "invalid_key", "This is not a key of this store."),
-        GamesError.CredentialsUnavailable => Error(503, "keys_unavailable", "This instance cannot keep a key: it has no encryption key."),
-        GamesError.UnknownGame => Error(404, "unknown_game", "No such game."),
-        GamesError.NoCover => Error(404, "no_cover", "This game has no cover."),
-        GamesError.NoHero => Error(404, "no_hero", "This game has no wide image."),
-        GamesError.NoSuchCover => Error(409, "no_such_cover", "This game has no cover from that source."),
-        GamesError.NotInLibrary => Error(404, "not_in_library", "This game is not in the library."),
-        GamesError.NotPlayed => Error(409, "not_played", "This game was never played."),
-        GamesError.StillListed => Error(409, "still_listed", "This game is still listed by its store."),
-        GamesError.NotRemoved => Error(404, "not_removed", "This game was not taken out of the library."),
-        GamesError.NotBack => Error(409, "not_back", "No store lists this game again."),
-        GamesError.UnknownTimeZone => Error(400, "unknown_time_zone", "This is not a time zone this instance knows."),
+        GamesError.UnknownLinkedAccount => GamesErrors.UnknownLinkedAccount,
+        GamesError.CrossSiteLink => GamesErrors.CrossSiteLink,
+        GamesError.LinkedToAnotherAccount => GamesErrors.LinkedToAnotherAccount,
+        GamesError.SyncInProgress => GamesErrors.SyncInProgress,
+        GamesError.SyncTooSoon => GamesErrors.SyncTooSoon,
+        GamesError.InvalidCredential => GamesErrors.InvalidCredential,
+        GamesError.CredentialsUnavailable => GamesErrors.CredentialsUnavailable,
+        GamesError.UnknownGame => GamesErrors.UnknownGame,
+        GamesError.NoCover => GamesErrors.NoCover,
+        GamesError.NoHero => GamesErrors.NoHero,
+        GamesError.NoSuchCover => GamesErrors.NoSuchCover,
+        GamesError.NotInLibrary => GamesErrors.NotInLibrary,
+        GamesError.NotPlayed => GamesErrors.NotPlayed,
+        GamesError.StillListed => GamesErrors.StillListed,
+        GamesError.NotRemoved => GamesErrors.NotRemoved,
+        GamesError.NotBack => GamesErrors.NotBack,
+        GamesError.UnknownTimeZone => GamesErrors.UnknownTimeZone,
         _ => throw new ArgumentOutOfRangeException(nameof(error), error, null),
     };
 }
@@ -84,7 +84,7 @@ internal sealed class GamesRefusalsAttribute : ExceptionFilterAttribute
                     ((int)SyncSchedule.ManualPause.TotalSeconds).ToString(System.Globalization.CultureInfo.InvariantCulture);
             }
 
-            context.Result = GamesApi.Refusal(refusal.Error);
+            context.Result = GamesApi.Error(GamesApi.Refusal(refusal.Error));
             context.ExceptionHandled = true;
         }
     }
