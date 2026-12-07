@@ -41,10 +41,11 @@
       "groupName": "xunit.v3"
     },
     {
-      "description": "Node is one version for the front's checks and the image: frontend/.nvmrc (which the CI and the dev tools read), the Dockerfile's front stage and the compose file's node service move in one PR. Not engines.node, which lists every major Angular supports (below).",
+      "description": "Node is one version for the front's checks and the image: frontend/.nvmrc (which the CI and the dev tools read), the Dockerfile's front stage and the compose file's node service move in one PR. Not engines.node, which lists every major Angular supports (below). Reviewed by hand: the image waits three days from its push to Docker Hub, .nvmrc from Node's release, so the group may come with .nvmrc alone first.",
       "matchManagers": ["nvm", "dockerfile", "docker-compose"],
       "matchDepNames": ["node"],
-      "groupName": "node"
+      "groupName": "node",
+      "automerge": false
     },
     {
       "description": "Images are reviewed by hand, digests included, unless the rule below lets one merge: the shared preset's three-day release age only holds back Docker Hub's images, the one registry that gives a release date; MCR's and GHCR's would otherwise merge an hour after they were published. Kept after the rule that enables auto-merge, which it overrides.",
@@ -52,10 +53,11 @@
       "automerge": false
     },
     {
-      "description": "Docker Hub's images, by name, merge on their own once three days old like the rest: node (grouped with .nvmrc, also held three days) and postgres. An image added from another registry, or not listed here, stays reviewed by hand.",
+      "description": "postgres, a Docker Hub image, merges on its own once three days old like the rest. Its compose service and the CI's database move in one PR of their own: the CI's copy, read by the github-actions manager, would otherwise sit in the actions' group, reviewed by hand, and the two would drift apart. Not node: its group also holds .nvmrc, whose date is Node's release and comes before the image's push, so the group could merge it alone; it stays reviewed by hand (see its group). An image of another registry, or not listed here, stays reviewed by hand.",
       "matchDatasources": ["docker"],
-      "matchPackageNames": ["node", "postgres"],
+      "matchPackageNames": ["postgres"],
       "matchUpdateTypes": ["minor", "patch", "digest", "pinDigest"],
+      "groupName": "postgres",
       "automerge": true
     },
     {
