@@ -58,7 +58,7 @@ internal sealed class SiteGuardMiddleware(RequestDelegate next)
             || HttpMethods.IsPatch(method) || HttpMethods.IsDelete(method);
         if (unsafeMethod && !SameSite(context.Request))
         {
-            await ApiErrors.WriteAsync(context, 403, "cross_site_request", "This request comes from another site.");
+            await ApiErrors.WriteAsync(context, HostErrors.CrossSiteRequest);
             return;
         }
 

@@ -5,6 +5,7 @@ using NetArchTest.Rules;
 using Npgsql;
 using Respawn.Persistence;
 using Respawn.SharedKernel;
+using Respawn.Tests.Support;
 using Respawn.Testing;
 
 namespace Respawn.Tests;
@@ -183,7 +184,7 @@ public sealed class ArchitectureTests
         Assembly[] known = [.. Modules.SelectMany(module => module.Assemblies), Kernel, Persistence, Composition];
         var names = known.Select(assembly => assembly.GetName().Name!).ToArray();
 
-        var solution = File.ReadAllText(Path.Combine(Root(), "Respawn.slnx"));
+        var solution = File.ReadAllText(Path.Combine(Checkout.Root(), "Respawn.slnx"));
         var projects = System.Text.RegularExpressions.Regex.Matches(solution, @"Path=""[^""]*?([^/""]+)\.csproj""")
             .Select(match => match.Groups[1].Value)
             .Where(name => !name.EndsWith(".Tests", StringComparison.Ordinal) && name != "Respawn.Testing")
@@ -202,7 +203,7 @@ public sealed class ArchitectureTests
         // A module's tests reference their module and what every test project shares; that support, the
         // host. Read from the project files rather than the assemblies: a reference nothing uses yet is
         // caught too. The host's tests, which check the solution as a whole, may reference anything.
-        var root = Root();
+        var root = Checkout.Root();
         var solution = File.ReadAllText(Path.Combine(root, "Respawn.slnx"));
         var tests = System.Text.RegularExpressions.Regex.Matches(solution, @"Path=""([^""]*\.Tests\.csproj)""")
             .Select(match => match.Groups[1].Value)
@@ -277,20 +278,6 @@ public sealed class ArchitectureTests
         }
 
         return false;
-    }
-
-    /// <summary>The checkout the tests run in: the folder that holds the solution.</summary>
-    private static string Root()
-    {
-        for (var folder = new DirectoryInfo(AppContext.BaseDirectory); folder is not null; folder = folder.Parent)
-        {
-            if (File.Exists(Path.Combine(folder.FullName, "Respawn.slnx")))
-            {
-                return folder.FullName;
-            }
-        }
-
-        throw new InvalidOperationException("the tests do not run inside a checkout: Respawn.slnx was not found");
     }
 
     /// <summary>The projects a project file references, by name.</summary>

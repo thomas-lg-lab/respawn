@@ -1,0 +1,20 @@
+using Respawn.SharedKernel;
+
+namespace Respawn.Accounts.Api;
+
+/// <summary>Every refusal the Accounts module answers, declared once (the README's table of codes is checked
+/// against them).</summary>
+internal static class AccountErrors
+{
+    public static readonly ApiError NotSignedIn = new(401, "not_signed_in", "Sign in to continue.");
+    public static readonly ApiError InvalidCredentials = new(401, "invalid_credentials", "Wrong e-mail or password, or the account is locked for a while.");
+    public static readonly ApiError Forbidden = new(403, "forbidden", "This account may not do that.");
+    public static readonly ApiError RegistrationClosed = new(403, "registration_closed", "Registration is closed on this instance.");
+    public static readonly ApiError LocalSignInDisabled = new(403, "local_sign_in_disabled", "Local sign-in is disabled on this instance.");
+    public static readonly ApiError AccountExists = new(409, "account_exists", "An account already uses this e-mail address.");
+    public static readonly ApiError InvalidEmail = new(422, "invalid_email", "Enter a valid e-mail address.");
+
+    /// <summary>Never sent as declared: always said with the length the instance asks for
+    /// (<see cref="AccountsApi.Refusal"/>).</summary>
+    public static readonly ApiError WeakPassword = new(422, "weak_password", "The password needs at least N characters.");
+}
