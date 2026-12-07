@@ -70,8 +70,9 @@
   says how to add a module.
 - **The public API is a contract.** Routes live under `/api/v1`; a breaking change means a new version. The front
   uses only these routes. Errors are always `{"error": {"code", "message"}}`. Each refusal is an `ApiError` declared once, as a static
-  field of the module or the host that answers it (`GamesErrors`, `AccountErrors`, `HostErrors`), never a code
-  written where it is answered: `ErrorCodeTests` checks the README's table of codes against those fields. A route asks for a session unless it is
+  field of the module or the host that answers it (`GamesErrors`, `AccountErrors`, `HostErrors`), never made where
+  it is answered: `ErrorCodeTests` checks the README's table of codes against those fields, and sees nothing else.
+  `http_error`'s statuses (`HostErrors.HttpErrors`) are a list kept by hand of what the framework answers. A route asks for a session unless it is
   marked `[AllowAnonymous]` and listed as open in `ContractTests`.
 - **Runtime rules.** The app starts and `/healthz` answers with no database and no secret; `/readyz` answers
   once the database is connected to and migrated, which runs in the background and never holds a request (one

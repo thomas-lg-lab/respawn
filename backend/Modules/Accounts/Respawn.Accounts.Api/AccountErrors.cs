@@ -14,6 +14,7 @@ internal static class AccountErrors
     public static readonly ApiError AccountExists = new(409, "account_exists", "An account already uses this e-mail address.");
     public static readonly ApiError InvalidEmail = new(422, "invalid_email", "Enter a valid e-mail address.");
 
-    /// <summary>Said with the length the instance asks for (<see cref="AccountsApi.Refusal"/>).</summary>
-    public static readonly ApiError WeakPassword = new(422, "weak_password", "The password is too short.");
+    /// <summary>Never sent as declared: always said with the length the instance asks for
+    /// (<see cref="AccountsApi.Refusal"/>).</summary>
+    public static readonly ApiError WeakPassword = new(422, "weak_password", "The password needs at least N characters.");
 }

@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Text.RegularExpressions;
 using Respawn.SharedKernel;
+using Respawn.Tests.Support;
 
 namespace Respawn.Tests;
 
@@ -79,7 +80,7 @@ public sealed partial class ErrorCodeTests
     /// ("405, 408").</summary>
     private static IEnumerable<(int Status, string Code)> Listed()
     {
-        var readme = File.ReadAllLines(Path.Combine(Root(), "README.md"));
+        var readme = File.ReadAllLines(Path.Combine(Checkout.Root(), "README.md"));
         var header = Array.IndexOf(readme, "| Status | Codes |");
         Assert.True(header >= 0, "The README has no table of error codes.");
         var rows = readme.Skip(header + 2).TakeWhile(line => line.StartsWith('|')).ToList();
@@ -101,20 +102,6 @@ public sealed partial class ErrorCodeTests
 
     private static string Describe(IEnumerable<(int Status, string Code)> pairs) =>
         pairs.Any() ? string.Join(", ", pairs.OrderBy(pair => pair.Status).ThenBy(pair => pair.Code, StringComparer.Ordinal).Select(pair => $"{pair.Status} {pair.Code}")) : "none";
-
-    /// <summary>The checkout the tests run in: the folder that holds the solution and the README.</summary>
-    private static string Root()
-    {
-        for (var folder = new DirectoryInfo(AppContext.BaseDirectory); folder is not null; folder = folder.Parent)
-        {
-            if (File.Exists(Path.Combine(folder.FullName, "Respawn.slnx")))
-            {
-                return folder.FullName;
-            }
-        }
-
-        throw new InvalidOperationException("the tests do not run inside a checkout: Respawn.slnx was not found");
-    }
 
     [GeneratedRegex("`([a-z_]+)`")]
     private static partial Regex Code();

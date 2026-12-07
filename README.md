@@ -370,14 +370,15 @@ Errors always have the same shape, whatever answered:
 | 404 | `unknown_linked_account`, `unknown_game`, `no_cover`, `no_hero`, `not_in_library`, `not_removed`, `http_error` |
 | 405, 408 | `http_error` |
 | 409 | `account_exists`, `linked_to_another_account`, `sync_in_progress`, `not_played`, `still_listed`, `not_back`, `no_such_cover` |
-| 413 | `http_error` |
+| 413, 415 | `http_error` |
 | 422 | `invalid_request`, `invalid_email`, `weak_password` |
 | 429 | `too_many_requests` |
 | 500 | `internal_error` |
 | 503 | `database_unavailable`, `keys_unavailable`, `cover_unavailable`, `hero_unavailable` |
 
 `http_error` is the code of any status answered without a body of its own: an unknown route (404), a method a
-route does not allow (405), and a request the server could not read (400, 408, or 413 for a body over its limit).
+route does not allow (405), a body of a type the route does not read (415), and a request the server could not read
+(400, 408, or 413 for a body over its limit).
 
 ### The sync
 

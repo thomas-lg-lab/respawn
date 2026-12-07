@@ -16,11 +16,12 @@ internal static class HostErrors
     public static readonly ApiError DatabaseUnavailable = new(503, "database_unavailable", "The database is not available yet.");
     public static readonly ApiError InternalError = new(500, "internal_error", "Something went wrong on the server.");
 
-    /// <summary>A status answered without a body of its own, by the framework rather than by a route. These
-    /// are the statuses the README says it comes with: a claim, not derived from the framework, which could
-    /// answer another one.</summary>
+    /// <summary>A status answered without a body of its own, by the framework rather than by a route: an unknown
+    /// route (404), a method the route does not allow (405), a body of a type it does not read (415), a request the
+    /// server could not read (400, 408, 413). A claim, not derived from the framework: <see cref="HttpError"/> takes
+    /// any status, and one the framework starts answering must be added here and to the README.</summary>
     public static readonly IReadOnlyList<ApiError> HttpErrors =
-        [.. new[] { 400, 404, 405, 408, 413 }.Select(HttpError)];
+        [.. new[] { 400, 404, 405, 408, 413, 415 }.Select(HttpError)];
 
     /// <summary>The refusal of a status answered without a body of its own.</summary>
     public static ApiError HttpError(int status) => new(status, "http_error", ReasonPhrases.GetReasonPhrase(status));
