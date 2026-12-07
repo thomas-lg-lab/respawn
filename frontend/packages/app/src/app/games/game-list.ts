@@ -414,17 +414,29 @@ export function libraryWords(
   return words;
 }
 
-/** The words of the filters, each of them: `null` for one to take off the address. */
-export function filterWords(filters: LibraryFilters): Record<string, string | string[] | null> {
-  return {
-    [LIBRARY_FILTER]: null,
-    [LIBRARY_GENRE]: null,
-    [LIBRARY_TAG]: null,
-    [LIBRARY_LENGTH]: null,
-    [LIBRARY_STATUS]: null,
-    [LIBRARY_FAVOURITES]: null,
-    ...libraryWords(filters),
-  };
+/**
+ * The words of the filters that changed from those the address said: `null` for one to take
+ * off. A filter left as it was keeps its words, even those the Library does not read (an old
+ * link's value, `filter=all` written out): only the menu that changes rewrites its own.
+ */
+export function filterWords(
+  filters: LibraryFilters,
+  before: LibraryFilters,
+): Record<string, string | string[] | null> {
+  const written = libraryWords(filters);
+  const same = (a: readonly string[], b: readonly string[]) =>
+    a.length === b.length && a.every((each, at) => each === b[at]);
+  const changed: [string, boolean][] = [
+    [LIBRARY_FILTER, filters.filter !== before.filter],
+    [LIBRARY_GENRE, !same(filters.tags, before.tags)],
+    [LIBRARY_TAG, !same(filters.storeTags, before.storeTags)],
+    [LIBRARY_LENGTH, !same(filters.lengths, before.lengths)],
+    [LIBRARY_STATUS, !same(filters.statuses, before.statuses)],
+    [LIBRARY_FAVOURITES, filters.favourites !== before.favourites],
+  ];
+  return Object.fromEntries(
+    changed.filter(([, differs]) => differs).map(([word]) => [word, written[word] ?? null]),
+  );
 }
 
 /**

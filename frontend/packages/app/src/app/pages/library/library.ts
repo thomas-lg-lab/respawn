@@ -313,7 +313,7 @@ export class Library {
    * step, and the window stays where it is.
    */
   protected changeFilters(filters: LibraryFilters): void {
-    this.rewrite(filterWords(filters), true);
+    this.rewrite(filterWords(filters, this.filters()), true);
   }
 
   protected pickSort(sort: LibrarySort): void {

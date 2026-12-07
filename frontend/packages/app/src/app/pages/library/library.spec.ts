@@ -453,6 +453,15 @@ describe('Library', () => {
     expect(going).toHaveBeenCalledTimes(3);
   });
 
+  it('keeps the words of an old link that a filter picked does not touch', async () => {
+    const { harness, screen } = await open(library(), 'fr', '/library?length=bogus&favourites=yes');
+    const location = TestBed.inject(Location);
+
+    pill(screen, 'never').click();
+    await harness.fixture.whenStable();
+    expect(location.path()).toBe('/library?length=bogus&favourites=yes&filter=never');
+  });
+
   it('sorts by playtime or by title', async () => {
     const { harness, screen } = await open();
     const sort = screen.querySelector<HTMLSelectElement>('[data-sort]')!;
