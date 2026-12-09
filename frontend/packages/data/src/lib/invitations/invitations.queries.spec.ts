@@ -35,6 +35,15 @@ describe('InvitationQueries', () => {
     expect(invitationToken(null)).toBeNull();
   });
 
+  it('holds an invitation in a body', async () => {
+    const held = new MutationObserver(client, queries.hold()).mutate('the-token');
+    const sent = await request('/api/v1/invitations/hold');
+    expect(sent.request.method).toBe('POST');
+    expect(sent.request.body).toEqual({ token: 'the-token' });
+    sent.flush(null, { status: 204, statusText: '' });
+    await held;
+  });
+
   it('makes an invitation, and asks the list again', async () => {
     client.setQueryData(invitationKeys.pending, []);
     const made = new MutationObserver(client, queries.create()).mutate();

@@ -33,7 +33,7 @@ export function invitationToken(fragment: string | null | undefined): string | n
 
 /**
  * Invitations: the administrator makes, lists and takes them back; the screen a link opens
- * asks whether one still lets someone in. A new invitation's token is kept nowhere but in the
+ * asks whether one still lets someone in, and holds it for a sign-in through a provider. A new invitation's token is kept nowhere but in the
  * answer the card shows, and is gone with it.
  */
 @Service()
@@ -68,6 +68,16 @@ export class InvitationQueries {
           known?.filter((invitation) => invitation.id !== id),
         ),
       onSettled: () => this.client.invalidateQueries({ queryKey: invitationKeys.pending }),
+    });
+  }
+
+  /**
+   * Keeps the link's invitation for the sign-in through a provider that follows: the browser
+   * holds it in a cookie only that sign-in reads, so that it is never in an address.
+   */
+  hold() {
+    return mutationOptions({
+      mutationFn: (token: string) => this.api.post<void>('/invitations/hold', { token }),
     });
   }
 

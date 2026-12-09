@@ -30,18 +30,12 @@ export type ProviderOutcome = (typeof PROVIDER_OUTCOMES)[number];
 /**
  * The address that starts a sign-in through `provider` and comes back to `returnTo`, a path of
  * the app. With `link`, it links the provider to the signed-in account instead: a route of its
- * own, so that a sign-in is never taken for a link. With an `invitation`'s token, a sign-in may
- * create the account while registration is closed, and uses the invitation.
+ * own, so that a sign-in is never taken for a link. An invitation is never in it: it is held
+ * first (`InvitationQueries.hold`), and the API reads it from there.
  */
-export function providerSignInAddress(
-  provider: string,
-  returnTo: string,
-  link = false,
-  invitation?: string,
-): string {
+export function providerSignInAddress(provider: string, returnTo: string, link = false): string {
   const route = `${API_BASE}/auth/oidc/${encodeURIComponent(provider)}${link ? '/link' : ''}`;
-  const invited = invitation ? `&invitation=${encodeURIComponent(invitation)}` : '';
-  return `${route}?return_to=${encodeURIComponent(returnTo)}${invited}`;
+  return `${route}?return_to=${encodeURIComponent(returnTo)}`;
 }
 
 /** The outcome an address carries, if any; a word the front does not know reads as a failure. */
