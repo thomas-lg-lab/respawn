@@ -390,7 +390,6 @@ export class Home {
     }
   }
 
-  /** Puts the focus on the first control of the block these find, once it is drawn again. */
   /** Yes to the question: the library is shared with the group. */
   protected shareLibrary(): void {
     this.sharingLibrary.mutate(
@@ -412,6 +411,7 @@ export class Home {
     });
   }
 
+  /** Puts the focus on the first control of the block these find, once it is drawn again. */
   private focusBlock(...selectors: string[]): void {
     afterNextRender(
       () => {
