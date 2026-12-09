@@ -26,5 +26,6 @@ export * from './lib/segmented-bar/segmented-bar';
 export * from './lib/select/select';
 export * from './lib/skeleton/skeleton';
 export * from './lib/stat-tile/stat-tile';
+export * from './lib/switch/switch';
 export * from './lib/tab/tab';
 export * from './lib/text-field/text-field';

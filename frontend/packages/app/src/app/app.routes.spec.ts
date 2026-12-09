@@ -27,6 +27,7 @@ describe('routes', () => {
   const signedIn = async (server: Server) => {
     await server.answer('/me', ACCOUNT);
     await server.home();
+    await server.shares();
   };
   const title = (screen: HTMLElement) => screen.querySelector('h1')?.textContent.trim();
 
@@ -104,6 +105,7 @@ describe('routes', () => {
     expect(screen.querySelector('form')).toBeNull();
     asked.flush(ACCOUNT);
     await server.home();
+    await server.shares();
     await harness.fixture.whenStable();
 
     await vi.waitFor(() => expect(router.url).toBe('/'));

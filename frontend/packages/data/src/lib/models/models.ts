@@ -194,3 +194,15 @@ export type RegisterRequest = Schemas['RegisterRequest'];
 
 /** The one error format: `{"error": {"code", "message"}}`. */
 export type ApiError = Schemas['ErrorResponse'];
+
+/**
+ * What the account shares with its group, the group itself (its name, its other members by
+ * display name) and whether to ask the owner to share their library (`GET /api/v1/me/shares`).
+ */
+export type Shares = Schemas['SharesResponse'];
+
+/** One scope of it, shared or not, and since when. */
+export type Share = Schemas['ShareResponse'];
+
+/** What can be shared, each on its own: the games and their time, the opinions, when they were played. */
+export type ShareScope = 'library' | 'opinions' | 'activity';

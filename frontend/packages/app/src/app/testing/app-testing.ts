@@ -12,6 +12,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import {
   type LibraryGame,
   type LinkedAccount,
+  type Shares,
   type SignInOptions,
   type StoreTag,
   timeZoneKeys,
@@ -125,6 +126,17 @@ export async function openWithGames(
   return { harness, server, screen: harness.fixture.nativeElement as HTMLElement };
 }
 
+/** What an account shares while nobody else is on the instance: nothing, and nothing to ask. */
+export const NOTHING_SHARED: Shares = {
+  scopes: [
+    { scope: 'library', shared: false, since: null },
+    { scope: 'opinions', shared: false, since: null },
+    { scope: 'activity', shared: false, since: null },
+  ],
+  group: { name: 'Everyone', is_default: true, members: [] },
+  ask_to_share: null,
+};
+
 /** The API as the tests play it: wait for a request, then answer or refuse it. */
 export function api() {
   const http = TestBed.inject(HttpTestingController);
@@ -139,6 +151,11 @@ export function api() {
     answer,
     /** The home opens: it asks which store accounts are linked. None, unless the spec says. */
     home: (accounts: LinkedAccount[] = []) => answer('/linked-accounts', told(accounts)),
+    /**
+     * The home and the account screen ask, once, what the account shares: nothing, and nobody
+     * else is there, unless the spec says.
+     */
+    shares: (shares: Shares = NOTHING_SHARED) => answer('/me/shares', shares),
     async refuse(path: string, status: number, code: string): Promise<void> {
       (await request(path)).flush(
         { error: { code, message: 'In English, for the log.' } },

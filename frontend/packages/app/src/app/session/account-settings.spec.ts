@@ -21,6 +21,7 @@ const signedIn =
   async (server: Server) => {
     await server.answer('/me', account);
     await server.home();
+    await server.shares();
   };
 
 /** The settings of the interface follow the account: taken at sign-in, kept at each pick. */
@@ -75,6 +76,7 @@ describe('the settings on the account', () => {
       withSettings({ language: 'fr', theme: 'light', character: 'plain' }),
     );
     await server.home();
+    await server.shares();
     await harness.fixture.whenStable();
 
     expect(root.getAttribute('data-theme')).toBe('light');

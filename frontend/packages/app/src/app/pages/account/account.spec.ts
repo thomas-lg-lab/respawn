@@ -1,11 +1,18 @@
 import { Location } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
-import { type LinkedAccount, type SignInOptions, timeZoneKeys } from '@respawn/data';
+import {
+  type LibraryGame,
+  type LinkedAccount,
+  type Shares,
+  type SignInOptions,
+  timeZoneKeys,
+} from '@respawn/data';
 import { QueryClient } from '@tanstack/angular-query';
 import { TEST_LINKED_ACCOUNT, TEST_SYNC_RUN } from '@respawn/data/testing';
 import {
   ACCOUNT,
   LIBRARY_FIRST_PAGE,
+  NOTHING_SHARED,
   SIGN_IN_OPTIONS,
   api,
   field,
@@ -21,6 +28,8 @@ import './account';
 const LINKED = `/linked-accounts/${TEST_LINKED_ACCOUNT.id}`;
 const KEY = `${LINKED}/key`;
 const SYNC = `${LINKED}/sync`;
+const LAST_PLAYED = '/library?sort=last_played&offset=0&limit=12';
+const NONE_PLAYED = { total: 0, offset: 0, limit: 12, games: [] };
 
 describe('Account', () => {
   /** Opens the account screen, signed in, with these accounts linked. */
@@ -28,18 +37,28 @@ describe('Account', () => {
     accounts: LinkedAccount[],
     path = '/account',
     offered: SignInOptions = SIGN_IN_OPTIONS,
+    played: LibraryGame[] = [],
   ) {
     const { harness, server, arrived } = await start(path);
     await server.answer('/me', ACCOUNT);
     await server.home(accounts);
     await arrived;
+    await server.shares();
     // ACCOUNT is the administrator: its screen also asks what the instance offers.
     await server.answer('/config', offered);
+    // And the games played last, for one of them drawn beside the shares.
+    await server.answer(LAST_PLAYED, { ...NONE_PLAYED, total: played.length, games: played });
     await harness.fixture.whenStable();
     const screen = harness.fixture.nativeElement as HTMLElement;
-    /** The accounts are asked again after something changed them. */
+    /**
+     * The accounts are asked again after something changed them. When their answer says the
+     * library changed, it is stale: the games played last are asked again as soon as the answer
+     * is read, which is a turn later.
+     */
     const told = async (now: LinkedAccount[]) => {
       await server.home(now);
+      await new Promise((turn) => setTimeout(turn));
+      for (const asked of server.http.match(`/api/v1${LAST_PLAYED}`)) asked.flush(NONE_PLAYED);
       await harness.fixture.whenStable();
     };
     return { harness, server, screen, told };
@@ -64,6 +83,60 @@ describe('Account', () => {
     expect(screen.querySelector('[data-key-remove]')).toBeNull();
   });
 
+  it('shares a scope with its switch, and draws on one of the owner’s games what it adds', async () => {
+    const hades = game('Hades', {
+      playtime_seconds: 36_000,
+      last_played_at: '2026-12-01T20:00:00Z',
+      favourite_since: '2026-11-01T00:00:00Z',
+      status: { value: 'finished', set_by: 'hand', since: '2026-11-02T00:00:00Z' },
+    });
+    const { screen, server, harness } = await open([linkedAccount()], '/account', SIGN_IN_OPTIONS, [
+      game('Celeste', { last_played_at: '2026-12-08T20:00:00Z' }),
+      hades,
+    ]);
+    const switchOf = (scope: string) =>
+      screen.querySelector<HTMLButtonElement>(`[data-share="${scope}"] [role="switch"]`)!;
+
+    expect(text(screen, '[data-sharing-alone]')).toContain('Personne d’autre');
+    expect(switchOf('library').getAttribute('aria-checked')).toBe('false');
+    expect(switchOf('library').textContent?.trim()).toBe('Bibliothèque');
+    // Nothing shared: the game a member would see shows nothing of it. The one that shows the
+    // most is drawn, not the one played last.
+    expect(text(screen, '[data-share-preview]')).toContain('Hades');
+    expect(screen.querySelector('[data-preview-nothing]')).not.toBeNull();
+
+    switchOf('library').click();
+    const sent = await server.request('/me/shares/library');
+    expect(sent.request.method).toBe('PUT');
+    await vi.waitFor(() => expect(switchOf('opinions').getAttribute('aria-disabled')).toBe('true'));
+    const shared: Shares = {
+      ...NOTHING_SHARED,
+      scopes: [
+        { scope: 'library', shared: true, since: '2026-12-09T10:00:00Z' },
+        { scope: 'opinions', shared: true, since: '2026-12-09T10:00:00Z' },
+        { scope: 'activity', shared: false, since: null },
+      ],
+    };
+    sent.flush(shared);
+    await harness.fixture.whenStable();
+
+    expect(switchOf('library').getAttribute('aria-checked')).toBe('true');
+    expect(switchOf('opinions').getAttribute('aria-disabled')).toBeNull();
+    expect(screen.querySelector('[data-preview-nothing]')).toBeNull();
+    expect(text(screen, '[data-preview-library]')).toBe('10 h');
+    expect(text(screen, '[data-preview-opinions]')).toBe('Fini');
+    expect(screen.querySelector('[data-preview-favourite]')).not.toBeNull();
+    expect(screen.querySelector('[data-preview-activity]')).toBeNull();
+
+    switchOf('library').click();
+    await server.refuse('/me/shares/library', 404, 'unknown_scope');
+    await harness.fixture.whenStable();
+    expect(text(screen, '[data-sharing-failure]')).toBe(
+      'Ce partage n’existe pas. Rechargez la page.',
+    );
+    expect(switchOf('library').getAttribute('aria-checked')).toBe('true');
+  });
+
   it('leads to the Steam link, which comes back here, when none is linked', async () => {
     const { screen } = await open([]);
 
@@ -83,7 +156,9 @@ describe('Account', () => {
     await server.answer('/me', ACCOUNT);
     await server.home([unread]);
     await arrived;
+    await server.shares();
     await server.answer('/config', SIGN_IN_OPTIONS);
+    await server.answer(LAST_PLAYED, NONE_PLAYED);
     const screen = harness.fixture.nativeElement as HTMLElement;
 
     const asked = await server.request(SYNC);
@@ -93,6 +168,8 @@ describe('Account', () => {
 
     asked.flush(TEST_SYNC_RUN);
     await server.home([linkedAccount()]);
+    // A reading makes the library stale: the games played last are read again.
+    await server.answer(LAST_PLAYED, NONE_PLAYED);
     await harness.fixture.whenStable();
     expect(text(screen, '[data-last-sync]')).toContain('Dernière synchronisation réussie');
   });
@@ -460,6 +537,8 @@ describe('Account', () => {
     list.dispatchEvent(new Event('change'));
     expect(list.value).toBe('Asia/Tokyo');
     sent.flush({ time_zone: 'Asia/Tokyo' });
+    // A new zone makes every day of the library stale: the games played last are read again.
+    await server.answer(LAST_PLAYED, NONE_PLAYED);
     await harness.fixture.whenStable();
     expect(list.value).toBe('Asia/Tokyo');
     expect(screen.querySelector('[data-time-zone-apply]')).toBeNull();
@@ -486,6 +565,7 @@ describe('Account', () => {
       'true',
     );
     again.flush({ time_zone: 'Asia/Seoul' });
+    await server.answer(LAST_PLAYED, NONE_PLAYED);
     await harness.fixture.whenStable();
     expect(list.value).toBe('Asia/Seoul');
     expect(screen.querySelector('[data-time-zone-failure]')).toBeNull();
@@ -541,6 +621,8 @@ describe('Account', () => {
     await server.answer('/me', { ...ACCOUNT, is_admin: false });
     await server.home([]);
     await arrived;
+    await server.shares();
+    await server.answer(LAST_PLAYED, NONE_PLAYED);
     await harness.fixture.whenStable();
 
     expect(
@@ -553,7 +635,9 @@ describe('Account', () => {
     await server.answer('/me', ACCOUNT);
     await server.refuse('/linked-accounts', 503, 'database_unavailable');
     await arrived;
+    await server.shares();
     await server.answer('/config', SIGN_IN_OPTIONS);
+    await server.answer(LAST_PLAYED, NONE_PLAYED);
     await harness.fixture.whenStable();
     const screen = harness.fixture.nativeElement as HTMLElement;
 
