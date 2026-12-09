@@ -8,7 +8,8 @@ namespace Respawn.Accounts.Api;
 
 /// <summary>
 /// What the module does on a schedule rather than at each sign-in (<see cref="IAccountService.KeepUpAsync"/>):
-/// every period, the expired sessions are deleted and every account is put back in the default group.
+/// every period, the expired sessions and the ended invitations are deleted and every account is put back
+/// in the default group.
 /// Until a turn ends (the first one after the start, or the next one after a turn that failed or was
 /// skipped), they come soon rather than a period apart. The app runs as one replica.
 ///

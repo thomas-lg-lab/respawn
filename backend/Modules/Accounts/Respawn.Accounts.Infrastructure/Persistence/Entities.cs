@@ -79,7 +79,8 @@ public sealed class InvitationRow
 
     public string TokenHash { get; set; } = "";
 
-    public Guid CreatedBy { get; set; }
+    /// <summary>The administrator who made it; null once their account is gone.</summary>
+    public Guid? CreatedBy { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; }
 

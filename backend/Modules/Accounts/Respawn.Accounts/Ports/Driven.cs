@@ -145,6 +145,10 @@ public interface IInvitationStore
     /// <paramref name="now"/>, in one statement: of two uses at once, one only. Answers what the token was
     /// worth: <see cref="InvitationState.Valid"/> when this use took it.</summary>
     Task<InvitationState> ConsumeAsync(string token, Guid accountId, DateTimeOffset now, CancellationToken ct);
+
+    /// <summary>Deletes the invitations that will never let anyone in and say nothing any more: expired
+    /// unused, or used by an account that is gone. Says how many.</summary>
+    Task<int> DeleteEndedAsync(DateTimeOffset now, CancellationToken ct);
 }
 
 public interface IInstanceSettings
