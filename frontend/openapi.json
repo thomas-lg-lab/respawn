@@ -428,6 +428,168 @@
         }
       }
     },
+    "/api/v1/me/shares": {
+      "get": {
+        "tags": [
+          "Shares"
+        ],
+        "summary": "What the signed-in account shares, and with whom",
+        "description": "The three scopes, library, opinions and activity, each private until shared: shared with the group since a moment, or not. The group is the instance's default one, every account's, with its other members' display names. ask_to_share is set while the account shares no library and someone joined since it joined or last answered.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/shares/{scope}": {
+      "put": {
+        "tags": [
+          "Shares"
+        ],
+        "summary": "Share a scope with the group",
+        "description": "library, opinions or activity: the group sees it from the next request on. Sharing it again keeps when it started. The answer is what the account shares now. 404 unknown_scope: not one of the three.",
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Shares"
+        ],
+        "summary": "Make a scope private again",
+        "description": "The group sees none of it from the next request on; nothing to do when it was private. The answer is what the account shares now. 404 unknown_scope: not one of the three.",
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/shares/prompt": {
+      "post": {
+        "tags": [
+          "Shares"
+        ],
+        "summary": "Answer \"not now\" to sharing the library",
+        "description": "ask_to_share is then null until someone else joins the group. To answer yes, share the library (PUT /api/v1/me/shares/library), which ends the question too. The answer is what the account shares now.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/games/{id}": {
       "get": {
         "tags": [
@@ -2902,6 +3064,17 @@
           }
         }
       },
+      "AskToShareResponse": {
+        "required": [
+          "new_member"
+        ],
+        "type": "object",
+        "properties": {
+          "new_member": {
+            "type": "string"
+          }
+        }
+      },
       "ConfigResponse": {
         "required": [
           "local_sign_in",
@@ -4326,6 +4499,80 @@
           }
         }
       },
+      "ShareGroupResponse": {
+        "required": [
+          "name",
+          "is_default",
+          "members"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "is_default": {
+            "type": "boolean"
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ShareResponse": {
+        "required": [
+          "scope",
+          "shared",
+          "since"
+        ],
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string"
+          },
+          "shared": {
+            "type": "boolean"
+          },
+          "since": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "SharesResponse": {
+        "required": [
+          "scopes",
+          "group",
+          "ask_to_share"
+        ],
+        "type": "object",
+        "properties": {
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShareResponse"
+            }
+          },
+          "group": {
+            "$ref": "#/components/schemas/ShareGroupResponse"
+          },
+          "ask_to_share": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AskToShareResponse"
+              }
+            ]
+          }
+        }
+      },
       "SimilarGameResponse": {
         "required": [
           "game_id",
@@ -4675,6 +4922,9 @@
     },
     {
       "name": "Me"
+    },
+    {
+      "name": "Shares"
     },
     {
       "name": "StoreTags"
