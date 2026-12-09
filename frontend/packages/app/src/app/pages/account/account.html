@@ -84,6 +84,30 @@
     }
   </section>
 
+  <section class="flex flex-col gap-4" data-sharing-section>
+    <div class="flex flex-col gap-1">
+      <h2 class="type-card-title">{{ t('account.sharing.title') }}</h2>
+      <p class="max-w-[44em] text-muted">{{ t('account.sharing.text') }}</p>
+    </div>
+    @if (shares.data(); as current) {
+      <rs-sharing
+        [shares]="current"
+        [preview]="preview()"
+        [language]="currentLanguage()"
+        [now]="now"
+        [busy]="settingShare.isPending()"
+        [failure]="settingShare.isError() ? failureKey(settingShare.error()) : null"
+        (changed)="settingShare.mutate($event)"
+      />
+    } @else if (shares.isError()) {
+      <rs-query-failure [error]="shares.error()" (retry)="shares.refetch()" />
+    } @else {
+      <rs-placeholder [label]="t('app.loading')">
+        <rs-skeleton class="h-48" />
+      </rs-placeholder>
+    }
+  </section>
+
   @if (timeZone.data(); as zone) {
     <section class="flex flex-col gap-4" data-time-zone-section>
       <h2 class="type-card-title">{{ t('account.timeZone.title') }}</h2>

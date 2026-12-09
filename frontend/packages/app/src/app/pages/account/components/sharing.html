@@ -1,0 +1,59 @@
+<rs-card class="flex flex-col gap-5" data-sharing *transloco="let t">
+  <p class="max-w-[44em]" data-sharing-group>
+    @if (shares().group.is_default) {
+      {{ t('account.sharing.withEveryone') }}
+    } @else {
+      {{ t('account.sharing.withGroup', { name: shares().group.name }) }}
+    }
+    @if (shares().group.members.length) {
+      <span class="text-muted" data-sharing-members>{{
+        t('account.sharing.members', { names: members() })
+      }}</span>
+    } @else {
+      <span class="text-muted" data-sharing-alone>{{ t('account.sharing.alone') }}</span>
+    }
+  </p>
+
+  <div class="flex flex-col gap-6 wide:flex-row wide:items-start">
+    <ul class="flex min-w-0 flex-1 flex-col divide-y divide-line">
+      @for (scope of scopes; track scope) {
+        <li
+          class="flex items-start justify-between gap-4 py-3 first:pt-0 last:pb-0"
+          [attr.data-share]="scope"
+        >
+          <div class="flex min-w-0 flex-col gap-0.5">
+            <span class="font-semibold" aria-hidden="true">{{
+              t('account.sharing.scopes.' + scope + '.title')
+            }}</span>
+            <span class="max-w-[40em] text-muted" [id]="'share-' + scope + '-text'">{{
+              t('account.sharing.scopes.' + scope + '.text')
+            }}</span>
+          </div>
+          <button
+            rsSwitch
+            [checked]="shared()[scope]"
+            [attr.aria-describedby]="'share-' + scope + '-text'"
+            [attr.aria-disabled]="busy() || null"
+            (click)="toggle(scope)"
+          >
+            <span class="sr-only">{{ t('account.sharing.scopes.' + scope + '.title') }}</span>
+          </button>
+        </li>
+      }
+    </ul>
+    @if (preview(); as game) {
+      <div class="flex flex-col gap-2 self-center wide:self-start">
+        <span class="type-caption text-muted" aria-hidden="true">{{
+          t('account.sharing.preview.title')
+        }}</span>
+        <rs-share-preview [game]="game" [shared]="shared()" [language]="language()" [now]="now()" />
+      </div>
+    }
+  </div>
+
+  <p class="type-caption text-muted max-w-[44em]">{{ t('account.sharing.later') }}</p>
+
+  @if (failure(); as key) {
+    <rs-banner tone="warn" role="alert" data-sharing-failure>{{ t(key) }}</rs-banner>
+  }
+</rs-card>

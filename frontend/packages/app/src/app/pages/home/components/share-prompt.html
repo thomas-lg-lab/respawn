@@ -1,0 +1,41 @@
+<ng-container *transloco="let t">
+  @if (answered(); as said) {
+    <p class="flex flex-wrap gap-x-2 text-muted" role="status" tabindex="-1" data-share-answered>
+      <span>{{ t('home.sharePrompt.' + said) }}</span>
+      <a class="text-text underline underline-offset-2" routerLink="/account">{{
+        t('home.sharePrompt.toAccount')
+      }}</a>
+    </p>
+  } @else if (newMember(); as name) {
+    <rs-card class="flex flex-col gap-3" data-share-prompt>
+      <div class="flex flex-col gap-1">
+        <h2 class="type-card-title">{{ t('home.sharePrompt.title', { name }) }}</h2>
+        <p class="max-w-[44em] text-muted">{{ t('home.sharePrompt.text') }}</p>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <button
+          rsButton
+          variant="primary"
+          type="button"
+          data-share-yes
+          [attr.aria-disabled]="busy() || null"
+          (click)="answer('shared')"
+        >
+          {{ t('home.sharePrompt.yes') }}
+        </button>
+        <button
+          rsButton
+          type="button"
+          data-share-later
+          [attr.aria-disabled]="busy() || null"
+          (click)="answer('later')"
+        >
+          {{ t('home.sharePrompt.notNow') }}
+        </button>
+      </div>
+      @if (failure(); as key) {
+        <rs-banner tone="warn" role="alert" data-share-failure>{{ t(key) }}</rs-banner>
+      }
+    </rs-card>
+  }
+</ng-container>

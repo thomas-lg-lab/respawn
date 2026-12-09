@@ -9,6 +9,7 @@ import {
   type LibraryYears,
   type LinkedAccount,
   type NextGames,
+  type Shares,
   type SyncRun,
 } from '@respawn/data';
 import {
@@ -21,6 +22,7 @@ import { QueryClient } from '@tanstack/angular-query';
 import {
   ACCOUNT,
   LIBRARY_FIRST_PAGE,
+  NOTHING_SHARED,
   api,
   button,
   start,
@@ -158,6 +160,7 @@ describe('Home', () => {
       hero = false,
       maybeFinished = [],
       nextGames = NO_NEXT_GAMES,
+      shares = NOTHING_SHARED,
     }: {
       path?: string;
       stats?: LibraryStats | null;
@@ -167,6 +170,7 @@ describe('Home', () => {
       hero?: boolean;
       maybeFinished?: LibraryGame[];
       nextGames?: NextGames;
+      shares?: Shares;
     } = {},
   ) {
     const { harness, server, arrived } = await start(path);
@@ -177,6 +181,7 @@ describe('Home', () => {
       await library(server, stats, games, history, years, hero, maybeFinished, nextGames);
     }
     await arrived;
+    await server.shares(shares);
     await harness.fixture.whenStable();
     return { harness, server, screen: harness.fixture.nativeElement as HTMLElement };
   }
@@ -194,6 +199,67 @@ describe('Home', () => {
   beforeEach(() => localStorage.clear());
   afterEach(() => api().http.verify());
 
+  describe('the question once someone joined', () => {
+    const ASKED: Shares = {
+      ...NOTHING_SHARED,
+      group: { name: 'Everyone', is_default: true, members: ['Sam'] },
+      ask_to_share: { new_member: 'Sam' },
+    };
+    const press = (screen: HTMLElement, selector: string) =>
+      screen.querySelector<HTMLButtonElement>(selector)!.click();
+
+    it('shares the library on a yes, and hands the focus to what is said in its place', async () => {
+      const { harness, server, screen } = await open([], { shares: ASKED });
+      expect(screen.querySelector('[data-share-prompt] h2')?.textContent.trim()).toBe(
+        'Sam a rejoint l’instance',
+      );
+
+      press(screen, '[data-share-yes]');
+      const sent = await server.request('/me/shares/library');
+      expect(sent.request.method).toBe('PUT');
+      await vi.waitFor(() =>
+        expect(screen.querySelector('[data-share-later]')!.getAttribute('aria-disabled')).toBe(
+          'true',
+        ),
+      );
+      sent.flush({
+        ...ASKED,
+        scopes: [
+          { scope: 'library', shared: true, since: '2026-12-09T10:00:00Z' },
+          ...ASKED.scopes.slice(1),
+        ],
+        ask_to_share: null,
+      });
+      await harness.fixture.whenStable();
+
+      expect(screen.querySelector('[data-share-prompt]')).toBeNull();
+      const said = screen.querySelector<HTMLElement>('[data-share-answered]')!;
+      expect(said.textContent).toContain('Votre bibliothèque est partagée.');
+      expect(said.querySelector('a')?.getAttribute('href')).toBe('/account');
+      await vi.waitFor(() => expect(document.activeElement).toBe(said));
+    });
+
+    it('asks no more after "not now", and shares nothing', async () => {
+      const { harness, server, screen } = await open([], { shares: ASKED });
+
+      press(screen, '[data-share-later]');
+      const sent = await server.request('/me/shares/prompt');
+      expect(sent.request.method).toBe('POST');
+      sent.flush({ ...ASKED, ask_to_share: null });
+      await harness.fixture.whenStable();
+
+      expect(screen.querySelector('[data-share-prompt]')).toBeNull();
+      expect(screen.querySelector('[data-share-answered]')?.textContent).toContain(
+        'Rien n’est partagé.',
+      );
+    });
+
+    it('asks nothing while nobody joined', async () => {
+      const { screen } = await open([]);
+      expect(screen.querySelector('[data-share-prompt]')).toBeNull();
+    });
+  });
+
   it('leads to the Steam link when no account is linked', async () => {
     const { screen } = await open([]);
 
@@ -208,6 +274,7 @@ describe('Home', () => {
     await server.answer('/me', ACCOUNT);
     await server.home([neverRead(null)]);
     await arrived;
+    await server.shares();
     const screen = harness.fixture.nativeElement as HTMLElement;
 
     // The first reading is asked without waiting for the schedule.
@@ -236,6 +303,7 @@ describe('Home', () => {
     await server.answer('/me', ACCOUNT);
     await server.home([neverRead(null)]);
     await arrived;
+    await server.shares();
     const screen = harness.fixture.nativeElement as HTMLElement;
 
     await server.refuse(SYNC, 409, 'sync_in_progress');
@@ -278,6 +346,7 @@ describe('Home', () => {
     await server.answer('/me', ACCOUNT);
     await server.answer('/linked-accounts', told([neverRead(null, linked)], answered));
     await arrived;
+    await server.shares();
     await harness.fixture.whenStable();
     const screen = harness.fixture.nativeElement as HTMLElement;
 
@@ -433,6 +502,7 @@ describe('Home', () => {
     await server.answer(YEARS, NO_YEARS);
     await server.answer(LIBRARY_FIRST_PAGE, { total: 0, offset: 0, limit: 500, games: [] });
     await arrived;
+    await server.shares();
     await harness.fixture.whenStable();
     const screen = harness.fixture.nativeElement as HTMLElement;
 
@@ -455,6 +525,7 @@ describe('Home', () => {
     const { harness, server, arrived, screen } = await start('/');
     await server.answer('/me', ACCOUNT);
     await arrived;
+    await server.shares();
     try {
       // Not `whenStable`: the screen is not at rest while the accounts are on their way.
       await vi.waitFor(() => expect(text(screen, 'h1')).toBe('Accueil'));
@@ -597,6 +668,7 @@ describe('Home', () => {
     await server.answer('/me', ACCOUNT);
     await server.refuse('/linked-accounts', 503, 'database_unavailable');
     await arrived;
+    await server.shares();
     await harness.fixture.whenStable();
     const screen = harness.fixture.nativeElement as HTMLElement;
 
@@ -1069,6 +1141,7 @@ describe('Home', () => {
       await server.answer(YEARS, NO_YEARS);
       await server.refuse(LIBRARY_FIRST_PAGE, 503, 'database_unavailable');
       await arrived;
+      await server.shares();
       await harness.fixture.whenStable();
       const screen = harness.fixture.nativeElement as HTMLElement;
 
@@ -1092,6 +1165,7 @@ describe('Home', () => {
       await server.home([linkedAccount()]);
       await library(server, STATS, played());
       await arrived;
+      await server.shares();
       await harness.fixture.whenStable();
       const screen = harness.fixture.nativeElement as HTMLElement;
 
@@ -1404,6 +1478,7 @@ describe('Home', () => {
       const nextGames = proposals([proposal('Hollow Knight')]);
       await library(server, STATS, played(), NO_HISTORY, NO_YEARS, false, [], nextGames);
       await arrived;
+      await server.shares();
       await harness.fixture.whenStable();
       const screen = harness.fixture.nativeElement as HTMLElement;
 
@@ -1566,6 +1641,7 @@ describe('Home', () => {
       await server.answer(HISTORY, readings(games));
       await server.refuse(YEARS, 503, 'database_unavailable');
       await arrived;
+      await server.shares();
       await harness.fixture.whenStable();
       const screen = harness.fixture.nativeElement as HTMLElement;
 
@@ -1691,6 +1767,7 @@ describe('Home', () => {
       await server.refuse(HISTORY, 503, 'database_unavailable');
       await server.answer(YEARS, past());
       await arrived;
+      await server.shares();
       await harness.fixture.whenStable();
       const screen = harness.fixture.nativeElement as HTMLElement;
 
@@ -1728,6 +1805,7 @@ describe('Home', () => {
       await server.refuse(HISTORY, 503, 'database_unavailable');
       await server.refuse(YEARS, 503, 'database_unavailable');
       await arrived;
+      await server.shares();
       await harness.fixture.whenStable();
       const screen = harness.fixture.nativeElement as HTMLElement;
 
@@ -1778,6 +1856,7 @@ describe('Home', () => {
       const history = await server.request(HISTORY);
       const years = await server.request(YEARS);
       await arrived;
+      await server.shares();
       const screen = harness.fixture.nativeElement as HTMLElement;
 
       // Not `whenStable`: the history is still awaited, on purpose.
@@ -1840,6 +1919,7 @@ describe('Home', () => {
         years: [reviewed(2025, 3600), ...synced().years],
       });
       await arrived;
+      await server.shares();
       await harness.fixture.whenStable();
       const screen = harness.fixture.nativeElement as HTMLElement;
 
