@@ -4,6 +4,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Respawn.Accounts\Respawn.Accounts.csproj" />
+    <ProjectReference Include="..\Respawn.Accounts.Contracts\Respawn.Accounts.Contracts.csproj" />
     <ProjectReference Include="..\..\..\Respawn.SharedKernel\Respawn.SharedKernel.csproj" />
   </ItemGroup>
 
