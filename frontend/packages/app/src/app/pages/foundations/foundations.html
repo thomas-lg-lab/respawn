@@ -204,6 +204,12 @@
           {{ t('form.submit') }}
         </button>
       </form>
+      <div class="flex max-w-95 items-center justify-between gap-4">
+        <span aria-hidden="true">{{ t('form.switch') }}</span>
+        <button rsSwitch [checked]="switchedOn()" (click)="switchedOn.set(!switchedOn())">
+          <span class="sr-only">{{ t('form.switch') }}</span>
+        </button>
+      </div>
     </section>
   </rs-card>
 
