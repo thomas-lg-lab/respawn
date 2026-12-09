@@ -164,6 +164,98 @@ public sealed class InvitationsTests
         Assert.Equal(HttpStatusCode.Unauthorized, (await stranger.GetAsync("/api/v1/me", TestContext.Current.CancellationToken)).StatusCode);
     }
 
+    [Fact]
+    public async Task An_invitation_reaches_a_provider_sign_in_held_by_the_browser_never_in_the_address()
+    {
+        var issuer = new FakeIssuer();
+        await using var app = await issuer.StartAppAsync();
+        using var admin = app.Browser();
+        await admin.RegisterAsync();
+        var token = (await MakeAsync(admin)).GetProperty("token").GetString()!;
+
+        // In the address, a token is not read: registration stays closed.
+        using var addressed = app.Browser();
+        var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/auth/oidc/test?return_to=%2F&invitation=" + Uri.EscapeDataString(token));
+        request.Headers.Add("Sec-Fetch-Site", "same-origin");
+        var start = await addressed.SendAsync(request, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Found, start.StatusCode);
+        using var back = await addressed.GetAsync(new Uri(issuer.Authorize(start.Headers.Location!, [("sub", "addressed")])).PathAndQuery, TestContext.Current.CancellationToken);
+        Assert.Equal("/?provider_sign_in=registration_closed", back.Landing());
+
+        // Held, it is read by one start only, which takes it away: the next start carries none.
+        using var held = app.Browser();
+        using var hold = await held.PostAsJsonAsync("/api/v1/invitations/hold", new { token }, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NoContent, hold.StatusCode);
+        var cookie = Assert.Single(hold.Headers.GetValues("Set-Cookie"));
+        Assert.Contains("path=/api/v1/auth/oidc", cookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("httponly", cookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(HttpStatusCode.Found, (await held.StartAsync("/")).StatusCode);
+        var second = await held.StartAsync("/");
+        using var secondBack = await held.GetAsync(new Uri(issuer.Authorize(second.Headers.Location!, [("sub", "held")])).PathAndQuery, TestContext.Current.CancellationToken);
+        Assert.Equal("/?provider_sign_in=registration_closed", secondBack.Landing());
+        Assert.Equal(HttpStatusCode.OK, (await held.PostAsJsonAsync(Check, new { token }, TestContext.Current.CancellationToken)).StatusCode);
+    }
+
+    [Fact]
+    public async Task The_upkeep_deletes_the_invitations_that_ended_and_keeps_who_was_let_in()
+    {
+        await using var app = await TestApp.StartAsync();
+        using var admin = app.Browser();
+        await admin.RegisterAsync();
+        var expired = (await MakeAsync(admin)).GetProperty("id").GetGuid();
+        var pending = (await MakeAsync(admin)).GetProperty("id").GetGuid();
+        var usedToken = (await MakeAsync(admin)).GetProperty("token").GetString()!;
+        using var guest = app.Browser();
+        await RegisterInvitedAsync(guest, usedToken, "guest@example.org");
+        await using (var scope = app.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<AccountsDbContext>().Database
+                .ExecuteSqlAsync($"UPDATE accounts.invitations SET expires_at = now() - interval '1 minute' WHERE id = {expired}", TestContext.Current.CancellationToken);
+        }
+
+        Assert.True(await UpkeepTests.UpkeepAsync(app));
+        Assert.Equal(2, (await RowsAsync(app)).Count);
+        Assert.DoesNotContain(expired, (await RowsAsync(app)).Select(row => row.Id));
+        Assert.Contains(pending, (await RowsAsync(app)).Select(row => row.Id));
+
+        // The account that made them gone (another administrator's, said here by hand: the first account
+        // owns the default group and stays), the invitations stay, and the one used still says so.
+        using var maker = app.Browser();
+        await RegisterInvitedAsync(maker, (await MakeAsync(admin)).GetProperty("token").GetString()!, "maker@example.org");
+        await using (var scope = app.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AccountsDbContext>().Database;
+            await db.ExecuteSqlAsync(
+                $"UPDATE accounts.invitations SET created_by = (SELECT id FROM accounts.users WHERE email = 'maker@example.org')",
+                TestContext.Current.CancellationToken);
+            await db.ExecuteSqlAsync(
+                $"DELETE FROM accounts.invitations WHERE used_by = (SELECT id FROM accounts.users WHERE email = 'maker@example.org')",
+                TestContext.Current.CancellationToken);
+            await db.ExecuteSqlAsync($"DELETE FROM accounts.users WHERE email = 'maker@example.org'", TestContext.Current.CancellationToken);
+        }
+
+        var left = await RowsAsync(app);
+        Assert.Equal(2, left.Count);
+        Assert.All(left, row => Assert.Null(row.CreatedBy));
+        Assert.Single(left, row => row.UsedBy is not null);
+
+        // The account it let in gone too, the used one says nothing any more: deleted.
+        await using (var scope = app.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<AccountsDbContext>().Database
+                .ExecuteSqlAsync($"DELETE FROM accounts.users WHERE email = 'guest@example.org'", TestContext.Current.CancellationToken);
+        }
+
+        Assert.True(await UpkeepTests.UpkeepAsync(app));
+        Assert.Equal([pending], (await RowsAsync(app)).Select(row => row.Id));
+    }
+
+    private static async Task<List<InvitationRow>> RowsAsync(TestApp app)
+    {
+        await using var scope = app.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<AccountsDbContext>().Invitations.AsNoTracking().ToListAsync(TestContext.Current.CancellationToken);
+    }
+
     private static async Task<JsonElement> MakeAsync(HttpClient admin)
     {
         using var made = await admin.PostAsync(Invitations, null, TestContext.Current.CancellationToken);

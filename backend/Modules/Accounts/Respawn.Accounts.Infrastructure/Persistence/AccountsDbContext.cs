@@ -138,9 +138,10 @@ public sealed class AccountsDbContext(DbContextOptions<AccountsDbContext> option
                 "ck_invitations_used_by_when_used", "used_by IS NULL OR used_at IS NOT NULL"));
             invitation.Property(i => i.TokenHash).HasMaxLength(64);
             invitation.HasIndex(i => i.TokenHash).IsUnique();
-            // An administrator's invitations go with their account; the account an invitation created
-            // stays when the invitation goes, and the invitation stays used when the account goes.
-            invitation.HasOne<AppUser>().WithMany().HasForeignKey(i => i.CreatedBy).OnDelete(DeleteBehavior.Cascade);
+            // An invitation outlives the accounts it names: whom an administrator let in stays known when
+            // that administrator's account goes, and an invitation stays used when the account it created
+            // goes. The upkeep deletes those that let nobody in any more.
+            invitation.HasOne<AppUser>().WithMany().HasForeignKey(i => i.CreatedBy).OnDelete(DeleteBehavior.SetNull);
             invitation.HasOne<AppUser>().WithMany().HasForeignKey(i => i.UsedBy).OnDelete(DeleteBehavior.SetNull);
         });
 

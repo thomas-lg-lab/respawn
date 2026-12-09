@@ -98,7 +98,7 @@
           "Instance"
         ],
         "summary": "Make an invitation, as an administrator",
-        "description": "One person may create an account with it while registration is closed, once, for 7 days: locally (POST /api/v1/auth/register with invitation) or through a provider (invitation on its sign-in). The token is told in this answer only, and kept as a digest. 403 forbidden: not an administrator.",
+        "description": "One person may create an account with it while registration is closed, once, for 7 days: locally (POST /api/v1/auth/register with invitation) or through a provider (POST /api/v1/invitations/hold, then its sign-in). The token is told in this answer only, and kept as a digest. 403 forbidden: not an administrator.",
         "responses": {
           "201": {
             "description": "Created",
@@ -314,6 +314,53 @@
         }
       }
     },
+    "/api/v1/invitations/hold": {
+      "post": {
+        "tags": [
+          "Invitations"
+        ],
+        "summary": "Keep an invitation for the next sign-in through a provider",
+        "description": "Asked by the page an invitation's link opens, just before it sends the browser to GET /api/v1/auth/oidc/{provider}: the token goes in the body, never in an address, and the browser keeps it for a few minutes in an HttpOnly cookie that only that sign-in reads, then forgets. It is checked when it is used, not here. Counted with the sign-in routes' attempts.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvitationRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvitationRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvitationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content",
+            "content": {
+              "application/json": { }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/register": {
       "post": {
         "tags": [
@@ -477,7 +524,7 @@
           "Auth"
         ],
         "summary": "Sign in through a configured provider: sends the browser to the provider",
-        "description": "A navigation from the app's own pages, not a call: the browser is sent to the provider, which sends it back to the API once the visitor has signed in there. The API opens a session for the account the provider's identity is linked to, or creates the account where registration allows it (or the provider creates accounts, or invitation lets it in), and the browser lands on return_to. It never links: a session the browser already has is closed and replaced. Anything else lands on return_to with provider_sign_in set to registration_closed, invitation_unknown, invitation_used, invitation_expired (the invitation lets nobody in; nothing is created), link_provider_first (the provider's verified e-mail is an account's: sign in to it, then link the provider), denied (the provider turned the visitor away), failed (nothing was proven, or the sign-in was not started: the navigation did not come from the app's own pages, the provider is not configured, or there were too many attempts) or unavailable (the provider could not be asked; trying again may work). The answer is always a redirect, never an error.",
+        "description": "A navigation from the app's own pages, not a call: the browser is sent to the provider, which sends it back to the API once the visitor has signed in there. The API opens a session for the account the provider's identity is linked to, or creates the account where registration allows it (or the provider creates accounts, or an invitation held by POST /api/v1/invitations/hold lets it in), and the browser lands on return_to. It never links: a session the browser already has is closed and replaced. Anything else lands on return_to with provider_sign_in set to registration_closed, invitation_unknown, invitation_used, invitation_expired (the invitation lets nobody in; nothing is created), link_provider_first (the provider's verified e-mail is an account's: sign in to it, then link the provider), denied (the provider turned the visitor away), failed (nothing was proven, or the sign-in was not started: the navigation did not come from the app's own pages, the provider is not configured, or there were too many attempts) or unavailable (the provider could not be asked; trying again may work). The answer is always a redirect, never an error.",
         "parameters": [
           {
             "name": "provider",
@@ -491,14 +538,6 @@
             "name": "return_to",
             "in": "query",
             "description": "The path of the app to come back to, at most 512 characters; the home when it is not one.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "invitation",
-            "in": "query",
-            "description": "The token of an invitation: used if the sign-in creates an account, which it then may while registration is closed.",
             "schema": {
               "type": "string"
             }

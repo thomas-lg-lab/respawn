@@ -62,8 +62,9 @@ public interface IAccountService
     Task<int> SignOutElsewhereAsync(Account account, string sessionToken, CancellationToken ct);
 
     /// <summary>What the instance does on a schedule rather than at each sign-in, as it reads every
-    /// session or every account: deletes the expired sessions, and puts every account in the default
-    /// group, which one created by something that knows no groups may be missing from. Says how many
+    /// session or every account: deletes the expired sessions, puts every account in the default
+    /// group, which one created by something that knows no groups may be missing from, and deletes the
+    /// invitations that ended (expired unused, or used by an account that is gone). Says how many
     /// sessions were deleted.</summary>
     Task<int> KeepUpAsync(CancellationToken ct);
 }

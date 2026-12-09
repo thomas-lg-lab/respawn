@@ -178,6 +178,7 @@ public sealed partial class AccountService(
     {
         var closed = await sessions.CloseExpiredAsync(ct);
         await groups.EnsureEveryoneInDefaultGroupAsync(DefaultGroupName, ct);
+        await invitations.DeleteEndedAsync(clock.GetUtcNow(), ct);
         return closed;
     }
 

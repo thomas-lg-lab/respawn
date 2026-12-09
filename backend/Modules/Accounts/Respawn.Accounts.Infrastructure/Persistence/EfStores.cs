@@ -311,6 +311,11 @@ internal sealed class EfInvitationStore(AccountsDbContext db) : IInvitationStore
         return taken > 0 ? InvitationState.Valid : (await CheckAsync(token, now, ct)).State;
     }
 
+    public Task<int> DeleteEndedAsync(DateTimeOffset now, CancellationToken ct) =>
+        db.Invitations
+            .Where(row => (row.UsedAt == null && row.ExpiresAt <= now) || (row.UsedAt != null && row.UsedBy == null))
+            .ExecuteDeleteAsync(ct);
+
     private static DateTimeOffset Microseconds(DateTimeOffset moment) =>
         moment.AddTicks(-(moment.Ticks % (TimeSpan.TicksPerMillisecond / 1000)));
 

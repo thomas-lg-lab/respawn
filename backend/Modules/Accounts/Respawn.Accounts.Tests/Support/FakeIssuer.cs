@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Net;
+using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -334,20 +335,10 @@ internal static class ProviderCalls
     /// <summary>The navigation that starts a sign-in through the provider, or with <paramref name="link"/> a
     /// link to the signed-in account, from the app's own page.</summary>
     public static Task<HttpResponseMessage> StartAsync(
-        this HttpClient browser, string? returnTo = "/", string provider = "test", bool link = false, string? invitation = null)
+        this HttpClient browser, string? returnTo = "/", string provider = "test", bool link = false)
     {
-        var query = new List<string>();
-        if (returnTo is not null)
-        {
-            query.Add("return_to=" + Uri.EscapeDataString(returnTo));
-        }
-
-        if (invitation is not null)
-        {
-            query.Add("invitation=" + Uri.EscapeDataString(invitation));
-        }
-
-        var address = $"/api/v1/auth/oidc/{provider}" + (link ? "/link" : "") + (query.Count == 0 ? "" : "?" + string.Join('&', query));
+        var address = $"/api/v1/auth/oidc/{provider}" + (link ? "/link" : "")
+            + (returnTo is null ? "" : "?return_to=" + Uri.EscapeDataString(returnTo));
         var request = new HttpRequestMessage(HttpMethod.Get, address);
         request.Headers.Add("Sec-Fetch-Site", "same-origin");
         return browser.SendAsync(request);
@@ -359,11 +350,13 @@ internal static class ProviderCalls
         this HttpClient browser, FakeIssuer issuer, string returnTo = "/", params (string Claim, object? Value)[] claims) =>
         browser.ThroughProviderAsync(issuer, returnTo, link: false, claims);
 
-    /// <summary>The same, with the token of an invitation.</summary>
+    /// <summary>The same, with the token of an invitation, held first as the invitation's page does.</summary>
     public static async Task<HttpResponseMessage> SignInInvitedAsync(
         this HttpClient browser, FakeIssuer issuer, string invitation, params (string Claim, object? Value)[] claims)
     {
-        var start = await browser.StartAsync("/", invitation: invitation);
+        using var held = await browser.PostAsJsonAsync("/api/v1/invitations/hold", new { token = invitation }, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NoContent, held.StatusCode);
+        var start = await browser.StartAsync("/");
         Assert.Equal(HttpStatusCode.Found, start.StatusCode);
         return await browser.GetAsync(new Uri(issuer.Authorize(start.Headers.Location!, claims)).PathAndQuery);
     }

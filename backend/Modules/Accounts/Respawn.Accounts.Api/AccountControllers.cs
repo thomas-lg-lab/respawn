@@ -65,7 +65,7 @@ public sealed class InstanceController(IAccountService accounts, ILogger<Instanc
     [EndpointSummary("Make an invitation, as an administrator")]
     [EndpointDescription(
         "One person may create an account with it while registration is closed, once, for 7 days: locally "
-        + "(POST /api/v1/auth/register with invitation) or through a provider (invitation on its sign-in). "
+        + "(POST /api/v1/auth/register with invitation) or through a provider (POST /api/v1/invitations/hold, then its sign-in). "
         + "The token is told in this answer only, and kept as a digest. 403 forbidden: not an administrator.")]
     [ProducesResponseType<NewInvitationResponse>(StatusCodes.Status201Created)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
@@ -128,6 +128,23 @@ public sealed class InvitationsController(IAccountService accounts) : Controller
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status422UnprocessableEntity)]
     public async Task<InvitationCheckResponse> Check(InvitationRequest body, CancellationToken ct) =>
         new(await accounts.CheckInvitationAsync(body.Token, ct));
+
+    [HttpPost("hold")]
+    [AllowAnonymous]
+    [EnableRateLimiting(AccountsApi.SignInRateLimit)]
+    [EndpointSummary("Keep an invitation for the next sign-in through a provider")]
+    [EndpointDescription(
+        "Asked by the page an invitation's link opens, just before it sends the browser to "
+        + "GET /api/v1/auth/oidc/{provider}: the token goes in the body, never in an address, and the browser "
+        + "keeps it for a few minutes in an HttpOnly cookie that only that sign-in reads, then forgets. It is "
+        + "checked when it is used, not here. Counted with the sign-in routes' attempts.")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status422UnprocessableEntity)]
+    public IActionResult Hold(InvitationRequest body)
+    {
+        InvitationCookie.Set(HttpContext, body.Token);
+        return NoContent();
+    }
 }
 
 [ApiController]
@@ -202,7 +219,7 @@ public sealed class ProviderSignInController(AccountOptions options, ILogger<Pro
         "A navigation from the app's own pages, not a call: the browser is sent to the provider, which sends it "
         + "back to the API once the visitor has signed in there. The API opens a session for the account the "
         + "provider's identity is linked to, or creates the account where registration allows it (or the provider "
-        + "creates accounts, or invitation lets it in), and the browser lands on return_to. It never links: a "
+        + "creates accounts, or an invitation held by POST /api/v1/invitations/hold lets it in), and the browser lands on return_to. It never links: a "
         + "session the browser already has is closed and replaced. Anything else lands on return_to with "
         + "provider_sign_in set to registration_closed, invitation_unknown, invitation_used, invitation_expired "
         + "(the invitation lets nobody in; nothing is created), link_provider_first (the provider's verified e-mail is an account's: sign in to "
@@ -215,10 +232,8 @@ public sealed class ProviderSignInController(AccountOptions options, ILogger<Pro
     public Task<IResult> SignInWithProvider(
         string provider,
         [FromQuery(Name = "return_to"), Description("The path of the app to come back to, at most 512 characters; the home when it is not one.")]
-        string? returnTo = null,
-        [FromQuery(Name = "invitation"), Description("The token of an invitation: used if the sign-in creates an account, which it then may while registration is closed.")]
-        string? invitation = null) =>
-        StartAsync(provider, returnTo, link: false, invitation);
+        string? returnTo = null) =>
+        StartAsync(provider, returnTo, link: false);
 
     [HttpGet("oidc/{provider}/link")]
     [AllowAnonymous]
@@ -237,7 +252,7 @@ public sealed class ProviderSignInController(AccountOptions options, ILogger<Pro
         string provider,
         [FromQuery(Name = "return_to"), Description("The path of the app to come back to, at most 512 characters; the home when it is not one.")]
         string? returnTo = null) =>
-        StartAsync(provider, returnTo, link: true, invitation: null);
+        StartAsync(provider, returnTo, link: true);
 
     /// <summary>Where the provider sends the browser back. The provider's handler answers there before any
     /// route does; this route says how many returns a client may make (a return costs a question to the
@@ -257,9 +272,12 @@ public sealed class ProviderSignInController(AccountOptions options, ILogger<Pro
     ///
     /// A navigation: whatever stops it, the browser goes back to the app with a word it can show, never to
     /// an error, which the visitor would see as a page of JSON.</summary>
-    private async Task<IResult> StartAsync(string provider, string? returnTo, bool link, string? invitation)
+    private async Task<IResult> StartAsync(string provider, string? returnTo, bool link)
     {
         Response.Headers.CacheControl = "no-store";
+
+        // An invitation held for this sign-in is read once, whatever comes of the start.
+        var invitation = InvitationCookie.Take(HttpContext);
 
         // Another site's page must not send a visitor to a provider in the app's name. The browser says
         // where a navigation comes from; one typed or bookmarked says "none". One that went through another
@@ -277,7 +295,7 @@ public sealed class ProviderSignInController(AccountOptions options, ILogger<Pro
         }
 
         var properties = new AuthenticationProperties { RedirectUri = Navigation.ReturnPath(returnTo) };
-        if (invitation is { Length: > 0 and <= InvitationRequest.TokenMaxLength })
+        if (!link && invitation is not null)
         {
             // Carried in the protected state to the provider and back, like the link's owner: checked and
             // used only once the provider has proven someone with no account yet.
