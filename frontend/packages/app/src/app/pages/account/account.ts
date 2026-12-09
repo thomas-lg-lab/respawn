@@ -1,13 +1,15 @@
 import { Location } from '@angular/common';
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { LucideLink } from '@lucide/angular';
 import {
   AccountQueries,
+  LibraryQueries,
   type LinkedAccount as LinkedStoreAccount,
   LinkedAccountQueries,
   STEAM_LINK_OUTCOME,
+  SharingQueries,
   TimeZoneQueries,
   Waiting,
   answeredAt,
@@ -22,9 +24,11 @@ import { failureKey } from '@app/errors/failure-message';
 import { LanguageSetting } from '@app/i18n/language';
 import { syncErrorKey, syncRefusalKey } from '@app/sync/sync-view';
 import { saidOnce } from '@app/session/said-once';
+import { previewGame } from '@app/sharing/share-preview';
 import { type AccountNotice, LinkedAccount } from './components/linked-account';
 import { OtherSessions } from './components/other-sessions';
 import { Registration } from './components/registration';
+import { Sharing } from './components/sharing';
 import { TimeZonePicker } from './components/time-zone';
 import type { GivenKey } from './components/own-key-form';
 
@@ -55,6 +59,7 @@ type Asked = 'sync' | 'key' | 'unlink';
     LinkedAccount,
     OtherSessions,
     Registration,
+    Sharing,
     TimeZonePicker,
   ],
   templateUrl: './account.html',
@@ -84,6 +89,17 @@ export class Account {
   /** The time zone the account's days are counted in, and a pick of another. */
   protected readonly timeZone = injectQuery(() => this.timeZones.zone());
   protected readonly settingTimeZone = injectMutation(() => this.timeZones.setZone());
+
+  private readonly sharing = inject(SharingQueries);
+  private readonly library = inject(LibraryQueries);
+  /** What the account shares with its group, and a change of it. */
+  protected readonly shares = injectQuery(() => this.sharing.shares());
+  protected readonly settingShare = injectMutation(() => this.sharing.setShare());
+  /** The games played last, for one of them drawn as a member would see it. */
+  private readonly games = injectQuery(() => this.library.lastPlayed());
+  protected readonly preview = computed(() => previewGame(this.games.data() ?? []));
+  /** "How long ago" is counted from when the screen was opened. */
+  protected readonly now = Date.now();
 
   private readonly syncing = injectMutation(() => this.linked.syncNow());
   private readonly unlinking = injectMutation(() => this.linked.unlink());

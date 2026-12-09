@@ -1,0 +1,64 @@
+@layer components {
+  /* As large as a finger needs; the track is drawn inside. */
+  :host {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    min-width: var(--rs-size-touch);
+    min-height: var(--rs-size-touch);
+    border-radius: var(--rs-radius-pill);
+    background-color: transparent;
+  }
+  :host([aria-disabled='true']) {
+    cursor: progress;
+  }
+
+  .track {
+    display: inline-flex;
+    align-items: center;
+    width: 2.75rem;
+    height: 1.5rem;
+    padding: 3px;
+    border: 1px solid var(--rs-control-line);
+    border-radius: var(--rs-radius-pill);
+    background-color: var(--rs-surface-2);
+    transition-duration: var(--rs-duration-hover);
+    transition-property: background-color, border-color;
+  }
+
+  .thumb {
+    width: calc(1.5rem - 8px);
+    aspect-ratio: 1;
+    border-radius: var(--rs-radius-pill);
+    background-color: var(--rs-control-line);
+    transition-duration: var(--rs-duration-hover);
+    transition-property: translate, background-color;
+  }
+
+  @media (hover: hover) {
+    :host(:hover) .track {
+      border-color: var(--rs-text);
+    }
+  }
+
+  /* On: the accent, the thumb at the end of the track. */
+  :host([aria-checked='true']) .track {
+    border-color: var(--rs-accent-edge);
+    background-color: var(--rs-accent);
+  }
+  :host([aria-checked='true']) .thumb {
+    translate: calc(2.75rem - 1.5rem) 0;
+    background-color: var(--rs-on-accent);
+  }
+  :host([aria-disabled='true']) .track {
+    opacity: 0.6;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .track,
+    .thumb {
+      transition: none;
+    }
+  }
+}

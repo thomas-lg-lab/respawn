@@ -16,6 +16,7 @@ export const libraryKeys = {
   everything: ['library'] as const,
   games: ['library', 'games'] as const,
   stats: ['library', 'stats'] as const,
+  lastPlayed: ['library', 'last-played'] as const,
   history: ['library', 'history'] as const,
   years: ['library', 'years'] as const,
   storeTags: ['library', 'store-tags'] as const,
@@ -43,6 +44,9 @@ export function untilNextSync<T, K extends QueryKey>(queryKey: K, queryFn: () =>
 /** The most games the API gives in one answer. */
 const PAGE = 500;
 
+/** How many of the games played last `lastPlayed` reads. */
+const LAST_PLAYED = 12;
+
 /**
  * The server state of the library: its games, its figures, its history and its years. All are
  * kept until a sync ends (`untilNextSync`).
@@ -66,6 +70,19 @@ export class LibraryQueries {
         // An empty page ends it too: a total that moved meanwhile must not ask for ever.
         if (games.length >= page.total || page.games.length === 0) return games;
       }
+    });
+  }
+
+  /**
+   * The few games played last, the last first: what a screen needs that shows one or two of
+   * them without reading the whole library.
+   */
+  lastPlayed() {
+    return untilNextSync(libraryKeys.lastPlayed, async (): Promise<LibraryGame[]> => {
+      const page = await this.api.get<Library>(
+        `/library?sort=last_played&offset=0&limit=${LAST_PLAYED}`,
+      );
+      return page.games;
     });
   }
 

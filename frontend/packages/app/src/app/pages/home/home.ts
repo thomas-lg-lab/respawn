@@ -22,6 +22,7 @@ import {
   type NextGame,
   NextGameQueries,
   STEAM_LINK_OUTCOME,
+  SharingQueries,
   answeredAt,
   readAt,
   steamLinkAddress,
@@ -30,6 +31,7 @@ import {
 import { Banner, Button, Placeholder, Skeleton } from '@respawn/ui';
 import { QueryFailure } from '@app/components/query-failure/query-failure';
 import { injectMutation, injectQuery } from '@tanstack/angular-query';
+import { failureKey } from '@app/errors/failure-message';
 import { formatMoment } from '@app/format/format';
 import { type AsideTrouble, namesStoreTags, proposalView, tagNames } from '@app/games/next-game';
 import { timeTiles } from '@app/games/time-tiles';
@@ -47,6 +49,7 @@ import { NoAccount } from './components/no-account';
 import { PlayedRecently } from './components/played-recently';
 import { RandomPicks } from './components/random-picks';
 import { Resume } from './components/resume';
+import { type ShareAnswer, SharePrompt } from './components/share-prompt';
 import { SyncBanner } from './components/sync-banner';
 import { SyncIssue } from './components/sync-issue';
 import { TimeMapPreview } from './components/time-map-preview';
@@ -116,6 +119,7 @@ type View = 'loading' | 'unavailable' | SyncView;
     PlayedRecently,
     RandomPicks,
     Resume,
+    SharePrompt,
     SyncBanner,
     SyncIssue,
     TimeMapPreview,
@@ -135,6 +139,21 @@ export class Home {
   private readonly document = inject(DOCUMENT);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly injector = inject(Injector);
+
+  private readonly sharing = inject(SharingQueries);
+  /** Whether to ask the owner to share their library: someone joined since they last answered. */
+  protected readonly shares = injectQuery(() => this.sharing.shares());
+  private readonly sharingLibrary = injectMutation(() => this.sharing.setShare());
+  private readonly answeringLater = injectMutation(() => this.sharing.answerPrompt());
+  /** What the owner answered here, said in place of the question until the screen is left. */
+  protected readonly shareAnswer = signal<ShareAnswer | null>(null);
+  protected readonly answeringShare = computed(
+    () => this.sharingLibrary.isPending() || this.answeringLater.isPending(),
+  );
+  protected readonly shareFailure = computed(() => {
+    const failure = this.sharingLibrary.error() ?? this.answeringLater.error();
+    return failure ? failureKey(failure) : null;
+  });
 
   /** The control a "sync now" was asked from: the focus comes back to it once its refusal is put away. */
   private asker: HTMLElement | null = null;
@@ -372,6 +391,27 @@ export class Home {
   }
 
   /** Puts the focus on the first control of the block these find, once it is drawn again. */
+  /** Yes to the question: the library is shared with the group. */
+  protected shareLibrary(): void {
+    this.sharingLibrary.mutate(
+      { scope: 'library', shared: true },
+      { onSuccess: () => this.answeredShare('shared') },
+    );
+  }
+
+  /** Not now: the question is not asked again until someone else joins. */
+  protected shareLater(): void {
+    this.answeringLater.mutate(undefined, { onSuccess: () => this.answeredShare('later') });
+  }
+
+  /** The question leaves when answered: the focus goes to what is said in its place. */
+  private answeredShare(answer: ShareAnswer): void {
+    this.shareAnswer.set(answer);
+    afterNextRender(() => this.host.querySelector<HTMLElement>('[data-share-answered]')?.focus(), {
+      injector: this.injector,
+    });
+  }
+
   private focusBlock(...selectors: string[]): void {
     afterNextRender(
       () => {

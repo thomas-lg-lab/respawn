@@ -21,6 +21,18 @@
     </rs-banner>
   }
 
+  <!-- Someone joined the group and nothing of the library is shared: asked once. -->
+  @if (shareAnswer() || shares.data()?.ask_to_share) {
+    <rs-share-prompt
+      [newMember]="shares.data()?.ask_to_share?.new_member ?? null"
+      [answered]="shareAnswer()"
+      [busy]="answeringShare()"
+      [failure]="shareFailure()"
+      (share)="shareLibrary()"
+      (later)="shareLater()"
+    />
+  }
+
   @switch (view()) {
     @case ('loading') {
       <h1 class="type-page-title">{{ t('home.title') }}</h1>
