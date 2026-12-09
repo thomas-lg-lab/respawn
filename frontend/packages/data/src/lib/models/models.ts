@@ -204,5 +204,14 @@ export type Shares = Schemas['SharesResponse'];
 /** One scope of it, shared or not, and since when. */
 export type Share = Schemas['ShareResponse'];
 
+/** An invitation still to be used, as its administrator lists it: never its token. */
+export type Invitation = Schemas['InvitationResponse'];
+
+/** An invitation just made: its token is told this once, and the link is built from it. */
+export type NewInvitation = Schemas['NewInvitationResponse'];
+
+/** A valid invitation: until when it lets someone in. */
+export type InvitationCheck = Schemas['InvitationCheckResponse'];
+
 /** What can be shared, each on its own: the games and their time, the opinions, when they were played. */
 export type ShareScope = 'library' | 'opinions' | 'activity';

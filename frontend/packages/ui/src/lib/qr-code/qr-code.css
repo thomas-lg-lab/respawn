@@ -1,0 +1,21 @@
+@layer components {
+  :host {
+    display: block;
+    aspect-ratio: 1;
+  }
+
+  svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: var(--rs-radius-thumb);
+  }
+
+  .paper {
+    fill: var(--rs-code-paper);
+  }
+
+  .ink {
+    fill: var(--rs-code-ink);
+  }
+}

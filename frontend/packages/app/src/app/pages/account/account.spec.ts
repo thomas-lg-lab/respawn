@@ -29,6 +29,7 @@ const LINKED = `/linked-accounts/${TEST_LINKED_ACCOUNT.id}`;
 const KEY = `${LINKED}/key`;
 const SYNC = `${LINKED}/sync`;
 const LAST_PLAYED = '/library?sort=last_played&offset=0&limit=12';
+const INVITATIONS = '/instance/invitations';
 const NONE_PLAYED = { total: 0, offset: 0, limit: 12, games: [] };
 
 describe('Account', () => {
@@ -46,6 +47,7 @@ describe('Account', () => {
     await server.shares();
     // ACCOUNT is the administrator: its screen also asks what the instance offers.
     await server.answer('/config', offered);
+    await server.answer(INVITATIONS, []);
     // And the games played last, for one of them drawn beside the shares.
     await server.answer(LAST_PLAYED, { ...NONE_PLAYED, total: played.length, games: played });
     await harness.fixture.whenStable();
@@ -137,6 +139,53 @@ describe('Account', () => {
     expect(switchOf('library').getAttribute('aria-checked')).toBe('true');
   });
 
+  it('makes an invitation, shows its link and its code once, and takes one back', async () => {
+    const { screen, server, harness } = await open([linkedAccount()]);
+    expect(text(screen, '[data-invitations] h3')).toBe('Invitations');
+    expect(screen.querySelector('[data-invitation-made]')).toBeNull();
+
+    click(screen, '[data-invitation-make]');
+    const made = await server.request(INVITATIONS);
+    expect(made.request.method).toBe('POST');
+    made.flush(
+      {
+        id: 'inv-1',
+        token: 'the-token',
+        created_at: '2026-12-09T10:00:00Z',
+        expires_at: '2026-12-16T10:00:00Z',
+      },
+      { status: 201, statusText: '' },
+    );
+    // The list is asked again: the new one is in it, with an older one.
+    await server.answer(INVITATIONS, [
+      { id: 'inv-0', created_at: '2026-12-08T10:00:00Z', expires_at: '2026-12-15T10:00:00Z' },
+      { id: 'inv-1', created_at: '2026-12-09T10:00:00Z', expires_at: '2026-12-16T10:00:00Z' },
+    ]);
+    await harness.fixture.whenStable();
+
+    const link = screen.querySelector<HTMLElement>('[data-invitation-link]')!;
+    expect(link.textContent.trim()).toBe(`${location.origin}/invitation#the-token`);
+    expect(screen.querySelector('[data-invitation-made] svg')?.getAttribute('aria-label')).toBe(
+      'QR code du lien d’invitation',
+    );
+    await vi.waitFor(() => expect(document.activeElement).toBe(link));
+    // The one just made is shown above, not listed again.
+    expect(screen.querySelectorAll('[data-invitation]').length).toBe(1);
+
+    click(screen, '[data-invitation="inv-0"] [data-invitation-revoke]');
+    const revoked = await server.request(`${INVITATIONS}/inv-0`);
+    expect(revoked.request.method).toBe('DELETE');
+    revoked.flush(null, { status: 204, statusText: '' });
+    await server.answer(INVITATIONS, [
+      { id: 'inv-1', created_at: '2026-12-09T10:00:00Z', expires_at: '2026-12-16T10:00:00Z' },
+    ]);
+    await harness.fixture.whenStable();
+    expect(screen.querySelector('[data-invitation="inv-0"]')).toBeNull();
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(screen.querySelector('[data-invitation-make]')),
+    );
+  });
+
   it('leads to the Steam link, which comes back here, when none is linked', async () => {
     const { screen } = await open([]);
 
@@ -158,13 +207,16 @@ describe('Account', () => {
     await arrived;
     await server.shares();
     await server.answer('/config', SIGN_IN_OPTIONS);
+    await server.answer(INVITATIONS, []);
     await server.answer(LAST_PLAYED, NONE_PLAYED);
     const screen = harness.fixture.nativeElement as HTMLElement;
 
     const asked = await server.request(SYNC);
     expect(text(screen, '[data-steam-link="linked"]')).toBe('Votre compte Steam est lié.');
     expect(TestBed.inject(Location).path()).toBe('/account');
-    expect(text(screen, '[data-sync]')).toContain('Synchronisation en cours…');
+    await vi.waitFor(() =>
+      expect(text(screen, '[data-sync]')).toContain('Synchronisation en cours…'),
+    );
 
     asked.flush(TEST_SYNC_RUN);
     await server.home([linkedAccount()]);
@@ -637,6 +689,7 @@ describe('Account', () => {
     await arrived;
     await server.shares();
     await server.answer('/config', SIGN_IN_OPTIONS);
+    await server.answer(INVITATIONS, []);
     await server.answer(LAST_PLAYED, NONE_PLAYED);
     await harness.fixture.whenStable();
     const screen = harness.fixture.nativeElement as HTMLElement;
