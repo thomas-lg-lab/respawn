@@ -148,6 +148,23 @@
         [failure]="settingRegistration.isError() ? failureKey(settingRegistration.error()) : null"
         (changed)="settingRegistration.mutate($event)"
       />
+      @if (pendingInvitations.data(); as pending) {
+        <rs-invitations
+          [pending]="pending"
+          [made]="madeInvitation()"
+          [language]="currentLanguage()"
+          [making]="invitationMaking()"
+          [revoking]="revokingInvitations()"
+          [failure]="invitationFailure()"
+          (make)="makeInvitation()"
+          (revoke)="revokeInvitation($event)"
+        />
+      } @else if (pendingInvitations.isError()) {
+        <rs-query-failure
+          [error]="pendingInvitations.error()"
+          (retry)="pendingInvitations.refetch()"
+        />
+      }
     </section>
   }
 </div>

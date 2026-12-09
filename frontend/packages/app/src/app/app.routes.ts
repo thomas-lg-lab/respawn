@@ -15,6 +15,13 @@ export const routes: Routes = [
     canActivate: [signedOutOnly],
     loadComponent: () => import('./pages/sign-in/sign-in').then((m) => m.SignIn),
   },
+  {
+    // An invitation's link: whoever opens it has no account yet, so no guard. Its token is
+    // after the address's `#`, which the screen reads.
+    path: 'invitation',
+    title: 'invitation.title',
+    loadComponent: () => import('./pages/invitation/invitation').then((m) => m.Invitation),
+  },
   ...devRoutes,
   {
     path: '',

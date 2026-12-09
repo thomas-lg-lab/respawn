@@ -19,6 +19,7 @@ export * from './lib/logo/logo';
 export * from './lib/overlay/overlay';
 export * from './lib/pill/pill';
 export * from './lib/pill-group/pill-group';
+export * from './lib/qr-code/qr-code';
 export * from './lib/placeholder/placeholder';
 export * from './lib/ribbon/ribbon';
 export * from './lib/search-field/search-field';

@@ -54,6 +54,10 @@
   --rs-scrim: rgb(8 10 15 / 0.62);
   --rs-on-scrim: #f2f4f8;
 
+  /* A code a phone reads: dark on light whatever the theme, as many readers expect. */
+  --rs-code-ink: #000000;
+  --rs-code-paper: #ffffff;
+
   /* Colour: data. The same in both themes; a tile carries its own text colour. */
   --rs-recency-1: #ff8a3d;
   --rs-on-recency-1: #1a0e04;
