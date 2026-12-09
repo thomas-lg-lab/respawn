@@ -1,6 +1,6 @@
 import type { Routes } from '@angular/router';
 import { devRoutes } from './dev-routes';
-import { signedInOnly, signedOutOnly } from './session/session.guards';
+import { administratorOnly, signedInOnly, signedOutOnly } from './session/session.guards';
 
 /**
  * The screens. Each is a chunk of its own, fetched when first shown. The API process serves
@@ -64,10 +64,22 @@ export const routes: Routes = [
         loadComponent: () => import('./pages/game/game').then((m) => m.Game),
       },
       {
-        // Reached from the account menu, not from a tab.
+        // Reached from the account menu, not from a tab. One screen, with a tab of its own per
+        // section: each has an address, so that a link can lead to it and come back to it.
         path: 'account',
         title: 'account.title',
         loadComponent: () => import('./pages/account/account').then((m) => m.Account),
+        children: [
+          { path: '', children: [], data: { section: 'account' } },
+          { path: 'linked', children: [], data: { section: 'linked' } },
+          { path: 'sharing', children: [], data: { section: 'sharing' } },
+          {
+            path: 'instance',
+            canActivate: [administratorOnly],
+            children: [],
+            data: { section: 'instance' },
+          },
+        ],
       },
     ],
   },

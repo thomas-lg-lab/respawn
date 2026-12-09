@@ -15,156 +15,185 @@
     <h1 class="type-page-title">{{ t('account.title') }}</h1>
   </div>
 
-  @if (me.data(); as account) {
-    <rs-card class="flex items-center gap-4" data-identity>
-      <rs-avatar [name]="account.display_name" />
-      <div class="flex min-w-0 flex-col">
-        <span class="truncate font-semibold" data-account-name>{{ account.display_name }}</span>
-        @if (account.email; as email) {
-          <span class="truncate text-muted" data-account-email [title]="email">{{ email }}</span>
-        }
-        @if (account.is_admin) {
-          <span class="type-caption text-muted" data-account-role>{{
-            t('account.administrator')
-          }}</span>
-        }
-      </div>
-    </rs-card>
-  }
-
-  <section class="flex flex-col gap-4">
-    <div class="flex flex-col gap-1">
-      <h2 class="type-card-title">{{ t('account.linked.title') }}</h2>
-      <p class="max-w-[44em] text-muted">{{ t('account.linked.text') }}</p>
-    </div>
-
-    @if (screenNotice(); as said) {
-      <rs-banner
-        [tone]="said.tone"
-        [attr.role]="said.tone === 'warn' ? 'alert' : 'status'"
-        data-screen-notice
-        >{{ t(said.key) }}</rs-banner
-      >
-    }
-
-    @if (accounts.data()?.accounts; as all) {
-      @for (account of all; track account.id) {
-        <rs-linked-account
-          [account]="account"
-          [language]="currentLanguage()"
-          [syncing]="isSyncing(account)"
-          [reason]="reasonOf(account)"
-          [notice]="noticeOf(account)"
-          [savingKey]="isSavingKey(account)"
-          [unlinking]="isUnlinking(account)"
-          (syncNow)="syncNow(account.id)"
-          (keyGiven)="giveKey(account.id, $event)"
-          (keyRemoved)="removeKey(account.id)"
-          (unlink)="unlink(account.id)"
-        />
-      } @empty {
-        <p class="text-muted" data-none-linked>{{ t('account.linked.none') }}</p>
-      }
+  <!-- A tab is a link: each section has its own address, and the focus stays on the tab. -->
+  <nav
+    class="-mx-1 flex gap-1 overflow-x-auto border-b border-line [scrollbar-width:none]"
+    data-account-tabs
+    [attr.aria-label]="t('account.tabs.label')"
+  >
+    @for (tab of tabs(); track tab.section) {
       <a
-        rsButton
-        class="self-start"
-        data-link-steam
-        [variant]="all.length ? 'outlined' : 'primary'"
-        [href]="linkAddress"
+        rsTab
+        class="shrink-0"
+        [routerLink]="tab.path"
+        [attr.aria-current]="section() === tab.section ? 'page' : null"
+        [attr.data-account-tab]="tab.section"
+        >{{ t('account.tabs.' + tab.section) }}</a
       >
-        <svg lucideLink class="size-icon"></svg>
-        {{ t(all.length ? 'account.linked.another' : 'account.linked.first') }}
-      </a>
-    } @else if (accounts.isError()) {
-      <rs-query-failure [error]="accounts.error()" (retry)="accounts.refetch()" />
-    } @else {
-      <rs-placeholder [label]="t('app.loading')">
-        <rs-skeleton class="h-40" />
-      </rs-placeholder>
     }
-  </section>
+  </nav>
 
-  <section class="flex flex-col gap-4" data-sharing-section>
-    <div class="flex flex-col gap-1">
-      <h2 class="type-card-title">{{ t('account.sharing.title') }}</h2>
-      <p class="max-w-[44em] text-muted">{{ t('account.sharing.text') }}</p>
-    </div>
-    @if (shares.data(); as current) {
-      <rs-sharing
-        [shares]="current"
-        [preview]="preview()"
-        [language]="currentLanguage()"
-        [now]="now"
-        [busy]="settingShare.isPending()"
-        [failure]="settingShare.isError() ? failureKey(settingShare.error()) : null"
-        (changed)="settingShare.mutate($event)"
-      />
-    } @else if (shares.isError()) {
-      <rs-query-failure [error]="shares.error()" (retry)="shares.refetch()" />
-    } @else {
-      <rs-placeholder [label]="t('app.loading')">
-        <rs-skeleton class="h-48" />
-      </rs-placeholder>
+  @switch (section()) {
+    @case ('linked') {
+      <section class="flex flex-col gap-4">
+        <div class="flex flex-col gap-1">
+          <h2 class="type-card-title">{{ t('account.linked.title') }}</h2>
+          <p class="max-w-[44em] text-muted">{{ t('account.linked.text') }}</p>
+        </div>
+
+        @if (screenNotice(); as said) {
+          <rs-banner
+            [tone]="said.tone"
+            [attr.role]="said.tone === 'warn' ? 'alert' : 'status'"
+            data-screen-notice
+            >{{ t(said.key) }}</rs-banner
+          >
+        }
+
+        @if (accounts.data()?.accounts; as all) {
+          @for (account of all; track account.id) {
+            <rs-linked-account
+              [account]="account"
+              [language]="currentLanguage()"
+              [syncing]="isSyncing(account)"
+              [reason]="reasonOf(account)"
+              [notice]="noticeOf(account)"
+              [savingKey]="isSavingKey(account)"
+              [unlinking]="isUnlinking(account)"
+              (syncNow)="syncNow(account.id)"
+              (keyGiven)="giveKey(account.id, $event)"
+              (keyRemoved)="removeKey(account.id)"
+              (unlink)="unlink(account.id)"
+            />
+          } @empty {
+            <p class="text-muted" data-none-linked>{{ t('account.linked.none') }}</p>
+          }
+          <a
+            rsButton
+            class="self-start"
+            data-link-steam
+            [variant]="all.length ? 'outlined' : 'primary'"
+            [href]="linkAddress"
+          >
+            <svg lucideLink class="size-icon"></svg>
+            {{ t(all.length ? 'account.linked.another' : 'account.linked.first') }}
+          </a>
+        } @else if (accounts.isError()) {
+          <rs-query-failure [error]="accounts.error()" (retry)="accounts.refetch()" />
+        } @else {
+          <rs-placeholder [label]="t('app.loading')">
+            <rs-skeleton class="h-40" />
+          </rs-placeholder>
+        }
+      </section>
     }
-  </section>
-
-  @if (timeZone.data(); as zone) {
-    <section class="flex flex-col gap-4" data-time-zone-section>
-      <h2 class="type-card-title">{{ t('account.timeZone.title') }}</h2>
-      <rs-time-zone
-        [zone]="zone.time_zone"
-        [busy]="settingTimeZone.isPending()"
-        [failure]="settingTimeZone.isError() ? failureKey(settingTimeZone.error()) : null"
-        (picked)="settingTimeZone.mutate($event)"
-      />
-    </section>
-  } @else if (timeZone.isError()) {
-    <section class="flex flex-col gap-4" data-time-zone-section>
-      <h2 class="type-card-title">{{ t('account.timeZone.title') }}</h2>
-      <rs-query-failure [error]="timeZone.error()" (retry)="timeZone.refetch()" />
-    </section>
-  }
-
-  <section class="flex flex-col gap-4" data-sessions>
-    <h2 class="type-card-title">{{ t('account.sessions.title') }}</h2>
-    <rs-other-sessions
-      [busy]="signingOutElsewhere.isPending()"
-      [closed]="signingOutElsewhere.data()?.closed ?? null"
-      [failure]="signingOutElsewhere.isError() ? failureKey(signingOutElsewhere.error()) : null"
-      (signOut)="signingOutElsewhere.mutate()"
-    />
-  </section>
-
-  <!-- The instance, for its administrator: nobody else is told what it offers here. -->
-  @if (me.data()?.is_admin && offered.data(); as options) {
-    <section class="flex flex-col gap-4" data-instance>
-      <div class="flex flex-col gap-1">
-        <h2 class="type-card-title">{{ t('account.instance.title') }}</h2>
-        <p class="max-w-[44em] text-muted">{{ t('account.instance.text') }}</p>
-      </div>
-      <rs-registration
-        [open]="options.registration_open"
-        [busy]="settingRegistration.isPending()"
-        [failure]="settingRegistration.isError() ? failureKey(settingRegistration.error()) : null"
-        (changed)="settingRegistration.mutate($event)"
-      />
-      @if (pendingInvitations.data(); as pending) {
-        <rs-invitations
-          [pending]="pending"
-          [made]="madeInvitation()"
-          [language]="currentLanguage()"
-          [making]="invitationMaking()"
-          [revoking]="revokingInvitations()"
-          [failure]="invitationFailure()"
-          (make)="makeInvitation()"
-          (revoke)="revokeInvitation($event)"
-        />
-      } @else if (pendingInvitations.isError()) {
-        <rs-query-failure
-          [error]="pendingInvitations.error()"
-          (retry)="pendingInvitations.refetch()"
-        />
+    @case ('sharing') {
+      <section class="flex flex-col gap-4" data-sharing-section>
+        <div class="flex flex-col gap-1">
+          <h2 class="type-card-title">{{ t('account.sharing.title') }}</h2>
+          <p class="max-w-[44em] text-muted">{{ t('account.sharing.text') }}</p>
+        </div>
+        @if (shares.data(); as current) {
+          <rs-sharing
+            [shares]="current"
+            [preview]="preview()"
+            [language]="currentLanguage()"
+            [now]="now"
+            [busy]="settingShare.isPending()"
+            [failure]="settingShare.isError() ? failureKey(settingShare.error()) : null"
+            (changed)="settingShare.mutate($event)"
+          />
+        } @else if (shares.isError()) {
+          <rs-query-failure [error]="shares.error()" (retry)="shares.refetch()" />
+        } @else {
+          <rs-placeholder [label]="t('app.loading')">
+            <rs-skeleton class="h-48" />
+          </rs-placeholder>
+        }
+      </section>
+    }
+    @case ('instance') {
+      <!-- The instance, for its administrator: nobody else is told what it offers here. -->
+      @if (me.data()?.is_admin && offered.data(); as options) {
+        <section class="flex flex-col gap-4" data-instance>
+          <div class="flex flex-col gap-1">
+            <h2 class="type-card-title">{{ t('account.instance.title') }}</h2>
+            <p class="max-w-[44em] text-muted">{{ t('account.instance.text') }}</p>
+          </div>
+          <rs-registration
+            [open]="options.registration_open"
+            [busy]="settingRegistration.isPending()"
+            [failure]="
+              settingRegistration.isError() ? failureKey(settingRegistration.error()) : null
+            "
+            (changed)="settingRegistration.mutate($event)"
+          />
+          @if (pendingInvitations.data(); as pending) {
+            <rs-invitations
+              [pending]="pending"
+              [made]="madeInvitation()"
+              [language]="currentLanguage()"
+              [making]="invitationMaking()"
+              [revoking]="revokingInvitations()"
+              [failure]="invitationFailure()"
+              (make)="makeInvitation()"
+              (revoke)="revokeInvitation($event)"
+            />
+          } @else if (pendingInvitations.isError()) {
+            <rs-query-failure
+              [error]="pendingInvitations.error()"
+              (retry)="pendingInvitations.refetch()"
+            />
+          }
+        </section>
       }
-    </section>
+    }
+    @default {
+      @if (me.data(); as account) {
+        <rs-card class="flex items-center gap-4" data-identity>
+          <rs-avatar [name]="account.display_name" />
+          <div class="flex min-w-0 flex-col">
+            <span class="truncate font-semibold" data-account-name>{{ account.display_name }}</span>
+            @if (account.email; as email) {
+              <span class="truncate text-muted" data-account-email [title]="email">{{
+                email
+              }}</span>
+            }
+            @if (account.is_admin) {
+              <span class="type-caption text-muted" data-account-role>{{
+                t('account.administrator')
+              }}</span>
+            }
+          </div>
+        </rs-card>
+      }
+
+      @if (timeZone.data(); as zone) {
+        <section class="flex flex-col gap-4" data-time-zone-section>
+          <h2 class="type-card-title">{{ t('account.timeZone.title') }}</h2>
+          <rs-time-zone
+            [zone]="zone.time_zone"
+            [busy]="settingTimeZone.isPending()"
+            [failure]="settingTimeZone.isError() ? failureKey(settingTimeZone.error()) : null"
+            (picked)="settingTimeZone.mutate($event)"
+          />
+        </section>
+      } @else if (timeZone.isError()) {
+        <section class="flex flex-col gap-4" data-time-zone-section>
+          <h2 class="type-card-title">{{ t('account.timeZone.title') }}</h2>
+          <rs-query-failure [error]="timeZone.error()" (retry)="timeZone.refetch()" />
+        </section>
+      }
+
+      <section class="flex flex-col gap-4" data-sessions>
+        <h2 class="type-card-title">{{ t('account.sessions.title') }}</h2>
+        <rs-other-sessions
+          [busy]="signingOutElsewhere.isPending()"
+          [closed]="signingOutElsewhere.data()?.closed ?? null"
+          [failure]="signingOutElsewhere.isError() ? failureKey(signingOutElsewhere.error()) : null"
+          (signOut)="signingOutElsewhere.mutate()"
+        />
+      </section>
+    }
   }
 </div>
