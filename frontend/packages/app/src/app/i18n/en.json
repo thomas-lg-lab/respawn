@@ -55,7 +55,10 @@
     "linked_elsewhere": "This identity is already linked to another account.",
     "denied": "The provider did not let you in.",
     "failed": "The sign-in through the provider did not go through. Try again.",
-    "unavailable": "The provider is not answering. Try again in a moment."
+    "unavailable": "The provider is not answering. Try again in a moment.",
+    "invitation_unknown": "This invitation does not exist, or it was taken back.",
+    "invitation_used": "This invitation has already been used.",
+    "invitation_expired": "This invitation has expired."
   },
   "createAccount": {
     "label": "New game",
@@ -103,7 +106,10 @@
     "unknown_time_zone": "This instance does not know this time zone.",
     "unknown_scope": "This share does not exist. Reload the page.",
     "network_error": "The server is not answering. Check your connection and try again.",
-    "unknown": "Something went wrong. Try again in a moment."
+    "unknown": "Something went wrong. Try again in a moment.",
+    "invitation_unknown": "This invitation does not exist, or it was taken back.",
+    "invitation_used": "This invitation has already been used.",
+    "invitation_expired": "This invitation has expired."
   },
   "account": {
     "menu": "Account and settings",
@@ -185,6 +191,20 @@
       "confirm": "Open it to everyone",
       "cancel": "Keep it closed",
       "close": "Close registration"
+    },
+    "invitations": {
+      "title": "Invitations",
+      "text": "An invitation lets one person create their account, once and within 7 days, even while registration is closed.",
+      "make": "Make an invitation",
+      "another": "Make another",
+      "qr": "QR code of the invitation link",
+      "link": "Invitation link",
+      "copy": "Copy the link",
+      "copied": "Link copied.",
+      "not-copied": "The browser could not copy: select the link.",
+      "once": "This link is shown only once: send it or have the code scanned now. Valid until {{ date }}.",
+      "pending": "Made on {{ made }}, valid until {{ ends }}",
+      "revoke": "Take back"
     },
     "sources": {
       "steam": "Steam"
@@ -766,5 +786,15 @@
     "title": "This page does not exist",
     "text": "The address leads to no screen of respawn.",
     "back": "Back to the home"
+  },
+  "invitation": {
+    "label": "Invitation",
+    "title": "Create your account",
+    "loading": "Reading the invitation…",
+    "signedIn": "This browser is already signed in to the account {{ name }}: this invitation is for someone else.",
+    "home": "Go to the home",
+    "askAgain": "Ask the administrator of the instance for a new link.",
+    "toSignIn": "Go to sign in",
+    "valid": "This invitation lets you create an account on this instance, once, until {{ date }}."
   }
 }

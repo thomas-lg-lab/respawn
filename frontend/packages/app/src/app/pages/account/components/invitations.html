@@ -1,0 +1,84 @@
+<rs-card class="flex flex-col gap-4" data-invitations *transloco="let t">
+  <div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+    <div class="flex min-w-0 flex-col gap-0.5">
+      <h3 class="type-card-title">{{ t('account.invitations.title') }}</h3>
+      <p class="max-w-[44em] text-muted">{{ t('account.invitations.text') }}</p>
+    </div>
+    <button
+      rsButton
+      type="button"
+      data-invitation-make
+      [variant]="made() ? 'outlined' : 'primary'"
+      [attr.aria-disabled]="making() || null"
+      (click)="askMake()"
+    >
+      {{ t(made() ? 'account.invitations.another' : 'account.invitations.make') }}
+    </button>
+  </div>
+
+  @if (made(); as invitation) {
+    <div
+      class="flex flex-col gap-4 rounded-card border border-line p-4 wide:flex-row wide:items-center"
+      data-invitation-made
+    >
+      <rs-qr-code
+        class="w-40 shrink-0 self-center"
+        [value]="invitation.link"
+        [label]="t('account.invitations.qr')"
+      />
+      <div class="flex min-w-0 flex-col gap-2">
+        <span class="font-semibold">{{ t('account.invitations.link') }}</span>
+        <code
+          class="rounded-field bg-surface-2 px-3 py-2 break-all select-all"
+          tabindex="-1"
+          data-invitation-link
+          >{{ invitation.link }}</code
+        >
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <button rsButton type="button" data-invitation-copy (click)="copy(invitation.link)">
+            {{ t('account.invitations.copy') }}
+          </button>
+          @if (copied(); as said) {
+            <span class="type-caption text-muted" role="status" data-invitation-copied>{{
+              t('account.invitations.' + said)
+            }}</span>
+          }
+        </div>
+        <p class="type-caption text-muted">
+          {{ t('account.invitations.once', { date: moment(invitation.expiresAt) }) }}
+        </p>
+      </div>
+    </div>
+  }
+
+  @if (others().length) {
+    <ul class="flex flex-col divide-y divide-line" data-invitations-pending>
+      @for (invitation of others(); track invitation.id) {
+        <li
+          class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2 first:pt-0 last:pb-0"
+          [attr.data-invitation]="invitation.id"
+        >
+          <span class="text-muted">{{
+            t('account.invitations.pending', {
+              made: moment(invitation.created_at),
+              ends: moment(invitation.expires_at),
+            })
+          }}</span>
+          <button
+            rsButton
+            type="button"
+            data-invitation-revoke
+            [attr.aria-disabled]="revoking().has(invitation.id) || null"
+            (click)="askRevoke(invitation.id)"
+          >
+            {{ t('account.invitations.revoke') }}
+          </button>
+        </li>
+      }
+    </ul>
+  }
+
+  @if (failure(); as key) {
+    <rs-banner tone="warn" role="alert" data-invitations-failure>{{ t(key) }}</rs-banner>
+  }
+</rs-card>
