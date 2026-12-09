@@ -12,8 +12,8 @@ using Respawn.Accounts.Infrastructure.Persistence;
 namespace Respawn.Accounts.Infrastructure.Persistence.Migrations;
 
 [DbContext(typeof(AccountsDbContext))]
-[Migration("20261209152024_Invitations")]
-partial class _20261209152024_Invitations
+[Migration("20261209164931_Invitations")]
+partial class _20261209164931_Invitations
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -267,7 +267,7 @@ partial class _20261209152024_Invitations
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("created_at");
 
-                b.Property<Guid>("CreatedBy")
+                b.Property<Guid?>("CreatedBy")
                     .HasColumnType("uuid")
                     .HasColumnName("created_by");
 
@@ -486,8 +486,7 @@ partial class _20261209152024_Invitations
                 b.HasOne("Respawn.Accounts.Infrastructure.Persistence.AppUser", null)
                     .WithMany()
                     .HasForeignKey("CreatedBy")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired()
+                    .OnDelete(DeleteBehavior.SetNull)
                     .HasConstraintName("fk_invitations_users_created_by");
 
                 b.HasOne("Respawn.Accounts.Infrastructure.Persistence.AppUser", null)

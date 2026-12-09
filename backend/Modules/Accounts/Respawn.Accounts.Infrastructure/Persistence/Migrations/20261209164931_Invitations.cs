@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Respawn.Accounts.Infrastructure.Persistence.Migrations;
 
 /// <inheritdoc />
-public partial class _20261209152024_Invitations : Migration
+public partial class _20261209164931_Invitations : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -18,7 +18,7 @@ public partial class _20261209152024_Invitations : Migration
             {
                 id = table.Column<Guid>(type: "uuid", nullable: false),
                 token_hash = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
-                created_by = table.Column<Guid>(type: "uuid", nullable: false),
+                created_by = table.Column<Guid>(type: "uuid", nullable: true),
                 created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                 expires_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                 used_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
@@ -34,7 +34,7 @@ public partial class _20261209152024_Invitations : Migration
                     principalSchema: "accounts",
                     principalTable: "users",
                     principalColumn: "id",
-                    onDelete: ReferentialAction.Cascade);
+                    onDelete: ReferentialAction.SetNull);
                 table.ForeignKey(
                     name: "fk_invitations_users_used_by",
                     column: x => x.used_by,

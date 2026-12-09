@@ -16,7 +16,7 @@ partial class AccountsDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261209152024_Invitations";
+    public override string LastMigrationId => "20261209164931_Invitations";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -269,7 +269,7 @@ partial class AccountsDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("created_at");
 
-                b.Property<Guid>("CreatedBy")
+                b.Property<Guid?>("CreatedBy")
                     .HasColumnType("uuid")
                     .HasColumnName("created_by");
 
@@ -488,8 +488,7 @@ partial class AccountsDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("Respawn.Accounts.Infrastructure.Persistence.AppUser", null)
                     .WithMany()
                     .HasForeignKey("CreatedBy")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired()
+                    .OnDelete(DeleteBehavior.SetNull)
                     .HasConstraintName("fk_invitations_users_created_by");
 
                 b.HasOne("Respawn.Accounts.Infrastructure.Persistence.AppUser", null)

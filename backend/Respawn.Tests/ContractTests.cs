@@ -355,6 +355,7 @@ public sealed class ContractTests
         "GET /api/v1/auth/oidc/{provider}/link",
         "GET /api/v1/auth/oidc/{provider}/callback",
         "POST /api/v1/invitations/check",
+        "POST /api/v1/invitations/hold",
     ];
 
     // Asked of the routes the app really has, not of its description: a route left out of the description
