@@ -20,6 +20,8 @@ public sealed class AccountsDbContext(DbContextOptions<AccountsDbContext> option
 
     public DbSet<GroupMembership> GroupMemberships => Set<GroupMembership>();
 
+    public DbSet<Share> Shares => Set<Share>();
+
     public DbSet<Session> Sessions => Set<Session>();
 
     public DbSet<Setting> Settings => Set<Setting>();
@@ -103,6 +105,21 @@ public sealed class AccountsDbContext(DbContextOptions<AccountsDbContext> option
             membership.HasKey(m => new { m.GroupId, m.UserId });
             membership.HasOne<UserGroup>().WithMany().HasForeignKey(m => m.GroupId).OnDelete(DeleteBehavior.Cascade);
             membership.HasOne<AppUser>().WithMany().HasForeignKey(m => m.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<Share>(share =>
+        {
+            share.ToTable("shares", table => table.HasCheckConstraint(
+                "ck_shares_scope", OneOf("scope", Enum.GetValues<ShareScope>().Select(ShareWords.Of))));
+            share.HasKey(s => new { s.OwnerId, s.GroupId, s.Scope });
+            // Stored as the words the API uses, so that a row reads as what was shared.
+            share.Property(s => s.Scope).HasMaxLength(16).HasConversion(
+                new ValueConverter<ShareScope, string>(v => ShareWords.Of(v), v => ShareWords.Parse(v)!.Value));
+            // A share goes with its owner's account, and with its group.
+            share.HasOne<AppUser>().WithMany().HasForeignKey(s => s.OwnerId).OnDelete(DeleteBehavior.Cascade);
+            share.HasOne<UserGroup>().WithMany().HasForeignKey(s => s.GroupId).OnDelete(DeleteBehavior.Cascade);
+            // Who shares a scope with a group: what the other modules will ask.
+            share.HasIndex(s => new { s.GroupId, s.Scope });
         });
 
         builder.Entity<Session>(session =>
