@@ -7,14 +7,17 @@ public interface IAccountService
 {
     Task<SignInOptions> GetSignInOptionsAsync(CancellationToken ct);
 
-    Task<SignedIn> RegisterAsync(string email, string displayName, string password, CancellationToken ct);
+    /// <summary>Creates a local account and signs in. With an <paramref name="invitation"/>, while
+    /// registration is closed too: the invitation is used by this account, in the same transaction.</summary>
+    Task<SignedIn> RegisterAsync(string email, string displayName, string password, string? invitation, CancellationToken ct);
 
     Task<SignedIn> LoginAsync(string email, string password, CancellationToken ct);
 
     /// <summary>Signs in as someone a provider has proven: the account their identity is linked to, or a
-    /// new one where registration allows it or the provider creates accounts. Proving them is the caller's
-    /// work (the OpenID Connect exchange is an inbound adapter's, done by a library).</summary>
-    Task<SignedIn> SignInWithProviderAsync(OidcProvider provider, ExternalIdentity identity, CancellationToken ct);
+    /// new one where registration allows it, the provider creates accounts, or an <paramref name="invitation"/>
+    /// lets it in (used only when an account is created). Proving them is the caller's work (the OpenID
+    /// Connect exchange is an inbound adapter's, done by a library).</summary>
+    Task<SignedIn> SignInWithProviderAsync(OidcProvider provider, ExternalIdentity identity, string? invitation, CancellationToken ct);
 
     /// <summary>Links an identity a provider has proven to an account, which then signs in with that
     /// provider too. Linking it again to the same account changes nothing.</summary>
@@ -35,6 +38,22 @@ public interface IAccountService
     /// account. Closed, the providers that create accounts still do.</summary>
     /// <exception cref="AccountException"><see cref="AccountError.Forbidden"/>: not an administrator.</exception>
     Task SetRegistrationOpenAsync(Account actor, bool open, CancellationToken ct);
+
+    /// <summary>Makes an invitation, as <paramref name="actor"/>, valid for a few days.</summary>
+    /// <exception cref="AccountException"><see cref="AccountError.Forbidden"/>: not an administrator.</exception>
+    Task<NewInvitation> CreateInvitationAsync(Account actor, CancellationToken ct);
+
+    /// <summary>The invitations still to be used, as <paramref name="actor"/>.</summary>
+    /// <exception cref="AccountException"><see cref="AccountError.Forbidden"/>: not an administrator.</exception>
+    Task<IReadOnlyList<Invitation>> GetInvitationsAsync(Account actor, CancellationToken ct);
+
+    /// <summary>Takes back an invitation nobody used, as <paramref name="actor"/>.</summary>
+    /// <exception cref="AccountException"><see cref="AccountError.Forbidden"/>, or
+    /// <see cref="AccountError.InvitationUnknown"/>: none such, or used already.</exception>
+    Task RevokeInvitationAsync(Account actor, Guid id, CancellationToken ct);
+
+    /// <summary>When a valid invitation expires; refused with why it is not valid.</summary>
+    Task<DateTimeOffset> CheckInvitationAsync(string token, CancellationToken ct);
 
     Task LogoutAsync(string? sessionToken, CancellationToken ct);
 

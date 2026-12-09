@@ -127,14 +127,14 @@ public sealed class SettingsTests
     {
         public Task<SignInOptions> GetSignInOptionsAsync(CancellationToken ct) => inner.GetSignInOptionsAsync(ct);
 
-        public Task<SignedIn> RegisterAsync(string email, string displayName, string password, CancellationToken ct) =>
-            inner.RegisterAsync(email, displayName, password, ct);
+        public Task<SignedIn> RegisterAsync(string email, string displayName, string password, string? invitation, CancellationToken ct) =>
+            inner.RegisterAsync(email, displayName, password, invitation, ct);
 
         public Task<SignedIn> LoginAsync(string email, string password, CancellationToken ct) =>
             inner.LoginAsync(email, password, ct);
 
-        public Task<SignedIn> SignInWithProviderAsync(OidcProvider provider, ExternalIdentity identity, CancellationToken ct) =>
-            inner.SignInWithProviderAsync(provider, identity, ct);
+        public Task<SignedIn> SignInWithProviderAsync(OidcProvider provider, ExternalIdentity identity, string? invitation, CancellationToken ct) =>
+            inner.SignInWithProviderAsync(provider, identity, invitation, ct);
 
         public Task LinkProviderAsync(Guid accountId, ExternalIdentity identity, CancellationToken ct) =>
             inner.LinkProviderAsync(accountId, identity, ct);
@@ -153,6 +153,14 @@ public sealed class SettingsTests
 
         public Task SetRegistrationOpenAsync(Account actor, bool open, CancellationToken ct) =>
             inner.SetRegistrationOpenAsync(actor, open, ct);
+
+        public Task<NewInvitation> CreateInvitationAsync(Account actor, CancellationToken ct) => inner.CreateInvitationAsync(actor, ct);
+
+        public Task<IReadOnlyList<Invitation>> GetInvitationsAsync(Account actor, CancellationToken ct) => inner.GetInvitationsAsync(actor, ct);
+
+        public Task RevokeInvitationAsync(Account actor, Guid id, CancellationToken ct) => inner.RevokeInvitationAsync(actor, id, ct);
+
+        public Task<DateTimeOffset> CheckInvitationAsync(string token, CancellationToken ct) => inner.CheckInvitationAsync(token, ct);
 
         public Task LogoutAsync(string? sessionToken, CancellationToken ct) => inner.LogoutAsync(sessionToken, ct);
 

@@ -47,6 +47,7 @@ public static class DependencyInjection
         services.AddScoped<IShareStore, EfShareStore>();
         // What another module may ask of this one: the one way in from outside.
         services.AddScoped<IShares, EfShares>();
+        services.AddScoped<IInvitationStore, EfInvitationStore>();
         services.AddScoped<IInstanceSettings, EfInstanceSettings>();
         services.AddScoped<ISessionStore, EfSessionStore>();
 

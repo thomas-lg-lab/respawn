@@ -90,6 +90,9 @@ public static class AccountsApi
         AccountError.LocalSignInDisabled => AccountErrors.LocalSignInDisabled,
         AccountError.Forbidden => AccountErrors.Forbidden,
         AccountError.InvalidCredentials => AccountErrors.InvalidCredentials,
+        AccountError.InvitationUnknown => AccountErrors.InvitationUnknown,
+        AccountError.InvitationUsed => AccountErrors.InvitationUsed,
+        AccountError.InvitationExpired => AccountErrors.InvitationExpired,
         _ => throw new ArgumentOutOfRangeException(nameof(error), error, null),
     };
 }

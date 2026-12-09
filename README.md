@@ -308,12 +308,16 @@ part of the API.
 | Route | Does |
 | --- | --- |
 | `GET /api/v1/config` | What the sign-in page may offer: local sign-in, open registration, whether the account created now is the first one, the minimum length of a password, the providers |
-| `POST /api/v1/auth/register` | Creates a local account and signs in |
+| `POST /api/v1/auth/register` | Creates a local account and signs in. With `invitation`, the token of an invitation, while registration is closed too: the invitation is used by the account. `404` with `invitation_unknown`, `409` with `invitation_used`, `410` with `invitation_expired`, and nothing is created |
+| `POST /api/v1/invitations/check` | Whether an invitation (`{"token": "..."}`) still lets someone in: its `expires_at`, or the same refusals. Counted with the sign-in routes' attempts |
 | `POST /api/v1/auth/login` | Signs in with a local account |
-| `GET /api/v1/auth/oidc/{provider}` | Signs in through a configured provider, never links (a session the browser carries is closed and replaced). A navigation from the app's pages, not a call: the browser is sent to the provider, then comes back on `return_to` (a path of the app, the home by default), with the outcome in the `provider_sign_in` parameter unless a session was opened: `registration_closed`, `link_provider_first`, `denied`, `failed` or `unavailable`. It always answers a redirect, never an error: a start from another site's page, an unknown provider or too many attempts come back as `failed` |
+| `GET /api/v1/auth/oidc/{provider}` | Signs in through a configured provider, never links (a session the browser carries is closed and replaced). A navigation from the app's pages, not a call: the browser is sent to the provider, then comes back on `return_to` (a path of the app, the home by default), with the outcome in the `provider_sign_in` parameter unless a session was opened: `registration_closed`, `invitation_unknown`, `invitation_used`, `invitation_expired`, `link_provider_first`, `denied`, `failed` or `unavailable`. `invitation`, the token of an invitation, lets it create an account while registration is closed, and is used by it; an account that exists already signs in and leaves it unused. It always answers a redirect, never an error: a start from another site's page, an unknown provider or too many attempts come back as `failed` |
 | `GET /api/v1/auth/oidc/{provider}/link` | Links a configured provider to the signed-in account, the same navigation; the account must still be signed in when the browser comes back. The outcome: `linked`, `linked_elsewhere`, `denied`, `failed` (also when nobody is signed in) or `unavailable` |
 | `POST /api/v1/auth/logout` | Signs out of this browser |
 | `PUT /api/v1/instance/registration` | Opens registration to anyone or closes it (`{"open": true}`), as an administrator: `403` with `forbidden` for any other account. Closed, the providers set to create accounts still do; `/api/v1/config` says which it is |
+| `POST /api/v1/instance/invitations` | Makes an invitation, as an administrator: one person may create an account with it while registration is closed, once, within 7 days. Its `token` is in this answer only, kept as a digest |
+| `GET /api/v1/instance/invitations` | The invitations still to be used, the oldest first, without their tokens, as an administrator |
+| `DELETE /api/v1/instance/invitations/{id}` | Takes back an invitation nobody used, as an administrator: `404` with `invitation_unknown` when there is none such |
 | `GET /api/v1/me` | The signed-in account, with the settings of its interface (`settings`: `language`, `theme`, `character`; null while it never chose) |
 | `GET /api/v1/me/providers` | The providers of `/api/v1/config`, in the same order, each with `linked`: whether the signed-in account already signs in with it |
 | `PUT /api/v1/me/settings` | Keeps the three settings of the interface on the signed-in account, together, in place of the ones it had |
@@ -372,9 +376,10 @@ Errors always have the same shape, whatever answered:
 | 400 | `invalid_key`, `unknown_time_zone`, `http_error` |
 | 401 | `not_signed_in`, `invalid_credentials` |
 | 403 | `registration_closed`, `local_sign_in_disabled`, `cross_site_request`, `forbidden` |
-| 404 | `unknown_scope`, `unknown_linked_account`, `unknown_game`, `no_cover`, `no_hero`, `not_in_library`, `not_removed`, `http_error` |
+| 404 | `invitation_unknown`, `unknown_scope`, `unknown_linked_account`, `unknown_game`, `no_cover`, `no_hero`, `not_in_library`, `not_removed`, `http_error` |
 | 405, 408 | `http_error` |
-| 409 | `account_exists`, `linked_to_another_account`, `sync_in_progress`, `not_played`, `still_listed`, `not_back`, `no_such_cover` |
+| 409 | `account_exists`, `invitation_used`, `linked_to_another_account`, `sync_in_progress`, `not_played`, `still_listed`, `not_back`, `no_such_cover` |
+| 410 | `invitation_expired` |
 | 413, 415 | `http_error` |
 | 422 | `invalid_request`, `invalid_email`, `weak_password` |
 | 429 | `too_many_requests` |

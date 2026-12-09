@@ -12,6 +12,7 @@ public sealed partial class AccountService(
     IGroupDirectory groups,
     IInstanceSettings settings,
     ISessionStore sessions,
+    IInvitationStore invitations,
     AccountOptions options,
     TimeProvider clock) : IAccountService
 {
@@ -26,6 +27,9 @@ public sealed partial class AccountService(
     /// password was written between the verification and the transaction.</summary>
     private const int VerificationsAtMost = 3;
 
+    /// <summary>How long an invitation lets someone in.</summary>
+    private const int InvitationDays = 7;
+
     public async Task<SignInOptions> GetSignInOptionsAsync(CancellationToken ct)
     {
         var firstAccount = await IsFirstAccountAsync(ct);
@@ -37,7 +41,7 @@ public sealed partial class AccountService(
             options.OidcProviders);
     }
 
-    public async Task<SignedIn> RegisterAsync(string email, string displayName, string password, CancellationToken ct)
+    public async Task<SignedIn> RegisterAsync(string email, string displayName, string password, string? invitation, CancellationToken ct)
     {
         var address = NormaliseEmail(email);
         if (!EmailShape().IsMatch(address))
@@ -53,7 +57,12 @@ public sealed partial class AccountService(
         // What needs no hash is refused before one is asked for, and so waits for no turn to hash. The
         // password is hashed before the transaction: a registration that waits for its turn holds
         // neither a connection nor the lock every registration takes.
-        await RefuseRegistrationAsync(address, ct);
+        if (invitation is not null)
+        {
+            await RefuseInvitationAsync(invitation, ct);
+        }
+
+        await RefuseRegistrationAsync(address, invited: invitation is not null, ct);
         var hashed = await users.HashPasswordAsync(address, displayName.Trim(), password, ct);
 
         return await unitOfWork.RunAsync(
@@ -61,8 +70,13 @@ public sealed partial class AccountService(
             async () =>
             {
                 // Asked again where registrations go one at a time: only there is the answer the last word.
-                await RefuseRegistrationAsync(address, ct);
+                await RefuseRegistrationAsync(address, invited: invitation is not null, ct);
                 var account = await CreateAccountAsync(address, displayName.Trim(), hashed, ct);
+                if (invitation is not null)
+                {
+                    await UseInvitationAsync(invitation, account, ct);
+                }
+
                 return await OpenSessionAsync(account, ct);
             },
             ct);
@@ -107,7 +121,7 @@ public sealed partial class AccountService(
         }
     }
 
-    public Task<SignedIn> SignInWithProviderAsync(OidcProvider provider, ExternalIdentity identity, CancellationToken ct) =>
+    public Task<SignedIn> SignInWithProviderAsync(OidcProvider provider, ExternalIdentity identity, string? invitation, CancellationToken ct) =>
         unitOfWork.RunAsync(
             serialiseRegistrations: true,
             async () =>
@@ -115,8 +129,13 @@ public sealed partial class AccountService(
                 var account = await users.FindByExternalIdentityAsync(identity.Issuer, identity.Subject, ct);
                 if (account is null)
                 {
-                    account = await CreateFromProviderAsync(provider, identity, ct);
+                    account = await CreateFromProviderAsync(provider, identity, invited: invitation is not null, ct);
                     await users.LinkExternalIdentityAsync(account.Id, identity.Issuer, identity.Subject, ct);
+                    if (invitation is not null)
+                    {
+                        // Used only by an account it creates: someone who has one already keeps it.
+                        await UseInvitationAsync(invitation, account, ct);
+                    }
                 }
 
                 return await OpenSessionAsync(account, ct);
@@ -174,6 +193,35 @@ public sealed partial class AccountService(
             ? settings.SetFlagAsync(InstanceFlags.RegistrationOpen, open, ct)
             : throw new AccountException(AccountError.Forbidden);
 
+    public async Task<NewInvitation> CreateInvitationAsync(Account actor, CancellationToken ct)
+    {
+        RequireAdministrator(actor);
+        var now = clock.GetUtcNow();
+        return await invitations.CreateAsync(actor.Id, now, now.AddDays(InvitationDays), ct);
+    }
+
+    public async Task<IReadOnlyList<Invitation>> GetInvitationsAsync(Account actor, CancellationToken ct)
+    {
+        RequireAdministrator(actor);
+        return await invitations.PendingAsync(clock.GetUtcNow(), ct);
+    }
+
+    public async Task RevokeInvitationAsync(Account actor, Guid id, CancellationToken ct)
+    {
+        RequireAdministrator(actor);
+        if (!await invitations.RevokeAsync(id, ct))
+        {
+            throw new AccountException(AccountError.InvitationUnknown);
+        }
+    }
+
+    public async Task<DateTimeOffset> CheckInvitationAsync(string token, CancellationToken ct)
+    {
+        var check = await invitations.CheckAsync(token, clock.GetUtcNow(), ct);
+        Refuse(check.State);
+        return check.ExpiresAt!.Value;
+    }
+
     public async Task LogoutAsync(string? sessionToken, CancellationToken ct)
     {
         if (!string.IsNullOrEmpty(sessionToken))
@@ -185,10 +233,11 @@ public sealed partial class AccountService(
     public Task<int> SignOutElsewhereAsync(Account account, string sessionToken, CancellationToken ct) =>
         sessions.CloseOthersAsync(account.Id, sessionToken, ct);
 
-    private async Task<Account> CreateFromProviderAsync(OidcProvider provider, ExternalIdentity identity, CancellationToken ct)
+    private async Task<Account> CreateFromProviderAsync(OidcProvider provider, ExternalIdentity identity, bool invited, CancellationToken ct)
     {
-        // A provider that creates accounts lets in whomever its own policy lets in, registration closed or not.
-        if (!provider.CreatesAccounts && !await RegistrationAllowedAsync(ct))
+        // A provider that creates accounts lets in whomever its own policy lets in, registration closed or
+        // not; an invitation lets in whom it was given to, used in the same transaction.
+        if (!invited && !provider.CreatesAccounts && !await RegistrationAllowedAsync(ct))
         {
             throw new AccountException(AccountError.RegistrationClosed);
         }
@@ -233,10 +282,10 @@ public sealed partial class AccountService(
     }
 
     /// <summary>Refuses a registration with a password where there is none to make: sign-in with a
-    /// password turned off, registration closed, or the e-mail already an account's.</summary>
-    private async Task RefuseRegistrationAsync(string address, CancellationToken ct)
+    /// password turned off, registration closed and no invitation, or the e-mail already an account's.</summary>
+    private async Task RefuseRegistrationAsync(string address, bool invited, CancellationToken ct)
     {
-        if (!await settings.GetFlagAsync(InstanceFlags.LocalSignIn, true, ct) || !await RegistrationAllowedAsync(ct))
+        if (!await settings.GetFlagAsync(InstanceFlags.LocalSignIn, true, ct) || (!invited && !await RegistrationAllowedAsync(ct)))
         {
             throw new AccountException(AccountError.RegistrationClosed);
         }
@@ -244,6 +293,39 @@ public sealed partial class AccountService(
         if (await users.FindByEmailAsync(address, ct) is not null)
         {
             throw new AccountException(AccountError.AccountExists);
+        }
+    }
+
+    /// <summary>Refuses an invitation that lets nobody in, before anything is hashed: asked again, for the
+    /// last word, when it is used.</summary>
+    private async Task RefuseInvitationAsync(string token, CancellationToken ct) =>
+        Refuse((await invitations.CheckAsync(token, clock.GetUtcNow(), ct)).State);
+
+    /// <summary>The account just created uses the invitation, inside its transaction: refused, the
+    /// account is not created either.</summary>
+    private async Task UseInvitationAsync(string token, Account account, CancellationToken ct) =>
+        Refuse(await invitations.ConsumeAsync(token, account.Id, clock.GetUtcNow(), ct));
+
+    private static void Refuse(InvitationState state)
+    {
+        switch (state)
+        {
+            case InvitationState.Valid:
+                return;
+            case InvitationState.Used:
+                throw new AccountException(AccountError.InvitationUsed);
+            case InvitationState.Expired:
+                throw new AccountException(AccountError.InvitationExpired);
+            default:
+                throw new AccountException(AccountError.InvitationUnknown);
+        }
+    }
+
+    private static void RequireAdministrator(Account actor)
+    {
+        if (!actor.IsAdmin)
+        {
+            throw new AccountException(AccountError.Forbidden);
         }
     }
 

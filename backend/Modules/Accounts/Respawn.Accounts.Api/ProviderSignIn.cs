@@ -40,6 +40,9 @@ internal static class ProviderSignIn
     /// <summary>The account a link was started by, kept in the state the provider hands back.</summary>
     public const string LinkItem = "respawn.link";
 
+    /// <summary>The item of the state that carries an invitation's token through a sign-in.</summary>
+    public const string InvitationItem = "respawn.invitation";
+
     /// <summary>The HTTP client the handler asks the providers with: their discovery document, their keys,
     /// and the redemption of a code.</summary>
     public const string HttpClientName = "oidc";
@@ -159,6 +162,9 @@ internal static class ProviderSignIn
             outcome = refusal.Error switch
             {
                 AccountError.RegistrationClosed => "registration_closed",
+                AccountError.InvitationUnknown => "invitation_unknown",
+                AccountError.InvitationUsed => "invitation_used",
+                AccountError.InvitationExpired => "invitation_expired",
                 AccountError.LinkProviderFirst => "link_provider_first",
                 AccountError.ProviderLinkedElsewhere => "linked_elsewhere",
                 _ => "failed",
@@ -215,7 +221,9 @@ internal static class ProviderSignIn
             return "linked";
         }
 
-        var session = await accounts.SignInWithProviderAsync(provider, identity, http.RequestAborted);
+        string? invitation = null;
+        context.Properties?.Items.TryGetValue(InvitationItem, out invitation);
+        var session = await accounts.SignInWithProviderAsync(provider, identity, invitation, http.RequestAborted);
         await SessionCookie.ReplaceAsync(
             http, accounts, session.SessionToken, options, http.RequestServices.GetRequiredService<SessionCookieOptions>(), Log(http));
         return null;
