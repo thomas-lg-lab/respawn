@@ -27,6 +27,7 @@ import {
   Select,
   Skeleton,
   StatTile,
+  Switch,
   Tab,
   TextField,
 } from '@respawn/ui';
@@ -78,6 +79,7 @@ type Filter = (typeof FILTERS)[number];
     Select,
     Skeleton,
     StatTile,
+    Switch,
     Tab,
     TextField,
     SettingsChoices,
@@ -113,6 +115,7 @@ export class Foundations {
   protected readonly heroHue = 270;
   protected readonly hues = [24, 150, 270];
   protected readonly search = signal('');
+  protected readonly switchedOn = signal(true);
 
   /** Grouped as the language groups its digits. */
   protected readonly gamesCount = computed(() => formatCount(this.games, this.language.current()));
