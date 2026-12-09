@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- What another module may ask of Accounts, and nothing else: the one way in from outside the module.
+       No package and no project reference: it holds plain types, so the module that asks learns nothing of
+       how Accounts keeps them. -->
+
+</Project>

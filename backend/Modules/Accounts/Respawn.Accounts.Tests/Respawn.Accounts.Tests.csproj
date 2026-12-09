@@ -17,6 +17,7 @@
     <ProjectReference Include="..\..\..\Respawn.Testing\Respawn.Testing.csproj" />
     <ProjectReference Include="..\Respawn.Accounts\Respawn.Accounts.csproj" />
     <ProjectReference Include="..\Respawn.Accounts.Api\Respawn.Accounts.Api.csproj" />
+    <ProjectReference Include="..\Respawn.Accounts.Contracts\Respawn.Accounts.Contracts.csproj" />
     <ProjectReference Include="..\Respawn.Accounts.Infrastructure\Respawn.Accounts.Infrastructure.csproj" />
   </ItemGroup>
 
