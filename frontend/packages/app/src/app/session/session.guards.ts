@@ -60,3 +60,13 @@ export const signedOutOnly: CanActivateFn = async (route) => {
     ? router.parseUrl(returnAddress(route.queryParamMap.get(RETURN_TO)))
     : true;
 };
+
+/**
+ * The instance's tab of the account screen: its administrator's alone. Anyone else, or a visit
+ * while the API cannot say who is there, is shown the account's first tab.
+ */
+export const administratorOnly: CanActivateFn = async () => {
+  const router = inject(Router);
+  const account = await currentAccount(inject(QueryClient), inject(AccountQueries));
+  return account !== UNKNOWN && account?.is_admin ? true : router.parseUrl('/account');
+};

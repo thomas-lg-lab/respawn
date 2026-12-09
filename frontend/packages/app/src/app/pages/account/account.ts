@@ -9,7 +9,9 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, NavigationEnd, Router, RouterLink } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { filter, map } from 'rxjs';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { LucideLink } from '@lucide/angular';
 import {
@@ -28,7 +30,7 @@ import {
   steamLinkAddress,
   steamLinkOutcome,
 } from '@respawn/data';
-import { Avatar, Banner, Button, Card, Label, Placeholder, Skeleton } from '@respawn/ui';
+import { Avatar, Banner, Button, Card, Label, Placeholder, Skeleton, Tab } from '@respawn/ui';
 import { QueryFailure } from '@app/components/query-failure/query-failure';
 import { injectMutation, injectQuery } from '@tanstack/angular-query';
 import { failureKey } from '@app/errors/failure-message';
@@ -44,6 +46,22 @@ import { Sharing } from './components/sharing';
 import { TimeZonePicker } from './components/time-zone';
 import type { GivenKey } from './components/own-key-form';
 
+/** The sections of the screen, each a tab with an address of its own. */
+export type AccountSection = 'account' | 'linked' | 'sharing' | 'instance';
+
+/** Each tab: its section, its address, and the key of its name. */
+const SECTIONS: readonly { section: AccountSection; path: string }[] = [
+  { section: 'account', path: '/account' },
+  { section: 'linked', path: '/account/linked' },
+  { section: 'sharing', path: '/account/sharing' },
+  { section: 'instance', path: '/account/instance' },
+];
+
+/** The section a route's child names; the first while it names none. */
+function sectionOf(route: ActivatedRoute): AccountSection {
+  return (route.snapshot.firstChild?.data['section'] as AccountSection | undefined) ?? 'account';
+}
+
 /** What a card may be waiting for: a reading, its key kept or taken away, its unlinking. */
 type Asked = 'sync' | 'key' | 'unlink';
 
@@ -58,8 +76,10 @@ type Asked = 'sync' | 'key' | 'unlink';
 @Component({
   selector: 'rs-account',
   imports: [
+    RouterLink,
     TranslocoDirective,
     LucideLink,
+    Tab,
     Avatar,
     Banner,
     Button,
@@ -158,7 +178,7 @@ export class Account {
   private readonly unlinked = new Set<string>();
 
   /** The link through Steam comes back to this screen. */
-  protected readonly linkAddress = steamLinkAddress('/account');
+  protected readonly linkAddress = steamLinkAddress('/account/linked');
 
   /**
    * What came of linking a Steam account, as the API wrote it on the address it sent the
@@ -169,8 +189,31 @@ export class Account {
     inject(ActivatedRoute).snapshot.queryParamMap.get(STEAM_LINK_OUTCOME),
   );
 
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+
+  /** The section in view, as the address names it: a tab is a navigation. */
+  protected readonly section = toSignal(
+    this.router.events.pipe(
+      filter((event) => event instanceof NavigationEnd),
+      map(() => sectionOf(this.route)),
+    ),
+    { initialValue: sectionOf(this.route) },
+  );
+
+  /** The tabs: the instance's for its administrator alone. */
+  protected readonly tabs = computed(() =>
+    SECTIONS.filter(({ section }) => section !== 'instance' || this.me.data()?.is_admin),
+  );
+
   constructor() {
-    saidOnce(inject(Location), inject(Router), STEAM_LINK_OUTCOME);
+    // Opened at a tab beyond the width of a phone: that tab is brought into view in its row.
+    afterNextRender(() =>
+      this.host
+        .querySelector('[data-account-tabs] [aria-current="page"]')
+        ?.scrollIntoView({ block: 'nearest', inline: 'nearest' }),
+    );
+    saidOnce(inject(Location), this.router, STEAM_LINK_OUTCOME);
     if (this.cameBack === 'linked') void this.readNewAccount();
   }
 

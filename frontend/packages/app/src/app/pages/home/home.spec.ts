@@ -235,7 +235,7 @@ describe('Home', () => {
       expect(screen.querySelector('[data-share-prompt]')).toBeNull();
       const said = screen.querySelector<HTMLElement>('[data-share-answered]')!;
       expect(said.textContent).toContain('Votre bibliothèque est partagée.');
-      expect(said.querySelector('a')?.getAttribute('href')).toBe('/account');
+      expect(said.querySelector('a')?.getAttribute('href')).toBe('/account/sharing');
       await vi.waitFor(() => expect(document.activeElement).toBe(said));
     });
 

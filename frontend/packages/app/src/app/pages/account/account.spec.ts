@@ -74,12 +74,29 @@ describe('Account', () => {
   beforeEach(() => localStorage.clear());
   afterEach(() => api().http.verify());
 
-  it('says who is signed in and which game accounts are linked', async () => {
-    const { screen } = await open([linkedAccount()]);
+  it('says who is signed in and which game accounts are linked, each on its tab', async () => {
+    const { screen, harness } = await open([linkedAccount()]);
 
     expect(text(screen, 'h1')).toBe('Mon compte');
     expect(text(screen, '[data-identity] [data-account-name]')).toBe('First');
     expect(text(screen, '[data-identity] [data-account-email]')).toBe('first@example.org');
+    const tabs = [...screen.querySelectorAll<HTMLAnchorElement>('[data-account-tab]')];
+    expect(tabs.map((tab) => tab.textContent.trim())).toEqual([
+      'Compte',
+      'Bibliothèques',
+      'Partage',
+      'Instance',
+    ]);
+    expect(tabs[0]!.getAttribute('aria-current')).toBe('page');
+    expect(screen.querySelector('[data-linked-account]')).toBeNull();
+
+    tabs[1]!.focus();
+    tabs[1]!.click();
+    await harness.fixture.whenStable();
+    expect(TestBed.inject(Location).path()).toBe('/account/linked');
+    expect(tabs[1]!.getAttribute('aria-current')).toBe('page');
+    expect(screen.querySelector('[data-identity]')).toBeNull();
+    expect(document.activeElement).toBe(tabs[1]);
     // Steam gave no name: the account is told by its id there.
     expect(text(screen, '[data-linked-account] [data-name]')).toBe('76561190000000001');
     expect(text(screen, '[data-key-state]')).toBe('Lu avec la clé de l’instance');
@@ -94,10 +111,12 @@ describe('Account', () => {
       favourite_since: '2026-11-01T00:00:00Z',
       status: { value: 'finished', set_by: 'hand', since: '2026-11-02T00:00:00Z' },
     });
-    const { screen, server, harness } = await open([linkedAccount()], '/account', SIGN_IN_OPTIONS, [
-      game('Celeste', { last_played_at: '2026-12-08T20:00:00Z' }),
-      hades,
-    ]);
+    const { screen, server, harness } = await open(
+      [linkedAccount()],
+      '/account/sharing',
+      SIGN_IN_OPTIONS,
+      [game('Celeste', { last_played_at: '2026-12-08T20:00:00Z' }), hades],
+    );
     const switchOf = (scope: string) =>
       screen.querySelector<HTMLButtonElement>(`[data-share="${scope}"] [role="switch"]`)!;
 
@@ -142,7 +161,7 @@ describe('Account', () => {
   });
 
   it('makes an invitation, shows its link and its code once, and takes one back', async () => {
-    const { screen, server, harness } = await open([linkedAccount()]);
+    const { screen, server, harness } = await open([linkedAccount()], '/account/instance');
     expect(text(screen, '[data-invitations] h3')).toBe('Invitations');
     expect(screen.querySelector('[data-invitation-made]')).toBeNull();
 
@@ -201,7 +220,7 @@ describe('Account', () => {
   it('follows two take-backs at once, each to its own end', async () => {
     const { screen, server, harness } = await open(
       [linkedAccount()],
-      '/account',
+      '/account/instance',
       SIGN_IN_OPTIONS,
       [],
       [
@@ -244,11 +263,11 @@ describe('Account', () => {
   });
 
   it('leads to the Steam link, which comes back here, when none is linked', async () => {
-    const { screen } = await open([]);
+    const { screen } = await open([], '/account/linked');
 
     expect(text(screen, '[data-none-linked]')).toBe('Aucun compte de jeu n’est encore lié.');
     expect(screen.querySelector('[data-link-steam]')?.getAttribute('href')).toBe(
-      '/api/v1/linked-accounts/steam/link?return_to=%2Faccount',
+      '/api/v1/linked-accounts/steam/link?return_to=%2Faccount%2Flinked',
     );
   });
 
@@ -258,7 +277,7 @@ describe('Account', () => {
       { linked_at: new Date().toISOString() },
     );
     // Not `open`: the screen is not at rest while the reading it asked for is on its way.
-    const { harness, server, arrived } = await start('/account?steam_link=linked');
+    const { harness, server, arrived } = await start('/account/linked?steam_link=linked');
     await server.answer('/me', ACCOUNT);
     await server.home([unread]);
     await arrived;
@@ -270,7 +289,7 @@ describe('Account', () => {
 
     const asked = await server.request(SYNC);
     expect(text(screen, '[data-steam-link="linked"]')).toBe('Votre compte Steam est lié.');
-    expect(TestBed.inject(Location).path()).toBe('/account');
+    expect(TestBed.inject(Location).path()).toBe('/account/linked');
     await vi.waitFor(() =>
       expect(text(screen, '[data-sync]')).toContain('Synchronisation en cours…'),
     );
@@ -285,9 +304,10 @@ describe('Account', () => {
 
   it('says why the last reading failed, and whose key Steam refused', async () => {
     const last = { ...TEST_SYNC_RUN, outcome: 'failed', error: 'refused', own_key: true };
-    const { screen } = await open([
-      linkedAccount({ last, last_succeeded_at: null }, { has_own_key: true }),
-    ]);
+    const { screen } = await open(
+      [linkedAccount({ last, last_succeeded_at: null }, { has_own_key: true })],
+      '/account/linked',
+    );
 
     expect(text(screen, '[data-sync-reason]')).toBe('Steam a refusé votre clé d’API.');
     expect(text(screen, '[data-last-sync]')).toBe('Aucune synchronisation n’a encore réussi.');
@@ -295,7 +315,7 @@ describe('Account', () => {
   });
 
   it('reads an account now, and says when it is too soon', async () => {
-    const { screen, server, told } = await open([linkedAccount()]);
+    const { screen, server, told } = await open([linkedAccount()], '/account/linked');
 
     click(screen, '[data-sync-now]');
     const asked = await server.request(SYNC);
@@ -312,7 +332,7 @@ describe('Account', () => {
   });
 
   it('gives a key of the owner’s, and keeps none of it in the page', async () => {
-    const { screen, server, harness, told } = await open([linkedAccount()]);
+    const { screen, server, harness, told } = await open([linkedAccount()], '/account/linked');
 
     type(field(screen, 'Votre clé d’API Web Steam'), ' 0123456789ABCDEF0123456789ABCDEF ');
     // Drawn before it is sent, as when a person types then submits.
@@ -332,7 +352,7 @@ describe('Account', () => {
   });
 
   it('waits for a key before it sends one, and marks no error on an empty field', async () => {
-    const { screen, harness } = await open([linkedAccount()]);
+    const { screen, harness } = await open([linkedAccount()], '/account/linked');
     const key = field(screen, 'Votre clé d’API Web Steam');
 
     expect(screen.querySelector<HTMLButtonElement>('[data-key-give]')!.disabled).toBe(true);
@@ -349,7 +369,7 @@ describe('Account', () => {
   });
 
   it('says that a key is not one of the store’s', async () => {
-    const { screen, server, told } = await open([linkedAccount()]);
+    const { screen, server, told } = await open([linkedAccount()], '/account/linked');
 
     type(field(screen, 'Votre clé d’API Web Steam'), 'not a key');
     screen.querySelector<HTMLFormElement>('[data-own-key]')!.requestSubmit();
@@ -365,7 +385,7 @@ describe('Account', () => {
   });
 
   it('asks the browser for no saved password in the key’s field', async () => {
-    const { screen } = await open([linkedAccount()]);
+    const { screen } = await open([linkedAccount()], '/account/linked');
 
     // `off` is ignored on a password's field: the account's own password would be offered.
     expect(field(screen, 'Votre clé d’API Web Steam').getAttribute('autocomplete')).toBe(
@@ -378,7 +398,7 @@ describe('Account', () => {
       {},
       { id: '0198a000-0000-7000-8000-0000000000ff', external_id: '2' },
     );
-    const { screen, server, told } = await open([linkedAccount(), other]);
+    const { screen, server, told } = await open([linkedAccount(), other], '/account/linked');
     const cards = () => [...screen.querySelectorAll<HTMLElement>('[data-linked-account]')];
     const card = (index: number) => cards()[index]!;
     const syncNow = (card: HTMLElement) =>
@@ -420,7 +440,7 @@ describe('Account', () => {
   });
 
   it('keeps the focus on "sync now" while its sync runs, and asks no second one', async () => {
-    const { screen, server, told } = await open([linkedAccount()]);
+    const { screen, server, told } = await open([linkedAccount()], '/account/linked');
     const syncNow = screen.querySelector<HTMLElement>('[data-sync-now]')!;
 
     syncNow.focus();
@@ -439,7 +459,7 @@ describe('Account', () => {
   });
 
   it('says on the screen that an account is no longer there, once its card is gone', async () => {
-    const { screen, server, told } = await open([linkedAccount()]);
+    const { screen, server, told } = await open([linkedAccount()], '/account/linked');
 
     click(screen, '[data-sync-now]');
     await server.refuse(SYNC, 404, 'unknown_linked_account');
@@ -453,9 +473,10 @@ describe('Account', () => {
   });
 
   it('asks nothing more of an account while it is unlinked', async () => {
-    const { screen, server, harness, told } = await open([
-      linkedAccount({}, { has_own_key: true }),
-    ]);
+    const { screen, server, harness, told } = await open(
+      [linkedAccount({}, { has_own_key: true })],
+      '/account/linked',
+    );
 
     click(screen, '[data-unlink]');
     await harness.fixture.whenStable();
@@ -472,7 +493,10 @@ describe('Account', () => {
   });
 
   it('takes the owner’s key away', async () => {
-    const { screen, server, told } = await open([linkedAccount({}, { has_own_key: true })]);
+    const { screen, server, told } = await open(
+      [linkedAccount({}, { has_own_key: true })],
+      '/account/linked',
+    );
 
     click(screen, '[data-key-remove]');
     const sent = await server.request(KEY);
@@ -485,7 +509,7 @@ describe('Account', () => {
   });
 
   it('unlinks only once asked twice, and says what is forgotten in between', async () => {
-    const { screen, server, harness, told } = await open([linkedAccount()]);
+    const { screen, server, harness, told } = await open([linkedAccount()], '/account/linked');
 
     click(screen, '[data-unlink]');
     await harness.fixture.whenStable();
@@ -505,7 +529,7 @@ describe('Account', () => {
   });
 
   it('keeps the account linked when the visitor thinks again', async () => {
-    const { screen, harness } = await open([linkedAccount()]);
+    const { screen, harness } = await open([linkedAccount()], '/account/linked');
 
     click(screen, '[data-unlink]');
     await harness.fixture.whenStable();
@@ -546,7 +570,7 @@ describe('Account', () => {
   });
 
   it('lets the administrator open registration, and close it again', async () => {
-    const { harness, server, screen } = await open([linkedAccount()]);
+    const { harness, server, screen } = await open([linkedAccount()], '/account/instance');
 
     expect(text(screen, '[data-registration-state]')).toBe('Les inscriptions sont fermées');
     // Opening is asked twice: the first press only says what it means, and may be taken back.
@@ -744,21 +768,24 @@ describe('Account', () => {
   });
 
   it('says nothing of the instance to an account that is not its administrator', async () => {
-    const { harness, server, arrived } = await start('/account');
+    // Even at the address of the instance's tab: the account's first tab is shown instead.
+    const { harness, server, arrived } = await start('/account/instance');
     await server.answer('/me', { ...ACCOUNT, is_admin: false });
-    await server.home([]);
     await arrived;
+    await server.home([]);
     await server.shares();
     await server.answer(LAST_PLAYED, NONE_PLAYED);
     await harness.fixture.whenStable();
 
-    expect(
-      (harness.fixture.nativeElement as HTMLElement).querySelector('[data-instance]'),
-    ).toBeNull();
+    const screen = harness.fixture.nativeElement as HTMLElement;
+    expect(TestBed.inject(Location).path()).toBe('/account');
+    expect(screen.querySelector('[data-instance]')).toBeNull();
+    expect(screen.querySelector('[data-account-tab="instance"]')).toBeNull();
+    expect(screen.querySelectorAll('[data-account-tab]').length).toBe(3);
   });
 
   it('says that the accounts could not be told, and asks again on request', async () => {
-    const { harness, server, arrived } = await start('/account');
+    const { harness, server, arrived } = await start('/account/linked');
     await server.answer('/me', ACCOUNT);
     await server.refuse('/linked-accounts', 503, 'database_unavailable');
     await arrived;

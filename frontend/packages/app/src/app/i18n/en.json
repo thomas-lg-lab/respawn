@@ -126,6 +126,13 @@
     "retry": "Try again",
     "label": "Player profile",
     "title": "My account",
+    "tabs": {
+      "label": "Account sections",
+      "account": "Account",
+      "linked": "Libraries",
+      "sharing": "Sharing",
+      "instance": "Instance"
+    },
     "linked": {
       "title": "Game accounts",
       "text": "The store accounts respawn reads your games and your playtime from, once a day.",

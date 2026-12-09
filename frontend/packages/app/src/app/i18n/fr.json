@@ -126,6 +126,13 @@
     "retry": "Réessayer",
     "label": "Profil du joueur",
     "title": "Mon compte",
+    "tabs": {
+      "label": "Sections du compte",
+      "account": "Compte",
+      "linked": "Bibliothèques",
+      "sharing": "Partage",
+      "instance": "Instance"
+    },
     "linked": {
       "title": "Comptes de jeu",
       "text": "Les comptes de boutiques où respawn lit vos jeux et votre temps de jeu, une fois par jour.",

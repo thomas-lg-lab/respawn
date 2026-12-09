@@ -2,7 +2,7 @@
   @if (answered(); as said) {
     <p class="flex flex-wrap gap-x-2 text-muted" role="status" tabindex="-1" data-share-answered>
       <span>{{ t('home.sharePrompt.' + said) }}</span>
-      <a class="text-text underline underline-offset-2" routerLink="/account">{{
+      <a class="text-text underline underline-offset-2" routerLink="/account/sharing">{{
         t('home.sharePrompt.toAccount')
       }}</a>
     </p>
