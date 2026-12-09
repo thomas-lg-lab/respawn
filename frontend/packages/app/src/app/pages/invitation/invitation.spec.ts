@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { ACCOUNT, SIGN_IN_OPTIONS, field, start, text, type } from '@app/testing/app-testing';
+import { Leave } from '@app/session/leave';
 import './invitation';
 
 const CHECK = '/invitations/check';
@@ -67,17 +68,46 @@ describe('Invitation', () => {
     server.http.expectNone(`/api/v1${CHECK}`);
   });
 
-  it('carries the invitation to a provider, which comes back to the sign-in', async () => {
+  it('holds the invitation in a body, then leaves for a provider, never with it in the address', async () => {
     const { harness, server, screen } = await open('/invitation#a-token', {
       ...SIGN_IN_OPTIONS,
       oidc_providers: [{ name: 'sso', label: 'SSO' }],
     });
     await server.answer(CHECK, { expires_at: '2026-12-16T10:00:00Z' });
     await harness.fixture.whenStable();
+    const leave = vi.spyOn(TestBed.inject(Leave), 'to').mockImplementation(() => undefined);
 
-    expect(screen.querySelector('a[href*="/auth/oidc/"]')?.getAttribute('href')).toBe(
-      '/api/v1/auth/oidc/sso?return_to=%2Fsign-in&invitation=a-token',
+    const provider = screen.querySelector<HTMLAnchorElement>('a[href*="/auth/oidc/"]')!;
+    expect(provider.getAttribute('href')).toBe('/api/v1/auth/oidc/sso?return_to=%2Fsign-in');
+    provider.click();
+    const held = await server.request('/invitations/hold');
+    expect(held.request.body).toEqual({ token: 'a-token' });
+    // Until the answer, a second press waits.
+    await vi.waitFor(() => expect(provider.getAttribute('aria-disabled')).toBe('true'));
+    expect(leave).not.toHaveBeenCalled();
+    held.flush(null, { status: 204, statusText: '' });
+
+    await vi.waitFor(() =>
+      expect(leave).toHaveBeenCalledWith('/api/v1/auth/oidc/sso?return_to=%2Fsign-in'),
     );
+  });
+
+  it('says that it cannot tell who is there when the API does not answer, and asks again', async () => {
+    const { harness, server, arrived } = await start('/invitation#a-token');
+    await server.refuse('/me', 500, 'http_error');
+    await arrived;
+    await server.answer('/config', SIGN_IN_OPTIONS);
+    await harness.fixture.whenStable();
+    const screen = harness.fixture.nativeElement as HTMLElement;
+
+    expect(screen.querySelector('[data-retry]')).not.toBeNull();
+    server.http.expectNone(`/api/v1${CHECK}`);
+
+    screen.querySelector<HTMLButtonElement>('[data-retry]')!.click();
+    await server.refuse('/me', 401, 'not_signed_in');
+    await server.answer(CHECK, { expires_at: '2026-12-16T10:00:00Z' });
+    await harness.fixture.whenStable();
+    expect(screen.querySelector('[data-invitation-valid]')).not.toBeNull();
   });
 
   it('tells a browser already signed in that the invitation is for someone else', async () => {

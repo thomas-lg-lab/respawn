@@ -187,24 +187,31 @@ export class Account {
     });
   }
 
-  /** Takes an invitation back; its button leaves with it, and hands the focus to "make". */
-  protected revokeInvitation(id: string): void {
+  /**
+   * Takes an invitation back, the one just made too; its button leaves with it, and hands the
+   * focus to "make". Each take-back is followed by its own promise: two may be at once, and a
+   * mutation calls the callbacks given to `mutate` for the last one only.
+   */
+  protected async revokeInvitation(id: string): Promise<void> {
     this.invitationFailure.set(null);
     this.revokingInvitations.update((ids) => new Set(ids).add(id));
-    this.revokingInvitation.mutate(id, {
-      onSuccess: () =>
-        afterNextRender(
-          () => this.host.querySelector<HTMLElement>('[data-invitation-make]')?.focus(),
-          { injector: this.injector },
-        ),
-      onError: (failure) => this.invitationFailure.set(failureKey(failure)),
-      onSettled: () =>
-        this.revokingInvitations.update((ids) => {
-          const left = new Set(ids);
-          left.delete(id);
-          return left;
-        }),
-    });
+    try {
+      await this.revokingInvitation.mutateAsync(id);
+      // Its link and its code let nobody in any more: they leave too.
+      if (this.makingInvitation.data()?.id === id) this.makingInvitation.reset();
+      afterNextRender(
+        () => this.host.querySelector<HTMLElement>('[data-invitation-make]')?.focus(),
+        { injector: this.injector },
+      );
+    } catch (failure) {
+      this.invitationFailure.set(failureKey(failure));
+    } finally {
+      this.revokingInvitations.update((ids) => {
+        const left = new Set(ids);
+        left.delete(id);
+        return left;
+      });
+    }
   }
 
   /** What is said on the card of this account, if anything. */

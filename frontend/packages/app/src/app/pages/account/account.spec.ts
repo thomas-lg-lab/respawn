@@ -1,6 +1,7 @@
 import { Location } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 import {
+  type Invitation,
   type LibraryGame,
   type LinkedAccount,
   type Shares,
@@ -39,6 +40,7 @@ describe('Account', () => {
     path = '/account',
     offered: SignInOptions = SIGN_IN_OPTIONS,
     played: LibraryGame[] = [],
+    pending: Invitation[] = [],
   ) {
     const { harness, server, arrived } = await start(path);
     await server.answer('/me', ACCOUNT);
@@ -47,7 +49,7 @@ describe('Account', () => {
     await server.shares();
     // ACCOUNT is the administrator: its screen also asks what the instance offers.
     await server.answer('/config', offered);
-    await server.answer(INVITATIONS, []);
+    await server.answer(INVITATIONS, pending);
     // And the games played last, for one of them drawn beside the shares.
     await server.answer(LAST_PLAYED, { ...NONE_PLAYED, total: played.length, games: played });
     await harness.fixture.whenStable();
@@ -184,6 +186,61 @@ describe('Account', () => {
     await vi.waitFor(() =>
       expect(document.activeElement).toBe(screen.querySelector('[data-invitation-make]')),
     );
+
+    // The one just made is taken back from its own card, whose link and code leave with it.
+    click(screen, '[data-invitation-revoke-made]');
+    const revokedMade = await server.request(`${INVITATIONS}/inv-1`);
+    expect(revokedMade.request.method).toBe('DELETE');
+    revokedMade.flush(null, { status: 204, statusText: '' });
+    await server.answer(INVITATIONS, []);
+    await harness.fixture.whenStable();
+    expect(screen.querySelector('[data-invitation-made]')).toBeNull();
+    expect(screen.querySelector('[data-invitation-link]')).toBeNull();
+  });
+
+  it('follows two take-backs at once, each to its own end', async () => {
+    const { screen, server, harness } = await open(
+      [linkedAccount()],
+      '/account',
+      SIGN_IN_OPTIONS,
+      [],
+      [
+        { id: 'inv-a', created_at: '2026-12-08T10:00:00Z', expires_at: '2026-12-15T10:00:00Z' },
+        { id: 'inv-b', created_at: '2026-12-09T10:00:00Z', expires_at: '2026-12-16T10:00:00Z' },
+      ],
+    );
+    const revoke = (id: string) =>
+      screen.querySelector<HTMLElement>(`[data-invitation="${id}"] [data-invitation-revoke]`)!;
+
+    revoke('inv-a').click();
+    const first = await server.request(`${INVITATIONS}/inv-a`);
+    revoke('inv-b').click();
+    const second = await server.request(`${INVITATIONS}/inv-b`);
+    await vi.waitFor(() => expect(revoke('inv-a').getAttribute('aria-disabled')).toBe('true'));
+    expect(revoke('inv-b').getAttribute('aria-disabled')).toBe('true');
+
+    // The first, refused, says so and may be pressed again, though a later one was asked since.
+    first.flush(
+      { error: { code: 'http_error', message: 'In English, for the log.' } },
+      { status: 500, statusText: '' },
+    );
+    await server.answer(INVITATIONS, [
+      { id: 'inv-a', created_at: '2026-12-08T10:00:00Z', expires_at: '2026-12-15T10:00:00Z' },
+      { id: 'inv-b', created_at: '2026-12-09T10:00:00Z', expires_at: '2026-12-16T10:00:00Z' },
+    ]);
+    // The second is still on its way: waited for by what it shows, the screen is not yet still.
+    await vi.waitFor(() => {
+      expect(screen.querySelector('[data-invitations-failure]')).not.toBeNull();
+      expect(revoke('inv-a').getAttribute('aria-disabled')).toBeNull();
+    });
+
+    second.flush(null, { status: 204, statusText: '' });
+    await server.answer(INVITATIONS, [
+      { id: 'inv-a', created_at: '2026-12-08T10:00:00Z', expires_at: '2026-12-15T10:00:00Z' },
+    ]);
+    await harness.fixture.whenStable();
+    expect(screen.querySelector('[data-invitation="inv-b"]')).toBeNull();
+    expect(revoke('inv-a').getAttribute('aria-disabled')).toBeNull();
   });
 
   it('leads to the Steam link, which comes back here, when none is linked', async () => {

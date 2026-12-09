@@ -47,6 +47,16 @@
         <p class="type-caption text-muted">
           {{ t('account.invitations.once', { date: moment(invitation.expiresAt) }) }}
         </p>
+        <button
+          rsButton
+          type="button"
+          class="self-start"
+          data-invitation-revoke-made
+          [attr.aria-disabled]="revoking().has(invitation.id) || null"
+          (click)="askRevoke(invitation.id)"
+        >
+          {{ t('account.invitations.revoke') }}
+        </button>
       </div>
     </div>
   }

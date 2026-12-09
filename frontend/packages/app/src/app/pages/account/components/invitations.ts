@@ -18,7 +18,8 @@ type Copied = 'copied' | 'not-copied' | null;
  * The invitations, as the administrator of the instance makes and takes them back. One lets a
  * person in, once, within a few days, while registration is closed. The one just made is shown
  * with its link and the QR code of the same address, for someone sitting beside the
- * administrator; the link is never shown again. The others are listed by when they end.
+ * administrator; the link is never shown again. The others are listed by when they end. Each
+ * may be taken back, the one just made too.
  */
 @Component({
   selector: 'rs-invitations',
