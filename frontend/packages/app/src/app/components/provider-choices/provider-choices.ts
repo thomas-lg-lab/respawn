@@ -1,4 +1,4 @@
-import { Component, input } from '@angular/core';
+import { Component, input, output } from '@angular/core';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { Button } from '@respawn/ui';
 
@@ -13,6 +13,10 @@ export interface ProviderChoice {
  * The sign-in providers of the instance, one link each. A sign-in through a provider is a
  * navigation, to the API and on to the provider: these are links, not buttons that call.
  * `separated` puts an "or" above them, under a form of the screen.
+ *
+ * With `askFirst`, a press does not leave at once: `chosen` says which provider, and the
+ * screen leaves once it has done what had to come first (holding an invitation). Meanwhile,
+ * `waiting`, the links wait.
  */
 @Component({
   selector: 'rs-provider-choices',
@@ -22,4 +26,14 @@ export interface ProviderChoice {
 export class ProviderChoices {
   readonly providers = input.required<readonly ProviderChoice[]>();
   readonly separated = input(false);
+  readonly askFirst = input(false);
+  readonly waiting = input(false);
+
+  readonly chosen = output<ProviderChoice>();
+
+  protected choose(event: MouseEvent, provider: ProviderChoice): void {
+    if (!this.askFirst()) return;
+    event.preventDefault();
+    if (!this.waiting()) this.chosen.emit(provider);
+  }
 }

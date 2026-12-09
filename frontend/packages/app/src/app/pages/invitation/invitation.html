@@ -31,9 +31,9 @@
       <p class="text-muted" data-invitation-valid>
         {{ t('invitation.valid', { date: expiresAt() }) }}
       </p>
-      @if (registering.error(); as refusal) {
+      @if (refusal(); as refused) {
         <rs-banner tone="warn" role="alert" data-invitation-refused>{{
-          t(failureKey(refusal))
+          t(failureKey(refused))
         }}</rs-banner>
       }
       @if (options.data()?.local_sign_in) {
@@ -47,6 +47,9 @@
         <rs-provider-choices
           [providers]="providers()"
           [separated]="options.data()?.local_sign_in ?? false"
+          [askFirst]="true"
+          [waiting]="holding.isPending()"
+          (chosen)="signInThrough($event)"
         />
       }
     }

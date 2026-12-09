@@ -11,15 +11,6 @@ describe('sign-in through a provider', () => {
     );
   });
 
-  it('carries an invitation, and none when there is none', () => {
-    expect(providerSignInAddress('sso', '/sign-in', false, 'a+b/c')).toBe(
-      '/api/v1/auth/oidc/sso?return_to=%2Fsign-in&invitation=a%2Bb%2Fc',
-    );
-    expect(providerSignInAddress('sso', '/sign-in', false, '')).toBe(
-      '/api/v1/auth/oidc/sso?return_to=%2Fsign-in',
-    );
-  });
-
   it('reads the outcome the API wrote, and a word it does not know as a failure', () => {
     expect(providerOutcome('linked')).toBe('linked');
     expect(providerOutcome('unavailable')).toBe('unavailable');
