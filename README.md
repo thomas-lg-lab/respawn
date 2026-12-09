@@ -101,8 +101,9 @@ and where your time went.
 2. **Searching your own backlog** by what you feel like playing, and **tokens for the public API.**
 3. **More stores.**
 
-What changed lately: the [commits on `main`](https://github.com/thomas-lg-lab/respawn/commits/main), one per
-pull request. No release is published yet; each one will list its pull requests in its notes.
+What changed: the notes of each [release](https://github.com/thomas-lg-lab/respawn/releases) say what it brought,
+and the [commits on `main`](https://github.com/thomas-lg-lab/respawn/commits/main), one per pull request, what
+came since the last one.
 
 Contents: [Run it](#run-it) · [Configuration](#configuration) · [Behind a reverse proxy](#behind-a-reverse-proxy) ·
 [Sign-in](#sign-in) · [API](#api) · [How it is built](#how-it-is-built) ·
@@ -533,8 +534,8 @@ The image is `ghcr.io/thomas-lg-lab/respawn`.
 | `X.Y.Z`, `X.Y`, `X`, `latest` | Published releases (`latest` leaves pre-releases out) |
 
 Merging is not releasing: a release is published by hand from its draft, whose notes are written from the
-titles of the merged pull requests (the first release has no earlier one to compare with: its notes are
-written by hand). Every image is built by the CI after the checks pass, then started as it
+titles of the merged pull requests (the first release, `v0.1.0`, had no earlier one to compare with: its notes
+were written by hand). Every image is built by the CI after the checks pass, then started as it
 is meant to run (non-root, read-only filesystem, no database, no secret) and scanned before it is pushed.
 
 ## Development
