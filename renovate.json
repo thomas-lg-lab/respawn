@@ -34,6 +34,13 @@
       "groupName": ".NET"
     },
     {
+      "description": "A new build of the .NET images (a digest, a patch) is one PR for the Dockerfile, the compose file and the CI's container: the CI's copy, read by the github-actions manager, would otherwise sit in the actions' group, and the image and the CI would build with two SDKs until both merged. Reviewed by hand, like every image of MCR (below). Majors are in the .NET group above.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["mcr.microsoft.com/dotnet/**"],
+      "matchUpdateTypes": ["minor", "patch", "digest", "pinDigest"],
+      "groupName": ".NET images"
+    },
+    {
       "description": "xunit.v3 requires its xunit.v3.* packages at its exact version, and Respawn.Testing references two of them: a major moves them all in one PR, or each half fails to restore. Minors and patches are already in dotnet-minor-patch.",
       "matchManagers": ["nuget"],
       "matchPackageNames": ["xunit.v3", "xunit.v3.*"],
@@ -62,6 +69,15 @@
       "minimumReleaseAge": "3 days",
       "minimumReleaseAgeBehaviour": "timestamp-required",
       "automerge": true
+    },
+    {
+      "description": "A postgres major comes the same way, its compose service and the CI's database in one PR, but is reviewed by hand: it moves the tests to a version the deployed database may not run yet, and the compose file's database has to be recreated (a major does not start on the previous one's data).",
+      "matchDatasources": ["docker"],
+      "matchManagers": ["docker-compose", "github-actions"],
+      "matchPackageNames": ["postgres"],
+      "matchUpdateTypes": ["major"],
+      "groupName": "postgres",
+      "automerge": false
     },
     {
       "description": "One PR for every npm minor and patch of the front: they share one lock file, and separate PRs would conflict with each other one merge at a time.",
