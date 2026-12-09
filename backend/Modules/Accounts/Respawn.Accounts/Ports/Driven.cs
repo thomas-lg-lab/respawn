@@ -127,6 +127,26 @@ public interface IShareStore
     Task AnswerPromptAsync(Guid accountId, DateTimeOffset at, CancellationToken ct);
 }
 
+/// <summary>The invitations, kept by the digest of their token.</summary>
+public interface IInvitationStore
+{
+    /// <summary>Makes an invitation and answers its token, which is not kept.</summary>
+    Task<NewInvitation> CreateAsync(Guid createdBy, DateTimeOffset now, DateTimeOffset expiresAt, CancellationToken ct);
+
+    /// <summary>The invitations still to be used at <paramref name="now"/>, the oldest first.</summary>
+    Task<IReadOnlyList<Invitation>> PendingAsync(DateTimeOffset now, CancellationToken ct);
+
+    /// <summary>Takes back an invitation nobody used; false when there is no such one.</summary>
+    Task<bool> RevokeAsync(Guid id, CancellationToken ct);
+
+    Task<InvitationCheck> CheckAsync(string token, DateTimeOffset now, CancellationToken ct);
+
+    /// <summary>Marks the invitation used by <paramref name="accountId"/> if it is still valid at
+    /// <paramref name="now"/>, in one statement: of two uses at once, one only. Answers what the token was
+    /// worth: <see cref="InvitationState.Valid"/> when this use took it.</summary>
+    Task<InvitationState> ConsumeAsync(string token, Guid accountId, DateTimeOffset now, CancellationToken ct);
+}
+
 public interface IInstanceSettings
 {
     Task<bool> GetFlagAsync(string key, bool fallback, CancellationToken ct);

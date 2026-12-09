@@ -72,6 +72,24 @@ public sealed class Share
     public DateTimeOffset Since { get; set; }
 }
 
+/// <summary>An invitation: only the SHA-256 of its token is stored. Used once, by the account it created.</summary>
+public sealed class InvitationRow
+{
+    public Guid Id { get; set; }
+
+    public string TokenHash { get; set; } = "";
+
+    public Guid CreatedBy { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    public DateTimeOffset ExpiresAt { get; set; }
+
+    public DateTimeOffset? UsedAt { get; set; }
+
+    public Guid? UsedBy { get; set; }
+}
+
 /// <summary>A signed-in browser. Only the SHA-256 of the cookie's token is stored.</summary>
 public sealed class Session
 {

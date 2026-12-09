@@ -12,6 +12,9 @@ internal static class AccountErrors
     public static readonly ApiError RegistrationClosed = new(403, "registration_closed", "Registration is closed on this instance.");
     public static readonly ApiError LocalSignInDisabled = new(403, "local_sign_in_disabled", "Local sign-in is disabled on this instance.");
     public static readonly ApiError AccountExists = new(409, "account_exists", "An account already uses this e-mail address.");
+    public static readonly ApiError InvitationUnknown = new(404, "invitation_unknown", "This invitation does not exist, or was taken back.");
+    public static readonly ApiError InvitationUsed = new(409, "invitation_used", "This invitation has already been used.");
+    public static readonly ApiError InvitationExpired = new(410, "invitation_expired", "This invitation has expired.");
     public static readonly ApiError UnknownScope = new(404, "unknown_scope", "There is no such thing to share: library, opinions or activity.");
     public static readonly ApiError InvalidEmail = new(422, "invalid_email", "Enter a valid e-mail address.");
 
