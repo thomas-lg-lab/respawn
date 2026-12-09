@@ -207,6 +207,62 @@ internal sealed class EfGroupDirectory(AccountsDbContext db, TimeProvider clock)
     }
 }
 
+internal sealed class EfShareStore(AccountsDbContext db) : IShareStore
+{
+    public async Task<IReadOnlyDictionary<ShareScope, DateTimeOffset>> SharedAsync(Guid accountId, CancellationToken ct) =>
+        await (from share in db.Shares
+               join g in db.Groups on share.GroupId equals g.Id
+               where share.OwnerId == accountId && g.IsDefault
+               select share)
+            .AsNoTracking()
+            .ToDictionaryAsync(share => share.Scope, share => share.Since, ct);
+
+    public Task ShareAsync(Guid accountId, ShareScope scope, DateTimeOffset since, CancellationToken ct) =>
+        // One statement: shared twice at once, one row, the first moment.
+        db.Database.ExecuteSqlAsync(
+            $"""
+            INSERT INTO accounts.shares (owner_id, group_id, scope, since)
+            SELECT {accountId}, g.id, {ShareWords.Of(scope)}, {since}
+            FROM accounts.groups g
+            WHERE g.is_default
+            ON CONFLICT DO NOTHING
+            """,
+            ct);
+
+    public Task UnshareAsync(Guid accountId, ShareScope scope, CancellationToken ct) =>
+        db.Shares.Where(share => share.OwnerId == accountId && share.Scope == scope).ExecuteDeleteAsync(ct);
+
+    public async Task<SharingGroup> DefaultGroupAsync(Guid accountId, string defaultGroupName, CancellationToken ct)
+    {
+        var defaultGroup = await db.Groups.AsNoTracking().FirstOrDefaultAsync(g => g.IsDefault, ct);
+        if (defaultGroup is null)
+        {
+            return new SharingGroup(defaultGroupName, IsDefault: true, JoinedAt: null, []);
+        }
+
+        var members = await (from membership in db.GroupMemberships
+                             join user in db.Users on membership.UserId equals user.Id
+                             where membership.GroupId == defaultGroup.Id
+                             orderby membership.JoinedAt, user.Id
+                             select new { user.Id, user.DisplayName, membership.JoinedAt })
+            .AsNoTracking()
+            .ToListAsync(ct);
+        var own = members.FirstOrDefault(member => member.Id == accountId);
+        return new SharingGroup(
+            defaultGroup.Name,
+            defaultGroup.IsDefault,
+            own?.JoinedAt,
+            [.. members.Where(member => member.Id != accountId).Select(member => new GroupMember(member.DisplayName, member.JoinedAt))]);
+    }
+
+    public Task<DateTimeOffset?> PromptAnsweredAtAsync(Guid accountId, CancellationToken ct) =>
+        db.Users.Where(user => user.Id == accountId).Select(user => user.SharePromptAnsweredAt).FirstOrDefaultAsync(ct);
+
+    public Task AnswerPromptAsync(Guid accountId, DateTimeOffset at, CancellationToken ct) =>
+        db.Users.Where(user => user.Id == accountId)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(user => user.SharePromptAnsweredAt, at), ct);
+}
+
 internal sealed class EfInstanceSettings(AccountsDbContext db) : IInstanceSettings
 {
     public async Task<bool> GetFlagAsync(string key, bool fallback, CancellationToken ct)

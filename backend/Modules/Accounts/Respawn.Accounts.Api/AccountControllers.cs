@@ -302,3 +302,63 @@ public sealed class MeController(IAccountService accounts) : ControllerBase
 
     private Account SignedIn => HttpContext.Features.GetRequiredFeature<Account>();
 }
+
+[ApiController]
+[Route("api/v1/me/shares")]
+[Produces("application/json")]
+public sealed class SharesController(ISharingService sharing) : ControllerBase
+{
+    [HttpGet]
+    [Authorize]
+    [EndpointSummary("What the signed-in account shares, and with whom")]
+    [EndpointDescription(
+        "The three scopes, library, opinions and activity, each private until shared: shared with the group "
+        + "since a moment, or not. The group is the instance's default one, every account's, with its other "
+        + "members' display names. ask_to_share is set while the account shares no library and someone joined "
+        + "since it joined or last answered.")]
+    [ProducesResponseType<SharesResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
+    public async Task<SharesResponse> Get(CancellationToken ct) =>
+        SharesResponse.From(await sharing.GetAsync(SignedIn.Id, ct));
+
+    [HttpPut("{scope}")]
+    [Authorize]
+    [EndpointSummary("Share a scope with the group")]
+    [EndpointDescription(
+        "library, opinions or activity: the group sees it from the next request on. Sharing it again keeps "
+        + "when it started. The answer is what the account shares now. 404 unknown_scope: not one of the three.")]
+    [ProducesResponseType<SharesResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<SharesResponse>> Share(string scope, CancellationToken ct) =>
+        ShareWords.Parse(scope) is { } known
+            ? SharesResponse.From(await sharing.ShareAsync(SignedIn.Id, known, ct))
+            : AccountsApi.Error(AccountErrors.UnknownScope);
+
+    [HttpDelete("{scope}")]
+    [Authorize]
+    [EndpointSummary("Make a scope private again")]
+    [EndpointDescription(
+        "The group sees none of it from the next request on; nothing to do when it was private. The answer is "
+        + "what the account shares now. 404 unknown_scope: not one of the three.")]
+    [ProducesResponseType<SharesResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<SharesResponse>> Unshare(string scope, CancellationToken ct) =>
+        ShareWords.Parse(scope) is { } known
+            ? SharesResponse.From(await sharing.UnshareAsync(SignedIn.Id, known, ct))
+            : AccountsApi.Error(AccountErrors.UnknownScope);
+
+    [HttpPost("prompt")]
+    [Authorize]
+    [EndpointSummary("Answer \"not now\" to sharing the library")]
+    [EndpointDescription(
+        "ask_to_share is then null until someone else joins the group. To answer yes, share the library "
+        + "(PUT /api/v1/me/shares/library), which ends the question too. The answer is what the account shares now.")]
+    [ProducesResponseType<SharesResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
+    public async Task<SharesResponse> AnswerPrompt(CancellationToken ct) =>
+        SharesResponse.From(await sharing.AnswerPromptAsync(SignedIn.Id, ct));
+
+    private Account SignedIn => HttpContext.Features.GetRequiredFeature<Account>();
+}

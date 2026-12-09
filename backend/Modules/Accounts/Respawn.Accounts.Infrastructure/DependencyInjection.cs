@@ -43,6 +43,7 @@ public static class DependencyInjection
         services.AddScoped<IUnitOfWork, EfUnitOfWork>();
         services.AddScoped<IUserDirectory, IdentityUserDirectory>();
         services.AddScoped<IGroupDirectory, EfGroupDirectory>();
+        services.AddScoped<IShareStore, EfShareStore>();
         services.AddScoped<IInstanceSettings, EfInstanceSettings>();
         services.AddScoped<ISessionStore, EfSessionStore>();
 

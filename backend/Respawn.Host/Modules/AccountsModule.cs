@@ -20,6 +20,7 @@ internal static class AccountsModule
         services.AddSingleton(provider => new SessionCookieOptions { Secure = provider.GetRequiredService<HttpSettings>().CookieSecure });
 
         services.AddScoped<IAccountService, AccountService>();
+        services.AddScoped<ISharingService, SharingService>();
         services.AddAccountsInfrastructure();
         services.AddAccountsApi();
 

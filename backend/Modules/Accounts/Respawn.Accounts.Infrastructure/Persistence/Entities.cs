@@ -22,6 +22,9 @@ public sealed class AppUser : IdentityUser<Guid>
 
     public Character? InterfaceCharacter { get; set; }
 
+    /// <summary>When the account last answered "share your library?", or never.</summary>
+    public DateTimeOffset? SharePromptAnsweredAt { get; set; }
+
     /// <summary>The account as the use cases see it.</summary>
     public Account ToAccount() => new(
         Id,
@@ -55,6 +58,18 @@ public sealed class GroupMembership
     public Guid UserId { get; set; }
 
     public DateTimeOffset JoinedAt { get; set; }
+}
+
+/// <summary>A scope of an account's, shared with a group since a moment. No row: private.</summary>
+public sealed class Share
+{
+    public Guid OwnerId { get; set; }
+
+    public Guid GroupId { get; set; }
+
+    public ShareScope Scope { get; set; }
+
+    public DateTimeOffset Since { get; set; }
 }
 
 /// <summary>A signed-in browser. Only the SHA-256 of the cookie's token is stored.</summary>

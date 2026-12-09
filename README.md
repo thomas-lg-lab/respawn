@@ -317,6 +317,10 @@ part of the API.
 | `GET /api/v1/me` | The signed-in account, with the settings of its interface (`settings`: `language`, `theme`, `character`; null while it never chose) |
 | `GET /api/v1/me/providers` | The providers of `/api/v1/config`, in the same order, each with `linked`: whether the signed-in account already signs in with it |
 | `PUT /api/v1/me/settings` | Keeps the three settings of the interface on the signed-in account, together, in place of the ones it had |
+| `GET /api/v1/me/shares` | What the signed-in account shares with its group: `scopes`, always `library` (the games and their total time), `opinions` (the statuses set by hand, the favourites, the games said to have no end) and `activity` (when the games were played), each `shared` since a moment or private, as every one is at first; the `group`, today the instance's default one, every account's, with its other `members` by display name; and `ask_to_share`, the `new_member` who joined since the account joined or last answered, while it shares no library (null otherwise) |
+| `PUT /api/v1/me/shares/{scope}` | Shares `library`, `opinions` or `activity` with the group; again keeps when it started. Sharing the library answers the question too. `404` with `unknown_scope` for another word. Answers as `GET` |
+| `DELETE /api/v1/me/shares/{scope}` | Makes the scope private again (nothing to do when it was). Answers as `GET` |
+| `POST /api/v1/me/shares/prompt` | Answers "not now" to sharing the library: asked again only for someone who joins after. Answers as `GET` |
 | `DELETE /api/v1/me/other-sessions` | Signs out everywhere else: closes every session of the signed-in account but this one, and answers how many (`{"closed": 2}`) |
 | `GET /api/v1/linked-accounts` | The store accounts linked to the signed-in account, the earliest link first: whether a key of the user's own was given (`has_own_key`, never the key), and where its sync stands (`sync`: `running`, the `last` sync that ended, and `last_succeeded_at`, when a sync last recorded a library); when the API answered, on its clock (`answered_at`); and `awaiting_details`, a marker of what the other schedules add to the library list: how many questions to IGDB and to the store's tags about the account's games are still unanswered, which goes down as they are first answered and need not reach zero (no IGDB token, no IGDB). The front asks again every few minutes and reloads the library when a sync ended or this number changed |
 | `GET /api/v1/linked-accounts/steam/link` | Links a Steam account. A navigation from the app's pages, not a call: the browser is sent to Steam, then comes back on `return_to` (a path of the app, the home by default) with the outcome in the `steam_link` parameter: `linked`, `linked_elsewhere`, `failed` or `unavailable`. Unlike a provider sign-in it can answer an error: `401` when nobody is signed in, `403` with `cross_site_request` when started from another site's page |
@@ -368,7 +372,7 @@ Errors always have the same shape, whatever answered:
 | 400 | `invalid_key`, `unknown_time_zone`, `http_error` |
 | 401 | `not_signed_in`, `invalid_credentials` |
 | 403 | `registration_closed`, `local_sign_in_disabled`, `cross_site_request`, `forbidden` |
-| 404 | `unknown_linked_account`, `unknown_game`, `no_cover`, `no_hero`, `not_in_library`, `not_removed`, `http_error` |
+| 404 | `unknown_scope`, `unknown_linked_account`, `unknown_game`, `no_cover`, `no_hero`, `not_in_library`, `not_removed`, `http_error` |
 | 405, 408 | `http_error` |
 | 409 | `account_exists`, `linked_to_another_account`, `sync_in_progress`, `not_played`, `still_listed`, `not_back`, `no_such_cover` |
 | 413, 415 | `http_error` |

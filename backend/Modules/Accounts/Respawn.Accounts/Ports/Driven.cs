@@ -103,6 +103,30 @@ public interface IGroupDirectory
     Task EnsureInDefaultGroupAsync(Guid accountId, string defaultGroupName, CancellationToken ct);
 }
 
+/// <summary>Who shares what, kept next to the groups: a share is a scope of one account's, shared with
+/// one group. Today the default group is the only one.</summary>
+public interface IShareStore
+{
+    /// <summary>The scopes the account shares with the default group, each with when it started.</summary>
+    Task<IReadOnlyDictionary<ShareScope, DateTimeOffset>> SharedAsync(Guid accountId, CancellationToken ct);
+
+    /// <summary>Shares the scope with the default group from <paramref name="since"/>, which the account
+    /// must already be a member of. Sharing it again keeps the first moment.</summary>
+    Task ShareAsync(Guid accountId, ShareScope scope, DateTimeOffset since, CancellationToken ct);
+
+    /// <summary>Stops sharing the scope with any group. Nothing to do when it was private.</summary>
+    Task UnshareAsync(Guid accountId, ShareScope scope, CancellationToken ct);
+
+    /// <summary>The default group as the account sees it: the other members in the order they joined, and
+    /// when the account joined. Named <paramref name="defaultGroupName"/> while it does not exist yet.</summary>
+    Task<SharingGroup> DefaultGroupAsync(Guid accountId, string defaultGroupName, CancellationToken ct);
+
+    /// <summary>When the account last answered "share your library?", or never.</summary>
+    Task<DateTimeOffset?> PromptAnsweredAtAsync(Guid accountId, CancellationToken ct);
+
+    Task AnswerPromptAsync(Guid accountId, DateTimeOffset at, CancellationToken ct);
+}
+
 public interface IInstanceSettings
 {
     Task<bool> GetFlagAsync(string key, bool fallback, CancellationToken ct);
