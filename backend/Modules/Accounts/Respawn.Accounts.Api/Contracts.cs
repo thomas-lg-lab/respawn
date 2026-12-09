@@ -84,7 +84,35 @@ public sealed class RegisterRequest
 
     [Required, StringLength(AccountOptions.PasswordMaxLength)]
     public string Password { get; init; } = "";
+
+    /// <summary>The token of an invitation: the account is created while registration is closed too, and
+    /// the invitation is used by it.</summary>
+    [StringLength(InvitationRequest.TokenMaxLength, MinimumLength = 1)]
+    public string? Invitation { get; init; }
 }
+
+/// <summary>The token of an invitation, as the link the administrator passed on carries it.</summary>
+public sealed class InvitationRequest
+{
+    /// <summary>Far more than a token is long (43 characters): a text longer is no token.</summary>
+    public const int TokenMaxLength = 100;
+
+    [Required, StringLength(TokenMaxLength, MinimumLength = 1)]
+    public string Token { get; init; } = "";
+}
+
+/// <summary>An invitation still to be used.</summary>
+public sealed record InvitationResponse(Guid Id, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt)
+{
+    public static InvitationResponse From(Invitation invitation) => new(invitation.Id, invitation.CreatedAt, invitation.ExpiresAt);
+}
+
+/// <summary>An invitation just made. <c>Token</c> is told this once and never again: the front builds the
+/// link from it.</summary>
+public sealed record NewInvitationResponse(Guid Id, string Token, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt);
+
+/// <summary>A valid invitation: until when it lets someone in.</summary>
+public sealed record InvitationCheckResponse(DateTimeOffset ExpiresAt);
 
 public sealed class LoginRequest
 {

@@ -18,6 +18,15 @@ public enum AccountError
 
     /// <summary>Only an administrator of the instance may do that.</summary>
     Forbidden,
+
+    /// <summary>No invitation has this token (or this id): never made, or taken back.</summary>
+    InvitationUnknown,
+
+    /// <summary>The invitation already let someone in.</summary>
+    InvitationUsed,
+
+    /// <summary>The invitation's time is over.</summary>
+    InvitationExpired,
 }
 
 public sealed class AccountException(AccountError error) : Exception(error.ToString())
