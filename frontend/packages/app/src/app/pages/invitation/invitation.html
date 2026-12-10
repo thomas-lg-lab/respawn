@@ -35,6 +35,8 @@
         <rs-banner tone="warn" role="alert" data-invitation-refused>{{
           t(failureKey(refused))
         }}</rs-banner>
+      } @else if (providerRefusal(); as refused) {
+        <rs-banner tone="warn" role="alert" data-invitation-refused>{{ t(refused) }}</rs-banner>
       }
       @if (options.data()?.local_sign_in) {
         <rs-account-form

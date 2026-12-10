@@ -36,4 +36,13 @@ export class ProviderChoices {
     event.preventDefault();
     if (!this.waiting()) this.chosen.emit(provider);
   }
+
+  /**
+   * A middle press would open the address in another tab, past what had to come first: it is
+   * taken as a press. "Open in a new tab" from the browser's menu cannot be caught; that tab
+   * comes back to the screen, which says what the provider answered.
+   */
+  protected chooseAux(event: MouseEvent, provider: ProviderChoice): void {
+    if (event.button === 1) this.choose(event, provider);
+  }
 }
