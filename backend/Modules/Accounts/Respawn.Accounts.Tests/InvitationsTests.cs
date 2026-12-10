@@ -253,6 +253,24 @@ public sealed class InvitationsTests
     }
 
     [Fact]
+    public async Task A_provider_that_creates_accounts_lets_someone_in_whatever_their_invitation_says()
+    {
+        var issuer = new FakeIssuer();
+        var providers = """[{"name": "test", "issuer": "https://issuer.test", "client_id": "respawn-test", "create_accounts": true}]""";
+        await using var app = await issuer.StartAppAsync(new() { ["RESPAWN_OIDC_PROVIDERS"] = providers });
+        using var admin = app.Browser();
+        await admin.RegisterAsync();
+        var token = (await MakeAsync(admin)).GetProperty("token").GetString()!;
+        using var first = app.Browser();
+        await RegisterInvitedAsync(first, token, "first-guest@example.org");
+
+        // Registration is closed, the invitation is used: the provider's own policy lets the account in.
+        using var guest = app.Browser();
+        Assert.Equal("/", (await guest.SignInInvitedAsync(issuer, token, ("sub", "guest"))).Landing());
+        Assert.Equal(HttpStatusCode.OK, (await guest.GetAsync("/api/v1/me", TestContext.Current.CancellationToken)).StatusCode);
+    }
+
+    [Fact]
     public async Task The_upkeep_deletes_the_invitations_that_ended_and_keeps_who_was_let_in()
     {
         await using var app = await TestApp.StartAsync();
