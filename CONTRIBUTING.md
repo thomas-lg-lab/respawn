@@ -147,6 +147,8 @@ that starts empty. Its projects run in order, each after the one before (`e2e/pl
   signing in again, a provider linked to an existing account and then signed in with.
 
 Their tests go on from one another and need the instance empty at the start, so they are never retried.
+The steps they share are helpers in `e2e/support/`, one file per subject (browsers, accounts, invitations,
+the provider, the QR code), imported from `../support`.
 
 `e2e/compose.yml` starts the image as the CI's image test runs it (its own user, a read-only root filesystem,
 no secret), a PostgreSQL kept in memory, a test OpenID Connect provider, and the tests in Playwright's image,
