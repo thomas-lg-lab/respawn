@@ -153,7 +153,7 @@
         "nothing": "Rien n’est partagé",
         "played": "Joué {{ ago }}"
       },
-      "later": "Jamais partagés : vos prochains jeux, vos clés et comptes liés, votre adresse e-mail. Les écrans qui montrent aux membres ce que vous partagez arrivent dans une prochaine version ; vos choix sont gardés dès maintenant."
+      "later": "Jamais partagés : vos prochains jeux, vos clés et comptes liés, votre adresse e-mail. Les écrans qui montrent aux membres ce que vous partagez arrivent dans une prochaine version ; vos choix sont gardés dès maintenant."
     },
     "instance": {
       "title": "Cette instance",
