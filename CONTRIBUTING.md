@@ -132,6 +132,33 @@ docker run --rm -v "$PWD/frontend:/web" -w /web "node:$(cat frontend/.nvmrc)-sli
 
 [frontend/README.md](frontend/README.md) describes the design tokens, the fonts and the translations.
 
+## The end-to-end suite
+
+`e2e/` drives a browser through the app as a person would: Playwright against the image, on an instance
+that starts empty. It covers the invitations and sharing: the first account, an invitation made and opened,
+the guest's account and tabs, a used or taken back link, the home's question once someone joined. Its tests
+go on from one another, in order, and need the instance empty at the start, so they are never retried.
+
+`e2e/compose.yml` starts the image as the CI's image test runs it (its own user, a read-only root filesystem,
+no secret), a PostgreSQL kept in memory, and the tests in Playwright's image, which reach the app on
+`localhost:8080`. It is a compose project of its own (`respawn-e2e`) and publishes no port, so it runs beside
+the development one. Docker is all it needs:
+
+```bash
+docker compose -f e2e/compose.yml up --build --exit-code-from tests
+docker compose -f e2e/compose.yml down -v
+```
+
+`--build` builds the image from this checkout; without it, the last one tagged `respawn:e2e` is tested.
+`down -v` empties the database for the next run. The report of a failed run is in `e2e/playwright-report/` and
+its traces in `e2e/test-results/` (`npx playwright show-trace`, or [trace.playwright.dev](https://trace.playwright.dev)).
+The accounts it makes use `example.org` addresses and passwords drawn at each run, kept nowhere.
+
+The CI runs it in a job of its own, against an image built from the same Dockerfile, and publishes no image
+that failed it. Its files are formatted with the front's Prettier (`npx prettier --write ../e2e` from
+`frontend/`). `@playwright/test` in `e2e/package.json` and Playwright's image in `e2e/compose.yml` are the same
+version: the image carries the browsers that version drives, and Renovate moves both in one PR.
+
 ## Layout
 
 The app is split by responsibility, not by layer. Each module under `backend/Modules/` is hexagonal: a core,
