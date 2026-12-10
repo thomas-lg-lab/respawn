@@ -39,7 +39,12 @@ export class Sharing {
     return { library: on('library'), opinions: on('opinions'), activity: on('activity') };
   });
 
-  protected readonly members = computed(() => this.shares().group.members.join(', '));
+  /** The other members, as the language lists names: "Sam, Léa et Max". */
+  protected readonly members = computed(() =>
+    new Intl.ListFormat(this.language(), { type: 'conjunction' }).format(
+      this.shares().group.members,
+    ),
+  );
 
   protected toggle(scope: ShareScope): void {
     if (this.busy()) return;
