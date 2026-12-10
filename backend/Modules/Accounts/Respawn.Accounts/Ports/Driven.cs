@@ -146,9 +146,9 @@ public interface IInvitationStore
     /// worth: <see cref="InvitationState.Valid"/> when this use took it.</summary>
     Task<InvitationState> ConsumeAsync(string token, Guid accountId, DateTimeOffset now, CancellationToken ct);
 
-    /// <summary>Deletes the invitations that will never let anyone in and say nothing any more: expired
-    /// unused, or used by an account that is gone. Says how many.</summary>
-    Task<int> DeleteEndedAsync(DateTimeOffset now, CancellationToken ct);
+    /// <summary>Deletes the invitations that will never let anyone in and say nothing any more: unused and
+    /// expired before <paramref name="expiredBefore"/>, or used by an account that is gone. Says how many.</summary>
+    Task<int> DeleteEndedAsync(DateTimeOffset expiredBefore, CancellationToken ct);
 }
 
 public interface IInstanceSettings
