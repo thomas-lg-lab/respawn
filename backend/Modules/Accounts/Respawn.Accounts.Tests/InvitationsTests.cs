@@ -197,6 +197,80 @@ public sealed class InvitationsTests
     }
 
     [Fact]
+    public async Task A_held_invitation_outlives_a_start_that_goes_nowhere()
+    {
+        var issuer = new FakeIssuer();
+        await using var app = await issuer.StartAppAsync();
+        using var admin = app.Browser();
+        await admin.RegisterAsync();
+        var token = (await MakeAsync(admin)).GetProperty("token").GetString()!;
+
+        using var guest = app.Browser();
+        using var hold = await guest.PostAsJsonAsync("/api/v1/invitations/hold", new { token }, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NoContent, hold.StatusCode);
+        // Sent from another site's page, then to a provider the instance does not have: neither leaves.
+        var crossSite = new HttpRequestMessage(HttpMethod.Get, "/api/v1/auth/oidc/test?return_to=%2F");
+        crossSite.Headers.Add("Sec-Fetch-Site", "cross-site");
+        using var refused = await guest.SendAsync(crossSite, TestContext.Current.CancellationToken);
+        Assert.Equal("/?provider_sign_in=failed", refused.Landing());
+        Assert.Equal("/?provider_sign_in=failed", (await guest.StartAsync("/", provider: "unknown")).Landing());
+
+        // The invitation is still held: the next start takes it to the provider, and it lets the guest in.
+        var start = await guest.StartAsync("/");
+        Assert.Equal(HttpStatusCode.Found, start.StatusCode);
+        using var back = await guest.GetAsync(new Uri(issuer.Authorize(start.Headers.Location!, [("sub", "guest")])).PathAndQuery, TestContext.Current.CancellationToken);
+        Assert.Equal("/", back.Landing());
+        Assert.Equal((HttpStatusCode.Conflict, "invitation_used"), await CheckAsync(admin, token));
+    }
+
+    [Fact]
+    public async Task Where_registration_lets_the_account_in_anyway_an_invitation_that_lets_nobody_in_changes_nothing()
+    {
+        var issuer = new FakeIssuer();
+        await using var app = await issuer.StartAppAsync();
+        using var admin = app.Browser();
+        await admin.RegisterAsync();
+        var used = (await MakeAsync(admin)).GetProperty("token").GetString()!;
+        using var first = app.Browser();
+        await RegisterInvitedAsync(first, used, "first-guest@example.org");
+        var valid = (await MakeAsync(admin)).GetProperty("token").GetString()!;
+        TestDatabase.OpenRegistration();
+
+        // A used or unknown invitation, locally or through a provider: the account is created all the same.
+        using var local = app.Browser();
+        await RegisterInvitedAsync(local, used, "local@example.org");
+        using var unknown = app.Browser();
+        await RegisterInvitedAsync(unknown, "not-a-token", "unknown@example.org");
+        using var provided = app.Browser();
+        Assert.Equal("/", (await provided.SignInInvitedAsync(issuer, used, ("sub", "provided"))).Landing());
+        Assert.Equal(HttpStatusCode.OK, (await provided.GetAsync("/api/v1/me", TestContext.Current.CancellationToken)).StatusCode);
+
+        // A valid one is still used by the account it let in, and leaves the administrator's list.
+        using var invited = app.Browser();
+        await RegisterInvitedAsync(invited, valid, "invited@example.org");
+        Assert.Equal((HttpStatusCode.Conflict, "invitation_used"), await CheckAsync(admin, valid));
+        Assert.Empty((await admin.GetAsync(Invitations, TestContext.Current.CancellationToken).JsonAsync()).EnumerateArray());
+    }
+
+    [Fact]
+    public async Task A_provider_that_creates_accounts_lets_someone_in_whatever_their_invitation_says()
+    {
+        var issuer = new FakeIssuer();
+        var providers = """[{"name": "test", "issuer": "https://issuer.test", "client_id": "respawn-test", "create_accounts": true}]""";
+        await using var app = await issuer.StartAppAsync(new() { ["RESPAWN_OIDC_PROVIDERS"] = providers });
+        using var admin = app.Browser();
+        await admin.RegisterAsync();
+        var token = (await MakeAsync(admin)).GetProperty("token").GetString()!;
+        using var first = app.Browser();
+        await RegisterInvitedAsync(first, token, "first-guest@example.org");
+
+        // Registration is closed, the invitation is used: the provider's own policy lets the account in.
+        using var guest = app.Browser();
+        Assert.Equal("/", (await guest.SignInInvitedAsync(issuer, token, ("sub", "guest"))).Landing());
+        Assert.Equal(HttpStatusCode.OK, (await guest.GetAsync("/api/v1/me", TestContext.Current.CancellationToken)).StatusCode);
+    }
+
+    [Fact]
     public async Task The_upkeep_deletes_the_invitations_that_ended_and_keeps_who_was_let_in()
     {
         await using var app = await TestApp.StartAsync();
