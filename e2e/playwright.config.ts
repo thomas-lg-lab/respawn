@@ -2,9 +2,9 @@ import { defineConfig, devices } from '@playwright/test';
 
 /**
  * A browser against the image, on an instance that starts empty: `compose.yml` starts both, and
- * CONTRIBUTING.md says how. The tests of a file build on one another (the first account, then
- * the invitations it makes), so they run in order, one worker, and never again on their own: a
- * retry would find the instance no longer empty.
+ * CONTRIBUTING.md says how. The tests build on one another (the first account, then the
+ * invitations it makes, then the accounts), so they run in order, one worker, and never again on
+ * their own: a retry would find the instance no longer empty.
  */
 export default defineConfig({
   testDir: './tests',
@@ -27,5 +27,27 @@ export default defineConfig({
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  // In this order, each after the one before: the first account, then what is done with it. The
+  // projects after the first start from the administrator's session it saved.
+  projects: [
+    { name: 'setup', testMatch: /first-account\.setup\.ts/, use: { ...devices['Desktop Chrome'] } },
+    {
+      name: 'invitations',
+      testMatch: /invitations\.spec\.ts/,
+      dependencies: ['setup'],
+      use: { ...devices['Desktop Chrome'] },
+    },
+    {
+      name: 'accounts',
+      testMatch: /accounts\.spec\.ts/,
+      dependencies: ['invitations'],
+      use: { ...devices['Desktop Chrome'] },
+    },
+    {
+      name: 'phone',
+      testMatch: /phone\.spec\.ts/,
+      dependencies: ['accounts'],
+      use: { ...devices['Pixel 7'] },
+    },
+  ],
 });
