@@ -1,14 +1,19 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import {
+  acceptInvitation,
   asAdmin,
+  checkInvitation,
   fillAccountForm,
+  inNewBrowser,
   invitationPath,
+  makeInvitation,
   openAccountMenu,
   person,
+  pickLanguage,
   readQrCode,
+  shownLink,
   signedOut,
-  tokenOf,
-} from './support';
+} from '../support';
 
 /**
  * Invitations and sharing, on the instance the setup project made: the invitations the
@@ -25,6 +30,7 @@ let adminPage: Page;
 let guestContext: BrowserContext;
 let guestPage: Page;
 let firstLink: string;
+let laterLink: string;
 
 test.beforeAll(async ({ browser }) => {
   // The clipboard, to read back the link the administrator copies.
@@ -42,12 +48,9 @@ test('an invitation shows its link and a QR code, and the focus moves to the lin
   browser,
 }) => {
   await adminPage.goto('/account/instance');
-  await adminPage.getByRole('button', { name: 'Make an invitation' }).click();
-
-  const link = adminPage.locator('[data-invitation-link]');
-  await expect(link).toHaveText(/\/invitation#[\w-]+$/);
-  await expect(link).toBeFocused();
-  firstLink = (await link.textContent())!.trim();
+  await expect(adminPage.getByRole('button', { name: 'Make an invitation' })).toBeVisible();
+  firstLink = await makeInvitation(adminPage);
+  await expect(shownLink(adminPage)).toBeFocused();
 
   const code = adminPage.getByRole('img', { name: 'QR code of the invitation link' });
   await expect(code).toBeVisible();
@@ -79,8 +82,11 @@ test('the link is for someone else when signed in, and lets a guest in when sign
 
 test('the guest sees three tabs, no Instance tab, and shares their library', async () => {
   await guestPage.goto('/account');
-  const tabs = guestPage.locator('[data-account-tab]');
-  await expect(tabs).toHaveText(['Account', 'Libraries', 'Sharing']);
+  await expect(guestPage.locator('[data-account-tab]')).toHaveText([
+    'Account',
+    'Libraries',
+    'Sharing',
+  ]);
   await expect(guestPage.locator('[data-account-tab="instance"]')).toHaveCount(0);
 
   await guestPage.goto('/account/instance');
@@ -97,24 +103,18 @@ test('the guest sees three tabs, no Instance tab, and shares their library', asy
   await expect(library).not.toHaveAttribute('aria-disabled', 'true');
 
   await guestPage.reload();
-  await expect(guestPage.getByRole('switch', { name: 'Library' })).toHaveAttribute(
-    'aria-checked',
-    'true',
-  );
+  await expect(library).toHaveAttribute('aria-checked', 'true');
 });
 
 test('a used link says it was used, an unknown one that it does not exist', async ({ browser }) => {
-  const { context, page } = await signedOut(browser);
-  await page.goto(invitationPath(firstLink));
-  await expect(page.locator('[data-invitation-dead]')).toHaveText(
-    'This invitation has already been used.',
-  );
+  await inNewBrowser(browser, async (page) => {
+    const dead = page.locator('[data-invitation-dead]');
+    await page.goto(invitationPath(firstLink));
+    await expect(dead).toHaveText('This invitation has already been used.');
 
-  await page.goto('/invitation#no-such-invitation');
-  await expect(page.locator('[data-invitation-dead]')).toHaveText(
-    'This invitation does not exist, or it was taken back.',
-  );
-  await context.close();
+    await page.goto('/invitation#no-such-invitation');
+    await expect(dead).toHaveText('This invitation does not exist, or it was taken back.');
+  });
 });
 
 test("the administrator's home asks to share once the guest joined, and asks once", async () => {
@@ -132,22 +132,13 @@ test("the administrator's home asks to share once the guest joined, and asks onc
   await expect(adminPage.locator('[data-share-prompt]')).toHaveCount(0);
 });
 
-let laterLink: string;
-
 test('an invitation taken back from the list is gone, and the focus goes to "Make another"', async ({
   playwright,
   baseURL,
 }) => {
   await adminPage.goto('/account/instance');
-  await adminPage.getByRole('button', { name: 'Make an invitation' }).click();
-  const link = adminPage.locator('[data-invitation-link]');
-  await expect(link).toHaveText(/\/invitation#[\w-]+$/);
-  const listedLink = (await link.textContent())!.trim();
-
-  await adminPage.getByRole('button', { name: 'Make another' }).click();
-  await expect(link).not.toHaveText(listedLink);
-  await expect(link).toHaveText(/\/invitation#[\w-]+$/);
-  laterLink = (await link.textContent())!.trim();
+  const listedLink = await makeInvitation(adminPage);
+  laterLink = await makeInvitation(adminPage);
 
   // The first one is now in the list of those still to be used, the made one apart from it.
   const listed = adminPage.locator('[data-invitations-pending] li');
@@ -157,33 +148,21 @@ test('an invitation taken back from the list is gone, and the focus goes to "Mak
   await expect(adminPage.getByRole('button', { name: 'Make another' })).toBeFocused();
 
   const api = await playwright.request.newContext({ baseURL });
-  const check = await api.post('/api/v1/invitations/check', {
-    data: { token: tokenOf(listedLink) },
-  });
-  expect(check.status()).toBe(404);
-  const kept = await api.post('/api/v1/invitations/check', {
-    data: { token: tokenOf(laterLink) },
-  });
-  expect(kept.status()).toBe(200);
+  expect(await checkInvitation(api, listedLink)).toBe(404);
+  expect(await checkInvitation(api, laterLink)).toBe(200);
   await api.dispose();
 });
 
 test('in French, the member list is said as a sentence', async ({ browser }) => {
-  const { context, page } = await signedOut(browser);
-  await page.goto(invitationPath(laterLink));
-  await fillAccountForm(page, lea);
-  await expect(page).toHaveURL('/');
-  await context.close();
+  await inNewBrowser(browser, (page) => acceptInvitation(page, laterLink, lea));
 
   await adminPage.goto('/account/sharing');
   await openAccountMenu(adminPage);
-  await adminPage.locator('[data-language-choice="fr"]').click();
-  await expect(adminPage.locator('html')).toHaveAttribute('lang', 'fr');
+  await pickLanguage(adminPage, 'fr');
   await expect(adminPage.locator('[data-sharing-members]')).toHaveText(
     'Aujourd’hui : Guest et Léa.',
   );
 
   // The language is kept on the account: back to English for the projects that come after.
-  await adminPage.locator('[data-language-choice="en"]').click();
-  await expect(adminPage.locator('html')).toHaveAttribute('lang', 'en');
+  await pickLanguage(adminPage, 'en');
 });

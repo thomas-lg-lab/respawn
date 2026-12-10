@@ -138,7 +138,9 @@
   comes from it (`npm run gen:api`); the CI fails when either is stale. Never edit them by hand.
 - **End-to-end.** `e2e/`, Playwright against the image on an empty instance (`e2e/compose.yml`), its tests in
   order, each going on from the one before. A test there finds an element as a person does: by its role and
-  name, or by the `data-*` attribute the template already gives it. Running it: CONTRIBUTING.md.
+  name, or by the `data-*` attribute the template already gives it. A step taken by more than one test
+  (a browser of its own, signing in, making an invitation, the test provider's page) is a helper of
+  `e2e/support/`, by subject. Running it: CONTRIBUTING.md.
 - **Checks and dependencies**: CONTRIBUTING.md. When the `node` and `sdk` services of the compose file are up,
   run the checks in them (`docker compose exec`) rather than in a new container. They check the checkout that
   started them: `docker compose ps`, run from where you work, must list them. From another worktree, use a

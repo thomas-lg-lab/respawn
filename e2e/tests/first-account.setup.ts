@@ -1,5 +1,5 @@
 import { expect, test as setup } from '@playwright/test';
-import { admin, adminState, fillAccountForm, signedOut } from './support';
+import { admin, adminState, expectSignedInAs, fillAccountForm, signedOut } from '../support';
 
 /**
  * The first account of an empty instance, made at /sign-in: it is the administrator. Its session
@@ -13,11 +13,7 @@ setup('the first account is made at /sign-in and is the administrator', async ({
 
   await fillAccountForm(page, admin);
   await expect(page).toHaveURL('/');
-
-  await page.goto('/account');
-  const identity = page.locator('main [data-identity]');
-  await expect(identity.locator('[data-account-name]')).toHaveText(admin.name);
-  await expect(identity.locator('[data-account-role]')).toHaveText('Administrator');
+  await expectSignedInAs(page, { name: admin.name, email: admin.email, administrator: true });
 
   await context.storageState({ path: adminState });
   await context.close();
