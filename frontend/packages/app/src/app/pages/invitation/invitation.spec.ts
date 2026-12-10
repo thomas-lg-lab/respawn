@@ -5,8 +5,12 @@ import { Leave } from '@app/session/leave';
 import './invitation';
 
 const CHECK = '/invitations/check';
+const SSO = { ...SIGN_IN_OPTIONS, oidc_providers: [{ name: 'sso', label: 'SSO' }] };
+const KEPT = 'respawn.invitation';
 
 describe('Invitation', () => {
+  afterEach(() => sessionStorage.clear());
+
   /** Opens an invitation's link with nobody signed in in this browser. */
   async function open(address = '/invitation#a-token', options = SIGN_IN_OPTIONS) {
     const { harness, server, arrived } = await start(address);
@@ -69,16 +73,13 @@ describe('Invitation', () => {
   });
 
   it('holds the invitation in a body, then leaves for a provider, never with it in the address', async () => {
-    const { harness, server, screen } = await open('/invitation#a-token', {
-      ...SIGN_IN_OPTIONS,
-      oidc_providers: [{ name: 'sso', label: 'SSO' }],
-    });
+    const { harness, server, screen } = await open('/invitation#a-token', SSO);
     await server.answer(CHECK, { expires_at: '2026-12-16T10:00:00Z' });
     await harness.fixture.whenStable();
     const leave = vi.spyOn(TestBed.inject(Leave), 'to').mockImplementation(() => undefined);
 
     const provider = screen.querySelector<HTMLAnchorElement>('a[href*="/auth/oidc/"]')!;
-    expect(provider.getAttribute('href')).toBe('/api/v1/auth/oidc/sso?return_to=%2Fsign-in');
+    expect(provider.getAttribute('href')).toBe('/api/v1/auth/oidc/sso?return_to=%2Finvitation');
     provider.click();
     const held = await server.request('/invitations/hold');
     expect(held.request.body).toEqual({ token: 'a-token' });
@@ -88,8 +89,78 @@ describe('Invitation', () => {
     held.flush(null, { status: 204, statusText: '' });
 
     await vi.waitFor(() =>
-      expect(leave).toHaveBeenCalledWith('/api/v1/auth/oidc/sso?return_to=%2Fsign-in'),
+      expect(leave).toHaveBeenCalledWith('/api/v1/auth/oidc/sso?return_to=%2Finvitation'),
     );
+    // The tab keeps the token to come back to it.
+    expect(sessionStorage.getItem(KEPT)).toBe('a-token');
+  });
+
+  it('a middle press holds the invitation first too', async () => {
+    const { harness, server, screen } = await open('/invitation#a-token', SSO);
+    await server.answer(CHECK, { expires_at: '2026-12-16T10:00:00Z' });
+    await harness.fixture.whenStable();
+    const leave = vi.spyOn(TestBed.inject(Leave), 'to').mockImplementation(() => undefined);
+
+    const press = new MouseEvent('auxclick', { button: 1, bubbles: true, cancelable: true });
+    screen.querySelector('a[href*="/auth/oidc/"]')!.dispatchEvent(press);
+    expect(press.defaultPrevented).toBe(true);
+    const held = await server.request('/invitations/hold');
+    held.flush(null, { status: 204, statusText: '' });
+    await vi.waitFor(() => expect(leave).toHaveBeenCalled());
+  });
+
+  it('back from a provider that refused, stays on the invitation and says why', async () => {
+    sessionStorage.setItem(KEPT, 'a-token');
+    const { harness, server, screen } = await open('/invitation?provider_sign_in=denied', SSO);
+    const checked = await server.request(CHECK);
+    expect(checked.request.body).toEqual({ token: 'a-token' });
+    checked.flush({ expires_at: '2026-12-16T10:00:00Z' });
+    await harness.fixture.whenStable();
+
+    expect(text(screen, '[data-invitation-refused]')).toBe(
+      'Le fournisseur ne vous a pas laissé entrer.',
+    );
+    expect(screen.querySelector('a[href*="/auth/oidc/"]')).not.toBeNull();
+    // The link again, the outcome said once, and nothing kept.
+    await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/invitation#a-token'));
+    expect(sessionStorage.getItem(KEPT)).toBeNull();
+
+    // A new press holds the invitation again: the API let go of the first.
+    vi.spyOn(TestBed.inject(Leave), 'to').mockImplementation(() => undefined);
+    screen.querySelector<HTMLAnchorElement>('a[href*="/auth/oidc/"]')!.click();
+    const held = await server.request('/invitations/hold');
+    expect(held.request.body).toEqual({ token: 'a-token' });
+    held.flush(null, { status: 204, statusText: '' });
+    await harness.fixture.whenStable();
+    expect(screen.querySelector('[data-invitation-refused]')).toBeNull();
+  });
+
+  it('back from a provider that says the invitation was used, says so and shows no form', async () => {
+    sessionStorage.setItem(KEPT, 'a-token');
+    const { harness, server, screen } = await open(
+      '/invitation?provider_sign_in=invitation_used',
+      SSO,
+    );
+    await server.answer(CHECK, { expires_at: '2026-12-16T10:00:00Z' });
+    await harness.fixture.whenStable();
+
+    expect(text(screen, '[data-invitation-dead]')).toBe('Cette invitation a déjà servi.');
+    expect(screen.querySelector('a[href*="/auth/oidc/"]')).toBeNull();
+  });
+
+  it('back from a provider with a session, opens the app', async () => {
+    sessionStorage.setItem(KEPT, 'a-token');
+    const { harness, server, arrived } = await start('/invitation');
+    await server.answer('/me', { ...ACCOUNT, is_admin: false });
+    await arrived;
+    const screen = harness.fixture.nativeElement as HTMLElement;
+    expect(screen.querySelector('[data-invitation-signed-in]')).toBeNull();
+
+    await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/'));
+    expect(sessionStorage.getItem(KEPT)).toBeNull();
+    await server.home();
+    await server.shares();
+    await harness.fixture.whenStable();
   });
 
   it('says that it cannot tell who is there when the API does not answer, and asks again', async () => {

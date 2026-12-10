@@ -1,17 +1,21 @@
-import { Component, computed, inject } from '@angular/core';
+import { Location } from '@angular/common';
+import { Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { TranslocoDirective } from '@jsverse/transloco';
 import {
   AccountQueries,
   ApiFailure,
+  INVITATION_PATH,
   InvitationQueries,
+  PROVIDER_OUTCOME,
   type RegisterRequest,
   invitationToken,
+  providerOutcome,
   providerSignInAddress,
 } from '@respawn/data';
 import { Banner, Button, Label, Logo } from '@respawn/ui';
-import { injectMutation, injectQuery } from '@tanstack/angular-query';
+import { QueryClient, injectMutation, injectQuery } from '@tanstack/angular-query';
 import { map } from 'rxjs';
 import { AccountForm } from '@app/components/account-form/account-form';
 import {
@@ -23,6 +27,8 @@ import { failureKey } from '@app/errors/failure-message';
 import { formatMoment } from '@app/format/format';
 import { LanguageSetting } from '@app/i18n/language';
 import { Leave } from '@app/session/leave';
+import { saidOnce } from '@app/session/said-once';
+import { InvitationReturn } from './invitation-return';
 
 /** The refusals that say the invitation lets nobody in: an answer, not a trouble. */
 const DEAD = ['invitation_unknown', 'invitation_used', 'invitation_expired'];
@@ -43,8 +49,10 @@ type View = 'loading' | 'signed-in' | 'dead' | 'unavailable' | 'valid';
  * is shown, and held by the browser before a sign-in through a provider, which reads it there. The account is created with it, while registration is
  * closed too, then the app opens.
  *
- * A sign-in through a provider comes back to the sign-in screen, which opens the app once a
- * session came of it, and says why otherwise (the invitation used meanwhile, say).
+ * A sign-in through a provider comes back to this screen, without the token, which the tab kept
+ * before leaving (`InvitationReturn`): the app opens once a session came of it; otherwise the
+ * screen stays on the invitation and says why, and a new press holds it again, since the API
+ * let go of the one held at the start, whatever came of it.
  */
 @Component({
   selector: 'rs-invitation',
@@ -67,6 +75,9 @@ export class Invitation {
   private readonly router = inject(Router);
   private readonly language = inject(LanguageSetting);
   private readonly leave = inject(Leave);
+  private readonly kept = inject(InvitationReturn);
+  private readonly route = inject(ActivatedRoute);
+  private readonly client = inject(QueryClient);
 
   protected readonly failureKey = failureKey;
 
@@ -75,7 +86,7 @@ export class Invitation {
    * link opened in the same tab changes only what follows the `#`, and the screen stays.
    */
   protected readonly token = toSignal(
-    inject(ActivatedRoute).fragment.pipe(map((fragment) => invitationToken(fragment))),
+    this.route.fragment.pipe(map((fragment) => invitationToken(fragment))),
     { requireSync: true },
   );
 
@@ -87,6 +98,26 @@ export class Invitation {
   }));
   protected readonly registering = injectMutation(() => this.accounts.register());
   protected readonly holding = injectMutation(() => this.invitations.hold());
+
+  /**
+   * The token this tab kept before leaving for a provider, when it comes back from one: the
+   * address it comes back to does not carry it. None on a link opened from elsewhere.
+   */
+  private readonly returned = this.kept.take();
+
+  /**
+   * What came of a sign-in through a provider that did not open a session, as the API wrote it
+   * on the address it came back to. Said once, until the visitor tries again.
+   */
+  private readonly cameBack = signal(
+    providerOutcome(this.route.snapshot.queryParamMap.get(PROVIDER_OUTCOME)),
+  );
+
+  /** What the provider's outcome says, when the invitation can still let someone in. */
+  protected readonly providerRefusal = computed(() => {
+    const outcome = this.cameBack();
+    return outcome && !DEAD.includes(outcome) ? `providerSignIn.${outcome}` : null;
+  });
   /**
    * Why creating the account, or starting it through a provider, was refused: for this link's
    * invitation only, not for one opened before it in the same tab.
@@ -102,8 +133,10 @@ export class Invitation {
     if (this.registering.isSuccess()) return 'loading';
     if (this.me.isError()) return 'unavailable';
     if (this.me.isPending()) return 'loading';
-    if (this.me.data()) return 'signed-in';
+    // Back from a provider with a session: the app opens.
+    if (this.me.data()) return this.returned === null ? 'signed-in' : 'loading';
     if (this.token() === null) return 'dead';
+    if (this.deadOutcome()) return 'dead';
     if (this.check.isError()) return this.deadReason() ? 'dead' : 'unavailable';
     if (this.check.isPending() || this.options.isPending()) return 'loading';
     return this.options.isError() ? 'unavailable' : 'valid';
@@ -112,10 +145,18 @@ export class Invitation {
   /** Why the invitation lets nobody in, as a translation key. */
   protected readonly deadReason = computed(() => {
     if (this.token() === null) return 'errors.invitation_unknown';
+    const outcome = this.deadOutcome();
+    if (outcome) return `errors.${outcome}`;
     const failure = this.check.error();
     return failure instanceof ApiFailure && DEAD.includes(failure.code)
       ? `errors.${failure.code}`
       : null;
+  });
+
+  /** The provider's outcome, when it says the invitation lets nobody in any more. */
+  private readonly deadOutcome = computed(() => {
+    const outcome = this.cameBack();
+    return outcome && DEAD.includes(outcome) ? outcome : null;
   });
 
   /** What the API could not say: who is there, the invitation, or what the instance offers. */
@@ -128,35 +169,64 @@ export class Invitation {
     return at ? formatMoment(at, this.language.current()) : '';
   });
 
-  /** The providers, each starting a sign-in that comes back to the sign-in. */
+  /** The providers, each starting a sign-in that comes back to this screen. */
   protected readonly providers = computed<ProviderChoice[]>(() =>
     (this.options.data()?.oidc_providers ?? []).map((provider) => ({
       ...provider,
-      address: providerSignInAddress(provider.name, '/sign-in'),
+      address: providerSignInAddress(provider.name, INVITATION_PATH),
     })),
   );
 
-  /** Holds the invitation, then leaves for the provider: the sign-in reads it from the browser. */
+  constructor() {
+    const location = inject(Location);
+    saidOnce(location, this.router, PROVIDER_OUTCOME);
+    if (this.returned === null) return;
+    // The address shows the link again, so that a reload stays on the invitation.
+    if (this.token() === null) {
+      void this.router.navigate([INVITATION_PATH], { fragment: this.returned, replaceUrl: true });
+    }
+    // A session came of the provider: into the app.
+    void this.client
+      .ensureQueryData(this.accounts.me())
+      .then((account) => {
+        if (account) this.enter();
+      })
+      .catch(() => undefined);
+  }
+
+  /**
+   * Holds the invitation, then leaves for the provider: the API reads it from the browser. The
+   * tab keeps the token, to come back to it.
+   */
   protected signInThrough(provider: ProviderChoice): void {
     const token = this.token();
     if (this.holding.isPending() || token === null) return;
     this.registering.reset();
-    this.holding.mutate(token, { onSuccess: () => this.leave.to(provider.address) });
+    this.cameBack.set(null);
+    this.holding.mutate(token, {
+      onSuccess: () => {
+        this.kept.keep(token);
+        this.leave.to(provider.address);
+      },
+    });
   }
 
   protected createAccount(body: RegisterRequest): void {
     const token = this.token();
     if (this.registering.isPending() || token === null) return;
     this.holding.reset();
-    this.registering.mutate(
-      { ...body, invitation: token },
-      { onSuccess: () => void this.router.navigateByUrl('/') },
-    );
+    this.cameBack.set(null);
+    this.registering.mutate({ ...body, invitation: token }, { onSuccess: () => this.enter() });
   }
 
-  protected retry(): void {
-    if (this.me.isError()) void this.me.refetch();
+  /** Asks again whatever could not be told; back from a provider, a session found opens the app. */
+  protected async retry(): Promise<void> {
     if (this.check.isError()) void this.check.refetch();
     if (this.options.isError()) void this.options.refetch();
+    if (this.me.isError() && (await this.me.refetch()).data && this.returned !== null) this.enter();
+  }
+
+  private enter(): void {
+    void this.router.navigateByUrl('/');
   }
 }
