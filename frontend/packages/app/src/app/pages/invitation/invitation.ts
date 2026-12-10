@@ -1,4 +1,5 @@
 import { Component, computed, inject } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { TranslocoDirective } from '@jsverse/transloco';
 import {
@@ -11,6 +12,7 @@ import {
 } from '@respawn/data';
 import { Banner, Button, Label, Logo } from '@respawn/ui';
 import { injectMutation, injectQuery } from '@tanstack/angular-query';
+import { map } from 'rxjs';
 import { AccountForm } from '@app/components/account-form/account-form';
 import {
   type ProviderChoice,
@@ -68,19 +70,32 @@ export class Invitation {
 
   protected readonly failureKey = failureKey;
 
-  /** The token the link carries; none when it carries none. */
-  protected readonly token = invitationToken(inject(ActivatedRoute).snapshot.fragment);
+  /**
+   * The token the link carries; none when it carries none. Followed, not read once: another
+   * link opened in the same tab changes only what follows the `#`, and the screen stays.
+   */
+  protected readonly token = toSignal(
+    inject(ActivatedRoute).fragment.pipe(map((fragment) => invitationToken(fragment))),
+    { requireSync: true },
+  );
 
   protected readonly me = injectQuery(() => this.accounts.me());
   protected readonly options = injectQuery(() => this.accounts.signInOptions());
   protected readonly check = injectQuery(() => ({
-    ...this.invitations.check(this.token ?? ''),
-    enabled: this.token !== null && this.me.data() === null,
+    ...this.invitations.check(this.token() ?? ''),
+    enabled: this.token() !== null && this.me.data() === null,
   }));
   protected readonly registering = injectMutation(() => this.accounts.register());
   protected readonly holding = injectMutation(() => this.invitations.hold());
-  /** Why creating the account, or starting it through a provider, was refused. */
-  protected readonly refusal = computed(() => this.registering.error() ?? this.holding.error());
+  /**
+   * Why creating the account, or starting it through a provider, was refused: for this link's
+   * invitation only, not for one opened before it in the same tab.
+   */
+  protected readonly refusal = computed(() => {
+    const token = this.token();
+    if (this.registering.variables()?.invitation === token) return this.registering.error();
+    return this.holding.variables() === token ? this.holding.error() : null;
+  });
 
   protected readonly view = computed<View>(() => {
     // Created: the app opens, and nothing else is shown meanwhile.
@@ -88,7 +103,7 @@ export class Invitation {
     if (this.me.isError()) return 'unavailable';
     if (this.me.isPending()) return 'loading';
     if (this.me.data()) return 'signed-in';
-    if (this.token === null) return 'dead';
+    if (this.token() === null) return 'dead';
     if (this.check.isError()) return this.deadReason() ? 'dead' : 'unavailable';
     if (this.check.isPending() || this.options.isPending()) return 'loading';
     return this.options.isError() ? 'unavailable' : 'valid';
@@ -96,7 +111,7 @@ export class Invitation {
 
   /** Why the invitation lets nobody in, as a translation key. */
   protected readonly deadReason = computed(() => {
-    if (this.token === null) return 'errors.invitation_unknown';
+    if (this.token() === null) return 'errors.invitation_unknown';
     const failure = this.check.error();
     return failure instanceof ApiFailure && DEAD.includes(failure.code)
       ? `errors.${failure.code}`
@@ -123,16 +138,18 @@ export class Invitation {
 
   /** Holds the invitation, then leaves for the provider: the sign-in reads it from the browser. */
   protected signInThrough(provider: ProviderChoice): void {
-    if (this.holding.isPending() || this.token === null) return;
+    const token = this.token();
+    if (this.holding.isPending() || token === null) return;
     this.registering.reset();
-    this.holding.mutate(this.token, { onSuccess: () => this.leave.to(provider.address) });
+    this.holding.mutate(token, { onSuccess: () => this.leave.to(provider.address) });
   }
 
   protected createAccount(body: RegisterRequest): void {
-    if (this.registering.isPending() || this.token === null) return;
+    const token = this.token();
+    if (this.registering.isPending() || token === null) return;
     this.holding.reset();
     this.registering.mutate(
-      { ...body, invitation: this.token },
+      { ...body, invitation: token },
       { onSuccess: () => void this.router.navigateByUrl('/') },
     );
   }
