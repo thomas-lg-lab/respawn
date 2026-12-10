@@ -30,6 +30,10 @@ public sealed partial class AccountService(
     /// <summary>How long an invitation lets someone in.</summary>
     private const int InvitationDays = 7;
 
+    /// <summary>How long an invitation nobody used is kept once expired: its link then says that it
+    /// expired, rather than that it never was.</summary>
+    private const int ExpiredInvitationKeptDays = 30;
+
     public async Task<SignInOptions> GetSignInOptionsAsync(CancellationToken ct)
     {
         var firstAccount = await IsFirstAccountAsync(ct);
@@ -134,6 +138,14 @@ public sealed partial class AccountService(
                 {
                     // Asked before the account exists: after, it would be one of the accounts.
                     var allowed = provider.CreatesAccounts || await RegistrationAllowedAsync(ct);
+                    if (invitation is not null && !allowed)
+                    {
+                        // Held unchecked by whoever asked: where it alone lets the account in, one that
+                        // lets nobody in is refused before anything is asked of the identity's e-mail,
+                        // which would say whether an account has it.
+                        await RefuseInvitationAsync(invitation, ct);
+                    }
+
                     account = await CreateFromProviderAsync(provider, identity, invited: invitation is not null, ct);
                     await users.LinkExternalIdentityAsync(account.Id, identity.Issuer, identity.Subject, ct);
                     if (invitation is not null)
@@ -184,7 +196,7 @@ public sealed partial class AccountService(
     {
         var closed = await sessions.CloseExpiredAsync(ct);
         await groups.EnsureEveryoneInDefaultGroupAsync(DefaultGroupName, ct);
-        await invitations.DeleteEndedAsync(clock.GetUtcNow(), ct);
+        await invitations.DeleteEndedAsync(clock.GetUtcNow().AddDays(-ExpiredInvitationKeptDays), ct);
         return closed;
     }
 
@@ -303,8 +315,8 @@ public sealed partial class AccountService(
         }
     }
 
-    /// <summary>Refuses an invitation that lets nobody in, before anything is hashed: asked again, for the
-    /// last word, when it is used.</summary>
+    /// <summary>Refuses an invitation that lets nobody in, before anything is hashed or asked of an
+    /// identity: asked again, for the last word, when it is used.</summary>
     private async Task RefuseInvitationAsync(string token, CancellationToken ct) =>
         Refuse((await invitations.CheckAsync(token, clock.GetUtcNow(), ct)).State);
 

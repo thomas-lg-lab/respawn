@@ -284,7 +284,7 @@ public sealed class InvitationsTests
         await using (var scope = app.Services.CreateAsyncScope())
         {
             await scope.ServiceProvider.GetRequiredService<AccountsDbContext>().Database
-                .ExecuteSqlAsync($"UPDATE accounts.invitations SET expires_at = now() - interval '1 minute' WHERE id = {expired}", TestContext.Current.CancellationToken);
+                .ExecuteSqlAsync($"UPDATE accounts.invitations SET expires_at = now() - interval '31 days' WHERE id = {expired}", TestContext.Current.CancellationToken);
         }
 
         Assert.True(await UpkeepTests.UpkeepAsync(app));
@@ -322,6 +322,53 @@ public sealed class InvitationsTests
 
         Assert.True(await UpkeepTests.UpkeepAsync(app));
         Assert.Equal([pending], (await RowsAsync(app)).Select(row => row.Id));
+    }
+
+    [Fact]
+    public async Task An_invitation_that_expired_lately_still_says_so_after_the_upkeep()
+    {
+        await using var app = await TestApp.StartAsync();
+        using var admin = app.Browser();
+        await admin.RegisterAsync();
+        var token = (await MakeAsync(admin)).GetProperty("token").GetString()!;
+        await using (var scope = app.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<AccountsDbContext>().Database
+                .ExecuteSqlAsync($"UPDATE accounts.invitations SET expires_at = now() - interval '1 day'", TestContext.Current.CancellationToken);
+        }
+
+        // Kept a month past its end: whoever opens its link reads that it expired, not that it never was.
+        Assert.True(await UpkeepTests.UpkeepAsync(app));
+        using var guest = app.Browser();
+        Assert.Equal((HttpStatusCode.Gone, "invitation_expired"), await CheckAsync(guest, token));
+    }
+
+    [Fact]
+    public async Task A_held_text_that_is_no_invitation_says_nothing_of_an_address()
+    {
+        var issuer = new FakeIssuer();
+        await using var app = await issuer.StartAppAsync();
+        using var admin = app.Browser();
+        await admin.RegisterAsync("owner@example.org");
+
+        // Registration is closed and anyone may hold any text: it is refused for what it is, whether or
+        // not the identity's verified e-mail is an account's.
+        using var known = app.Browser();
+        Assert.Equal(
+            "/?provider_sign_in=invitation_unknown",
+            (await known.SignInInvitedAsync(issuer, "not-a-token", ("sub", "known"), ("email", "owner@example.org"))).Landing());
+        using var stranger = app.Browser();
+        Assert.Equal(
+            "/?provider_sign_in=invitation_unknown",
+            (await stranger.SignInInvitedAsync(issuer, "not-a-token", ("sub", "stranger"), ("email", "stranger@example.org"))).Landing());
+
+        // A real one still says that the address is an account's: the invitation was given to its owner.
+        var token = (await MakeAsync(admin)).GetProperty("token").GetString()!;
+        using var invited = app.Browser();
+        Assert.Equal(
+            "/?provider_sign_in=link_provider_first",
+            (await invited.SignInInvitedAsync(issuer, token, ("sub", "invited"), ("email", "owner@example.org"))).Landing());
+        Assert.Equal(HttpStatusCode.OK, (await invited.PostAsJsonAsync(Check, new { token }, TestContext.Current.CancellationToken)).StatusCode);
     }
 
     private static async Task<List<InvitationRow>> RowsAsync(TestApp app)
