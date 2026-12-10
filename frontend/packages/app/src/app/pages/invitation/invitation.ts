@@ -101,9 +101,10 @@ export class Invitation {
 
   /**
    * The token this tab kept before leaving for a provider, when it comes back from one: the
-   * address it comes back to does not carry it. None on a link opened from elsewhere.
+   * address it comes back to does not carry it. None on a link opened from elsewhere, which
+   * carries its own: what the tab kept for a sign-in it gave up is then let go of, unread.
    */
-  private readonly returned = this.kept.take();
+  private readonly returned = this.takeReturned();
 
   /**
    * What came of a sign-in through a provider that did not open a session, as the API wrote it
@@ -136,17 +137,20 @@ export class Invitation {
     // Back from a provider with a session: the app opens.
     if (this.me.data()) return this.returned === null ? 'signed-in' : 'loading';
     if (this.token() === null) return 'dead';
-    if (this.deadOutcome()) return 'dead';
+    if (this.deadOutcome() || this.deadRefusal()) return 'dead';
     if (this.check.isError()) return this.deadReason() ? 'dead' : 'unavailable';
     if (this.check.isPending() || this.options.isPending()) return 'loading';
     return this.options.isError() ? 'unavailable' : 'valid';
   });
 
-  /** Why the invitation lets nobody in, as a translation key. */
+  /**
+   * Why the invitation lets nobody in, as a translation key. With no token, what a provider
+   * answered comes first: a sign-in started in another tab comes back here without the link.
+   */
   protected readonly deadReason = computed(() => {
-    if (this.token() === null) return 'errors.invitation_unknown';
-    const outcome = this.deadOutcome();
+    const outcome = this.deadOutcome() ?? this.deadRefusal();
     if (outcome) return `errors.${outcome}`;
+    if (this.token() === null) return this.providerRefusal() ?? 'errors.invitation_unknown';
     const failure = this.check.error();
     return failure instanceof ApiFailure && DEAD.includes(failure.code)
       ? `errors.${failure.code}`
@@ -158,6 +162,25 @@ export class Invitation {
     const outcome = this.cameBack();
     return outcome && DEAD.includes(outcome) ? outcome : null;
   });
+
+  /**
+   * The refusal of the account, when it says the invitation lets nobody in any more: used,
+   * expired or taken back since the screen checked it.
+   */
+  private readonly deadRefusal = computed(() => {
+    const failure = this.refusal();
+    return failure instanceof ApiFailure && DEAD.includes(failure.code) ? failure.code : null;
+  });
+
+  /**
+   * What to do about it: ask for a new link, or, when only the link is missing (a sign-in that
+   * came back without it), open it again.
+   */
+  protected readonly deadAdvice = computed(() =>
+    this.token() === null && this.providerRefusal()
+      ? 'invitation.openAgain'
+      : 'invitation.askAgain',
+  );
 
   /** What the API could not say: who is there, the invitation, or what the instance offers. */
   protected readonly unavailable = computed(
@@ -182,9 +205,7 @@ export class Invitation {
     saidOnce(location, this.router, PROVIDER_OUTCOME);
     if (this.returned === null) return;
     // The address shows the link again, so that a reload stays on the invitation.
-    if (this.token() === null) {
-      void this.router.navigate([INVITATION_PATH], { fragment: this.returned, replaceUrl: true });
-    }
+    void this.router.navigate([INVITATION_PATH], { fragment: this.returned, replaceUrl: true });
     // A session came of the provider: into the app.
     void this.client
       .ensureQueryData(this.accounts.me())
@@ -216,6 +237,8 @@ export class Invitation {
     if (this.registering.isPending() || token === null) return;
     this.holding.reset();
     this.cameBack.set(null);
+    // Kept for a sign-in through a provider that was given up: not a return any more.
+    this.kept.take();
     this.registering.mutate({ ...body, invitation: token }, { onSuccess: () => this.enter() });
   }
 
@@ -224,6 +247,12 @@ export class Invitation {
     if (this.check.isError()) void this.check.refetch();
     if (this.options.isError()) void this.options.refetch();
     if (this.me.isError() && (await this.me.refetch()).data && this.returned !== null) this.enter();
+  }
+
+  /** What the tab kept is always taken off; it is a return only where the link carries no token. */
+  private takeReturned(): string | null {
+    const kept = this.kept.take();
+    return this.token() === null ? kept : null;
   }
 
   private enter(): void {

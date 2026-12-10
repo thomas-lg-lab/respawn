@@ -794,6 +794,7 @@
     "signedIn": "Ce navigateur est déjà connecté au compte {{ name }} : cette invitation est pour quelqu’un d’autre.",
     "home": "Aller à l’accueil",
     "askAgain": "Demandez un nouveau lien à l’administrateur de l’instance.",
+    "openAgain": "Ouvrez à nouveau le lien de l’invitation pour l’utiliser.",
     "toSignIn": "Aller à la connexion",
     "valid": "Cette invitation vous permet de créer un compte sur cette instance, une seule fois, jusqu’au {{ date }}."
   }

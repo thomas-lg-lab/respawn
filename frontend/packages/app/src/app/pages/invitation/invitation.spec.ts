@@ -163,6 +163,55 @@ describe('Invitation', () => {
     await harness.fixture.whenStable();
   });
 
+  it('back from a provider with no token kept, says what the provider answered and to open the link again', async () => {
+    // A sign-in opened in another tab: nothing was held, and that tab kept no token.
+    const { harness, server, screen } = await open(
+      '/invitation?provider_sign_in=registration_closed',
+      SSO,
+    );
+    await harness.fixture.whenStable();
+
+    expect(text(screen, '[data-invitation-dead]')).toBe(
+      'Cette identité n’a pas de compte ici, et les inscriptions sont fermées sur cette instance.',
+    );
+    expect(text(screen, '[data-invitation-advice]')).toBe(
+      'Ouvrez à nouveau le lien de l’invitation pour l’utiliser.',
+    );
+    server.http.expectNone(`/api/v1${CHECK}`);
+  });
+
+  it('a token kept for a sign-in given up is no return on a link opened later', async () => {
+    sessionStorage.setItem(KEPT, 'an-older-token');
+    const { harness, server, arrived } = await start('/invitation#a-token');
+    await server.answer('/me', ACCOUNT);
+    await arrived;
+    await server.answer('/config', SIGN_IN_OPTIONS);
+    await harness.fixture.whenStable();
+    const screen = harness.fixture.nativeElement as HTMLElement;
+
+    // Signed in: the invitation is for someone else, and the app is not opened in its place.
+    expect(screen.querySelector('[data-invitation-signed-in]')).not.toBeNull();
+    expect(TestBed.inject(Router).url).toBe('/invitation#a-token');
+    expect(sessionStorage.getItem(KEPT)).toBeNull();
+  });
+
+  it('an invitation used while the form was filled says so, and the form leaves', async () => {
+    const { harness, server, screen } = await open();
+    await server.answer(CHECK, { expires_at: '2026-12-16T10:00:00Z' });
+    await harness.fixture.whenStable();
+
+    type(field(screen, 'Nom affiché'), 'Sam');
+    type(field(screen, 'E-mail'), 'sam@example.org');
+    type(field(screen, 'Mot de passe'), 'correct horse battery');
+    await harness.fixture.whenStable();
+    screen.querySelector('form')!.requestSubmit();
+    await server.refuse('/auth/register', 409, 'invitation_used');
+    await harness.fixture.whenStable();
+
+    expect(text(screen, '[data-invitation-dead]')).toBe('Cette invitation a déjà servi.');
+    expect(screen.querySelector('form')).toBeNull();
+  });
+
   it('says that it cannot tell who is there when the API does not answer, and asks again', async () => {
     const { harness, server, arrived } = await start('/invitation#a-token');
     await server.refuse('/me', 500, 'http_error');
