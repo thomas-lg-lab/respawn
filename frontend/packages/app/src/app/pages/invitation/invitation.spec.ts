@@ -110,6 +110,30 @@ describe('Invitation', () => {
     expect(screen.querySelector('[data-invitation-valid]')).not.toBeNull();
   });
 
+  it('reads the token again when another link is opened in the same tab', async () => {
+    const { harness, server, screen } = await open();
+    await server.refuse(CHECK, 409, 'invitation_used');
+    await harness.fixture.whenStable();
+    expect(screen.querySelector('[data-invitation-dead]')).not.toBeNull();
+
+    // Only what follows the # changes: the screen stays, and checks the new token.
+    void TestBed.inject(Router).navigateByUrl('/invitation#another-token');
+    const checked = await server.request(CHECK);
+    expect(checked.request.body).toEqual({ token: 'another-token' });
+    checked.flush({ expires_at: '2026-12-16T10:00:00Z' });
+    await harness.fixture.whenStable();
+    expect(screen.querySelector('[data-invitation-dead]')).toBeNull();
+    expect(screen.querySelector('[data-invitation-valid]')).not.toBeNull();
+
+    // And a link with none says so, asking nothing.
+    await TestBed.inject(Router).navigateByUrl('/invitation');
+    await harness.fixture.whenStable();
+    expect(text(screen, '[data-invitation-dead]')).toBe(
+      'Cette invitation n’existe pas, ou elle a été retirée.',
+    );
+    server.http.expectNone(`/api/v1${CHECK}`);
+  });
+
   it('tells a browser already signed in that the invitation is for someone else', async () => {
     const { harness, server, arrived } = await start('/invitation#a-token');
     await server.answer('/me', ACCOUNT);
