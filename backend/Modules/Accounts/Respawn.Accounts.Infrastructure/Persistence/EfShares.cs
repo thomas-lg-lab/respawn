@@ -26,6 +26,7 @@ internal sealed class EfShares(AccountsDbContext db) : IShares
             .Distinct()
             .AsNoTracking()
             .ToListAsync(ct);
-        return [.. sharers.OrderBy(each => each.DisplayName, StringComparer.CurrentCulture).ThenBy(each => each.Id).Select(each => new Sharer(each.Id, each.DisplayName))];
+        // By the invariant culture: the same order whatever the culture of the thread that asks.
+        return [.. sharers.OrderBy(each => each.DisplayName, StringComparer.InvariantCultureIgnoreCase).ThenBy(each => each.Id).Select(each => new Sharer(each.Id, each.DisplayName))];
     }
 }

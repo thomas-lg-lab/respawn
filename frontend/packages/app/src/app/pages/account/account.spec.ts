@@ -749,6 +749,24 @@ describe('Account', () => {
     expect(screen.querySelector('[data-sessions-closed]')).toBeNull();
   });
 
+  it('names the other members as the language lists names', async () => {
+    const { harness, server, arrived } = await start('/account/sharing');
+    await server.answer('/me', ACCOUNT);
+    await server.home([linkedAccount()]);
+    await arrived;
+    await server.shares({
+      ...NOTHING_SHARED,
+      group: { ...NOTHING_SHARED.group, members: ['Sam', 'Léa', 'Max'] },
+    });
+    await server.answer('/config', SIGN_IN_OPTIONS);
+    await server.answer(INVITATIONS, []);
+    await server.answer(LAST_PLAYED, NONE_PLAYED);
+    await harness.fixture.whenStable();
+
+    const screen = harness.fixture.nativeElement as HTMLElement;
+    expect(text(screen, '[data-sharing-members]')).toBe('Aujourd’hui : Sam, Léa et Max.');
+  });
+
   it('says nothing of the instance to an account that is not its administrator', async () => {
     // Even at the address of the instance's tab: the account's first tab is shown instead.
     const { harness, server, arrived } = await start('/account/instance');

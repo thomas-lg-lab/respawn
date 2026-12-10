@@ -57,7 +57,9 @@ public sealed partial class AccountService(
         // What needs no hash is refused before one is asked for, and so waits for no turn to hash. The
         // password is hashed before the transaction: a registration that waits for its turn holds
         // neither a connection nor the lock every registration takes.
-        if (invitation is not null)
+        // An invitation is asked of only where registration would refuse the account: where it is open, one
+        // that lets nobody in changes nothing.
+        if (invitation is not null && !await RegistrationAllowedAsync(ct))
         {
             await RefuseInvitationAsync(invitation, ct);
         }
@@ -70,11 +72,12 @@ public sealed partial class AccountService(
             async () =>
             {
                 // Asked again where registrations go one at a time: only there is the answer the last word.
+                var allowed = await RegistrationAllowedAsync(ct);
                 await RefuseRegistrationAsync(address, invited: invitation is not null, ct);
                 var account = await CreateAccountAsync(address, displayName.Trim(), hashed, ct);
                 if (invitation is not null)
                 {
-                    await UseInvitationAsync(invitation, account, ct);
+                    await UseInvitationAsync(invitation, account, required: !allowed, ct);
                 }
 
                 return await OpenSessionAsync(account, ct);
@@ -129,12 +132,15 @@ public sealed partial class AccountService(
                 var account = await users.FindByExternalIdentityAsync(identity.Issuer, identity.Subject, ct);
                 if (account is null)
                 {
+                    // Asked before the account exists: after, it would be one of the accounts.
+                    var allowed = provider.CreatesAccounts || await RegistrationAllowedAsync(ct);
                     account = await CreateFromProviderAsync(provider, identity, invited: invitation is not null, ct);
                     await users.LinkExternalIdentityAsync(account.Id, identity.Issuer, identity.Subject, ct);
                     if (invitation is not null)
                     {
-                        // Used only by an account it creates: someone who has one already keeps it.
-                        await UseInvitationAsync(invitation, account, ct);
+                        // Used only by an account it creates: someone who has one already keeps it. Required
+                        // only where nothing else lets the account in.
+                        await UseInvitationAsync(invitation, account, required: !allowed, ct);
                     }
                 }
 
@@ -302,10 +308,17 @@ public sealed partial class AccountService(
     private async Task RefuseInvitationAsync(string token, CancellationToken ct) =>
         Refuse((await invitations.CheckAsync(token, clock.GetUtcNow(), ct)).State);
 
-    /// <summary>The account just created uses the invitation, inside its transaction: refused, the
-    /// account is not created either.</summary>
-    private async Task UseInvitationAsync(string token, Account account, CancellationToken ct) =>
-        Refuse(await invitations.ConsumeAsync(token, account.Id, clock.GetUtcNow(), ct));
+    /// <summary>The account just created uses the invitation, inside its transaction. When the invitation
+    /// is what lets it in (<paramref name="required"/>), one that lets nobody in refuses it, and the account
+    /// is not created either; otherwise such an invitation is left as it is, and the account goes on.</summary>
+    private async Task UseInvitationAsync(string token, Account account, bool required, CancellationToken ct)
+    {
+        var state = await invitations.ConsumeAsync(token, account.Id, clock.GetUtcNow(), ct);
+        if (required)
+        {
+            Refuse(state);
+        }
+    }
 
     private static void Refuse(InvitationState state)
     {

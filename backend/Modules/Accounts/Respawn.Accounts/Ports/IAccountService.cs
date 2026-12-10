@@ -8,7 +8,8 @@ public interface IAccountService
     Task<SignInOptions> GetSignInOptionsAsync(CancellationToken ct);
 
     /// <summary>Creates a local account and signs in. With an <paramref name="invitation"/>, while
-    /// registration is closed too: the invitation is used by this account, in the same transaction.</summary>
+    /// registration is closed too: the invitation is used by this account, in the same transaction. Where
+    /// registration is open, an invitation that lets nobody in changes nothing.</summary>
     Task<SignedIn> RegisterAsync(string email, string displayName, string password, string? invitation, CancellationToken ct);
 
     Task<SignedIn> LoginAsync(string email, string password, CancellationToken ct);

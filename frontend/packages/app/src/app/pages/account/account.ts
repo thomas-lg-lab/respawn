@@ -207,11 +207,12 @@ export class Account {
   );
 
   constructor() {
-    // Opened at a tab beyond the width of a phone: that tab is brought into view in its row.
+    // Opened at a tab beyond the width of a phone: that tab is brought into view in its row (where
+    // the document can scroll: a test's cannot).
     afterNextRender(() =>
       this.host
         .querySelector('[data-account-tabs] [aria-current="page"]')
-        ?.scrollIntoView({ block: 'nearest', inline: 'nearest' }),
+        ?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }),
     );
     saidOnce(inject(Location), this.router, STEAM_LINK_OUTCOME);
     if (this.cameBack === 'linked') void this.readNewAccount();

@@ -276,9 +276,6 @@ public sealed class ProviderSignInController(AccountOptions options, ILogger<Pro
     {
         Response.Headers.CacheControl = "no-store";
 
-        // An invitation held for this sign-in is read once, whatever comes of the start.
-        var invitation = InvitationCookie.Take(HttpContext);
-
         // Another site's page must not send a visitor to a provider in the app's name. The browser says
         // where a navigation comes from; one typed or bookmarked says "none". One that went through another
         // site on its way (a reverse proxy's own sign-in) is not sent on either: back in the app, the
@@ -294,8 +291,11 @@ public sealed class ProviderSignInController(AccountOptions options, ILogger<Pro
             return Back(returnTo, Navigation.Failed);
         }
 
+        // An invitation held for a sign-in, read only by a sign-in that goes on to its provider, and
+        // forgotten only once it is on its way there: a start that goes nowhere leaves it for the next.
+        var invitation = link ? null : InvitationCookie.Read(HttpContext);
         var properties = new AuthenticationProperties { RedirectUri = Navigation.ReturnPath(returnTo) };
-        if (!link && invitation is not null)
+        if (invitation is not null)
         {
             // Carried in the protected state to the provider and back, like the link's owner: checked and
             // used only once the provider has proven someone with no account yet.
@@ -332,6 +332,10 @@ public sealed class ProviderSignInController(AccountOptions options, ILogger<Pro
         {
             // The provider's discovery document is read here, the first time and once a day after.
             await HttpContext.ChallengeAsync(ProviderSignIn.Scheme(configured.Name), properties);
+            if (invitation is not null)
+            {
+                InvitationCookie.Forget(HttpContext);
+            }
         }
         catch (Exception ex) when (!HttpContext.RequestAborted.IsCancellationRequested)
         {
