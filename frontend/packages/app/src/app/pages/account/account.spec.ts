@@ -750,7 +750,7 @@ describe('Account', () => {
   });
 
   it('names the other members as the language lists names', async () => {
-    const { harness, server, arrived } = await start('/account');
+    const { harness, server, arrived } = await start('/account/sharing');
     await server.answer('/me', ACCOUNT);
     await server.home([linkedAccount()]);
     await arrived;
