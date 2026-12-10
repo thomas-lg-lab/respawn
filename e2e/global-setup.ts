@@ -1,10 +1,13 @@
+import { randomBytes } from 'node:crypto';
 import type { FullConfig } from '@playwright/test';
 
 /**
- * Waits for the app to be ready: it starts at once, and connects to its database and migrates it
+ * Draws the administrator's password for the run: the workers, started after, inherit it. Then
+ * waits for the app to be ready: it starts at once, and connects to its database and migrates it
  * in the background (`/readyz` answers 200 once done).
  */
 export default async function globalSetup(config: FullConfig): Promise<void> {
+  process.env['RESPAWN_E2E_ADMIN_PASSWORD'] ??= randomBytes(18).toString('base64url');
   const baseURL = config.projects[0]?.use.baseURL ?? 'http://localhost:8080';
   const deadline = Date.now() + 120_000;
   let last = 'no answer';

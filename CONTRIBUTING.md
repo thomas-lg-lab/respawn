@@ -135,9 +135,18 @@ docker run --rm -v "$PWD/frontend:/web" -w /web "node:$(cat frontend/.nvmrc)-sli
 ## The end-to-end suite
 
 `e2e/` drives a browser through the app as a person would: Playwright against the image, on an instance
-that starts empty. It covers the invitations and sharing: the first account, an invitation made and opened,
-the guest's account and tabs, a used or taken back link, the home's question once someone joined. Its tests
-go on from one another, in order, and need the instance empty at the start, so they are never retried.
+that starts empty. Its projects run in order, each after the one before (`e2e/playwright.config.ts`):
+
+- `setup`: the first account, made at `/sign-in`, the administrator, whose session the others start from;
+- `invitations`: an invitation made (its QR code read, its link copied) and opened, the guest's account and
+  tabs, sharing, a used or taken back link, the home's question once someone joined;
+- `accounts`: signing in and out, registration opened and closed, the other sessions closed, the keyboard
+  alone, the time zone, the theme and the language kept;
+- `phone`: on a phone's screen, each screen fits its width, the navigation, an invitation made.
+
+Their tests go on from one another and need the instance empty at the start, so they are never retried.
+A sign-in through a provider is not covered: a provider's issuer must be an `https` address, which a test
+provider would need a certificate the image trusts for.
 
 `e2e/compose.yml` starts the image as the CI's image test runs it (its own user, a read-only root filesystem,
 no secret), a PostgreSQL kept in memory, and the tests in Playwright's image, which reach the app on
