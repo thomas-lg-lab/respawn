@@ -112,6 +112,12 @@
       "matchDepNames": ["dotnet-sdk"],
       "matchUpdateTypes": ["minor", "patch"],
       "enabled": false
+    },
+    {
+      "description": "The end-to-end suite runs @playwright/test in Playwright's image of the same version, whose browsers that version drives: both move in one PR, reviewed by hand (the image, from MCR, has no release age to wait for). Kept after the npm and image rules, whose groups and auto-merge it overrides.",
+      "matchPackageNames": ["@playwright/test", "mcr.microsoft.com/playwright"],
+      "groupName": "playwright",
+      "automerge": false
     }
   ]
 }

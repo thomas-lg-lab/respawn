@@ -17,3 +17,7 @@ indent_size = 2
 # Written by the EF Core tools: not formatted, not analysed.
 [backend/**/Migrations/*.cs]
 generated_code = true
+
+# The end-to-end suite is TypeScript, written like the front's (frontend/.editorconfig).
+[e2e/**.ts]
+indent_size = 2

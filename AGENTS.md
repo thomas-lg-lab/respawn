@@ -136,6 +136,9 @@
   `placeholder`, `title`, `alt`...). A language is shown and remembered only once its translations loaded.
 - **API types are generated.** `frontend/openapi.json` is the description the API serves and `api-types.ts`
   comes from it (`npm run gen:api`); the CI fails when either is stale. Never edit them by hand.
+- **End-to-end.** `e2e/`, Playwright against the image on an empty instance (`e2e/compose.yml`), its tests in
+  order, each going on from the one before. A test there finds an element as a person does: by its role and
+  name, or by the `data-*` attribute the template already gives it. Running it: CONTRIBUTING.md.
 - **Checks and dependencies**: CONTRIBUTING.md. When the `node` and `sdk` services of the compose file are up,
   run the checks in them (`docker compose exec`) rather than in a new container. They check the checkout that
   started them: `docker compose ps`, run from where you work, must list them. From another worktree, use a
