@@ -735,6 +735,7 @@ describe('Account', () => {
       group: { ...NOTHING_SHARED.group, members: ['Sam', 'Léa', 'Max'] },
     });
     await server.answer('/config', SIGN_IN_OPTIONS);
+    await server.answer(INVITATIONS, []);
     await server.answer(LAST_PLAYED, NONE_PLAYED);
     await harness.fixture.whenStable();
 
