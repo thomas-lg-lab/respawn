@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { join } from 'node:path';
 
 /** The accounts the specs make: names, `example.org` addresses, passwords drawn at each run. */
 
@@ -23,5 +24,8 @@ export const admin: Person = {
   password: process.env['RESPAWN_E2E_ADMIN_PASSWORD'] ?? '',
 };
 
-/** The administrator's session, saved by the setup project (gitignored, rewritten at each run). */
-export const adminState = '.auth/admin.json';
+/**
+ * The administrator's session, saved by the setup project in e2e/.auth (gitignored, rewritten at
+ * each run), wherever Playwright is started from.
+ */
+export const adminState = join(__dirname, '..', '.auth', 'admin.json');

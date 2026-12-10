@@ -1,8 +1,8 @@
 # The end-to-end suite: the image, run as the CI's image test runs it (its own user, a read-only root
 # filesystem, no secret), an empty PostgreSQL, a test OpenID Connect provider, and the tests in
 # Playwright's image (CONTRIBUTING.md).
-#   docker compose -f e2e/compose.yml run --build --rm tests
 #   docker compose -f e2e/compose.yml down -v
+#   docker compose -f e2e/compose.yml run --build --rm tests
 # `run`, not `up --exit-code-from`, which stops everything once any container ends: certs ends first.
 # A project of its own, with no port published: it runs beside the dev compose file and other checkouts.
 name: respawn-e2e
@@ -93,8 +93,8 @@ services:
     volumes:
       - .:/e2e
       - node-modules:/e2e/node_modules
-    # The types first (tsconfig.json): Playwright runs the TypeScript without checking it.
-    command: ['sh', '-c', 'npm ci --no-audit --no-fund && npm run typecheck && npx playwright test']
+    # The types, then the suite; what it writes goes back to the checkout's owner (run-tests.sh).
+    command: ['sh', 'run-tests.sh']
 
 volumes:
   certs:

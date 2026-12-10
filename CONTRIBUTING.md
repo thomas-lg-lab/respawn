@@ -161,20 +161,24 @@ browser of the `providers` project accepts it. It is a compose project of its ow
 the development one. Docker is all it needs:
 
 ```bash
-docker compose -f e2e/compose.yml run --build --rm tests
 docker compose -f e2e/compose.yml down -v
+docker compose -f e2e/compose.yml run --build --rm tests
 ```
 
 `--build` builds the image from this checkout; without it, the last one tagged `respawn:e2e` is tested.
 `run` starts what the tests need and gives their exit code (`up --exit-code-from` would stop everything as
 soon as the certificate's container ends).
-`down -v` empties the database for the next run. The report of a failed run is in `e2e/playwright-report/` and
+`down -v` first: `run` leaves the app and its database up, and the suite needs an empty instance (it says so
+when it is not). Arguments after `tests` replace its command: `run --rm tests sh run-tests.sh --project
+invitations` gives them to Playwright (a project runs with the ones it depends on). What the run writes in
+`e2e/` is given back to the owner of the checkout, so a Linux host deletes it without root. The report of a failed run is in `e2e/playwright-report/` and
 its traces in `e2e/test-results/` (`npx playwright show-trace`, or [trace.playwright.dev](https://trace.playwright.dev)).
 The accounts it makes use `example.org` addresses and passwords drawn at each run, kept nowhere.
 
 The CI runs it in a job of its own, against an image built from the same Dockerfile, and publishes no image
-that failed it. Its files are formatted with the front's Prettier (`npx prettier --write ../e2e` from
-`frontend/`). `@playwright/test` in `e2e/package.json` and Playwright's image in `e2e/compose.yml` are the same
+that failed it. Its files are formatted with the front's Prettier
+(`npx prettier --write --ignore-path ../e2e/.prettierignore ../e2e` from `frontend/`, which would otherwise
+read its own ignore files and reformat the reports). `@playwright/test` in `e2e/package.json` and Playwright's image in `e2e/compose.yml` are the same
 version: the image carries the browsers that version drives, and Renovate moves both in one PR.
 
 ## Layout

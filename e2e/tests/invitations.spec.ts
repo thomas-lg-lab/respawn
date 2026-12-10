@@ -128,7 +128,7 @@ test("the administrator's home asks to share once the guest joined, and asks onc
     (response) => new URL(response.url()).pathname === '/api/v1/me/shares' && response.ok(),
   );
   await adminPage.reload();
-  await shares;
+  expect((await (await shares).json()).ask_to_share).toBeNull();
   await expect(adminPage.locator('[data-share-prompt]')).toHaveCount(0);
 });
 

@@ -22,6 +22,8 @@ test('each screen fits the width of a phone', async ({ browser }) => {
     for (const screen of screens) {
       await page.goto(screen);
       await expect(page.locator('main h1').first()).toBeVisible();
+      // Measured once the screen's data came: what it brings may be the wider part.
+      await page.waitForLoadState('networkidle');
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
       );
