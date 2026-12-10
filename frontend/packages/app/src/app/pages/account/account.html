@@ -16,22 +16,26 @@
   </div>
 
   <!-- A tab is a link: each section has its own address, and the focus stays on the tab. -->
-  <nav
-    class="-mx-1 flex gap-1 overflow-x-auto border-b border-line [scrollbar-width:none]"
-    data-account-tabs
-    [attr.aria-label]="t('account.tabs.label')"
-  >
-    @for (tab of tabs(); track tab.section) {
-      <a
-        rsTab
-        class="shrink-0"
-        [routerLink]="tab.path"
-        [attr.aria-current]="section() === tab.section ? 'page' : null"
-        [attr.data-account-tab]="tab.section"
-        >{{ t('account.tabs.' + tab.section) }}</a
-      >
-    }
-  </nav>
+  <!-- On a narrow screen the row scrolls: it runs to the screen's edges and fades there, so a tab
+       cut by an edge reads as one that goes on, and the line stays whole under it. -->
+  <div class="border-b border-line wide:-mx-1">
+    <nav
+      class="-mx-4 flex gap-1 overflow-x-auto mask-x-from-[calc(100%-1rem)] scroll-px-4 px-4 [scrollbar-width:none] wide:mx-0 wide:mask-none wide:scroll-px-0 wide:px-0"
+      data-account-tabs
+      [attr.aria-label]="t('account.tabs.label')"
+    >
+      @for (tab of tabs(); track tab.section) {
+        <a
+          rsTab
+          class="shrink-0"
+          [routerLink]="tab.path"
+          [attr.aria-current]="section() === tab.section ? 'page' : null"
+          [attr.data-account-tab]="tab.section"
+          >{{ t('account.tabs.' + tab.section) }}</a
+        >
+      }
+    </nav>
+  </div>
 
   @switch (section()) {
     @case ('linked') {
