@@ -801,6 +801,7 @@
     "signedIn": "This browser is already signed in to the account {{ name }}: this invitation is for someone else.",
     "home": "Go to the home",
     "askAgain": "Ask the administrator of the instance for a new link.",
+    "openAgain": "Open the invitation link again to use it.",
     "toSignIn": "Go to sign in",
     "valid": "This invitation lets you create an account on this instance, once, until {{ date }}."
   }

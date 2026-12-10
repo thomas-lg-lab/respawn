@@ -14,8 +14,7 @@ import { Component, booleanAttribute, input } from '@angular/core';
     role: 'switch',
     '[attr.aria-checked]': 'checked()',
   },
-  template: `<span class="track" aria-hidden="true"><span class="thumb"></span></span
-    ><ng-content />`,
+  templateUrl: './switch.html',
   styleUrl: './switch.css',
 })
 export class Switch {

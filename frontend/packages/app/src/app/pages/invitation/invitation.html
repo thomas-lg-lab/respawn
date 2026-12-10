@@ -21,7 +21,7 @@
     }
     @case ('dead') {
       <rs-banner tone="warn" role="alert" data-invitation-dead>{{ t(deadReason()!) }}</rs-banner>
-      <p class="text-muted">{{ t('invitation.askAgain') }}</p>
+      <p class="text-muted" data-invitation-advice>{{ t(deadAdvice()) }}</p>
       <a rsButton shape="field" routerLink="/sign-in">{{ t('invitation.toSignIn') }}</a>
     }
     @case ('unavailable') {
