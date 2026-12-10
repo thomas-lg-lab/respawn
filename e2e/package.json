@@ -3,10 +3,13 @@
   "private": true,
   "description": "End-to-end tests: a browser against the image, on an empty instance (CONTRIBUTING.md).",
   "scripts": {
-    "test": "playwright test"
+    "test": "playwright test",
+    "typecheck": "tsc"
   },
   "devDependencies": {
     "@playwright/test": "1.65.2",
-    "jsqr": "1.4.0"
+    "@types/node": "26.6.11",
+    "jsqr": "1.4.0",
+    "typescript": "6.0.3"
   }
 }
