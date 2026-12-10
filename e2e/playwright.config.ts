@@ -49,5 +49,13 @@ export default defineConfig({
       dependencies: ['accounts'],
       use: { ...devices['Pixel 7'] },
     },
+    {
+      // The test provider's certificate is signed by the run's own authority (compose.yml): the
+      // browser accepts it, as a person's browser accepts a real provider's.
+      name: 'providers',
+      testMatch: /providers\.spec\.ts/,
+      dependencies: ['phone'],
+      use: { ...devices['Desktop Chrome'], ignoreHTTPSErrors: true },
+    },
   ],
 });
