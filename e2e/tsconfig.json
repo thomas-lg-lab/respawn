@@ -1,0 +1,21 @@
+// Only for the type check (npm run typecheck): Playwright runs the TypeScript itself, unchecked.
+// The front's strictness (frontend/tsconfig.json), for Node, which runs the specs.
+{
+  "compilerOptions": {
+    "strict": true,
+    "noImplicitOverride": true,
+    "noUncheckedIndexedAccess": true,
+    "noPropertyAccessFromIndexSignature": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM"],
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "types": ["node"]
+  },
+  "include": ["*.ts", "support/**/*.ts", "tests/**/*.ts"]
+}

@@ -93,7 +93,8 @@ services:
     volumes:
       - .:/e2e
       - node-modules:/e2e/node_modules
-    command: ['sh', '-c', 'npm ci --no-audit --no-fund && npx playwright test']
+    # The types first (tsconfig.json): Playwright runs the TypeScript without checking it.
+    command: ['sh', '-c', 'npm ci --no-audit --no-fund && npm run typecheck && npx playwright test']
 
 volumes:
   certs:
