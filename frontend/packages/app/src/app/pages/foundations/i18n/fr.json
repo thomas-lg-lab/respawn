@@ -9,7 +9,7 @@
     "pageTitle": "Titre de page",
     "figureCaption": "jeux dans la bibliothèque",
     "cardTitle": "Titre de carte",
-    "body": "Texte courant : 142 h au total, dernière session hier.",
+    "body": "Texte courant : 142 h au total, dernière session hier.",
     "caption": "Légende, en couleur atténuée."
   },
   "components": {
@@ -33,7 +33,7 @@
     "chart": "Histogramme",
     "hours": "{{ count }} h",
     "banners": "Bandeaux",
-    "status": "Synchronisation en cours : vos jeux restent affichés.",
+    "status": "Synchronisation en cours : vos jeux restent affichés.",
     "warning": "Synchronisation impossible. Vos jeux restent affichés tels qu’hier.",
     "avatar": "Avatar",
     "tabs": "Onglets",

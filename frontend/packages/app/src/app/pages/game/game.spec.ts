@@ -679,7 +679,7 @@ describe('Game', () => {
       // Above the title, in the accent's colour while the game is played.
       expect(said(screen)).toBe('En cours');
       expect(label(screen).classList).toContain('text-accent-text');
-      expect(label(screen).getAttribute('aria-label')).toBe('Statut : En cours. Changer');
+      expect(label(screen).getAttribute('aria-label')).toBe('Statut\u00a0: En cours. Changer');
       expect(
         label(screen).compareDocumentPosition(screen.querySelector('h1')!) &
           Node.DOCUMENT_POSITION_FOLLOWING,
@@ -778,7 +778,9 @@ describe('Game', () => {
       await harness.fixture.whenStable();
       expect(said(screen)).toBe('En pause · Sans fin');
       // Its name says both, as the label shows them.
-      expect(label(screen).getAttribute('aria-label')).toBe('Statut : En pause, sans fin. Changer');
+      expect(label(screen).getAttribute('aria-label')).toBe(
+        'Statut\u00a0: En pause, sans fin. Changer',
+      );
 
       label(screen).click();
       await harness.fixture.whenStable();
@@ -945,7 +947,7 @@ describe('Game', () => {
     ).toEqual([String(YEAR - 1), '', 'aucune session']);
     const best = screen.querySelector(`[data-month="${key(YEAR - 2, 3)}"]`)!;
     expect(best.getAttribute('data-shade')).toBe('4');
-    expect(best.getAttribute('aria-label')).toBe(`mars ${YEAR - 2} : 21 h`);
+    expect(best.getAttribute('aria-label')).toBe(`mars ${YEAR - 2}\u00a0: 21 h`);
 
     // The last month played is the one shown at first.
     expect(screen.querySelector(`[data-month="${THIS_MONTH}"]`)?.getAttribute('aria-pressed')).toBe(

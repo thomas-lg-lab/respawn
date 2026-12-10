@@ -136,7 +136,7 @@ describe('Library', () => {
 
     // A favourite's ribbon is a button, named with its game.
     expect(ribbon('Celeste').getAttribute('aria-pressed')).toBe('true');
-    expect(ribbon('Celeste').getAttribute('aria-label')).toBe('Coup de cœur : Celeste');
+    expect(ribbon('Celeste').getAttribute('aria-label')).toBe('Coup de cœur\u00a0: Celeste');
     expect(ribbon('Celeste').hasAttribute('aria-hidden')).toBe(false);
     // Another's is for the mouse alone: unheard, and no stop for the keyboard.
     expect(ribbon('Hades').getAttribute('aria-pressed')).toBe('false');
@@ -670,7 +670,7 @@ describe('Library', () => {
         'Abandonné 0',
       ]);
       expect(panel(screen, 'statuses').querySelector('[data-filter-find]')).toBeNull();
-      expect(panel(screen, 'statuses').textContent).toContain('Plusieurs : l’un ou l’autre');
+      expect(panel(screen, 'statuses').textContent).toContain('Plusieurs\u00a0: l’un ou l’autre');
 
       await tick(harness, screen, 'statuses', 'finished');
       await tick(harness, screen, 'statuses', 'playing');

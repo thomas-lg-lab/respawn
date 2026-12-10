@@ -187,7 +187,7 @@ describe('Next games', () => {
     expect(text(screen, `${line} s`)).toBe('Hollow Knight');
     expect(text(screen, `${line} [data-until]`)).toBe('Mis de côté jusqu’au 3 janv. 2027');
     expect(screen.querySelector(`${line} button`)?.getAttribute('aria-label')).toBe(
-      'Annuler : reprendre Hollow Knight',
+      'Annuler\u00a0: reprendre Hollow Knight',
     );
     const described = screen.querySelector(`${line} button`)?.getAttribute('aria-describedby');
     expect(text(screen, `#${described}`)).toBe('Mis de côté jusqu’au 3 janv. 2027');

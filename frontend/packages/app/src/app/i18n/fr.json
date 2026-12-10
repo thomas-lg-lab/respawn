@@ -41,7 +41,7 @@
     "email": "E-mail",
     "password": "Mot de passe",
     "submit": "Se connecter",
-    "noAccount": "Pas encore de compte ?",
+    "noAccount": "Pas encore de compte ?",
     "create": "Créer un compte",
     "loading": "Chargement…",
     "localDisabled": "La connexion par compte local est désactivée sur cette instance.",
@@ -49,7 +49,7 @@
     "withProvider": "Continuer avec {{ provider }}"
   },
   "providerSignIn": {
-    "linked": "Le fournisseur est lié : vous pouvez aussi vous connecter avec lui.",
+    "linked": "Le fournisseur est lié : vous pouvez aussi vous connecter avec lui.",
     "registration_closed": "Cette identité n’a pas de compte ici, et les inscriptions sont fermées sur cette instance.",
     "link_provider_first": "Un compte utilise déjà cette adresse e-mail. Connectez-vous à ce compte, puis liez le fournisseur depuis le menu du compte.",
     "linked_elsewhere": "Cette identité est déjà liée à un autre compte.",
@@ -68,7 +68,7 @@
     "displayName": "Nom affiché",
     "passwordRule": "{{ count }} caractères au minimum.",
     "submit": "Créer le compte",
-    "haveAccount": "Déjà un compte ?",
+    "haveAccount": "Déjà un compte ?",
     "signIn": "Se connecter"
   },
   "fields": {
@@ -90,19 +90,19 @@
     "weak_password": "Ce mot de passe est trop court.",
     "invalid_request": "La demande n’a pas été comprise. Vérifiez les champs.",
     "forbidden": "Seul un administrateur de cette instance peut faire cela.",
-    "cross_site_request": "La demande a été refusée : elle semble venir d’un autre site. Rechargez la page.",
+    "cross_site_request": "La demande a été refusée : elle semble venir d’un autre site. Rechargez la page.",
     "sync_in_progress": "Une synchronisation est déjà en cours.",
     "unknown_linked_account": "Ce compte lié n’existe plus. Rechargez la page.",
-    "invalid_key": "Ce n’est pas une clé d’API Web Steam : elle n’est faite que de lettres et de chiffres.",
-    "keys_unavailable": "Cette instance ne peut pas garder de clé : son administrateur doit lui donner une clé de chiffrement.",
+    "invalid_key": "Ce n’est pas une clé d’API Web Steam : elle n’est faite que de lettres et de chiffres.",
+    "keys_unavailable": "Cette instance ne peut pas garder de clé : son administrateur doit lui donner une clé de chiffrement.",
     "database_unavailable": "La base de données ne répond pas. Réessayez dans un instant.",
     "internal_error": "Une erreur s’est produite sur le serveur. Réessayez dans un instant.",
-    "still_listed": "Steam liste toujours ce jeu : seul un jeu qu’il ne liste plus peut être retiré.",
+    "still_listed": "Steam liste toujours ce jeu : seul un jeu qu’il ne liste plus peut être retiré.",
     "not_in_library": "Ce jeu n’est pas dans votre bibliothèque.",
     "not_removed": "Ce jeu est déjà dans votre bibliothèque.",
-    "not_back": "Steam ne liste plus ce jeu à nouveau : il n’y a plus rien à écarter.",
+    "not_back": "Steam ne liste plus ce jeu à nouveau : il n’y a plus rien à écarter.",
     "unknown_game": "Ce jeu n’est plus connu ici.",
-    "not_played": "Ce jeu n’a jamais été joué : il n’y a pas de temps à garder comme « pas fini ».",
+    "not_played": "Ce jeu n’a jamais été joué : il n’y a pas de temps à garder comme « pas fini ».",
     "unknown_time_zone": "Cette instance ne connaît pas ce fuseau horaire.",
     "unknown_scope": "Ce partage n’existe pas. Rechargez la page.",
     "network_error": "Le serveur ne répond pas. Vérifiez votre connexion et réessayez.",
@@ -115,8 +115,8 @@
     "menu": "Compte et réglages",
     "administrator": "Administrateur",
     "settingsKept": "Ces réglages sont gardés sur votre compte.",
-    "gameDataFrom": "Données de jeu : {{ source }}",
-    "settingsNotKept": "Votre compte n’a pas pu garder ce réglage : il ne vaut que dans ce navigateur pour l’instant.",
+    "gameDataFrom": "Données de jeu : {{ source }}",
+    "settingsNotKept": "Votre compte n’a pas pu garder ce réglage : il ne vaut que dans ce navigateur pour l’instant.",
     "signOut": "Se déconnecter",
     "providers": "Fournisseurs de connexion",
     "linkProvider": "Lier {{ provider }}",
@@ -174,7 +174,7 @@
     },
     "timeZone": {
       "title": "Fuseau horaire",
-      "text": "Vos jours, mois et années sont comptés dans ce fuseau : une session finie après minuit là-bas compte pour le lendemain. En changer recompte ce que vous avez joué jusqu’ici.",
+      "text": "Vos jours, mois et années sont comptés dans ce fuseau : une session finie après minuit là-bas compte pour le lendemain. En changer recompte ce que vous avez joué jusqu’ici.",
       "label": "Compter mes jours en",
       "unset": "UTC (aucun choisi)",
       "apply": "Compter dans ce fuseau",
@@ -182,7 +182,7 @@
     },
     "sessions": {
       "title": "Sessions",
-      "text": "Connecté sur un navigateur ou un appareil que vous n’utilisez plus, ou prêté ? Déconnectez-les tous : celui-ci reste connecté.",
+      "text": "Connecté sur un navigateur ou un appareil que vous n’utilisez plus, ou prêté ? Déconnectez-les tous : celui-ci reste connecté.",
       "signOut": "Se déconnecter partout ailleurs",
       "closedNone": "Aucune autre session n’était ouverte.",
       "closedOne": "1 autre session fermée.",
@@ -220,14 +220,14 @@
     "sync": {
       "now": "Synchroniser maintenant",
       "running": "Synchronisation en cours…",
-      "last": "Dernière synchronisation réussie : {{ date }}",
+      "last": "Dernière synchronisation réussie : {{ date }}",
       "never": "Aucune synchronisation n’a encore réussi.",
-      "nothingVisible": "La dernière synchronisation a abouti, mais Steam n’a montré aucun jeu : les détails de jeu de votre profil sont peut-être privés."
+      "nothingVisible": "La dernière synchronisation a abouti, mais Steam n’a montré aucun jeu : les détails de jeu de votre profil sont peut-être privés."
     },
     "key": {
       "instance": "Lu avec la clé de l’instance",
       "own": "Lu avec votre propre clé",
-      "text": "La clé de l’instance ne voit une bibliothèque que si ses détails de jeu sont publics. Avec votre propre clé d’API Web Steam, respawn lit la vôtre même s’ils sont privés. La clé est stockée chiffrée et n’est plus jamais affichée ; la prochaine synchronisation dira si Steam l’accepte.",
+      "text": "La clé de l’instance ne voit une bibliothèque que si ses détails de jeu sont publics. Avec votre propre clé d’API Web Steam, respawn lit la vôtre même s’ils sont privés. La clé est stockée chiffrée et n’est plus jamais affichée ; la prochaine synchronisation dira si Steam l’accepte.",
       "label": "Votre clé d’API Web Steam",
       "replaceLabel": "Une autre clé d’API Web Steam",
       "hint": "Steam la donne sur steamcommunity.com/dev/apikey.",
@@ -235,11 +235,11 @@
       "replace": "Remplacer la clé",
       "remove": "Retirer ma clé",
       "kept": "Votre clé est gardée. La prochaine synchronisation dira si Steam l’accepte.",
-      "removed": "Votre clé est retirée : ce compte est de nouveau lu avec la clé de l’instance."
+      "removed": "Votre clé est retirée : ce compte est de nouveau lu avec la clé de l’instance."
     },
     "unlink": {
       "ask": "Délier ce compte",
-      "warning": "Délier ce compte oublie tout ce qui en a été lu : ses jeux, leur temps de jeu et leur historique. C’est définitif ; le lier à nouveau repart de zéro.",
+      "warning": "Délier ce compte oublie tout ce qui en a été lu : ses jeux, leur temps de jeu et leur historique. C’est définitif ; le lier à nouveau repart de zéro.",
       "confirm": "Délier et oublier",
       "cancel": "Le garder lié",
       "done": "Le compte est délié, et ce qui en avait été lu est oublié."
@@ -254,7 +254,7 @@
     "close": "Fermer",
     "clear": "Effacer ce qui est tapé",
     "suggestions": "Jeux proposés",
-    "none": "Aucun jeu ne correspond à « {{ title }} ».",
+    "none": "Aucun jeu ne correspond à « {{ title }} ».",
     "unreadable": "Vos jeux n’ont pas pu être lus. Entrée cherche quand même dans la bibliothèque.",
     "seeOne": "Voir {{ count }} jeu dans la bibliothèque",
     "seeMany": "Voir les {{ count }} jeux dans la bibliothèque",
@@ -276,8 +276,8 @@
   "sync": {
     "tooSoon": "Une synchronisation vient d’être demandée. Réessayez dans une minute.",
     "errors": {
-      "not_configured": "Cette instance n’a pas de clé d’API Steam : elle est à ajouter par son administrateur.",
-      "refused": "Steam a refusé la clé d’API de l’instance : elle est à vérifier par son administrateur.",
+      "not_configured": "Cette instance n’a pas de clé d’API Steam : elle est à ajouter par son administrateur.",
+      "refused": "Steam a refusé la clé d’API de l’instance : elle est à vérifier par son administrateur.",
       "refused_own_key": "Steam a refusé votre clé d’API.",
       "unavailable": "Steam ne répond pas.",
       "unreadable": "La réponse de Steam n’a pas pu être lue.",
@@ -290,14 +290,14 @@
     "noAccount": {
       "label": "Nouvelle partie",
       "title": "Aucun compte de jeu lié",
-      "text": "Liez votre compte Steam pour retrouver vos jeux et votre temps de jeu. La connexion se fait chez Steam : respawn ne voit jamais votre mot de passe et ne modifie rien.",
+      "text": "Liez votre compte Steam pour retrouver vos jeux et votre temps de jeu. La connexion se fait chez Steam : respawn ne voit jamais votre mot de passe et ne modifie rien.",
       "link": "Lier mon compte Steam",
-      "note": "Lecture seule : respawn lit la liste de vos jeux et vos temps de jeu, rien d’autre."
+      "note": "Lecture seule : respawn lit la liste de vos jeux et vos temps de jeu, rien d’autre."
     },
     "firstSync": {
       "label": "Chargement de la partie",
       "title": "Première synchronisation",
-      "text": "respawn lit votre bibliothèque Steam et vos temps de jeu. La première lecture démarre dans les minutes qui suivent le lien : cette page se met à jour toute seule.",
+      "text": "respawn lit votre bibliothèque Steam et vos temps de jeu. La première lecture démarre dans les minutes qui suivent le lien : cette page se met à jour toute seule.",
       "late": "La première lecture de votre bibliothèque Steam n’a pas abouti. Vous pouvez la demander maintenant.",
       "now": "Synchroniser maintenant"
     },
@@ -310,7 +310,7 @@
     "nothingVisible": {
       "label": "Bibliothèque vide",
       "title": "Steam ne nous montre aucun jeu",
-      "text": "La synchronisation a abouti, mais Steam n’a renvoyé aucun jeu. Le plus souvent, le détail des jeux de votre profil est privé :",
+      "text": "La synchronisation a abouti, mais Steam n’a renvoyé aucun jeu. Le plus souvent, le détail des jeux de votre profil est privé :",
       "steps": {
         "profile": "Dans Steam, ouvrez votre profil, puis « Modifier le profil ».",
         "privacy": "Dans « Confidentialité », passez « Détails des jeux » sur Public.",
@@ -323,10 +323,10 @@
       "now": "Synchroniser maintenant",
       "dismiss": "Masquer",
       "running": "Synchronisation avec Steam en cours. Vous pouvez continuer à parcourir.",
-      "last": "Dernière synchronisation réussie : {{ date }}",
+      "last": "Dernière synchronisation réussie : {{ date }}",
       "kept": "Vos jeux restent affichés tels qu’à la dernière synchronisation réussie.",
-      "nothingVisible": "Steam ne montre plus aucun jeu : le détail des jeux de votre profil est peut-être devenu privé. Vos jeux restent affichés tels qu’à la dernière synchronisation réussie.",
-      "stale": "La dernière synchronisation réussie date du {{ date }} : les lectures quotidiennes n’ont pas eu lieu depuis."
+      "nothingVisible": "Steam ne montre plus aucun jeu : le détail des jeux de votre profil est peut-être devenu privé. Vos jeux restent affichés tels qu’à la dernière synchronisation réussie.",
+      "stale": "La dernière synchronisation réussie date du {{ date }} : les lectures quotidiennes n’ont pas eu lieu depuis."
     },
     "figures": {
       "label": "En chiffres",
@@ -358,7 +358,7 @@
     },
     "timeMap": {
       "title": "La carte du temps",
-      "caption": "Les {{ count }} jeux les plus joués : une case à la mesure du temps de jeu, d’autant plus chaude que la dernière session est récente."
+      "caption": "Les {{ count }} jeux les plus joués : une case à la mesure du temps de jeu, d’autant plus chaude que la dernière session est récente."
     },
     "picks": {
       "title": "Jamais lancés, au hasard",
@@ -366,9 +366,9 @@
     },
     "years": {
       "title": "Temps de jeu par année",
-      "reviewed": "{{ years }} : d’après la rétrospective Steam, mois par mois.",
-      "since": "{{ years }} : compté jour par jour, à chaque synchronisation.",
-      "pending": "{{ years }} : compté en partie seulement, montré une fois l’année entière connue."
+      "reviewed": "{{ years }} : d’après la rétrospective Steam, mois par mois.",
+      "since": "{{ years }} : compté jour par jour, à chaque synchronisation.",
+      "pending": "{{ years }} : compté en partie seulement, montré une fois l’année entière connue."
     },
     "activity": {
       "title": "Activité",
@@ -379,7 +379,7 @@
       "note": "Un jour montre ce qui y a été joué quand Steam dit quand, et sinon ce que sa lecture a trouvé depuis la précédente.",
       "empty": {
         "title": "Le suivi a commencé le {{ date }}",
-        "text": "Steam ne donne pas le détail des sessions passées. respawn relève vos temps de jeu une fois par jour : ce que vous jouez s’affichera ici après la prochaine lecture."
+        "text": "Steam ne donne pas le détail des sessions passées. respawn relève vos temps de jeu une fois par jour : ce que vous jouez s’affichera ici après la prochaine lecture."
       }
     },
     "backlog": {
@@ -412,7 +412,7 @@
       "text": "Aucun jeu ici pour l’instant. L’accueil dit où en est votre bibliothèque.",
       "home": "Aller à l’accueil"
     },
-    "searched": "Recherche : « {{ title }} »",
+    "searched": "Recherche : « {{ title }} »",
     "clearSearch": "Effacer la recherche",
     "filter": {
       "label": "Filtrer",
@@ -463,9 +463,9 @@
       "emptyGenres": "Aucun genre parmi ces jeux.",
       "emptyThemes": "Aucun thème parmi ces jeux.",
       "emptyTags": "Aucun tag parmi ces jeux.",
-      "ruleTags": "Plusieurs : les jeux qui les ont tous",
-      "ruleLengths": "Plusieurs : l’une ou l’autre",
-      "ruleStatuses": "Plusieurs : l’un ou l’autre",
+      "ruleTags": "Plusieurs : les jeux qui les ont tous",
+      "ruleLengths": "Plusieurs : l’une ou l’autre",
+      "ruleStatuses": "Plusieurs : l’un ou l’autre",
       "clear": "Effacer",
       "seeNone": "Aucun jeu",
       "seeOne": "Voir {{ count }} jeu",
@@ -552,8 +552,8 @@
     "standing": {
       "title": "Statut",
       "none": "Ajouter un statut",
-      "change": "Statut : {{ status }}. Changer",
-      "changeBoth": "Statut : {{ status }}, sans fin. Changer",
+      "change": "Statut : {{ status }}. Changer",
+      "changeBoth": "Statut : {{ status }}, sans fin. Changer",
       "changeEndless": "Pas de statut, sans fin. Changer",
       "values": {
         "to_play": "À jouer",
@@ -564,7 +564,7 @@
       },
       "fromPlay": "D’après vos sessions",
       "endless": "Sans fin",
-      "endlessHint": "Pas de fin à atteindre : bac à sable, jeu en ligne…",
+      "endlessHint": "Pas de fin à atteindre : bac à sable, jeu en ligne…",
       "giveBack": "Rendre le statut à vos sessions",
       "failed": "Le statut n’a pas pu être changé. Réessayez."
     },
@@ -600,8 +600,8 @@
       "title": "Votre temps, mois par mois",
       "less": "moins",
       "more": "plus",
-      "year": "{{ year }} : {{ time }}",
-      "cell": "{{ month }} : {{ time }}",
+      "year": "{{ year }} : {{ time }}",
+      "cell": "{{ month }} : {{ time }}",
       "years": "{{ from }} – {{ to }}",
       "gap": {
         "noSession": "aucune session",
@@ -611,7 +611,7 @@
       "unplacedLabel": "Hors calendrier",
       "unplaced": "{{ time }} sans le détail par mois",
       "hint": "Touchez un mois pour voir ses heures et ce que vous jouiez d’autre. La teinte se règle sur votre meilleur mois.",
-      "uncounted": "Une case vide est un mois que rien n’a compté : ni rétrospective Steam, ni synchronisation."
+      "uncounted": "Une case vide est un mois que rien n’a compté : ni rétrospective Steam, ni synchronisation."
     },
     "month": {
       "only": "Le seul jeu joué ce mois-là",
@@ -635,7 +635,7 @@
       },
       "back": {
         "title": "Steam liste de nouveau ce jeu depuis le {{ date }}.",
-        "text": "Vous l’aviez retiré de votre bibliothèque : il en reste dehors tant que vous ne l’y remettez pas.",
+        "text": "Vous l’aviez retiré de votre bibliothèque : il en reste dehors tant que vous ne l’y remettez pas.",
         "putBack": "Remettre dans ma bibliothèque",
         "dismiss": "Le laisser retiré"
       }
@@ -662,7 +662,7 @@
     "about": {
       "title": "À propos",
       "tags": "Tous ses genres et thèmes",
-      "source": "Données du jeu : IGDB",
+      "source": "Données du jeu : IGDB",
       "released": "Sorti en {{ month }}"
     },
     "similar": {
@@ -673,12 +673,12 @@
     "favourite": {
       "label": "Coup de cœur",
       "failed": "Le coup de cœur n’a pas pu être changé. Réessayez.",
-      "of": "Coup de cœur : {{ name }}"
+      "of": "Coup de cœur : {{ name }}"
     }
   },
   "deck": {
     "title": "Peut-être finis",
-    "intro": "Rien ne passe en « Fini » sans vous. Glissez la carte à droite si vous l’avez fini, à gauche sinon, vers le haut s’il n’a pas de fin.",
+    "intro": "Rien ne passe en « Fini » sans vous. Glissez la carte à droite si vous l’avez fini, à gauche sinon, vers le haut s’il n’a pas de fin.",
     "position": "{{ position }} sur {{ total }}",
     "played": "{{ time }} de jeu",
     "normally": "normalement {{ time }}",
@@ -694,11 +694,11 @@
       "finished": "Fini"
     },
     "said": {
-      "finished": "{{ name }} : fini.",
-      "not_finished": "{{ name }} : pas fini. Il reviendra si vous y jouez encore une bonne part de son temps.",
-      "endless": "{{ name }} : sans fin. Il ne reviendra pas ici."
+      "finished": "{{ name }} : fini.",
+      "not_finished": "{{ name }} : pas fini. Il reviendra si vous y jouez encore une bonne part de son temps.",
+      "endless": "{{ name }} : sans fin. Il ne reviendra pas ici."
     },
-    "keys": "Au clavier : ← pas fini · ↑ sans fin depuis les boutons · → fini · {{ undo }} annule.",
+    "keys": "Au clavier : ← pas fini · ↑ sans fin depuis les boutons · → fini · {{ undo }} annule.",
     "undo": "Annuler",
     "refused": "Votre réponse n’a pas été enregistrée. Réessayez.",
     "undoRefused": "Votre réponse n’a pas pu être annulée. Réessayez.",
@@ -754,16 +754,16 @@
       "do": "Annuler",
       "line": "Mis de côté",
       "until": "Mis de côté jusqu’au {{ date }}",
-      "named": "Annuler : reprendre {{ name }}"
+      "named": "Annuler : reprendre {{ name }}"
     },
     "refused": "Votre choix n’a pas été enregistré. Réessayez.",
     "unread": "Le jeu est repris, mais les propositions n’ont pas pu être relues. Réessayez.",
-    "below": "Le jeu est repris parmi les propositions, plus bas : tous les records le montrent.",
+    "below": "Le jeu est repris parmi les propositions, plus bas : tous les records le montrent.",
     "previous": "Proposition précédente",
     "next": "Proposition suivante",
     "others": "Les autres propositions",
     "resume": "Reprendre",
-    "score": "Score :",
+    "score": "Score :",
     "more": "Voir plus",
     "time": {
       "label": "Le temps que vous avez",
@@ -774,7 +774,7 @@
     },
     "empty": {
       "firstTitle": "Insérez une pièce",
-      "first": "Jouez quelques heures, à plusieurs jeux : respawn apprend vos goûts de ce que vous jouez, puis propose ici d'autres jeux de votre bibliothèque qui s'en approchent. Si vous avez déjà joué, les tags de vos jeux ne sont peut-être pas encore lus.",
+      "first": "Jouez quelques heures, à plusieurs jeux : respawn apprend vos goûts de ce que vous jouez, puis propose ici d'autres jeux de votre bibliothèque qui s'en approchent. Si vous avez déjà joué, les tags de vos jeux ne sont peut-être pas encore lus.",
       "asideTitle": "Plus rien à proposer",
       "aside": "Vous avez tout mis de côté pour l’instant. Ces jeux pourront être proposés à nouveau dans 30 jours, ou dès maintenant depuis la page des records.",
       "asideHere": "Vous avez tout mis de côté pour l’instant. Ces jeux pourront être proposés à nouveau dans 30 jours, ou dès maintenant ci-dessous.",

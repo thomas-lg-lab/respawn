@@ -270,7 +270,7 @@ describe('routes', () => {
     const { harness, server, screen } = await visit('/?provider_sign_in=linked', signedIn);
 
     expect(screen.querySelector('[role="status"]')?.textContent.trim()).toBe(
-      'Le fournisseur est lié : vous pouvez aussi vous connecter avec lui.',
+      'Le fournisseur est lié\u00a0: vous pouvez aussi vous connecter avec lui.',
     );
 
     screen.querySelector<HTMLButtonElement>('button[aria-label="Compte et réglages"]')!.click();

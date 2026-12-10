@@ -1124,7 +1124,7 @@ describe('Home', () => {
       server.http.expectNone(`/api/v1${LIBRARY_FIRST_PAGE}`);
       // The title is said above the list, and stays on the address; the field is free again.
       expect(screen.querySelector('[data-searched]')?.textContent.trim()).toBe(
-        'Recherche : « portal »',
+        'Recherche\u00a0: «\u00a0portal\u00a0»',
       );
       expect(search.value).toBe('');
       expect(TestBed.inject(Location).path()).toBe('/library?q=portal');
