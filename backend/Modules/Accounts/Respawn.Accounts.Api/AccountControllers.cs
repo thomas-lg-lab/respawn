@@ -160,8 +160,9 @@ public sealed class AuthController(
     [EndpointSummary("Create a local account and sign in")]
     [EndpointDescription(
         "Where registration is open, or with the token of an invitation (invitation), which lets one account in "
-        + "while it is closed and is used by it. 403 registration_closed; 409 account_exists; with an invitation, "
-        + "404 invitation_unknown, 409 invitation_used, 410 invitation_expired, and nothing is created.")]
+        + "while it is closed and is used by it. 403 registration_closed; 409 account_exists; with an invitation "
+        + "while registration is closed, 404 invitation_unknown, 409 invitation_used, 410 invitation_expired, and "
+        + "nothing is created. Where registration is open, such an invitation changes nothing.")]
     [ProducesResponseType<UserResponse>(StatusCodes.Status201Created)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status404NotFound)]
@@ -222,7 +223,8 @@ public sealed class ProviderSignInController(AccountOptions options, ILogger<Pro
         + "creates accounts, or an invitation held by POST /api/v1/invitations/hold lets it in), and the browser lands on return_to. It never links: a "
         + "session the browser already has is closed and replaced. Anything else lands on return_to with "
         + "provider_sign_in set to registration_closed, invitation_unknown, invitation_used, invitation_expired "
-        + "(the invitation lets nobody in; nothing is created), link_provider_first (the provider's verified e-mail is an account's: sign in to "
+        + "(the invitation lets nobody in; nothing is created. Where registration is open or the provider creates "
+        + "accounts, such an invitation changes nothing), link_provider_first (the provider's verified e-mail is an account's: sign in to "
         + "it, then link the provider), denied (the provider turned the visitor away), failed (nothing was "
         + "proven, or the sign-in was not started: the navigation did not come from the app's own pages, the "
         + "provider is not configured, or there were too many attempts) or unavailable (the provider could not "
@@ -276,9 +278,6 @@ public sealed class ProviderSignInController(AccountOptions options, ILogger<Pro
     {
         Response.Headers.CacheControl = "no-store";
 
-        // An invitation held for this sign-in is read once, whatever comes of the start.
-        var invitation = InvitationCookie.Take(HttpContext);
-
         // Another site's page must not send a visitor to a provider in the app's name. The browser says
         // where a navigation comes from; one typed or bookmarked says "none". One that went through another
         // site on its way (a reverse proxy's own sign-in) is not sent on either: back in the app, the
@@ -294,8 +293,11 @@ public sealed class ProviderSignInController(AccountOptions options, ILogger<Pro
             return Back(returnTo, Navigation.Failed);
         }
 
+        // An invitation held for a sign-in, read only by a sign-in that goes on to its provider, and
+        // forgotten only once it is on its way there: a start that goes nowhere leaves it for the next.
+        var invitation = link ? null : InvitationCookie.Read(HttpContext);
         var properties = new AuthenticationProperties { RedirectUri = Navigation.ReturnPath(returnTo) };
-        if (!link && invitation is not null)
+        if (invitation is not null)
         {
             // Carried in the protected state to the provider and back, like the link's owner: checked and
             // used only once the provider has proven someone with no account yet.
@@ -332,6 +334,10 @@ public sealed class ProviderSignInController(AccountOptions options, ILogger<Pro
         {
             // The provider's discovery document is read here, the first time and once a day after.
             await HttpContext.ChallengeAsync(ProviderSignIn.Scheme(configured.Name), properties);
+            if (invitation is not null)
+            {
+                InvitationCookie.Forget(HttpContext);
+            }
         }
         catch (Exception ex) when (!HttpContext.RequestAborted.IsCancellationRequested)
         {
