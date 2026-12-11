@@ -132,6 +132,55 @@ docker run --rm -v "$PWD/frontend:/web" -w /web "node:$(cat frontend/.nvmrc)-sli
 
 [frontend/README.md](frontend/README.md) describes the design tokens, the fonts and the translations.
 
+## The end-to-end suite
+
+`e2e/` drives a browser through the app as a person would: Playwright against the image, on an instance
+that starts empty. Its projects run in order, each after the one before (`e2e/playwright.config.ts`):
+
+- `setup`: the first account, made at `/sign-in`, the administrator, whose session the others start from;
+- `invitations`: an invitation made (its QR code read, its link copied) and opened, the guest's account and
+  tabs, sharing, a used or taken back link, the home's question once someone joined;
+- `accounts`: signing in and out, registration opened and closed, the other sessions closed, the keyboard
+  alone, the time zone, the theme and the language kept;
+- `phone`: on a phone's screen, each screen fits its width, the navigation, an invitation made;
+- `providers`: signing in through a provider: refused with registration closed, let in by an invitation,
+  signing in again, a provider linked to an existing account and then signed in with.
+
+Their tests go on from one another and need the instance empty at the start, so they are never retried.
+The steps they share are helpers in `e2e/support/`, one file per subject (browsers, accounts, invitations,
+the provider, the QR code), imported from `../support`. Playwright runs their TypeScript without checking
+its types: `npm run typecheck` does, with the front's strictness (`e2e/tsconfig.json`), before the tests.
+
+`e2e/compose.yml` starts the image as the CI's image test runs it (its own user, a read-only root filesystem,
+no secret), a PostgreSQL kept in memory, a test OpenID Connect provider, and the tests in Playwright's image,
+which reach the app on `localhost:8080`. The provider ([mock-oauth2-server](https://github.com/navikt/mock-oauth2-server),
+"Mock provider" on the sign-in page) signs in whoever is typed on its page. An issuer must be an `https`
+address, so `e2e/certs.sh` makes a certificate authority for the run, signs the provider's certificate for
+`https://oidc:8443` with it and throws its key away; the app trusts it through `SSL_CERT_FILE`, and the
+browser of the `providers` project accepts it. It is a compose project of its own (`respawn-e2e`) and publishes no port, so it runs beside
+the development one. Docker is all it needs:
+
+```bash
+docker compose -f e2e/compose.yml down -v
+docker compose -f e2e/compose.yml run --build --rm tests
+```
+
+`--build` builds the image from this checkout; without it, the last one tagged `respawn:e2e` is tested.
+`run` starts what the tests need and gives their exit code (`up --exit-code-from` would stop everything as
+soon as the certificate's container ends).
+`down -v` first: `run` leaves the app and its database up, and the suite needs an empty instance (it says so
+when it is not). Arguments after `tests` replace its command: `run --rm tests sh run-tests.sh --project
+invitations` gives them to Playwright (a project runs with the ones it depends on). What the run writes in
+`e2e/` is given back to the owner of the checkout, so a Linux host deletes it without root. The report of a failed run is in `e2e/playwright-report/` and
+its traces in `e2e/test-results/` (`npx playwright show-trace`, or [trace.playwright.dev](https://trace.playwright.dev)).
+The accounts it makes use `example.org` addresses and passwords drawn at each run, kept nowhere.
+
+The CI runs it in a job of its own, against an image built from the same Dockerfile, and publishes no image
+that failed it. Its files are formatted with the front's Prettier
+(`npx prettier --write --ignore-path ../e2e/.prettierignore ../e2e` from `frontend/`, which would otherwise
+read its own ignore files and reformat the reports). `@playwright/test` in `e2e/package.json` and Playwright's image in `e2e/compose.yml` are the same
+version: the image carries the browsers that version drives, and Renovate moves both in one PR.
+
 ## Layout
 
 The app is split by responsibility, not by layer. Each module under `backend/Modules/` is hexagonal: a core,

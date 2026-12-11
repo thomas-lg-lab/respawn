@@ -20,3 +20,5 @@ backend/Respawn.Host/wwwroot
 **/.idea
 **/.vscode
 docs
+# The end-to-end suite runs against the image; it is never part of it.
+e2e
