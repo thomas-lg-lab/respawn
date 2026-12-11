@@ -13,7 +13,7 @@ RUN npm run build
 # --- Stage 2: what the restore reads ---
 # The project files, the lock files and the shared build settings, nothing else: copied from here, the restore
 # below runs again only when one of them changes, not at every change to the sources.
-FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:11.0@sha256:df45bb838cf806ad4436aac1bf2246187824dd6b87c7c6d08b35238a33a57112 AS restore-inputs
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:11.0@sha256:6a14ece77c00a311b43289dd63ba7ae5aec70242374648fb9c32e629a1434f7d AS restore-inputs
 COPY backend/ /src/backend/
 RUN find /src/backend -type f ! -name '*.csproj' ! -name 'packages.lock.json' ! -name 'Directory.Build.*' -delete
 
@@ -21,7 +21,7 @@ RUN find /src/backend -type f ! -name '*.csproj' ! -name 'packages.lock.json' ! 
 # Pinned to the BUILD platform, not the target: the publish is portable (no runtime identifier), so
 # its output is architecture-neutral IL plus a runtimes/ folder carrying every native asset. The
 # runtime stage below is what makes the image amd64 or arm64.
-FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:11.0@sha256:df45bb838cf806ad4436aac1bf2246187824dd6b87c7c6d08b35238a33a57112 AS build
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:11.0@sha256:6a14ece77c00a311b43289dd63ba7ae5aec70242374648fb9c32e629a1434f7d AS build
 WORKDIR /src
 
 # Everything under backend/ but the tests (.dockerignore). --locked-mode: the image is built from the
@@ -35,7 +35,7 @@ COPY backend/ ./backend/
 RUN dotnet publish backend/Respawn.Host/Respawn.Host.csproj --configuration Release --output /publish --no-restore -p:UseAppHost=false
 
 # --- Stage 4: runtime ---
-FROM mcr.microsoft.com/dotnet/aspnet:11.0@sha256:529e320c926237e4e65460db697c580d8f83c0c573bb340e6846a7e8d46cb8bf
+FROM mcr.microsoft.com/dotnet/aspnet:11.0@sha256:ec42ae2b180bd5ac1bb71d9aa746edacde13428a75ebc4d859917742a63edc30
 
 LABEL org.opencontainers.image.title="respawn"
 LABEL org.opencontainers.image.description="Self-hosted game library: stats, backlog and next-game suggestions"
