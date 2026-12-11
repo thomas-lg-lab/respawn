@@ -1,6 +1,6 @@
 import { Component, ElementRef, Injector, afterNextRender, computed, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
+import { type ActivatedRouteSnapshot, NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { focusScreen } from './layout/screen-focus';
@@ -41,7 +41,8 @@ export class App {
         takeUntilDestroyed(),
       )
       .subscribe((event) => {
-        const screen = pathOf(event.urlAfterRedirects);
+        const screen =
+          screenOf(this.router.routerState.snapshot.root) ?? pathOf(event.urlAfterRedirects);
         const moved = shown !== null && screen !== shown;
         shown = screen;
         if (moved)
@@ -52,6 +53,21 @@ export class App {
   private focusScreen(): void {
     focusScreen(this.host.querySelector<HTMLElement>('main'));
   }
+}
+
+/**
+ * The screen shown: the address of the deepest route that brings a component. Its tabs, child
+ * routes that bring none (the account's), are the same screen, and keep the focus on the tab.
+ */
+function screenOf(root: ActivatedRouteSnapshot): string | null {
+  let screen: string | null = null;
+  for (let route: ActivatedRouteSnapshot | null = root; route; route = route.firstChild) {
+    if (route.component) {
+      screen =
+        '/' + route.pathFromRoot.flatMap((step) => step.url.map((part) => part.path)).join('/');
+    }
+  }
+  return screen;
 }
 
 /** The screen an address shows: its path, without what it asks of that screen. */
