@@ -218,7 +218,7 @@ describe('Account', () => {
   });
 
   it('an invitation just made and used meanwhile leaves with its link when taken back', async () => {
-    const { screen, server, harness } = await open([linkedAccount()]);
+    const { screen, server, harness } = await open([linkedAccount()], '/account/instance');
     click(screen, '[data-invitation-make]');
     (await server.request(INVITATIONS)).flush(
       {
