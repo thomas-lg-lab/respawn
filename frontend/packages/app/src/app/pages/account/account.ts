@@ -1,10 +1,21 @@
 import { Location } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
+import {
+  Component,
+  DOCUMENT,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { LucideLink } from '@lucide/angular';
 import {
   AccountQueries,
+  ApiFailure,
+  InvitationQueries,
   LibraryQueries,
   type LinkedAccount as LinkedStoreAccount,
   LinkedAccountQueries,
@@ -14,6 +25,7 @@ import {
   Waiting,
   answeredAt,
   awaitsSync,
+  invitationLink,
   steamLinkAddress,
   steamLinkOutcome,
 } from '@respawn/data';
@@ -27,6 +39,7 @@ import { saidOnce } from '@app/session/said-once';
 import { previewGame } from '@app/sharing/share-preview';
 import { type AccountNotice, LinkedAccount } from './components/linked-account';
 import { OtherSessions } from './components/other-sessions';
+import { Invitations, type MadeInvitation } from './components/invitations';
 import { Registration } from './components/registration';
 import { Sharing } from './components/sharing';
 import { TimeZonePicker } from './components/time-zone';
@@ -56,6 +69,7 @@ type Asked = 'sync' | 'key' | 'unlink';
     Placeholder,
     QueryFailure,
     Skeleton,
+    Invitations,
     LinkedAccount,
     OtherSessions,
     Registration,
@@ -89,6 +103,29 @@ export class Account {
   /** The time zone the account's days are counted in, and a pick of another. */
   protected readonly timeZone = injectQuery(() => this.timeZones.zone());
   protected readonly settingTimeZone = injectMutation(() => this.timeZones.setZone());
+
+  private readonly invitations = inject(InvitationQueries);
+  private readonly origin = inject(DOCUMENT).location.origin;
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly injector = inject(Injector);
+  /** The invitations still to be used, for the administrator alone. */
+  protected readonly pendingInvitations = injectQuery(() => ({
+    ...this.invitations.pending(),
+    enabled: this.me.data()?.is_admin === true,
+  }));
+  private readonly makingInvitation = injectMutation(() => this.invitations.create());
+  private readonly revokingInvitation = injectMutation(() => this.invitations.revoke());
+  /** The invitations being taken back: two may be at once. */
+  protected readonly revokingInvitations = signal<ReadonlySet<string>>(new Set());
+  protected readonly invitationMaking = computed(() => this.makingInvitation.isPending());
+  /** The one just made, with its link: its token is in the mutation's answer alone. */
+  protected readonly madeInvitation = computed<MadeInvitation | null>(() => {
+    const made = this.makingInvitation.data();
+    return made
+      ? { id: made.id, link: invitationLink(this.origin, made.token), expiresAt: made.expires_at }
+      : null;
+  });
+  protected readonly invitationFailure = signal<string | null>(null);
 
   private readonly sharing = inject(SharingQueries);
   private readonly library = inject(LibraryQueries);
@@ -136,6 +173,54 @@ export class Account {
   constructor() {
     saidOnce(inject(Location), inject(Router), STEAM_LINK_OUTCOME);
     if (this.cameBack === 'linked') void this.readNewAccount();
+  }
+
+  /** Makes an invitation; the focus goes to its link, which took the place of nothing. */
+  protected makeInvitation(): void {
+    this.invitationFailure.set(null);
+    this.makingInvitation.mutate(undefined, {
+      onSuccess: () =>
+        afterNextRender(
+          () => this.host.querySelector<HTMLElement>('[data-invitation-link]')?.focus(),
+          { injector: this.injector },
+        ),
+      onError: (failure) => this.invitationFailure.set(failureKey(failure)),
+    });
+  }
+
+  /**
+   * Takes an invitation back, the one just made too; its button leaves with it, and hands the
+   * focus to "make". Each take-back is followed by its own promise: two may be at once, and a
+   * mutation calls the callbacks given to `mutate` for the last one only.
+   */
+  protected async revokeInvitation(id: string): Promise<void> {
+    this.invitationFailure.set(null);
+    this.revokingInvitations.update((ids) => new Set(ids).add(id));
+    try {
+      await this.revokingInvitation.mutateAsync(id);
+      // Its link and its code let nobody in any more: they leave too.
+      if (this.makingInvitation.data()?.id === id) this.makingInvitation.reset();
+      afterNextRender(
+        () => this.host.querySelector<HTMLElement>('[data-invitation-make]')?.focus(),
+        { injector: this.injector },
+      );
+    } catch (failure) {
+      // Gone already (used meanwhile): its link and its code let nobody in either.
+      if (
+        failure instanceof ApiFailure &&
+        failure.code === 'invitation_unknown' &&
+        this.makingInvitation.data()?.id === id
+      ) {
+        this.makingInvitation.reset();
+      }
+      this.invitationFailure.set(failureKey(failure));
+    } finally {
+      this.revokingInvitations.update((ids) => {
+        const left = new Set(ids);
+        left.delete(id);
+        return left;
+      });
+    }
   }
 
   /** What is said on the card of this account, if anything. */

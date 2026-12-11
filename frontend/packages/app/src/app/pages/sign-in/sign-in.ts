@@ -17,8 +17,11 @@ import { LANGUAGES, type Language, LanguageSetting } from '@app/i18n/language';
 import { ScreenTitle } from '@app/layout/screen-title';
 import { RETURN_TO, returnAddress, signInFrom } from '@app/session/return-address';
 import { saidOnce } from '@app/session/said-once';
-import { AccountForm } from './components/account-form';
-import { type ProviderChoice, ProviderChoices } from './components/provider-choices';
+import { AccountForm } from '@app/components/account-form/account-form';
+import {
+  type ProviderChoice,
+  ProviderChoices,
+} from '@app/components/provider-choices/provider-choices';
 import { SignInArt } from './components/sign-in-art';
 import { SignInForm } from './components/sign-in-form';
 

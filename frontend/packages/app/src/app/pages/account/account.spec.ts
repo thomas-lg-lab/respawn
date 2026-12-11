@@ -1,6 +1,7 @@
 import { Location } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 import {
+  type Invitation,
   type LibraryGame,
   type LinkedAccount,
   type Shares,
@@ -29,6 +30,7 @@ const LINKED = `/linked-accounts/${TEST_LINKED_ACCOUNT.id}`;
 const KEY = `${LINKED}/key`;
 const SYNC = `${LINKED}/sync`;
 const LAST_PLAYED = '/library?sort=last_played&offset=0&limit=12';
+const INVITATIONS = '/instance/invitations';
 const NONE_PLAYED = { total: 0, offset: 0, limit: 12, games: [] };
 
 describe('Account', () => {
@@ -38,6 +40,7 @@ describe('Account', () => {
     path = '/account',
     offered: SignInOptions = SIGN_IN_OPTIONS,
     played: LibraryGame[] = [],
+    pending: Invitation[] = [],
   ) {
     const { harness, server, arrived } = await start(path);
     await server.answer('/me', ACCOUNT);
@@ -46,6 +49,7 @@ describe('Account', () => {
     await server.shares();
     // ACCOUNT is the administrator: its screen also asks what the instance offers.
     await server.answer('/config', offered);
+    await server.answer(INVITATIONS, pending);
     // And the games played last, for one of them drawn beside the shares.
     await server.answer(LAST_PLAYED, { ...NONE_PLAYED, total: played.length, games: played });
     await harness.fixture.whenStable();
@@ -137,6 +141,135 @@ describe('Account', () => {
     expect(switchOf('library').getAttribute('aria-checked')).toBe('true');
   });
 
+  it('makes an invitation, shows its link and its code once, and takes one back', async () => {
+    const { screen, server, harness } = await open([linkedAccount()]);
+    expect(text(screen, '[data-invitations] h3')).toBe('Invitations');
+    expect(screen.querySelector('[data-invitation-made]')).toBeNull();
+
+    click(screen, '[data-invitation-make]');
+    const made = await server.request(INVITATIONS);
+    expect(made.request.method).toBe('POST');
+    made.flush(
+      {
+        id: 'inv-1',
+        token: 'the-token',
+        created_at: '2026-12-09T10:00:00Z',
+        expires_at: '2026-12-16T10:00:00Z',
+      },
+      { status: 201, statusText: '' },
+    );
+    // The list is asked again: the new one is in it, with an older one.
+    await server.answer(INVITATIONS, [
+      { id: 'inv-0', created_at: '2026-12-08T10:00:00Z', expires_at: '2026-12-15T10:00:00Z' },
+      { id: 'inv-1', created_at: '2026-12-09T10:00:00Z', expires_at: '2026-12-16T10:00:00Z' },
+    ]);
+    await harness.fixture.whenStable();
+
+    const link = screen.querySelector<HTMLElement>('[data-invitation-link]')!;
+    expect(link.textContent.trim()).toBe(`${location.origin}/invitation#the-token`);
+    expect(screen.querySelector('[data-invitation-made] svg')?.getAttribute('aria-label')).toBe(
+      'QR code du lien d’invitation',
+    );
+    await vi.waitFor(() => expect(document.activeElement).toBe(link));
+    // The one just made is shown above, not listed again.
+    expect(screen.querySelectorAll('[data-invitation]').length).toBe(1);
+
+    click(screen, '[data-invitation="inv-0"] [data-invitation-revoke]');
+    const revoked = await server.request(`${INVITATIONS}/inv-0`);
+    expect(revoked.request.method).toBe('DELETE');
+    revoked.flush(null, { status: 204, statusText: '' });
+    await server.answer(INVITATIONS, [
+      { id: 'inv-1', created_at: '2026-12-09T10:00:00Z', expires_at: '2026-12-16T10:00:00Z' },
+    ]);
+    await harness.fixture.whenStable();
+    expect(screen.querySelector('[data-invitation="inv-0"]')).toBeNull();
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(screen.querySelector('[data-invitation-make]')),
+    );
+
+    // The one just made is taken back from its own card, whose link and code leave with it.
+    click(screen, '[data-invitation-revoke-made]');
+    const revokedMade = await server.request(`${INVITATIONS}/inv-1`);
+    expect(revokedMade.request.method).toBe('DELETE');
+    revokedMade.flush(null, { status: 204, statusText: '' });
+    await server.answer(INVITATIONS, []);
+    await harness.fixture.whenStable();
+    expect(screen.querySelector('[data-invitation-made]')).toBeNull();
+    expect(screen.querySelector('[data-invitation-link]')).toBeNull();
+  });
+
+  it('an invitation just made and used meanwhile leaves with its link when taken back', async () => {
+    const { screen, server, harness } = await open([linkedAccount()]);
+    click(screen, '[data-invitation-make]');
+    (await server.request(INVITATIONS)).flush(
+      {
+        id: 'inv-1',
+        token: 'the-token',
+        created_at: '2026-12-09T10:00:00Z',
+        expires_at: '2026-12-16T10:00:00Z',
+      },
+      { status: 201, statusText: '' },
+    );
+    await server.answer(INVITATIONS, [
+      { id: 'inv-1', created_at: '2026-12-09T10:00:00Z', expires_at: '2026-12-16T10:00:00Z' },
+    ]);
+    await harness.fixture.whenStable();
+    expect(screen.querySelector('[data-invitation-link]')).not.toBeNull();
+
+    // Used by its guest in the meantime: the API knows of no pending one any more.
+    click(screen, '[data-invitation-revoke-made]');
+    await server.refuse(`${INVITATIONS}/inv-1`, 404, 'invitation_unknown');
+    await server.answer(INVITATIONS, []);
+    await harness.fixture.whenStable();
+    expect(screen.querySelector('[data-invitation-made]')).toBeNull();
+    expect(screen.querySelector('[data-invitation-link]')).toBeNull();
+  });
+
+  it('follows two take-backs at once, each to its own end', async () => {
+    const { screen, server, harness } = await open(
+      [linkedAccount()],
+      '/account',
+      SIGN_IN_OPTIONS,
+      [],
+      [
+        { id: 'inv-a', created_at: '2026-12-08T10:00:00Z', expires_at: '2026-12-15T10:00:00Z' },
+        { id: 'inv-b', created_at: '2026-12-09T10:00:00Z', expires_at: '2026-12-16T10:00:00Z' },
+      ],
+    );
+    const revoke = (id: string) =>
+      screen.querySelector<HTMLElement>(`[data-invitation="${id}"] [data-invitation-revoke]`)!;
+
+    revoke('inv-a').click();
+    const first = await server.request(`${INVITATIONS}/inv-a`);
+    revoke('inv-b').click();
+    const second = await server.request(`${INVITATIONS}/inv-b`);
+    await vi.waitFor(() => expect(revoke('inv-a').getAttribute('aria-disabled')).toBe('true'));
+    expect(revoke('inv-b').getAttribute('aria-disabled')).toBe('true');
+
+    // The first, refused, says so and may be pressed again, though a later one was asked since.
+    first.flush(
+      { error: { code: 'http_error', message: 'In English, for the log.' } },
+      { status: 500, statusText: '' },
+    );
+    await server.answer(INVITATIONS, [
+      { id: 'inv-a', created_at: '2026-12-08T10:00:00Z', expires_at: '2026-12-15T10:00:00Z' },
+      { id: 'inv-b', created_at: '2026-12-09T10:00:00Z', expires_at: '2026-12-16T10:00:00Z' },
+    ]);
+    // The second is still on its way: waited for by what it shows, the screen is not yet still.
+    await vi.waitFor(() => {
+      expect(screen.querySelector('[data-invitations-failure]')).not.toBeNull();
+      expect(revoke('inv-a').getAttribute('aria-disabled')).toBeNull();
+    });
+
+    second.flush(null, { status: 204, statusText: '' });
+    await server.answer(INVITATIONS, [
+      { id: 'inv-a', created_at: '2026-12-08T10:00:00Z', expires_at: '2026-12-15T10:00:00Z' },
+    ]);
+    await harness.fixture.whenStable();
+    expect(screen.querySelector('[data-invitation="inv-b"]')).toBeNull();
+    expect(revoke('inv-a').getAttribute('aria-disabled')).toBeNull();
+  });
+
   it('leads to the Steam link, which comes back here, when none is linked', async () => {
     const { screen } = await open([]);
 
@@ -158,13 +291,16 @@ describe('Account', () => {
     await arrived;
     await server.shares();
     await server.answer('/config', SIGN_IN_OPTIONS);
+    await server.answer(INVITATIONS, []);
     await server.answer(LAST_PLAYED, NONE_PLAYED);
     const screen = harness.fixture.nativeElement as HTMLElement;
 
     const asked = await server.request(SYNC);
     expect(text(screen, '[data-steam-link="linked"]')).toBe('Votre compte Steam est lié.');
     expect(TestBed.inject(Location).path()).toBe('/account');
-    expect(text(screen, '[data-sync]')).toContain('Synchronisation en cours…');
+    await vi.waitFor(() =>
+      expect(text(screen, '[data-sync]')).toContain('Synchronisation en cours…'),
+    );
 
     asked.flush(TEST_SYNC_RUN);
     await server.home([linkedAccount()]);
@@ -626,6 +762,7 @@ describe('Account', () => {
       group: { ...NOTHING_SHARED.group, members: ['Sam', 'Léa', 'Max'] },
     });
     await server.answer('/config', SIGN_IN_OPTIONS);
+    await server.answer(INVITATIONS, []);
     await server.answer(LAST_PLAYED, NONE_PLAYED);
     await harness.fixture.whenStable();
 
@@ -654,6 +791,7 @@ describe('Account', () => {
     await arrived;
     await server.shares();
     await server.answer('/config', SIGN_IN_OPTIONS);
+    await server.answer(INVITATIONS, []);
     await server.answer(LAST_PLAYED, NONE_PLAYED);
     await harness.fixture.whenStable();
     const screen = harness.fixture.nativeElement as HTMLElement;

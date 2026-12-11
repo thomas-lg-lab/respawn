@@ -31,6 +31,13 @@ describe('returnAddress', () => {
     },
   );
 
+  it.each(['/invitation#a-token', '/invitation', '/invitation?provider_sign_in=denied#a-token'])(
+    'does not come back to an invitation, nor carry its token (%s)',
+    (asked) => {
+      expect(returnAddress(asked)).toBe('/');
+    },
+  );
+
   it('keeps an address that only starts like the sign-in', () => {
     expect(returnAddress('/sign-in-help')).toBe('/sign-in-help');
   });

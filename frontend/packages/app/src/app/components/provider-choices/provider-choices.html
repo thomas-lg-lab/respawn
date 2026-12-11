@@ -12,6 +12,9 @@
       class="font-semibold"
       [href]="provider.address"
       [attr.data-provider]="provider.name"
+      [attr.aria-disabled]="waiting() || null"
+      (click)="choose($event, provider)"
+      (auxclick)="chooseAux($event, provider)"
     >
       {{ t('signIn.withProvider', { provider: provider.label }) }}
     </a>

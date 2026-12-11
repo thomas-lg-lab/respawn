@@ -1,0 +1,59 @@
+<!-- Focused once this screen is shown after another: the root makes it focusable for that moment only. -->
+<main
+  class="mx-auto flex min-h-dvh w-full max-w-95 flex-col justify-center gap-5 px-4 py-10 outline-none"
+  *transloco="let t"
+>
+  <rs-logo class="w-40" />
+  <div class="flex flex-col gap-1.5">
+    <p rsLabel>{{ t('invitation.label') }}</p>
+    <h1 class="type-page-title">{{ t('invitation.title') }}</h1>
+  </div>
+
+  @switch (view()) {
+    @case ('loading') {
+      <p class="text-muted" role="status">{{ t('invitation.loading') }}</p>
+    }
+    @case ('signed-in') {
+      <p class="text-muted" data-invitation-signed-in>
+        {{ t('invitation.signedIn', { name: me.data()?.display_name ?? '' }) }}
+      </p>
+      <a rsButton variant="primary" shape="field" routerLink="/">{{ t('invitation.home') }}</a>
+    }
+    @case ('dead') {
+      <rs-banner tone="warn" role="alert" data-invitation-dead>{{ t(deadReason()!) }}</rs-banner>
+      <p class="text-muted" data-invitation-advice>{{ t(deadAdvice()) }}</p>
+      <a rsButton shape="field" routerLink="/sign-in">{{ t('invitation.toSignIn') }}</a>
+    }
+    @case ('unavailable') {
+      <rs-query-failure [error]="unavailable()" (retry)="retry()" />
+    }
+    @case ('valid') {
+      <p class="text-muted" data-invitation-valid>
+        {{ t('invitation.valid', { date: expiresAt() }) }}
+      </p>
+      @if (refusal(); as refused) {
+        <rs-banner tone="warn" role="alert" data-invitation-refused>{{
+          t(failureKey(refused))
+        }}</rs-banner>
+      } @else if (providerRefusal(); as refused) {
+        <rs-banner tone="warn" role="alert" data-invitation-refused>{{ t(refused) }}</rs-banner>
+      }
+      @if (options.data()?.local_sign_in) {
+        <rs-account-form
+          [passwordMinLength]="options.data()?.password_min_length ?? 0"
+          [pending]="registering.isPending()"
+          (submitted)="createAccount($event)"
+        />
+      }
+      @if (providers().length) {
+        <rs-provider-choices
+          [providers]="providers()"
+          [separated]="options.data()?.local_sign_in ?? false"
+          [askFirst]="true"
+          [waiting]="holding.isPending()"
+          (chosen)="signInThrough($event)"
+        />
+      }
+    }
+  }
+</main>
