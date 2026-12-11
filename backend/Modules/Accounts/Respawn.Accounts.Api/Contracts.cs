@@ -94,3 +94,27 @@ public sealed class LoginRequest
     [Required, StringLength(AccountOptions.PasswordMaxLength)]
     public string Password { get; init; } = "";
 }
+
+/// <summary>What the signed-in account shares and with whom.</summary>
+/// <param name="Scopes">library, opinions and activity, always the three, in this order.</param>
+/// <param name="Group">The group they are shared with.</param>
+/// <param name="AskToShare">Set while the account shares no library and someone joined its group since it
+/// joined or last answered "not now": the front asks once whether to share the library. Null otherwise.</param>
+public sealed record SharesResponse(IReadOnlyList<ShareResponse> Scopes, ShareGroupResponse Group, AskToShareResponse? AskToShare)
+{
+    public static SharesResponse From(Sharing sharing) => new(
+        [.. sharing.Scopes.Select(each => new ShareResponse(ShareWords.Of(each.Scope), each.Since is not null, each.Since))],
+        new ShareGroupResponse(
+            sharing.Group.Name, sharing.Group.IsDefault, [.. sharing.Group.OthersByJoining.Select(member => member.DisplayName)]),
+        sharing.AskFor is { } member ? new AskToShareResponse(member.DisplayName) : null);
+}
+
+/// <summary>One scope: <c>Shared</c> with the group since <c>Since</c>, or private (<c>Since</c> null).</summary>
+public sealed record ShareResponse(string Scope, bool Shared, DateTimeOffset? Since);
+
+/// <summary>The group shared with. <c>IsDefault</c>: the one every account of the instance belongs to.
+/// <c>Members</c>: the other members' display names, in the order they joined; never their e-mail.</summary>
+public sealed record ShareGroupResponse(string Name, bool IsDefault, IReadOnlyList<string> Members);
+
+/// <summary><c>NewMember</c>: the display name of the latest member who joined since.</summary>
+public sealed record AskToShareResponse(string NewMember);

@@ -20,7 +20,7 @@ public sealed partial class AccountService(
     /// <summary>The longest e-mail address there is: 64 characters, an @, 255 more.</summary>
     private const int EmailMaxLength = 320;
 
-    private const string DefaultGroupName = "Everyone";
+    internal const string DefaultGroupName = "Everyone";
 
     /// <summary>How many times a sign-in verifies its password at most: again when the account's
     /// password was written between the verification and the transaction.</summary>
