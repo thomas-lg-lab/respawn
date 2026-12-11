@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Net;
+using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -348,6 +349,17 @@ internal static class ProviderCalls
     public static Task<HttpResponseMessage> SignInAsync(
         this HttpClient browser, FakeIssuer issuer, string returnTo = "/", params (string Claim, object? Value)[] claims) =>
         browser.ThroughProviderAsync(issuer, returnTo, link: false, claims);
+
+    /// <summary>The same, with the token of an invitation, held first as the invitation's page does.</summary>
+    public static async Task<HttpResponseMessage> SignInInvitedAsync(
+        this HttpClient browser, FakeIssuer issuer, string invitation, params (string Claim, object? Value)[] claims)
+    {
+        using var held = await browser.PostAsJsonAsync("/api/v1/invitations/hold", new { token = invitation }, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NoContent, held.StatusCode);
+        var start = await browser.StartAsync("/");
+        Assert.Equal(HttpStatusCode.Found, start.StatusCode);
+        return await browser.GetAsync(new Uri(issuer.Authorize(start.Headers.Location!, claims)).PathAndQuery);
+    }
 
     /// <summary>The same, as a link of the provider to the signed-in account.</summary>
     public static Task<HttpResponseMessage> LinkAsync(

@@ -59,6 +59,92 @@ public sealed class InstanceController(IAccountService accounts, ILogger<Instanc
         logger.LogInformation("registration {State} by the administrator {Account}", body.Open.Value ? "opened" : "closed", actor.Id);
         return NoContent();
     }
+
+    [HttpPost("invitations")]
+    [Authorize(Policy = AccountsApi.Administrator)]
+    [EndpointSummary("Make an invitation, as an administrator")]
+    [EndpointDescription(
+        "One person may create an account with it while registration is closed, once, for 7 days: locally "
+        + "(POST /api/v1/auth/register with invitation) or through a provider (POST /api/v1/invitations/hold, then its sign-in). "
+        + "The token is told in this answer only, and kept as a digest. 403 forbidden: not an administrator.")]
+    [ProducesResponseType<NewInvitationResponse>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> CreateInvitation(CancellationToken ct)
+    {
+        var actor = HttpContext.Features.GetRequiredFeature<Account>();
+        var made = await accounts.CreateInvitationAsync(actor, ct);
+        logger.LogInformation("invitation {Invitation} made by the administrator {Account}", made.Invitation.Id, actor.Id);
+        return StatusCode(
+            StatusCodes.Status201Created,
+            new NewInvitationResponse(made.Invitation.Id, made.Token, made.Invitation.CreatedAt, made.Invitation.ExpiresAt));
+    }
+
+    [HttpGet("invitations")]
+    [Authorize(Policy = AccountsApi.Administrator)]
+    [EndpointSummary("The invitations still to be used, as an administrator")]
+    [EndpointDescription("The oldest first, without their tokens. 403 forbidden: not an administrator.")]
+    [ProducesResponseType<IReadOnlyList<InvitationResponse>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status403Forbidden)]
+    public async Task<IReadOnlyList<InvitationResponse>> Invitations(CancellationToken ct) =>
+        [.. (await accounts.GetInvitationsAsync(HttpContext.Features.GetRequiredFeature<Account>(), ct)).Select(InvitationResponse.From)];
+
+    [HttpDelete("invitations/{id:guid}")]
+    [Authorize(Policy = AccountsApi.Administrator)]
+    [EndpointSummary("Take back an invitation nobody used, as an administrator")]
+    [EndpointDescription("Its link then lets nobody in. 404 invitation_unknown: none such, or used already. 403 forbidden: not an administrator.")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> RevokeInvitation(Guid id, CancellationToken ct)
+    {
+        var actor = HttpContext.Features.GetRequiredFeature<Account>();
+        await accounts.RevokeInvitationAsync(actor, id, ct);
+        logger.LogInformation("invitation {Invitation} taken back by the administrator {Account}", id, actor.Id);
+        return NoContent();
+    }
+}
+
+[ApiController]
+[Route("api/v1/invitations")]
+[Produces("application/json")]
+[AccountRefusals]
+public sealed class InvitationsController(IAccountService accounts) : ControllerBase
+{
+    [HttpPost("check")]
+    [AllowAnonymous]
+    [EnableRateLimiting(AccountsApi.SignInRateLimit)]
+    [EndpointSummary("Whether an invitation still lets someone in")]
+    [EndpointDescription(
+        "Asked by the page an invitation's link opens, before anyone signs up. The token goes in the body, never "
+        + "in an address. 404 invitation_unknown, 409 invitation_used, 410 invitation_expired. Counted with the "
+        + "sign-in routes' attempts.")]
+    [ProducesResponseType<InvitationCheckResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status410Gone)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<InvitationCheckResponse> Check(InvitationRequest body, CancellationToken ct) =>
+        new(await accounts.CheckInvitationAsync(body.Token, ct));
+
+    [HttpPost("hold")]
+    [AllowAnonymous]
+    [EnableRateLimiting(AccountsApi.SignInRateLimit)]
+    [EndpointSummary("Keep an invitation for the next sign-in through a provider")]
+    [EndpointDescription(
+        "Asked by the page an invitation's link opens, just before it sends the browser to "
+        + "GET /api/v1/auth/oidc/{provider}: the token goes in the body, never in an address, and the browser "
+        + "keeps it for a few minutes in an HttpOnly cookie that only that sign-in reads, then forgets. It is "
+        + "checked when it is used, not here. Counted with the sign-in routes' attempts.")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status422UnprocessableEntity)]
+    public IActionResult Hold(InvitationRequest body)
+    {
+        InvitationCookie.Set(HttpContext, body.Token);
+        return NoContent();
+    }
 }
 
 [ApiController]
@@ -72,11 +158,20 @@ public sealed class AuthController(
     [AllowAnonymous]
     [EnableRateLimiting(AccountsApi.SignInRateLimit)]
     [EndpointSummary("Create a local account and sign in")]
+    [EndpointDescription(
+        "Where registration is open, or with the token of an invitation (invitation), which lets one account in "
+        + "while it is closed and is used by it. 403 registration_closed; 409 account_exists; with an invitation "
+        + "while registration is closed, 404 invitation_unknown, 409 invitation_used, 410 invitation_expired, and "
+        + "nothing is created. Where registration is open, such an invitation changes nothing.")]
     [ProducesResponseType<UserResponse>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status410Gone)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status422UnprocessableEntity)]
     public async Task<ActionResult<UserResponse>> Register(RegisterRequest body, CancellationToken ct)
     {
-        var signedIn = await accounts.RegisterAsync(body.Email, body.DisplayName, body.Password, ct);
+        var signedIn = await accounts.RegisterAsync(body.Email, body.DisplayName, body.Password, body.Invitation, ct);
         return StatusCode(StatusCodes.Status201Created, await SignInAsync(signedIn));
     }
 
@@ -125,9 +220,11 @@ public sealed class ProviderSignInController(AccountOptions options, ILogger<Pro
         "A navigation from the app's own pages, not a call: the browser is sent to the provider, which sends it "
         + "back to the API once the visitor has signed in there. The API opens a session for the account the "
         + "provider's identity is linked to, or creates the account where registration allows it (or the provider "
-        + "creates accounts), and the browser lands on return_to. It never links: a session the browser already "
-        + "has is closed and replaced. Anything else lands on return_to with provider_sign_in set to "
-        + "registration_closed, link_provider_first (the provider's verified e-mail is an account's: sign in to "
+        + "creates accounts, or an invitation held by POST /api/v1/invitations/hold lets it in), and the browser lands on return_to. It never links: a "
+        + "session the browser already has is closed and replaced. Anything else lands on return_to with "
+        + "provider_sign_in set to registration_closed, invitation_unknown, invitation_used, invitation_expired "
+        + "(the invitation lets nobody in; nothing is created. Where registration is open or the provider creates "
+        + "accounts, such an invitation changes nothing), link_provider_first (the provider's verified e-mail is an account's: sign in to "
         + "it, then link the provider), denied (the provider turned the visitor away), failed (nothing was "
         + "proven, or the sign-in was not started: the navigation did not come from the app's own pages, the "
         + "provider is not configured, or there were too many attempts) or unavailable (the provider could not "
@@ -196,7 +293,17 @@ public sealed class ProviderSignInController(AccountOptions options, ILogger<Pro
             return Back(returnTo, Navigation.Failed);
         }
 
+        // An invitation held for a sign-in, read only by a sign-in that goes on to its provider, and
+        // forgotten only once it is on its way there: a start that goes nowhere leaves it for the next.
+        var invitation = link ? null : InvitationCookie.Read(HttpContext);
         var properties = new AuthenticationProperties { RedirectUri = Navigation.ReturnPath(returnTo) };
+        if (invitation is not null)
+        {
+            // Carried in the protected state to the provider and back, like the link's owner: checked and
+            // used only once the provider has proven someone with no account yet.
+            properties.Items[ProviderSignIn.InvitationItem] = invitation;
+        }
+
         if (link)
         {
             // The route asks for no session of the pipeline, whose refusal would be an error: it looks
@@ -227,6 +334,10 @@ public sealed class ProviderSignInController(AccountOptions options, ILogger<Pro
         {
             // The provider's discovery document is read here, the first time and once a day after.
             await HttpContext.ChallengeAsync(ProviderSignIn.Scheme(configured.Name), properties);
+            if (invitation is not null)
+            {
+                InvitationCookie.Forget(HttpContext);
+            }
         }
         catch (Exception ex) when (!HttpContext.RequestAborted.IsCancellationRequested)
         {

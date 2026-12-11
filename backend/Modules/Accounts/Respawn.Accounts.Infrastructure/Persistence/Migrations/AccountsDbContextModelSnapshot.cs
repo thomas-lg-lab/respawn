@@ -16,7 +16,7 @@ partial class AccountsDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261209150711_Shares";
+    public override string LastMigrationId => "20261209164931_Invitations";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -258,6 +258,58 @@ partial class AccountsDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("group_memberships", "accounts");
             });
 
+        modelBuilder.Entity("Respawn.Accounts.Infrastructure.Persistence.InvitationRow", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<Guid?>("CreatedBy")
+                    .HasColumnType("uuid")
+                    .HasColumnName("created_by");
+
+                b.Property<DateTimeOffset>("ExpiresAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("expires_at");
+
+                b.Property<string>("TokenHash")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("token_hash");
+
+                b.Property<DateTimeOffset?>("UsedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("used_at");
+
+                b.Property<Guid?>("UsedBy")
+                    .HasColumnType("uuid")
+                    .HasColumnName("used_by");
+
+                b.HasKey("Id")
+                    .HasName("pk_invitations");
+
+                b.HasIndex("CreatedBy")
+                    .HasDatabaseName("ix_invitations_created_by");
+
+                b.HasIndex("TokenHash")
+                    .IsUnique()
+                    .HasDatabaseName("ix_invitations_token_hash");
+
+                b.HasIndex("UsedBy")
+                    .HasDatabaseName("ix_invitations_used_by");
+
+                b.ToTable("invitations", "accounts", t =>
+                    {
+                        t.HasCheckConstraint("ck_invitations_used_by_when_used", "used_by IS NULL OR used_at IS NOT NULL");
+                    });
+            });
+
         modelBuilder.Entity("Respawn.Accounts.Infrastructure.Persistence.Session", b =>
             {
                 b.Property<Guid>("Id")
@@ -429,6 +481,21 @@ partial class AccountsDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_group_memberships_users_user_id");
+            });
+
+        modelBuilder.Entity("Respawn.Accounts.Infrastructure.Persistence.InvitationRow", b =>
+            {
+                b.HasOne("Respawn.Accounts.Infrastructure.Persistence.AppUser", null)
+                    .WithMany()
+                    .HasForeignKey("CreatedBy")
+                    .OnDelete(DeleteBehavior.SetNull)
+                    .HasConstraintName("fk_invitations_users_created_by");
+
+                b.HasOne("Respawn.Accounts.Infrastructure.Persistence.AppUser", null)
+                    .WithMany()
+                    .HasForeignKey("UsedBy")
+                    .OnDelete(DeleteBehavior.SetNull)
+                    .HasConstraintName("fk_invitations_users_used_by");
             });
 
         modelBuilder.Entity("Respawn.Accounts.Infrastructure.Persistence.Session", b =>

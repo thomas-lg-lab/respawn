@@ -112,6 +112,307 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/instance/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The invitations still to be used, as an administrator
+         * @description The oldest first, without their tokens. 403 forbidden: not an administrator.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["InvitationResponse"][];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Make an invitation, as an administrator
+         * @description One person may create an account with it while registration is closed, once, for 7 days: locally (POST /api/v1/auth/register with invitation) or through a provider (POST /api/v1/invitations/hold, then its sign-in). The token is told in this answer only, and kept as a digest. 403 forbidden: not an administrator.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NewInvitationResponse"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/instance/invitations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Take back an invitation nobody used, as an administrator
+         * @description Its link then lets nobody in. 404 invitation_unknown: none such, or used already. 403 forbidden: not an administrator.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": unknown;
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invitations/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Whether an invitation still lets someone in
+         * @description Asked by the page an invitation's link opens, before anyone signs up. The token goes in the body, never in an address. 404 invitation_unknown, 409 invitation_used, 410 invitation_expired. Counted with the sign-in routes' attempts.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["InvitationRequest"];
+                    "text/json": components["schemas"]["InvitationRequest"];
+                    "application/*+json": components["schemas"]["InvitationRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["InvitationCheckResponse"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Gone */
+                410: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unprocessable Entity */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invitations/hold": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Keep an invitation for the next sign-in through a provider
+         * @description Asked by the page an invitation's link opens, just before it sends the browser to GET /api/v1/auth/oidc/{provider}: the token goes in the body, never in an address, and the browser keeps it for a few minutes in an HttpOnly cookie that only that sign-in reads, then forgets. It is checked when it is used, not here. Counted with the sign-in routes' attempts.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["InvitationRequest"];
+                    "text/json": components["schemas"]["InvitationRequest"];
+                    "application/*+json": components["schemas"]["InvitationRequest"];
+                };
+            };
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": unknown;
+                    };
+                };
+                /** @description Unprocessable Entity */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/register": {
         parameters: {
             query?: never;
@@ -121,7 +422,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Create a local account and sign in */
+        /**
+         * Create a local account and sign in
+         * @description Where registration is open, or with the token of an invitation (invitation), which lets one account in while it is closed and is used by it. 403 registration_closed; 409 account_exists; with an invitation while registration is closed, 404 invitation_unknown, 409 invitation_used, 410 invitation_expired, and nothing is created. Where registration is open, such an invitation changes nothing.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -144,6 +448,42 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["UserResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Gone */
+                410: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
                 /** @description Unprocessable Entity */
@@ -259,7 +599,7 @@ export interface paths {
         };
         /**
          * Sign in through a configured provider: sends the browser to the provider
-         * @description A navigation from the app's own pages, not a call: the browser is sent to the provider, which sends it back to the API once the visitor has signed in there. The API opens a session for the account the provider's identity is linked to, or creates the account where registration allows it (or the provider creates accounts), and the browser lands on return_to. It never links: a session the browser already has is closed and replaced. Anything else lands on return_to with provider_sign_in set to registration_closed, link_provider_first (the provider's verified e-mail is an account's: sign in to it, then link the provider), denied (the provider turned the visitor away), failed (nothing was proven, or the sign-in was not started: the navigation did not come from the app's own pages, the provider is not configured, or there were too many attempts) or unavailable (the provider could not be asked; trying again may work). The answer is always a redirect, never an error.
+         * @description A navigation from the app's own pages, not a call: the browser is sent to the provider, which sends it back to the API once the visitor has signed in there. The API opens a session for the account the provider's identity is linked to, or creates the account where registration allows it (or the provider creates accounts, or an invitation held by POST /api/v1/invitations/hold lets it in), and the browser lands on return_to. It never links: a session the browser already has is closed and replaced. Anything else lands on return_to with provider_sign_in set to registration_closed, invitation_unknown, invitation_used, invitation_expired (the invitation lets nobody in; nothing is created. Where registration is open or the provider creates accounts, such an invitation changes nothing), link_provider_first (the provider's verified e-mail is an account's: sign in to it, then link the provider), denied (the provider turned the visitor away), failed (nothing was proven, or the sign-in was not started: the navigation did not come from the app's own pages, the provider is not configured, or there were too many attempts) or unavailable (the provider could not be asked; trying again may work). The answer is always a redirect, never an error.
          */
         get: {
             parameters: {
@@ -3303,6 +3643,21 @@ export interface components {
             /** Format: int64 */
             seconds: number;
         };
+        InvitationCheckResponse: {
+            /** Format: date-time */
+            expires_at: string;
+        };
+        InvitationRequest: {
+            token: string;
+        };
+        InvitationResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            expires_at: string;
+        };
         LibraryEntryResponse: {
             /** Format: uuid */
             store_entry_id: string;
@@ -3431,6 +3786,15 @@ export interface components {
             /** Format: int64 */
             seconds: number;
         };
+        NewInvitationResponse: {
+            /** Format: uuid */
+            id: string;
+            token: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            expires_at: string;
+        };
         NextGameReasonResponse: {
             features: components["schemas"]["ReasonFeatureResponse"][];
             like: components["schemas"]["LikeGameResponse"][];
@@ -3484,6 +3848,7 @@ export interface components {
             email: string;
             display_name: string;
             password: string;
+            invitation?: null | string;
         };
         RegistrationRequest: {
             open: null | boolean;

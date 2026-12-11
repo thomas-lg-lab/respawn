@@ -92,12 +92,282 @@
         }
       }
     },
+    "/api/v1/instance/invitations": {
+      "post": {
+        "tags": [
+          "Instance"
+        ],
+        "summary": "Make an invitation, as an administrator",
+        "description": "One person may create an account with it while registration is closed, once, for 7 days: locally (POST /api/v1/auth/register with invitation) or through a provider (POST /api/v1/invitations/hold, then its sign-in). The token is told in this answer only, and kept as a digest. 403 forbidden: not an administrator.",
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewInvitationResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Instance"
+        ],
+        "summary": "The invitations still to be used, as an administrator",
+        "description": "The oldest first, without their tokens. 403 forbidden: not an administrator.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/InvitationResponse"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/instance/invitations/{id}": {
+      "delete": {
+        "tags": [
+          "Instance"
+        ],
+        "summary": "Take back an invitation nobody used, as an administrator",
+        "description": "Its link then lets nobody in. 404 invitation_unknown: none such, or used already. 403 forbidden: not an administrator.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content",
+            "content": {
+              "application/json": { }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/invitations/check": {
+      "post": {
+        "tags": [
+          "Invitations"
+        ],
+        "summary": "Whether an invitation still lets someone in",
+        "description": "Asked by the page an invitation's link opens, before anyone signs up. The token goes in the body, never in an address. 404 invitation_unknown, 409 invitation_used, 410 invitation_expired. Counted with the sign-in routes' attempts.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvitationRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvitationRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvitationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationCheckResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Gone",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/invitations/hold": {
+      "post": {
+        "tags": [
+          "Invitations"
+        ],
+        "summary": "Keep an invitation for the next sign-in through a provider",
+        "description": "Asked by the page an invitation's link opens, just before it sends the browser to GET /api/v1/auth/oidc/{provider}: the token goes in the body, never in an address, and the browser keeps it for a few minutes in an HttpOnly cookie that only that sign-in reads, then forgets. It is checked when it is used, not here. Counted with the sign-in routes' attempts.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvitationRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvitationRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvitationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content",
+            "content": {
+              "application/json": { }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/register": {
       "post": {
         "tags": [
           "Auth"
         ],
         "summary": "Create a local account and sign in",
+        "description": "Where registration is open, or with the token of an invitation (invitation), which lets one account in while it is closed and is used by it. 403 registration_closed; 409 account_exists; with an invitation while registration is closed, 404 invitation_unknown, 409 invitation_used, 410 invitation_expired, and nothing is created. Where registration is open, such an invitation changes nothing.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -125,6 +395,46 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/UserResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Gone",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -214,7 +524,7 @@
           "Auth"
         ],
         "summary": "Sign in through a configured provider: sends the browser to the provider",
-        "description": "A navigation from the app's own pages, not a call: the browser is sent to the provider, which sends it back to the API once the visitor has signed in there. The API opens a session for the account the provider's identity is linked to, or creates the account where registration allows it (or the provider creates accounts), and the browser lands on return_to. It never links: a session the browser already has is closed and replaced. Anything else lands on return_to with provider_sign_in set to registration_closed, link_provider_first (the provider's verified e-mail is an account's: sign in to it, then link the provider), denied (the provider turned the visitor away), failed (nothing was proven, or the sign-in was not started: the navigation did not come from the app's own pages, the provider is not configured, or there were too many attempts) or unavailable (the provider could not be asked; trying again may work). The answer is always a redirect, never an error.",
+        "description": "A navigation from the app's own pages, not a call: the browser is sent to the provider, which sends it back to the API once the visitor has signed in there. The API opens a session for the account the provider's identity is linked to, or creates the account where registration allows it (or the provider creates accounts, or an invitation held by POST /api/v1/invitations/hold lets it in), and the browser lands on return_to. It never links: a session the browser already has is closed and replaced. Anything else lands on return_to with provider_sign_in set to registration_closed, invitation_unknown, invitation_used, invitation_expired (the invitation lets nobody in; nothing is created. Where registration is open or the provider creates accounts, such an invitation changes nothing), link_provider_first (the provider's verified e-mail is an account's: sign in to it, then link the provider), denied (the provider turned the visitor away), failed (nothing was proven, or the sign-in was not started: the navigation did not come from the app's own pages, the provider is not configured, or there were too many attempts) or unavailable (the provider could not be asked; trying again may work). The answer is always a redirect, never an error.",
         "parameters": [
           {
             "name": "provider",
@@ -3593,6 +3903,53 @@
           }
         }
       },
+      "InvitationCheckResponse": {
+        "required": [
+          "expires_at"
+        ],
+        "type": "object",
+        "properties": {
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "InvitationRequest": {
+        "required": [
+          "token"
+        ],
+        "type": "object",
+        "properties": {
+          "token": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          }
+        }
+      },
+      "InvitationResponse": {
+        "required": [
+          "id",
+          "created_at",
+          "expires_at"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "LibraryEntryResponse": {
         "required": [
           "store_entry_id",
@@ -4095,6 +4452,32 @@
           }
         }
       },
+      "NewInvitationResponse": {
+        "required": [
+          "id",
+          "token",
+          "created_at",
+          "expires_at"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "token": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "NextGameReasonResponse": {
         "required": [
           "features",
@@ -4290,6 +4673,14 @@
             "maxLength": 256,
             "minLength": 0,
             "type": "string"
+          },
+          "invitation": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -4913,6 +5304,9 @@
     },
     {
       "name": "Instance"
+    },
+    {
+      "name": "Invitations"
     },
     {
       "name": "Library"

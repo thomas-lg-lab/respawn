@@ -263,6 +263,76 @@ internal sealed class EfShareStore(AccountsDbContext db) : IShareStore
             .ExecuteUpdateAsync(setters => setters.SetProperty(user => user.SharePromptAnsweredAt, at), ct);
 }
 
+internal sealed class EfInvitationStore(AccountsDbContext db) : IInvitationStore
+{
+    public async Task<NewInvitation> CreateAsync(Guid createdBy, DateTimeOffset now, DateTimeOffset expiresAt, CancellationToken ct)
+    {
+        var (token, hash) = Tokens.New();
+        // PostgreSQL keeps microseconds: the answer says what a later read will.
+        var row = new InvitationRow
+        {
+            Id = Guid.CreateVersion7(),
+            TokenHash = hash,
+            CreatedBy = createdBy,
+            CreatedAt = Microseconds(now),
+            ExpiresAt = Microseconds(expiresAt),
+        };
+        db.Invitations.Add(row);
+        await db.SaveChangesAsync(ct);
+        return new NewInvitation(new Invitation(row.Id, row.CreatedAt, row.ExpiresAt), token);
+    }
+
+    public async Task<IReadOnlyList<Invitation>> PendingAsync(DateTimeOffset now, CancellationToken ct) =>
+        await db.Invitations.AsNoTracking()
+            .Where(row => row.UsedAt == null && row.ExpiresAt > now)
+            .OrderBy(row => row.CreatedAt).ThenBy(row => row.Id)
+            .Select(row => new Invitation(row.Id, row.CreatedAt, row.ExpiresAt))
+            .ToListAsync(ct);
+
+    public async Task<bool> RevokeAsync(Guid id, CancellationToken ct) =>
+        await db.Invitations.Where(row => row.Id == id && row.UsedAt == null).ExecuteDeleteAsync(ct) > 0;
+
+    public async Task<InvitationCheck> CheckAsync(string token, DateTimeOffset now, CancellationToken ct)
+    {
+        var hash = Tokens.Digest(token);
+        var row = await db.Invitations.AsNoTracking().FirstOrDefaultAsync(row => row.TokenHash == hash, ct);
+        return row is null
+            ? new InvitationCheck(InvitationState.Unknown, null)
+            : new InvitationCheck(StateOf(row, now), row.ExpiresAt);
+    }
+
+    public async Task<InvitationState> ConsumeAsync(string token, Guid accountId, DateTimeOffset now, CancellationToken ct)
+    {
+        var hash = Tokens.Digest(token);
+        // One statement: of two uses at once, the second finds it used.
+        var taken = await db.Invitations
+            .Where(row => row.TokenHash == hash && row.UsedAt == null && row.ExpiresAt > now)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.UsedAt, now).SetProperty(row => row.UsedBy, accountId), ct);
+        if (taken > 0)
+        {
+            return InvitationState.Valid;
+        }
+
+        // Not taken: whatever a second read says, this use did not take it. Should it say valid (a use
+        // that took it between the two, then rolled back), it is used as far as this one is concerned.
+        var state = (await CheckAsync(token, now, ct)).State;
+        return state == InvitationState.Valid ? InvitationState.Used : state;
+    }
+
+    public Task<int> DeleteEndedAsync(DateTimeOffset expiredBefore, CancellationToken ct) =>
+        db.Invitations
+            .Where(row => (row.UsedAt == null && row.ExpiresAt < expiredBefore) || (row.UsedAt != null && row.UsedBy == null))
+            .ExecuteDeleteAsync(ct);
+
+    private static DateTimeOffset Microseconds(DateTimeOffset moment) =>
+        moment.AddTicks(-(moment.Ticks % (TimeSpan.TicksPerMillisecond / 1000)));
+
+    private static InvitationState StateOf(InvitationRow row, DateTimeOffset now) =>
+        row.UsedAt is not null ? InvitationState.Used
+        : row.ExpiresAt <= now ? InvitationState.Expired
+        : InvitationState.Valid;
+}
+
 internal sealed class EfInstanceSettings(AccountsDbContext db) : IInstanceSettings
 {
     public async Task<bool> GetFlagAsync(string key, bool fallback, CancellationToken ct)
