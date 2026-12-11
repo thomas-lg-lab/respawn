@@ -1,5 +1,5 @@
 import { Location } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { TranslocoDirective } from '@jsverse/transloco';
@@ -15,7 +15,7 @@ import {
   providerSignInAddress,
 } from '@respawn/data';
 import { Banner, Button, Label, Logo } from '@respawn/ui';
-import { QueryClient, injectMutation, injectQuery } from '@tanstack/angular-query';
+import { QueryClient, QueryObserver, injectMutation, injectQuery } from '@tanstack/angular-query';
 import { map } from 'rxjs';
 import { AccountForm } from '@app/components/account-form/account-form';
 import {
@@ -108,15 +108,26 @@ export class Invitation {
 
   /**
    * What came of a sign-in through a provider that did not open a session, as the API wrote it
-   * on the address it came back to. Said once, until the visitor tries again.
+   * on the address it came back to, and for which link: the one the tab kept, or none. Said once,
+   * until the visitor tries again.
    */
-  private readonly cameBack = signal(
-    providerOutcome(this.route.snapshot.queryParamMap.get(PROVIDER_OUTCOME)),
-  );
+  private readonly cameBack = signal({
+    token: this.returned,
+    outcome: providerOutcome(this.route.snapshot.queryParamMap.get(PROVIDER_OUTCOME)),
+  });
+
+  /**
+   * That outcome, for this link only: another link opened in the same tab has not been to the
+   * provider. Until the address shows the kept link again, the link is the one kept.
+   */
+  private readonly outcome = computed(() => {
+    const { token, outcome } = this.cameBack();
+    return (this.token() ?? this.returned) === token ? outcome : null;
+  });
 
   /** What the provider's outcome says, when the invitation can still let someone in. */
   protected readonly providerRefusal = computed(() => {
-    const outcome = this.cameBack();
+    const outcome = this.outcome();
     return outcome && !DEAD.includes(outcome) ? `providerSignIn.${outcome}` : null;
   });
   /**
@@ -134,8 +145,8 @@ export class Invitation {
     if (this.registering.isSuccess()) return 'loading';
     if (this.me.isError()) return 'unavailable';
     if (this.me.isPending()) return 'loading';
-    // Back from a provider with a session: the app opens.
-    if (this.me.data()) return this.returned === null ? 'signed-in' : 'loading';
+    // Back from a provider with a session, or a session with no invitation to speak of: the app opens.
+    if (this.me.data()) return this.opensApp() ? 'loading' : 'signed-in';
     if (this.token() === null) return 'dead';
     if (this.deadOutcome() || this.deadRefusal()) return 'dead';
     if (this.check.isError()) return this.deadReason() ? 'dead' : 'unavailable';
@@ -159,7 +170,7 @@ export class Invitation {
 
   /** The provider's outcome, when it says the invitation lets nobody in any more. */
   private readonly deadOutcome = computed(() => {
-    const outcome = this.cameBack();
+    const outcome = this.outcome();
     return outcome && DEAD.includes(outcome) ? outcome : null;
   });
 
@@ -203,16 +214,16 @@ export class Invitation {
   constructor() {
     const location = inject(Location);
     saidOnce(location, this.router, PROVIDER_OUTCOME);
+    // Whenever the API comes to say who is there, now or later (a session opened by the provider,
+    // the API back, a sign-in in another tab), the app opens if nothing here is for someone else.
+    const observer = new QueryObserver(this.client, this.accounts.me());
+    const stop = observer.subscribe(({ data }) => {
+      if (data && this.opensApp()) this.enter();
+    });
+    inject(DestroyRef).onDestroy(stop);
     if (this.returned === null) return;
     // The address shows the link again, so that a reload stays on the invitation.
     void this.router.navigate([INVITATION_PATH], { fragment: this.returned, replaceUrl: true });
-    // A session came of the provider: into the app.
-    void this.client
-      .ensureQueryData(this.accounts.me())
-      .then((account) => {
-        if (account) this.enter();
-      })
-      .catch(() => undefined);
   }
 
   /**
@@ -223,7 +234,7 @@ export class Invitation {
     const token = this.token();
     if (this.holding.isPending() || token === null) return;
     this.registering.reset();
-    this.cameBack.set(null);
+    this.cameBack.set({ token: null, outcome: null });
     this.holding.mutate(token, {
       onSuccess: () => {
         this.kept.keep(token);
@@ -236,17 +247,26 @@ export class Invitation {
     const token = this.token();
     if (this.registering.isPending() || token === null) return;
     this.holding.reset();
-    this.cameBack.set(null);
+    this.cameBack.set({ token: null, outcome: null });
     // Kept for a sign-in through a provider that was given up: not a return any more.
     this.kept.take();
     this.registering.mutate({ ...body, invitation: token }, { onSuccess: () => this.enter() });
   }
 
-  /** Asks again whatever could not be told; back from a provider, a session found opens the app. */
-  protected async retry(): Promise<void> {
+  /** Asks again whatever could not be told; who is there, once told, may open the app. */
+  protected retry(): void {
     if (this.check.isError()) void this.check.refetch();
     if (this.options.isError()) void this.options.refetch();
-    if (this.me.isError() && (await this.me.refetch()).data && this.returned !== null) this.enter();
+    if (this.me.isError()) void this.me.refetch();
+  }
+
+  /**
+   * Whether a session here opens the app rather than saying the invitation is for someone else:
+   * back from a provider, or with no link to speak of (a provider's session for a tab that kept
+   * nothing).
+   */
+  private opensApp(): boolean {
+    return this.returned !== null || this.token() === null;
   }
 
   /** What the tab kept is always taken off; it is a return only where the link carries no token. */

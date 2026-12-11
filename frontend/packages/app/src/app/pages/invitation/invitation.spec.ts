@@ -1,5 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
+import { AccountQueries } from '@respawn/data';
+import { QueryClient } from '@tanstack/angular-query';
 import { ACCOUNT, SIGN_IN_OPTIONS, field, start, text, type } from '@app/testing/app-testing';
 import { Leave } from '@app/session/leave';
 import './invitation';
@@ -161,6 +163,58 @@ describe('Invitation', () => {
     await server.home();
     await server.shares();
     await harness.fixture.whenStable();
+  });
+
+  it('back from a provider, opens the app once a session comes later', async () => {
+    // Refused at the provider, then signed in from another tab: the screen hears of it later.
+    sessionStorage.setItem(KEPT, 'a-token');
+    const { harness, server, screen } = await open('/invitation?provider_sign_in=denied', SSO);
+    await server.answer(CHECK, { expires_at: '2026-12-16T10:00:00Z' });
+    await harness.fixture.whenStable();
+    expect(screen.querySelector('[data-invitation-valid]')).not.toBeNull();
+
+    void TestBed.inject(QueryClient).refetchQueries({
+      queryKey: TestBed.inject(AccountQueries).me().queryKey,
+    });
+    await server.answer('/me', { ...ACCOUNT, is_admin: false });
+    await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/'));
+    await server.home();
+    await server.shares();
+    await harness.fixture.whenStable();
+  });
+
+  it('back from a provider with a session but no token kept, opens the app', async () => {
+    // The link was opened in a tab that could not keep it: the session is still the newcomer's.
+    const { harness, server, arrived } = await start('/invitation');
+    await server.answer('/me', { ...ACCOUNT, is_admin: false });
+    await arrived;
+    const screen = harness.fixture.nativeElement as HTMLElement;
+    expect(screen.querySelector('[data-invitation-signed-in]')).toBeNull();
+
+    await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/'));
+    await server.home();
+    await server.shares();
+    await harness.fixture.whenStable();
+  });
+
+  it('what a provider said of one link is not said of the next one opened in the tab', async () => {
+    sessionStorage.setItem(KEPT, 'a-token');
+    const { harness, server, screen } = await open(
+      '/invitation?provider_sign_in=invitation_used',
+      SSO,
+    );
+    await server.answer(CHECK, { expires_at: '2026-12-16T10:00:00Z' });
+    await harness.fixture.whenStable();
+    expect(screen.querySelector('[data-invitation-dead]')).not.toBeNull();
+
+    void TestBed.inject(Router).navigateByUrl('/invitation#another-token');
+    const checked = await server.request(CHECK);
+    expect(checked.request.body).toEqual({ token: 'another-token' });
+    checked.flush({ expires_at: '2026-12-16T10:00:00Z' });
+    await harness.fixture.whenStable();
+    expect(screen.querySelector('[data-invitation-dead]')).toBeNull();
+    expect(screen.querySelector('[data-invitation-refused]')).toBeNull();
+    expect(screen.querySelector('[data-invitation-valid]')).not.toBeNull();
   });
 
   it('back from a provider with no token kept, says what the provider answered and to open the link again', async () => {

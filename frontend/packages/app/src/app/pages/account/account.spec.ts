@@ -198,6 +198,33 @@ describe('Account', () => {
     expect(screen.querySelector('[data-invitation-link]')).toBeNull();
   });
 
+  it('an invitation just made and used meanwhile leaves with its link when taken back', async () => {
+    const { screen, server, harness } = await open([linkedAccount()]);
+    click(screen, '[data-invitation-make]');
+    (await server.request(INVITATIONS)).flush(
+      {
+        id: 'inv-1',
+        token: 'the-token',
+        created_at: '2026-12-09T10:00:00Z',
+        expires_at: '2026-12-16T10:00:00Z',
+      },
+      { status: 201, statusText: '' },
+    );
+    await server.answer(INVITATIONS, [
+      { id: 'inv-1', created_at: '2026-12-09T10:00:00Z', expires_at: '2026-12-16T10:00:00Z' },
+    ]);
+    await harness.fixture.whenStable();
+    expect(screen.querySelector('[data-invitation-link]')).not.toBeNull();
+
+    // Used by its guest in the meantime: the API knows of no pending one any more.
+    click(screen, '[data-invitation-revoke-made]');
+    await server.refuse(`${INVITATIONS}/inv-1`, 404, 'invitation_unknown');
+    await server.answer(INVITATIONS, []);
+    await harness.fixture.whenStable();
+    expect(screen.querySelector('[data-invitation-made]')).toBeNull();
+    expect(screen.querySelector('[data-invitation-link]')).toBeNull();
+  });
+
   it('follows two take-backs at once, each to its own end', async () => {
     const { screen, server, harness } = await open(
       [linkedAccount()],

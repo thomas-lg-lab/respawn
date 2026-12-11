@@ -14,6 +14,7 @@ import { TranslocoDirective } from '@jsverse/transloco';
 import { LucideLink } from '@lucide/angular';
 import {
   AccountQueries,
+  ApiFailure,
   InvitationQueries,
   LibraryQueries,
   type LinkedAccount as LinkedStoreAccount,
@@ -204,6 +205,14 @@ export class Account {
         { injector: this.injector },
       );
     } catch (failure) {
+      // Gone already (used meanwhile): its link and its code let nobody in either.
+      if (
+        failure instanceof ApiFailure &&
+        failure.code === 'invitation_unknown' &&
+        this.makingInvitation.data()?.id === id
+      ) {
+        this.makingInvitation.reset();
+      }
       this.invitationFailure.set(failureKey(failure));
     } finally {
       this.revokingInvitations.update((ids) => {
