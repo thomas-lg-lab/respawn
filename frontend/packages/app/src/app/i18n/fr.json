@@ -101,6 +101,7 @@
     "unknown_game": "Ce jeu n’est plus connu ici.",
     "not_played": "Ce jeu n’a jamais été joué : il n’y a pas de temps à garder comme « pas fini ».",
     "unknown_time_zone": "Cette instance ne connaît pas ce fuseau horaire.",
+    "unknown_scope": "Ce partage n’existe pas. Rechargez la page.",
     "network_error": "Le serveur ne répond pas. Vérifiez votre connexion et réessayez.",
     "unknown": "Quelque chose s’est mal passé. Réessayez dans un instant."
   },
@@ -125,6 +126,34 @@
       "none": "Aucun compte de jeu n’est encore lié.",
       "another": "Lier un autre compte Steam",
       "first": "Lier mon compte Steam"
+    },
+    "sharing": {
+      "title": "Partage",
+      "text": "Ce que les autres membres de l’instance peuvent voir de vous. Tout est privé tant que vous ne l’avez pas partagé.",
+      "withEveryone": "Partagé avec tout le monde sur cette instance.",
+      "withGroup": "Partagé avec le groupe {{ name }}.",
+      "members": "Aujourd’hui : {{ names }}.",
+      "alone": "Personne d’autre n’est là pour l’instant : ce que vous partagez sera visible de ceux qui arriveront.",
+      "scopes": {
+        "library": {
+          "title": "Bibliothèque",
+          "text": "Vos jeux, par boutique, et le temps passé sur chacun."
+        },
+        "opinions": {
+          "title": "Avis",
+          "text": "Les statuts que vous avez posés à la main, vos coups de cœur et les jeux sans fin."
+        },
+        "activity": {
+          "title": "Activité",
+          "text": "Quand vous avez joué : la dernière session, les deux dernières semaines, le temps par année et par mois, et les jeux en cours ou en pause."
+        }
+      },
+      "preview": {
+        "title": "Ce qu’un membre voit",
+        "nothing": "Rien n’est partagé",
+        "played": "Joué {{ ago }}"
+      },
+      "later": "Jamais partagés : vos prochains jeux, vos clés et comptes liés, votre adresse e-mail. Les écrans qui montrent aux membres ce que vous partagez arrivent dans une prochaine version ; vos choix sont gardés dès maintenant."
     },
     "instance": {
       "title": "Cette instance",
@@ -336,6 +365,15 @@
       "bucketMany": "{{ count }} jeux · environ {{ time }}",
       "unknownOne": "{{ count }} jeu · non compté",
       "unknownMany": "{{ count }} jeux · non comptés"
+    },
+    "sharePrompt": {
+      "title": "{{ name }} a rejoint l’instance",
+      "text": "Partager votre bibliothèque ? Les membres verront vos jeux et le temps passé sur chacun. Vos avis et votre activité restent privés : ils se règlent dans votre compte.",
+      "yes": "Partager ma bibliothèque",
+      "notNow": "Pas maintenant",
+      "shared": "Votre bibliothèque est partagée.",
+      "later": "Rien n’est partagé. Vous pourrez le faire à tout moment.",
+      "toAccount": "Régler le partage"
     }
   },
   "library": {

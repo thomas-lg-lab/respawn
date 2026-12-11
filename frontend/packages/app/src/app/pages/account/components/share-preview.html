@@ -1,0 +1,47 @@
+<figure
+  class="flex w-36 flex-col gap-2 transition-opacity duration-hover"
+  data-share-preview
+  [class.opacity-50]="nothing()"
+  *transloco="let t"
+>
+  <div class="relative">
+    <rs-cover class="w-full shadow-raised" [hue]="game().hue" [src]="game().cover" />
+    @if (shared().opinions && game().favourite) {
+      <rs-ribbon class="absolute end-0 top-0 w-10" filled data-preview-favourite />
+    }
+  </div>
+  <figcaption class="flex min-w-0 flex-col gap-0.5">
+    <span
+      class="line-clamp-2 font-medium wrap-anywhere"
+      [class.text-muted]="game().name === null"
+      >{{ game().name ?? t('game.unnamed') }}</span
+    >
+    @if (nothing()) {
+      <span class="type-caption text-muted" data-preview-nothing>{{
+        t('account.sharing.preview.nothing')
+      }}</span>
+    }
+    @if (shared().library) {
+      <span class="type-caption text-muted tabular-nums" data-preview-library>{{
+        playtime() ? t(playtime()!.key, { count: playtime()!.count }) : t('library.never')
+      }}</span>
+    }
+    @if (shared().opinions && game().statusByHand; as status) {
+      <span class="type-caption font-medium" data-preview-opinions>{{
+        t('game.standing.values.' + status)
+      }}</span>
+    }
+    @if (shared().activity) {
+      @if (game().statusFromPlay; as status) {
+        <span class="type-caption font-medium" data-preview-activity-status>{{
+          t('game.standing.values.' + status)
+        }}</span>
+      }
+      @if (lastPlayed(); as ago) {
+        <span class="type-caption text-muted" data-preview-activity>{{
+          t('account.sharing.preview.played', { ago })
+        }}</span>
+      }
+    }
+  </figcaption>
+</figure>

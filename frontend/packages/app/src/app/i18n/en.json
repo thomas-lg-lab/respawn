@@ -101,6 +101,7 @@
     "unknown_game": "This game is no longer known here.",
     "not_played": "This game was never played: there is no time to keep as not finished.",
     "unknown_time_zone": "This instance does not know this time zone.",
+    "unknown_scope": "This share does not exist. Reload the page.",
     "network_error": "The server is not answering. Check your connection and try again.",
     "unknown": "Something went wrong. Try again in a moment."
   },
@@ -125,6 +126,34 @@
       "none": "No game account is linked yet.",
       "another": "Link another Steam account",
       "first": "Link my Steam account"
+    },
+    "sharing": {
+      "title": "Sharing",
+      "text": "What the other members of the instance can see of you. Everything is private until you share it.",
+      "withEveryone": "Shared with everyone on this instance.",
+      "withGroup": "Shared with the group {{ name }}.",
+      "members": "Today: {{ names }}.",
+      "alone": "You are alone for now: what you share will be visible to whoever joins.",
+      "scopes": {
+        "library": {
+          "title": "Library",
+          "text": "Your games, by store, and the time spent on each."
+        },
+        "opinions": {
+          "title": "Opinions",
+          "text": "The statuses you set by hand, your favourites and the games with no end."
+        },
+        "activity": {
+          "title": "Activity",
+          "text": "When you played: the last session, the last two weeks, the time by year and by month, and the games being played or paused."
+        }
+      },
+      "preview": {
+        "title": "What a member sees",
+        "nothing": "Nothing is shared",
+        "played": "Played {{ ago }}"
+      },
+      "later": "Never shared: your next games, your keys and linked accounts, your e-mail address. The screens that show members what you share come in a later version; your choices are kept from now on."
     },
     "instance": {
       "title": "This instance",
@@ -336,6 +365,15 @@
       "bucketMany": "{{ count }} games · about {{ time }}",
       "unknownOne": "{{ count }} game · not counted",
       "unknownMany": "{{ count }} games · not counted"
+    },
+    "sharePrompt": {
+      "title": "{{ name }} joined the instance",
+      "text": "Share your library? Members will see your games and the time spent on each. Your opinions and your activity stay private: they are set in your account.",
+      "yes": "Share my library",
+      "notNow": "Not now",
+      "shared": "Your library is shared.",
+      "later": "Nothing is shared. You can do it at any time.",
+      "toAccount": "Set what you share"
     }
   },
   "library": {

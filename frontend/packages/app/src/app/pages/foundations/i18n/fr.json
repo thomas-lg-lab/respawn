@@ -52,7 +52,8 @@
     "name": "Nom affiché",
     "nameHint": "Le nom que les autres membres verront.",
     "email": "E-mail",
-    "submit": "Bouton de formulaire"
+    "submit": "Bouton de formulaire",
+    "switch": "Interrupteur"
   },
   "library": {
     "label": "Les blocs de la bibliothèque",

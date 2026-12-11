@@ -16,4 +16,5 @@ export * from './lib/models/models';
 export * from './lib/next-games/next-games.queries';
 export * from './lib/requests';
 export * from './lib/server-state';
+export * from './lib/sharing/sharing.queries';
 export * from './lib/time-zone/time-zone.queries';
