@@ -10,7 +10,7 @@
   <ItemGroup>
     <!-- snake_case tables and columns, the PostgreSQL convention, without naming each one by hand. -->
     <PackageReference Include="EFCore.NamingConventions" Version="11.0.0" />
-    <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="11.0.0" />
+    <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="11.0.1" />
     <!-- Design-time only (dotnet ef migrations add): not shipped with the app. -->
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.0">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
