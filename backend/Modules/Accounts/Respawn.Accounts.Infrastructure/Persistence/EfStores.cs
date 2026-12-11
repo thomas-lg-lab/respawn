@@ -308,7 +308,15 @@ internal sealed class EfInvitationStore(AccountsDbContext db) : IInvitationStore
         var taken = await db.Invitations
             .Where(row => row.TokenHash == hash && row.UsedAt == null && row.ExpiresAt > now)
             .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.UsedAt, now).SetProperty(row => row.UsedBy, accountId), ct);
-        return taken > 0 ? InvitationState.Valid : (await CheckAsync(token, now, ct)).State;
+        if (taken > 0)
+        {
+            return InvitationState.Valid;
+        }
+
+        // Not taken: whatever a second read says, this use did not take it. Should it say valid (a use
+        // that took it between the two, then rolled back), it is used as far as this one is concerned.
+        var state = (await CheckAsync(token, now, ct)).State;
+        return state == InvitationState.Valid ? InvitationState.Used : state;
     }
 
     public Task<int> DeleteEndedAsync(DateTimeOffset expiredBefore, CancellationToken ct) =>

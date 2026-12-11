@@ -182,18 +182,63 @@ public sealed class InvitationsTests
         using var back = await addressed.GetAsync(new Uri(issuer.Authorize(start.Headers.Location!, [("sub", "addressed")])).PathAndQuery, TestContext.Current.CancellationToken);
         Assert.Equal("/?provider_sign_in=registration_closed", back.Landing());
 
-        // Held, it is read by one start only, which takes it away: the next start carries none.
+        // Held, it is read by one start only, which takes it to the provider and away from the browser: that
+        // start lets its newcomer in, and the next one carries none.
         using var held = app.Browser();
         using var hold = await held.PostAsJsonAsync("/api/v1/invitations/hold", new { token }, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NoContent, hold.StatusCode);
         var cookie = Assert.Single(hold.Headers.GetValues("Set-Cookie"));
+        Assert.StartsWith("respawn_invitation=", cookie, StringComparison.Ordinal);
         Assert.Contains("path=/api/v1/auth/oidc", cookie, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("httponly", cookie, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(HttpStatusCode.Found, (await held.StartAsync("/")).StatusCode);
+        var first = await held.StartAsync("/");
+        Assert.Equal(HttpStatusCode.Found, first.StatusCode);
+        using var firstBack = await held.GetAsync(new Uri(issuer.Authorize(first.Headers.Location!, [("sub", "held")])).PathAndQuery, TestContext.Current.CancellationToken);
+        Assert.Equal("/", firstBack.Landing());
         var second = await held.StartAsync("/");
-        using var secondBack = await held.GetAsync(new Uri(issuer.Authorize(second.Headers.Location!, [("sub", "held")])).PathAndQuery, TestContext.Current.CancellationToken);
+        using var secondBack = await held.GetAsync(new Uri(issuer.Authorize(second.Headers.Location!, [("sub", "second")])).PathAndQuery, TestContext.Current.CancellationToken);
         Assert.Equal("/?provider_sign_in=registration_closed", secondBack.Landing());
-        Assert.Equal(HttpStatusCode.OK, (await held.PostAsJsonAsync(Check, new { token }, TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal((HttpStatusCode.Conflict, "invitation_used"), await CheckAsync(admin, token));
+    }
+
+    [Fact]
+    public async Task Over_https_the_held_invitation_is_this_hosts_alone()
+    {
+        var issuer = new FakeIssuer();
+        await using var app = await issuer.StartAppAsync(new() { ["RESPAWN_COOKIE_SECURE"] = "true" });
+        // The test's browser speaks plain HTTP, and so keeps no Secure cookie: the session is sent by hand.
+        using var admin = app.Browser();
+        var session = (await admin.RegisterAsync()).Headers.GetValues("Set-Cookie").Single().Split(';')[0];
+        admin.DefaultRequestHeaders.Add("Cookie", session);
+        var token = (await MakeAsync(admin)).GetProperty("token").GetString()!;
+
+        using var guest = app.Browser();
+        using var hold = await guest.PostAsJsonAsync("/api/v1/invitations/hold", new { token }, TestContext.Current.CancellationToken);
+        var set = Assert.Single(hold.Headers.GetValues("Set-Cookie"));
+
+        // The prefix a browser enforces: from this host only, with Secure, for every path, no Domain.
+        Assert.StartsWith("__Host-respawn_invitation=", set, StringComparison.Ordinal);
+        Assert.Contains("; secure", set, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("; path=/;", set + ";", StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("domain=", set, StringComparison.OrdinalIgnoreCase);
+
+        // Read under that name only, by the start that takes it to the provider and so takes it away: the
+        // plain name, which a neighbouring host could set, is not read, and so not taken away either.
+        async Task<string[]> StartWith(string cookie)
+        {
+            using var browser = app.Browser();
+            using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/auth/oidc/test?return_to=%2F");
+            request.Headers.Add("Sec-Fetch-Site", "same-origin");
+            request.Headers.Add("Cookie", cookie);
+            using var start = await browser.SendAsync(request, TestContext.Current.CancellationToken);
+            Assert.Equal(HttpStatusCode.Found, start.StatusCode);
+            return [.. start.Headers.GetValues("Set-Cookie")];
+        }
+
+        Assert.DoesNotContain(await StartWith($"respawn_invitation={token}"), cookie => cookie.Contains("respawn_invitation", StringComparison.Ordinal));
+        var taken = Assert.Single(await StartWith($"__Host-respawn_invitation={token}"), cookie => cookie.StartsWith("__Host-respawn_invitation=;", StringComparison.Ordinal));
+        Assert.Contains("; secure", taken, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("; path=/;", taken + ";", StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
