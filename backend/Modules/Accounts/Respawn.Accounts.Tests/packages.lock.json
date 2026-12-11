@@ -125,8 +125,8 @@
       },
       "Microsoft.Bcl.Cryptography": {
         "type": "Transitive",
-        "resolved": "10.0.2",
-        "contentHash": "LG9Yll3B5aNpxv0+D47g6LiOiKBIlodhcHdQwcYzo8VeexFLGqx5ymetmA2aBRyo9cCcWsQWrFsdbsr8LvmWDw=="
+        "resolved": "11.0.1",
+        "contentHash": "FC0dFwWQH1P+oaCaHLT0pBYqzkHxEK0O7Ad1faVKx480/BFVw1t3a7q5pmWPVH/DqOsV8F+G+/BViy4oisbTAg=="
       },
       "Microsoft.EntityFrameworkCore": {
         "type": "Transitive",
@@ -574,6 +574,7 @@
         "type": "Project",
         "dependencies": {
           "Microsoft.AspNetCore.Authentication.OpenIdConnect": "[11.0.0, )",
+          "Microsoft.Bcl.Cryptography": "[11.0.1, )",
           "Microsoft.IdentityModel.Protocols.OpenIdConnect": "[8.25.0, )",
           "Respawn.Accounts": "[1.0.0, )",
           "Respawn.SharedKernel": "[1.0.0, )"
@@ -602,6 +603,7 @@
         "dependencies": {
           "AngleSharp": "[1.11.0, )",
           "AspNet.Security.OpenId.Steam": "[11.0.0, )",
+          "Microsoft.Bcl.Cryptography": "[11.0.1, )",
           "Respawn.Games": "[1.0.0, )",
           "Respawn.SharedKernel": "[1.0.0, )"
         }
