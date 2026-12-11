@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Respawn.Accounts.Contracts;
 using Respawn.Accounts.Infrastructure.Identity;
 using Respawn.Accounts.Infrastructure.Persistence;
 using Respawn.Accounts.Ports;
@@ -44,6 +45,8 @@ public static class DependencyInjection
         services.AddScoped<IUserDirectory, IdentityUserDirectory>();
         services.AddScoped<IGroupDirectory, EfGroupDirectory>();
         services.AddScoped<IShareStore, EfShareStore>();
+        // What another module may ask of this one: the one way in from outside.
+        services.AddScoped<IShares, EfShares>();
         services.AddScoped<IInstanceSettings, EfInstanceSettings>();
         services.AddScoped<ISessionStore, EfSessionStore>();
 

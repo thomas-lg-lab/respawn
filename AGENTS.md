@@ -63,7 +63,8 @@
   against recorded answers under `Recorded/`, never against the source.
   One test project per module (`Modules/<Name>/Respawn.<Name>.Tests`), `Respawn.Tests` for the host and the
   architecture rules, `Respawn.Testing` for what they share; they start the real app against a real PostgreSQL.
-- **Architecture is checked.** A module never references another module, its infrastructure or its tables; an inbound
+- **Architecture is checked.** A module never references another module, its infrastructure or its tables, but
+  through the contract that module made for it, from its core (`Respawn.Accounts.Contracts`: who shares what with a viewer); an inbound
   adapter never references its module's infrastructure; a core references no framework; a connector references
   its module's core only; each module owns one
   PostgreSQL schema and its migrations; no empty project. `ArchitectureTests` fails otherwise; CONTRIBUTING.md

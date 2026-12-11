@@ -40,6 +40,7 @@ public sealed class ArchitectureTests
             typeof(Accounts.Services.AccountService).Assembly,
             typeof(Accounts.Infrastructure.DependencyInjection).Assembly,
             typeof(Accounts.Api.AccountsApi).Assembly,
+            typeof(Accounts.Contracts.IShares).Assembly,
             []),
         new(
             "Respawn.Games",
@@ -47,6 +48,7 @@ public sealed class ArchitectureTests
             typeof(Games.Services.LibraryService).Assembly,
             typeof(Games.Infrastructure.DependencyInjection).Assembly,
             typeof(Games.Api.LibraryController).Assembly,
+            null,
             [typeof(Games.Steam.SteamOptions).Assembly, typeof(Games.Igdb.IgdbOptions).Assembly]),
     ];
 
@@ -101,17 +103,35 @@ public sealed class ArchitectureTests
     }
 
     [Fact]
-    public void A_module_knows_no_other_module()
+    public void A_module_knows_no_other_module_but_through_its_contract()
     {
-        // Not even another module's core: the day one module needs another, it is through a contract
-        // made for that, and this rule names it.
+        // Not even another module's core: a module that needs another asks through the contract that one
+        // made for it (Respawn.Accounts.Contracts), from its core only. Read from what each assembly was
+        // compiled against, which says exactly which project a type came from: a namespace would take the
+        // contract for the module it belongs to.
         foreach (var module in Modules)
         {
-            string[] others = [.. ModuleNames.Where(name => name != module.Name)];
+            var others = Modules.Where(other => other != module).ToArray();
+            string[] contracts = [.. others.Where(other => other.Contract is not null).Select(other => other.Contract!.GetName().Name!)];
             foreach (var assembly in module.Assemblies)
             {
-                Allowed(assembly, others);
+                var allowed = assembly == module.Core ? contracts : [];
+                Assert.All(
+                    References(assembly).Where(reference => others.Any(other => Belongs(reference, other.Name))),
+                    reference => Assert.True(
+                        allowed.Contains(reference),
+                        $"{assembly.GetName().Name} references {reference}: a module meets another through that one's contract, from its core"));
             }
+        }
+    }
+
+    [Fact]
+    public void A_contract_knows_no_framework_and_nothing_of_its_module()
+    {
+        foreach (var contract in Modules.Where(module => module.Contract is not null).Select(module => module.Contract!))
+        {
+            Allowed(contract, Technical);
+            Assert.Empty(References(contract));
         }
     }
 
@@ -144,9 +164,13 @@ public sealed class ArchitectureTests
         Assert.Equal(["Respawn.SharedKernel"], References(Persistence));
         foreach (var module in Modules)
         {
-            Assert.Empty(References(module.Core));
+            string[] contracts = [.. Modules.Where(other => other != module && other.Contract is not null).Select(other => other.Contract!.GetName().Name!)];
+            Assert.All(References(module.Core), reference => Assert.Contains(reference, contracts));
             Assert.Equal([module.Name, "Respawn.SharedKernel"], References(module.Inbound));
-            Assert.Equal([module.Name, "Respawn.SharedKernel"], References(module.Outbound));
+            // The module's own contract is implemented with the rest of what it keeps.
+            Assert.Equal(
+                module.Contract is { } own ? [module.Name, own.GetName().Name!, "Respawn.SharedKernel"] : [module.Name, "Respawn.SharedKernel"],
+                References(module.Outbound));
             Assert.All(module.Connectors, connector => Assert.Equal([module.Name], References(connector)));
         }
     }
@@ -156,7 +180,7 @@ public sealed class ArchitectureTests
     {
         // Not a list of what is refused, which a new library would not be on: nothing but the
         // runtime's own assemblies.
-        foreach (var assembly in Modules.Select(module => module.Core).Append(Kernel))
+        foreach (var assembly in Modules.Select(module => module.Core).Concat(Modules.Where(module => module.Contract is not null).Select(module => module.Contract!)).Append(Kernel))
         {
             Assert.All(
                 assembly.GetReferencedAssemblies().Select(reference => reference.Name!),
@@ -280,6 +304,10 @@ public sealed class ArchitectureTests
         return false;
     }
 
+    /// <summary>Whether an assembly is one of the module's: its name, or a name under it.</summary>
+    private static bool Belongs(string assembly, string module) =>
+        assembly == module || assembly.StartsWith(module + ".", StringComparison.Ordinal);
+
     /// <summary>The projects a project file references, by name.</summary>
     private static string[] ProjectReferences(string project) =>
     [
@@ -308,11 +336,12 @@ public sealed class ArchitectureTests
     }
 
     /// <summary>A module: its name, which its assemblies' names start with, its PostgreSQL schema, its
-    /// three assemblies, and its connectors to outside sources.</summary>
+    /// three assemblies, the contract other modules may ask it through (none while nothing asks), and its
+    /// connectors to outside sources.</summary>
     private sealed record AppModule(
-        string Name, string Schema, Assembly Core, Assembly Outbound, Assembly Inbound, Assembly[] Connectors)
+        string Name, string Schema, Assembly Core, Assembly Outbound, Assembly Inbound, Assembly? Contract, Assembly[] Connectors)
     {
-        public Assembly[] Assemblies => [Core, Outbound, Inbound, .. Connectors];
+        public Assembly[] Assemblies => Contract is null ? [Core, Outbound, Inbound, .. Connectors] : [Core, Outbound, Inbound, Contract, .. Connectors];
 
         public string[] ConnectorNames => [.. Connectors.Select(connector => connector.GetName().Name!)];
     }

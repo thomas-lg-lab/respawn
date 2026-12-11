@@ -143,7 +143,8 @@ and adapters around it.
 | `Respawn.Persistence` | the database connection: opened, and every module's schema migrated, in the background from the start; a rotated password followed | the shared kernel; no module |
 | `Respawn.SharedKernel` | what modules and the host agree on: the error format, the database contracts, and what a navigation may come back to (a path of the app, never another site) | nothing, not even a package |
 | `Modules/Accounts/Respawn.Accounts` | the core: use cases and the ports they need | nothing; no package |
-| `Modules/Accounts/Respawn.Accounts.Infrastructure` | outbound adapters: EF Core, ASP.NET Core Identity, sessions | its core, the shared kernel |
+| `Modules/Accounts/Respawn.Accounts.Infrastructure` | outbound adapters: EF Core, ASP.NET Core Identity, sessions, and the module's contract implemented | its core, its contract, the shared kernel |
+| `Modules/Accounts/Respawn.Accounts.Contracts` | what another module may ask of Accounts: who shares what with a viewer (`IShares`) | nothing; no package |
 | `Modules/Accounts/Respawn.Accounts.Api` | inbound adapter: the controllers of `/api/v1`, the session cookie, the sign-in through a provider (ASP.NET Core's OpenID Connect handler) | its core, the shared kernel |
 | `Modules/Accounts/Respawn.Accounts.Tests` | the tests of the module, which start the real app in-process | its module, the test support |
 | `Modules/Games/Respawn.Games` | the core: the catalogue, the libraries, the sync and what each game gained by each reading, the import of a store's yearly reviews, the covers and each account's choice among them, what IGDB says of each game, the tags the stores' players gave each game, what each account says of a game (its status, a game with no end, a favourite, a game set aside), the statuses followed from the sessions, the games that may be finished and the games to play next, what is read back of them (one game as its owner sees it, the time played by day, by year, by month and by game), and the ports they need | nothing; no package |
@@ -157,9 +158,10 @@ and adapters around it.
 
 The rules, checked by `ArchitectureTests`:
 
-- A module never references another module's infrastructure or tables, only its public contract. No module
-  has one yet, so today a module references no other module at all, and no table points into another schema:
-  another module's row is known by its id (an account, in `Games`).
+- A module never references another module's core, infrastructure or tables, only the contract that module
+  made for it (`Respawn.Accounts.Contracts`), from its core; the contract references nothing and brings no
+  package, and the module that made it implements it in its infrastructure. No table points into another
+  schema: another module's row is known by its id (an account, in `Games`).
 - A core references no framework and none of its adapters: no ASP.NET Core, EF Core, `Microsoft.Extensions`,
   IdentityModel, Npgsql or Sodium, and no other project of the app.
 - An inbound adapter never references its module's infrastructure: the host puts them together.

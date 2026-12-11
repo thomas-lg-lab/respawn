@@ -334,6 +334,9 @@
       "respawn.accounts": {
         "type": "Project"
       },
+      "respawn.accounts.contracts": {
+        "type": "Project"
+      },
       "respawn.sharedkernel": {
         "type": "Project"
       }

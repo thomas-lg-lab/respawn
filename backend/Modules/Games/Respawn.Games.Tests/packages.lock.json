@@ -579,6 +579,9 @@
           "Respawn.SharedKernel": "[1.0.0, )"
         }
       },
+      "respawn.accounts.contracts": {
+        "type": "Project"
+      },
       "respawn.accounts.infrastructure": {
         "type": "Project",
         "dependencies": {
@@ -586,6 +589,7 @@
           "Microsoft.AspNetCore.Identity.EntityFrameworkCore": "[11.0.1, )",
           "Npgsql.EntityFrameworkCore.PostgreSQL": "[11.0.0, )",
           "Respawn.Accounts": "[1.0.0, )",
+          "Respawn.Accounts.Contracts": "[1.0.0, )",
           "Respawn.SharedKernel": "[1.0.0, )",
           "Sodium.Core": "[1.4.1, )"
         }
