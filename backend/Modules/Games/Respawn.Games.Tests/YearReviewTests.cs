@@ -381,6 +381,67 @@ public sealed class YearReviewTests
     }
 
     [Fact]
+    public async Task An_empty_review_of_a_year_the_readings_counted_does_not_hide_what_they_counted()
+    {
+        // February 2027: Steam has no review of 2026 for the account, whose readings counted an hour in 2026.
+        var clock = new TestClock { Now = new DateTimeOffset(2027, 2, 10, 6, 0, 0, TimeSpan.Zero) };
+        var steam = new FakeSteam { BodyFor = address => ReviewFor(address, []) };
+        await using var app = await StartAsync(steam, clock);
+        using var browser = app.Browser();
+        var account = await LinkAsync(app, browser);
+        await RecordAsync(app, account, Day(1), ("620", "Portal 2", 90));
+        await RecordAsync(app, account, Day(2), ("620", "Portal 2", 150));
+        Assert.Contains((2026, 3600L, "readings", "2026-11-01", "2026-12-31", false), await YearsAsync(browser));
+
+        Assert.Equal(1, await TurnAsync(app));
+
+        Assert.Contains(2026, await KeptYearsAsync(app));
+        Assert.Contains((2026, 3600L, "readings", "2026-11-01", "2026-12-31", false), await YearsAsync(browser));
+    }
+
+    [Fact]
+    public async Task An_empty_review_of_one_account_does_not_hide_what_its_readings_counted()
+    {
+        // February 2027: the first account's review of 2026 says two hours; the second's says nothing,
+        // while its readings counted an hour in 2026.
+        var clock = new TestClock { Now = new DateTimeOffset(2027, 2, 10, 6, 0, 0, TimeSpan.Zero) };
+        var steam = new FakeSteam { BodyFor = address => FirstAccountPlayed2026(address) };
+        await using var app = await StartAsync(steam, clock);
+        using var browser = app.Browser();
+        var first = await LinkAsync(app, browser);
+        var owner = await OwnerAsync(app, first);
+        var second = (await UseAsync(app, library => library.LinkAccountAsync(owner, "steam", OtherSteamId, null, default))).Id;
+        await SyncedAsync(app, second, SyncOutcome.Succeeded);
+        await RecordAsync(app, second, Day(1), ("620", "Portal 2", 90));
+        await RecordAsync(app, second, Day(2), ("620", "Portal 2", 150));
+
+        Assert.Equal(2, await TurnAsync(app));
+
+        Assert.Contains((2026, 3600L, "readings", "2026-11-01", "2026-12-31", false), await YearsAsync(browser));
+    }
+
+    [Fact]
+    public async Task An_empty_review_of_an_account_its_readings_found_unplayed_is_taken_at_its_word()
+    {
+        // February 2027: the first account's review of 2026 says two hours; the second's says nothing,
+        // and its readings counted nothing either.
+        var clock = new TestClock { Now = new DateTimeOffset(2027, 2, 10, 6, 0, 0, TimeSpan.Zero) };
+        var steam = new FakeSteam { BodyFor = address => FirstAccountPlayed2026(address) };
+        await using var app = await StartAsync(steam, clock);
+        using var browser = app.Browser();
+        var first = await LinkAsync(app, browser);
+        await RecordAsync(app, first, Day(1), ("620", "Portal 2", 90));
+        await RecordAsync(app, first, Day(2), ("620", "Portal 2", 150));
+        var owner = await OwnerAsync(app, first);
+        var second = (await UseAsync(app, library => library.LinkAccountAsync(owner, "steam", OtherSteamId, null, default))).Id;
+        await SyncedAsync(app, second, SyncOutcome.Succeeded);
+
+        Assert.Equal(2, await TurnAsync(app));
+
+        Assert.Contains((2026, 7200L, "review", "2026-01-01", "2026-12-31", true), await YearsAsync(browser));
+    }
+
+    [Fact]
     public async Task Unlinking_forgets_the_reviews()
     {
         var steam = new FakeSteam { BodyFor = address => ReviewFor(address, new() { [2024] = FakeSteam.Recorded("year-in-review-2024.json") }) };
@@ -450,6 +511,13 @@ public sealed class YearReviewTests
             ? reviews.GetValueOrDefault(int.Parse(Year(address), System.Globalization.CultureInfo.InvariantCulture))
                 ?? FakeSteam.Recorded("year-in-review-none.json")
             : null;
+
+    /// <summary>Steam answering two hours of 2026 for the first account, and nothing for every other
+    /// year or account.</summary>
+    private static string? FirstAccountPlayed2026(Uri address) =>
+        address.Query.Contains($"steamid={SteamId}&", StringComparison.Ordinal)
+            ? ReviewFor(address, new() { [2026] = Review(2026, (new DateOnly(2026, 3, 1), 620, 7200, 2)) })
+            : ReviewFor(address, []);
 
     private static string Year(Uri address) =>
         address.Query.TrimStart('?').Split('&').Single(part => part.StartsWith("year=", StringComparison.Ordinal))["year=".Length..];
