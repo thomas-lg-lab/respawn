@@ -376,23 +376,27 @@ internal sealed class EfSessionStore(AccountsDbContext db, TimeProvider clock) :
     {
         var hash = Tokens.Digest(token);
         var now = clock.GetUtcNow();
-        // Only the columns an account is made of: not the password hash nor the rest of Identity's row,
-        // on a lookup every signed-in request makes.
-        var user = await (
+        // Only the columns an account is made of, and whether it has a password: not the hash itself nor
+        // the rest of Identity's row, on a lookup every signed-in request makes.
+        var found = await (
             from session in db.Sessions
             where session.TokenHash == hash && session.ExpiresAt > now
             join account in db.Users on session.UserId equals account.Id
-            select new AppUser
+            select new
             {
-                Id = account.Id,
-                Email = account.Email,
-                DisplayName = account.DisplayName,
-                IsAdmin = account.IsAdmin,
-                InterfaceLanguage = account.InterfaceLanguage,
-                InterfaceTheme = account.InterfaceTheme,
-                InterfaceCharacter = account.InterfaceCharacter,
+                User = new AppUser
+                {
+                    Id = account.Id,
+                    Email = account.Email,
+                    DisplayName = account.DisplayName,
+                    IsAdmin = account.IsAdmin,
+                    InterfaceLanguage = account.InterfaceLanguage,
+                    InterfaceTheme = account.InterfaceTheme,
+                    InterfaceCharacter = account.InterfaceCharacter,
+                },
+                HasPassword = account.PasswordHash != null,
             }).FirstOrDefaultAsync(ct);
-        return user?.ToAccount();
+        return found is null ? null : found.User.ToAccount() with { HasPassword = found.HasPassword };
     }
 
     public async Task CloseAsync(string token, CancellationToken ct)

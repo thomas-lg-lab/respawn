@@ -24,9 +24,9 @@ public abstract class PasswordCheck
 {
 }
 
-/// <summary>A password hashed for an account about to be created, before its transaction. Made by
-/// <see cref="IUserDirectory.HashPasswordAsync"/>, and <see cref="IUserDirectory.CreateAsync"/> takes
-/// none but the directory's own: nothing else can have a text kept as a hash.</summary>
+/// <summary>A password hashed for an account about to be created, or about to change its own, before the
+/// transaction. Made by <see cref="IUserDirectory.HashPasswordAsync"/>, and <see cref="IUserDirectory.CreateAsync"/>
+/// and <see cref="IUserDirectory.SetPasswordAsync"/> take none but the directory's own: nothing else can have a text kept as a hash.</summary>
 public abstract class HashedPassword
 {
 }
@@ -50,7 +50,7 @@ public interface IUserDirectory
     /// <exception cref="AccountException">The e-mail is already used.</exception>
     Task<Account> CreateAsync(string? email, string displayName, HashedPassword? password, bool isAdmin, CancellationToken ct);
 
-    /// <summary>Hashes the password of an account to create, once the rules for a password accept it
+    /// <summary>Hashes the password of an account to create, or the new one of an account, once the rules for a password accept it
     /// for an account of this e-mail and name. Passwords are hashed and verified a few
     /// at a time, each taking tens of megabytes on purpose, and the others wait their turn: so this
     /// is asked before the transaction and refused inside one. What waits holds no transaction, no
@@ -76,6 +76,10 @@ public interface IUserDirectory
     /// whatever the password and whether the account is locked. Asked outside any transaction; never
     /// throws for what it could not write, which the next sign-in tries again.</summary>
     Task UpgradePasswordAsync(PasswordCheck check, string password, CancellationToken ct);
+
+    /// <summary>Replaces the account's password, inside the transaction that proved the one it had
+    /// (<see cref="AuthenticateAsync"/>): what changes with a password changes with it.</summary>
+    Task SetPasswordAsync(Guid accountId, HashedPassword password, CancellationToken ct);
 
     Task LinkExternalIdentityAsync(Guid accountId, string issuer, string subject, CancellationToken ct);
 
@@ -168,7 +172,7 @@ public interface ISessionStore
     Task CloseAsync(string token, CancellationToken ct);
 
     /// <summary>Deletes every open session of the account but the one <paramref name="kept"/> opened, and says
-    /// how many: what a "sign out everywhere else" does, and what a change of password will. The expired ones
+    /// how many: what a "sign out everywhere else" does, and a change of password. The expired ones
     /// are left to <see cref="CloseExpiredAsync"/>: they sign nobody in, and are not counted.</summary>
     Task<int> CloseOthersAsync(Guid accountId, string kept, CancellationToken ct);
 

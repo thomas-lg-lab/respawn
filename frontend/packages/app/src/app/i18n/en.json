@@ -180,6 +180,16 @@
       "apply": "Count in this zone",
       "cancel": "Cancel"
     },
+    "password": {
+      "title": "Password",
+      "text": "Changing your password signs out your other browsers and devices: this one stays signed in.",
+      "current": "Current password",
+      "new": "New password",
+      "change": "Change the password",
+      "changed": "Your password is changed, and your other sessions are closed.",
+      "wrong": "Wrong current password, or the account is locked for a while.",
+      "none": "This account has no password: it signs in through a provider."
+    },
     "sessions": {
       "title": "Sessions",
       "text": "Signed in on a browser or a device you no longer use, or lent? Sign them all out: this one stays signed in.",

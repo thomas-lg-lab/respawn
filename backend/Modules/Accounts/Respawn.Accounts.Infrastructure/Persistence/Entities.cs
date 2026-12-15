@@ -33,7 +33,8 @@ public sealed class AppUser : IdentityUser<Guid>
         IsAdmin,
         InterfaceLanguage is { } language && InterfaceTheme is { } theme && InterfaceCharacter is { } character
             ? new InterfaceSettings(language, theme, character)
-            : null);
+            : null,
+        PasswordHash is not null);
 }
 
 /// <summary>A sharing scope. The default group holds every account; the database allows one only.</summary>

@@ -657,6 +657,161 @@ describe('Account', () => {
     expect(text(screen, '[data-sessions-closed]')).toBe('Aucune autre session n’était ouverte.');
   });
 
+  it('changes the password with the current one, and keeps neither in the page', async () => {
+    const { harness, server, screen } = await open([linkedAccount()]);
+    const current = field(screen, 'Mot de passe actuel');
+    const replacement = field(screen, 'Nouveau mot de passe');
+    expect(current.getAttribute('autocomplete')).toBe('current-password');
+    expect(replacement.getAttribute('autocomplete')).toBe('new-password');
+    expect(
+      screen.querySelector(`#${replacement.getAttribute('aria-describedby')}`)?.textContent,
+    ).toBe('12 caractères au minimum.');
+
+    type(current, 'correct horse battery');
+    type(replacement, 'a new password, chosen since');
+    await harness.fixture.whenStable();
+    const form = screen.querySelector<HTMLFormElement>('[data-password-form]')!;
+    form.requestSubmit();
+    const sent = await server.request('/me/password');
+    expect(sent.request.method).toBe('PUT');
+    expect(sent.request.body).toEqual({
+      current_password: 'correct horse battery',
+      new_password: 'a new password, chosen since',
+    });
+    // While it is on its way the button stays where it is, and a second submission asks nothing more.
+    const button = screen.querySelector<HTMLButtonElement>('[data-password-change]')!;
+    await vi.waitFor(() => expect(button.getAttribute('aria-disabled')).toBe('true'));
+    expect(button.disabled).toBe(false);
+    form.requestSubmit();
+    sent.flush(null, { status: 204, statusText: '' });
+    await harness.fixture.whenStable();
+
+    expect(text(screen, '[data-password-notice]')).toBe(
+      'Votre mot de passe est changé, et vos autres sessions sont fermées.',
+    );
+    expect(screen.querySelector('[data-password-notice]')?.getAttribute('role')).toBe('status');
+    expect(button.getAttribute('aria-disabled')).toBeNull();
+    expect(current.value).toBe('');
+    expect(replacement.value).toBe('');
+    // Emptied, the fields are not marked as ones left empty.
+    expect(current.getAttribute('aria-invalid')).toBeNull();
+    await vi.waitFor(() =>
+      expect(TestBed.inject(QueryClient).getMutationCache().getAll()).toEqual([]),
+    );
+  });
+
+  it('says why a change of password was refused, and keeps what was typed', async () => {
+    const { harness, server, screen } = await open([linkedAccount()]);
+    const current = field(screen, 'Mot de passe actuel');
+    const form = screen.querySelector<HTMLFormElement>('[data-password-form]')!;
+    type(current, 'not the password');
+    type(field(screen, 'Nouveau mot de passe'), 'a new password, chosen since');
+    await harness.fixture.whenStable();
+
+    const refusals = [
+      [
+        401,
+        'invalid_credentials',
+        'Mot de passe actuel incorrect, ou compte verrouillé pour un moment.',
+      ],
+      [
+        409,
+        'no_password',
+        'Ce compte n’a pas de mot de passe : il se connecte par un fournisseur de connexion.',
+      ],
+      [422, 'weak_password', 'Ce mot de passe est trop court.'],
+    ] as const;
+    for (const [status, code, sentence] of refusals) {
+      form.requestSubmit();
+      await server.refuse('/me/password', status, code);
+      await harness.fixture.whenStable();
+
+      expect(text(screen, '[data-password-notice]')).toBe(sentence);
+      expect(screen.querySelector('[data-password-notice]')?.getAttribute('role')).toBe('alert');
+    }
+
+    // A wrong password is no ended session: the visitor stays, with what was typed to correct.
+    expect(text(screen, 'h1')).toBe('Mon compte');
+    expect(current.value).toBe('not the password');
+    await vi.waitFor(() =>
+      expect(TestBed.inject(QueryClient).getMutationCache().getAll()).toEqual([]),
+    );
+  });
+
+  it('sends no password missing or shorter than the instance asks, and says which', async () => {
+    const { harness, server, screen } = await open([linkedAccount()]);
+    const current = field(screen, 'Mot de passe actuel');
+    const replacement = field(screen, 'Nouveau mot de passe');
+    const form = screen.querySelector<HTMLFormElement>('[data-password-form]')!;
+
+    type(replacement, 'short');
+    form.requestSubmit();
+    await harness.fixture.whenStable();
+
+    server.http.expectNone('/api/v1/me/password');
+    expect(current.getAttribute('aria-invalid')).toBe('true');
+    expect(screen.querySelector(`#${current.getAttribute('aria-describedby')}`)?.textContent).toBe(
+      'Ce champ est à remplir.',
+    );
+    expect(
+      screen.querySelector(`#${replacement.getAttribute('aria-describedby')}`)?.textContent,
+    ).toBe('Il faut 12 caractères au minimum.');
+    expect(screen.querySelector('[data-password-notice]')).toBeNull();
+  });
+
+  it('shows the password form once the shortest password is known, and says why it is not', async () => {
+    const { harness, server, arrived } = await start('/account');
+    await server.answer('/me', ACCOUNT);
+    await server.home([linkedAccount()]);
+    await arrived;
+    await server.shares();
+    await server.answer(INVITATIONS, []);
+    await server.answer(LAST_PLAYED, NONE_PLAYED);
+    const screen = harness.fixture.nativeElement as HTMLElement;
+
+    // The screen is not stable while /config is open: what is drawn meanwhile is waited for.
+    await vi.waitFor(() => expect(screen.querySelector('[data-sessions]')).not.toBeNull());
+    expect(screen.querySelector('[data-password-form]')).toBeNull();
+    expect(screen.textContent).not.toContain('0 caractères');
+
+    await server.refuse('/config', 503, 'database_unavailable');
+    await harness.fixture.whenStable();
+    expect(screen.querySelector('[data-password-form]')).toBeNull();
+    expect(text(screen, '[data-password-section] [role="alert"]')).toContain(
+      'La base de données ne répond pas',
+    );
+
+    click(screen, '[data-password-section] [data-retry]');
+    await server.answer('/config', SIGN_IN_OPTIONS);
+    await harness.fixture.whenStable();
+    const replacement = field(screen, 'Nouveau mot de passe');
+    expect(
+      screen.querySelector(`#${replacement.getAttribute('aria-describedby')}`)?.textContent,
+    ).toBe('12 caractères au minimum.');
+  });
+
+  it('offers no password to change to an account that signs in through a provider only', async () => {
+    const { harness, server, arrived } = await start('/account');
+    await server.answer('/me', { ...ACCOUNT, is_admin: false, has_password: false });
+    await arrived;
+    await server.home([]);
+    await server.shares();
+    await server.answer(LAST_PLAYED, NONE_PLAYED);
+    await harness.fixture.whenStable();
+
+    const screen = harness.fixture.nativeElement as HTMLElement;
+    expect(screen.querySelector('[data-sessions]')).not.toBeNull();
+    expect(screen.querySelector('[data-password-section]')).toBeNull();
+    server.http.expectNone('/api/v1/config');
+  });
+
+  it('offers the password to change to an account that has one', async () => {
+    const { screen } = await open([]);
+
+    expect(text(screen, '[data-password-section] h2')).toBe('Mot de passe');
+    expect(screen.querySelector('[data-password-form]')).not.toBeNull();
+  });
+
   it('counts the days in the time zone applied, and says why one was refused', async () => {
     const { harness, server, screen } = await open([linkedAccount()]);
     const list = screen.querySelector<HTMLSelectElement>('[data-time-zone-list]')!;
@@ -801,6 +956,8 @@ describe('Account', () => {
     await arrived;
     await server.home([]);
     await server.shares();
+    // An account with a password asks what the instance offers: the shortest password it takes.
+    await server.answer('/config', SIGN_IN_OPTIONS);
     await server.answer(LAST_PLAYED, NONE_PLAYED);
     await harness.fixture.whenStable();
 

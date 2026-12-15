@@ -180,6 +180,16 @@
       "apply": "Compter dans ce fuseau",
       "cancel": "Annuler"
     },
+    "password": {
+      "title": "Mot de passe",
+      "text": "Changer de mot de passe déconnecte vos autres navigateurs et appareils : celui-ci reste connecté.",
+      "current": "Mot de passe actuel",
+      "new": "Nouveau mot de passe",
+      "change": "Changer le mot de passe",
+      "changed": "Votre mot de passe est changé, et vos autres sessions sont fermées.",
+      "wrong": "Mot de passe actuel incorrect, ou compte verrouillé pour un moment.",
+      "none": "Ce compte n’a pas de mot de passe : il se connecte par un fournisseur de connexion."
+    },
     "sessions": {
       "title": "Sessions",
       "text": "Connecté sur un navigateur ou un appareil que vous n’utilisez plus, ou prêté ? Déconnectez-les tous : celui-ci reste connecté.",

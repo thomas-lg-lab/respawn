@@ -14,6 +14,7 @@ export const TEST_ACCOUNT: Account = {
   display_name: 'First',
   is_admin: true,
   settings: null,
+  has_password: true,
 };
 
 /** A reading of the library that went well, early in the morning. */
