@@ -346,47 +346,29 @@ public sealed class GameDataTests
         Assert.All(await db.StoreEntries.AsNoTracking().ToListAsync(cancellationToken: TestContext.Current.CancellationToken), entry => Assert.NotNull(entry.IgdbAskedAt));
     }
 
-    [Theory]
-    [InlineData("external_games")]
-    [InlineData("games")]
-    public async Task Half_a_surrogate_pair_in_a_text_of_igdb_is_an_unreadable_answer_that_does_not_block_the_others(string question)
+    [Fact]
+    public async Task Half_a_surrogate_pair_in_a_text_of_igdb_leaves_that_text_out_and_keeps_the_other_games()
     {
         var (igdb, clock) = (new FakeIgdb(), new TestClock());
-        await using var app = await StartAsync(igdb, clock, new() { ["RESPAWN_IGDB_GAMES_PER_TURN"] = "3" });
-        await AddGamesAsync(app, ["620", "220", "400"]);
+        await using var app = await StartAsync(igdb, clock);
+        await AddGamesAsync(app, AppIds);
+
+        // In the name of Portal 2, and in the id that says which Steam game Portal is.
+        igdb.GamesBody = igdb.GamesBody.Replace("\"Portal 2\"", "\"Portal \\ud800\"", StringComparison.Ordinal);
+        igdb.Body = igdb.Body.Replace("\"400\"", "\"400\\ud800\"", StringComparison.Ordinal);
+
         Assert.Equal(1, await TurnAsync(app));
 
-        // A month on, the three games are due again, and a text of the answer about them cannot be read.
-        clock.Advance(TimeSpan.FromDays(31));
-        var (body, games) = (igdb.Body, igdb.GamesBody);
-        if (question == "games")
-        {
-            igdb.GamesBody = games.Replace("\"Portal 2\"", "\"Portal \\ud800\"", StringComparison.Ordinal);
-        }
-        else
-        {
-            igdb.Body = body.Replace("\"620\"", "\"620\\ud800\"", StringComparison.Ordinal);
-        }
-
-        for (var turn = 0; turn < 3; turn++)
-        {
-            Assert.Equal(1, await TurnAsync(app));
-            clock.Advance(TimeSpan.FromMinutes(61));
-        }
-
-        Assert.Contains("3 games set aside after 3 unreadable answers in a row", app.Logs.Text, StringComparison.Ordinal);
-        await using (var scope = app.Services.CreateAsyncScope())
-        {
-            var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
-            Assert.Equal("Portal 2", (await db.IgdbGames.SingleAsync(g => g.IgdbId == 72, cancellationToken: TestContext.Current.CancellationToken)).Name);
-            Assert.Equal(3, await db.StoreEntries.CountAsync(e => e.IgdbId != null, cancellationToken: TestContext.Current.CancellationToken));
-        }
-
-        // The game after them is asked about.
-        (igdb.Body, igdb.GamesBody) = (body, games);
-        await AddGamesAsync(app, ["3999990"]);
-        Assert.Equal(1, await TurnAsync(app));
-        Assert.Equal(["3999990"], Uids(igdb.Requests.Last(request => request.Address.AbsolutePath == "/v4/external_games")));
+        await using var scope = app.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
+        var asked = await db.StoreEntries.AsNoTracking().ToDictionaryAsync(e => e.ExternalId, e => (e.IgdbId, e.IgdbAskedAt), cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal((72L, clock.Now), asked["620"]);
+        Assert.Equal((233L, clock.Now), asked["220"]);
+        Assert.Equal(((long?)null, clock.Now), asked["400"]);
+        var games = await db.IgdbGames.AsNoTracking().ToDictionaryAsync(g => g.IgdbId, g => (g.Name, g.Slug), cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal([72L, 233L], games.Keys.Order());
+        Assert.Equal((null, "portal-2"), games[72]);
+        Assert.Equal("Half-Life 2", games[233].Name);
     }
 
     private static Task<TestApp> StartAsync(FakeIgdb igdb, TestClock clock, Dictionary<string, string?>? settings = null) =>

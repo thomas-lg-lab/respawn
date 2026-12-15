@@ -287,9 +287,8 @@ internal sealed class IgdbGameDataSource(IgdbClient igdb, IgdbImages images, Tim
             : null;
 
     /// <summary>A text of at most <paramref name="max"/> characters, without its blanks around; null when
-    /// there is none, or a longer one. Without the NUL characters JSON lets through: PostgreSQL refuses
-    /// a text that has one, and the whole batch with it.</summary>
-    /// <exception cref="SourceException">The text cannot be read.</exception>
+    /// there is none, a longer one, or one that cannot be read. Without the NUL characters JSON lets
+    /// through: PostgreSQL refuses a text that has one, and the whole batch with it.</summary>
     private static string? Text(JsonElement row, string name, int max)
     {
         if (!row.TryGetProperty(name, out var value) || value.ValueKind != JsonValueKind.String)
@@ -303,10 +302,11 @@ internal sealed class IgdbGameDataSource(IgdbClient igdb, IgdbImages images, Tim
                 ? text
                 : null;
         }
-        catch (InvalidOperationException ex)
+        catch (InvalidOperationException)
         {
-            // Half a surrogate pair: JSON lets it through, and it is no text.
-            throw new SourceException(SourceError.Unreadable, "IGDB's answer could not be read", ex);
+            // Half a surrogate pair: JSON lets it through, and it is no text. Left out alone: an answer
+            // refused whole would keep the other games of the batch without anything for ever.
+            return null;
         }
     }
 
