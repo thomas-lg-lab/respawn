@@ -381,15 +381,15 @@ Errors always have the same shape, whatever answered:
 | 405, 408 | `http_error` |
 | 409 | `account_exists`, `invitation_used`, `linked_to_another_account`, `sync_in_progress`, `not_played`, `still_listed`, `not_back`, `no_such_cover` |
 | 410 | `invitation_expired` |
-| 413, 415 | `http_error` |
+| 412, 413, 415, 416 | `http_error` |
 | 422 | `invalid_request`, `invalid_email`, `weak_password` |
 | 429 | `too_many_requests` |
 | 500 | `internal_error` |
 | 503 | `database_unavailable`, `keys_unavailable`, `cover_unavailable`, `hero_unavailable` |
 
 `http_error` is the code of any status answered without a body of its own: an unknown route (404), a method a
-route does not allow (405), a body of a type the route does not read (415), and a request the server could not read
-(400, 408, or 413 for a body over its limit).
+route does not allow (405), a body of a type the route does not read (415), a condition or a range a file does not
+meet (412, 416), and a request the server could not read (400, 408, or 413 for a body over its limit).
 
 ### The sync
 
