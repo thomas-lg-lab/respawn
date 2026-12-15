@@ -144,10 +144,11 @@ public sealed class PlaytimeService(
     ///
     /// A year the readings reach is the reviews' when every linked account has one of it: otherwise
     /// part of the time would be counted from a review and part from readings, which do not count the
-    /// same games. And when one of them at least says something was played: reviews that all say
-    /// nothing (a store that stopped answering, a review made private) never hide what the readings
-    /// counted. A year before the first reading has the reviews only: it is counted from the
-    /// accounts that have one, so that an account whose reviews cannot be read hides nothing of the
+    /// same games. And when no account has an empty review of it while its own readings counted time
+    /// in it: a review that says nothing (a store that stopped answering, a review made private) never
+    /// hides what the readings counted. An empty review of an account whose readings counted nothing
+    /// either is taken at its word: that account was not played. A year before the first reading has
+    /// the reviews only: it is counted from the accounts that have one, so that an account whose reviews cannot be read hides nothing of the
     /// others. The other years, from the first reading to today, are the readings'.</summary>
     private async Task<IReadOnlyList<YearCover>> CoverAsync(Guid ownerId, CancellationToken ct)
     {
@@ -163,7 +164,8 @@ public sealed class PlaytimeService(
         var years = kept
             .Where(year => firstReading is not { } reached
                 || year.Key < reached.Year
-                || (accounts.All(account => year.Any(review => review.LinkedAccountId == account.Id)) && year.Any(review => review.Played)))
+                || (accounts.All(account => year.Any(review => review.LinkedAccountId == account.Id))
+                    && year.All(review => review.Played || !review.ReadingsCounted)))
             .ToDictionary(
                 year => year.Key,
                 year => new YearCover(year.Key, YearSource.Review, new DateOnly(year.Key, 1, 1), new DateOnly(year.Key, 12, 31), Whole: true));

@@ -888,7 +888,7 @@ internal sealed class EfYearReviewStore(GamesDbContext db) : IYearReviewStore
         await db.SaveChangesAsync(ct);
     }
 
-    public async Task<IReadOnlyList<(Guid LinkedAccountId, int Year, bool Played)>> ListOwnerYearsAsync(Guid ownerId, CancellationToken ct) =>
+    public async Task<IReadOnlyList<(Guid LinkedAccountId, int Year, bool Played, bool ReadingsCounted)>> ListOwnerYearsAsync(Guid ownerId, CancellationToken ct) =>
         [
             .. (await (
                 from review in db.YearReviews.AsNoTracking()
@@ -899,9 +899,12 @@ internal sealed class EfYearReviewStore(GamesDbContext db) : IYearReviewStore
                     review.LinkedAccountId,
                     review.Year,
                     Played = db.MonthlyPlaytime.Any(month => month.LinkedAccountId == review.LinkedAccountId && month.SnapshotId == review.SnapshotId),
+                    ReadingsCounted = db.PlaytimeGains.Any(gain => gain.LinkedAccountId == review.LinkedAccountId
+                        && gain.Day >= new DateOnly(review.Year, 1, 1)
+                        && gain.Day <= new DateOnly(review.Year, 12, 31)),
                 })
                 .ToListAsync(ct))
-                .Select(row => (row.LinkedAccountId, row.Year, row.Played)),
+                .Select(row => (row.LinkedAccountId, row.Year, row.Played, row.ReadingsCounted)),
         ];
 
     public async Task<IReadOnlyList<PlayedMonth>> ListPlayedAsync(Guid ownerId, Guid? gameId, DateOnly? month, CancellationToken ct)

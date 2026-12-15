@@ -145,7 +145,7 @@ public sealed class LibraryController(ILibraryService library, IPlaytimeService 
     [EndpointDescription(
         "Playtime per calendar year of the account's time zone (library/time-zone, UTC while it has none), the earliest first. A year is counted from the store's own review "
         + "(source review: Steam's Year in Review, every month of it, from 2022 on) when every linked account has "
-        + "one and one of them at least says something was played, and otherwise from the daily readings (source readings: the growth of the totals, from the "
+        + "one and no account's review is empty while its own readings counted time in that year, and otherwise from the daily readings (source readings: the growth of the totals, from the "
         + "first reading on). A year before the first reading is counted from the reviews of the accounts that "
         + "have one. first_day and last_day say the days a year covers, and whole whether that is all of it. "
         + "A review counts every game played, owned or not; the readings count the games of the library.")]
