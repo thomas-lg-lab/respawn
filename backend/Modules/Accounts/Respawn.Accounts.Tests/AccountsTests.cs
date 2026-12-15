@@ -177,7 +177,6 @@ public sealed class AccountsTests
             await later.LoginAsync("first@example.org", TestApp.Password).RefusalAsync());
         Assert.Equal(HttpStatusCode.OK, await later.LoginAsync("first@example.org", NewPassword).StatusAsync());
 
-        // What Identity changes with a password changed with it.
         var after = await OnlyUserAsync(app);
         Assert.NotEqual(before.PasswordHash, after.PasswordHash);
         Assert.NotEqual(before.SecurityStamp, after.SecurityStamp);
@@ -223,6 +222,9 @@ public sealed class AccountsTests
         Assert.Equal(
             (HttpStatusCode.Conflict, "no_password"),
             await ChangePasswordAsync(browser, TestApp.Password, NewPassword).RefusalAsync());
+        Assert.Equal(
+            (HttpStatusCode.Conflict, "no_password"),
+            await ChangePasswordAsync(browser, TestApp.Password, "short").RefusalAsync());
         Assert.Null((await OnlyUserAsync(app)).PasswordHash);
     }
 

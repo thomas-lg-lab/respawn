@@ -103,14 +103,14 @@ public sealed partial class AccountService(
 
     public async Task ChangePasswordAsync(Account account, string sessionToken, string currentPassword, string newPassword, CancellationToken ct)
     {
-        if (newPassword.Length < options.PasswordMinLength)
-        {
-            throw new AccountException(AccountError.WeakPassword);
-        }
-
         if (account.Email is not { } email || !await users.HasPasswordAsync(account.Id, ct))
         {
             throw new AccountException(AccountError.NoPassword);
+        }
+
+        if (newPassword.Length < options.PasswordMinLength)
+        {
+            throw new AccountException(AccountError.WeakPassword);
         }
 
         // Hashed before the transaction, as a registration's is, and before the current password is

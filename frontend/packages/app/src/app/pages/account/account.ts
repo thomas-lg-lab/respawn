@@ -128,7 +128,6 @@ export class Account {
   protected readonly signingOutElsewhere = injectMutation(() => this.queries.signOutElsewhere());
 
   protected readonly changingPassword = injectMutation(() => this.queries.changePassword());
-  /** What came of the last change of password asked. */
   protected readonly passwordNotice = signal<AccountNotice | null>(null);
 
   private readonly timeZones = inject(TimeZoneQueries);

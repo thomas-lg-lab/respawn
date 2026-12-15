@@ -759,6 +759,37 @@ describe('Account', () => {
     expect(screen.querySelector('[data-password-notice]')).toBeNull();
   });
 
+  it('shows the password form once the shortest password is known, and says why it is not', async () => {
+    const { harness, server, arrived } = await start('/account');
+    await server.answer('/me', ACCOUNT);
+    await server.home([linkedAccount()]);
+    await arrived;
+    await server.shares();
+    await server.answer(INVITATIONS, []);
+    await server.answer(LAST_PLAYED, NONE_PLAYED);
+    const screen = harness.fixture.nativeElement as HTMLElement;
+
+    // The screen is not stable while /config is open: what is drawn meanwhile is waited for.
+    await vi.waitFor(() => expect(screen.querySelector('[data-sessions]')).not.toBeNull());
+    expect(screen.querySelector('[data-password-form]')).toBeNull();
+    expect(screen.textContent).not.toContain('0 caractères');
+
+    await server.refuse('/config', 503, 'database_unavailable');
+    await harness.fixture.whenStable();
+    expect(screen.querySelector('[data-password-form]')).toBeNull();
+    expect(text(screen, '[data-password-section] [role="alert"]')).toContain(
+      'La base de données ne répond pas',
+    );
+
+    click(screen, '[data-password-section] [data-retry]');
+    await server.answer('/config', SIGN_IN_OPTIONS);
+    await harness.fixture.whenStable();
+    const replacement = field(screen, 'Nouveau mot de passe');
+    expect(
+      screen.querySelector(`#${replacement.getAttribute('aria-describedby')}`)?.textContent,
+    ).toBe('12 caractères au minimum.');
+  });
+
   it('counts the days in the time zone applied, and says why one was refused', async () => {
     const { harness, server, screen } = await open([linkedAccount()]);
     const list = screen.querySelector<HTMLSelectElement>('[data-time-zone-list]')!;

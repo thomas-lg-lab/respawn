@@ -26,9 +26,7 @@ export interface NewPassword {
 export class PasswordForm {
   /** The shortest password the instance accepts. */
   readonly passwordMinLength = input.required<number>();
-  /** While the change is on its way: the button waits. */
   readonly pending = input(false);
-  /** What came of the last change asked. */
   readonly notice = input<AccountNotice | null>(null);
   readonly submitted = output<NewPassword>();
 
