@@ -481,8 +481,8 @@ to finish it.
   store game is any more is forgotten.
 - **A failure** (IGDB refusing the instance's access or not answering) is said once in the log and tried
   again an hour later; nothing of the batch it failed on is kept, and the sync never waits for it. Games
-  whose answer cannot be read three turns in a row are set aside as unknown, for the games after them to
-  be asked about.
+  whose answer cannot be read three turns in a row are set aside as asked, keeping what IGDB said of them
+  before, for the games after them to be asked about.
 - Each answer is kept as it came, like a reading. It shows as a game's cover where Steam has none, as its
   link to IGDB, and on the game's page as its genres and themes, its summary, the month it came out, its
   durations and, of the games IGDB lists as similar, the first four the account owns; the library
@@ -500,8 +500,8 @@ terms apply.
 - **Once for the instance**, by store game, whoever owns it; asked again after 30 days, the new answer taking
   the place of the old.
 - **A failure** is said once in the log and tried again an hour later; nothing of the batch it failed on is
-  kept, and the sync never waits for it. An answer that names none of the games asked about is a failure,
-  not games without tags.
+  kept, and the sync never waits for it. A game an answer leaves out keeps the tags it had, and is asked
+  about again after 30 days.
 - Each answer is kept as it came, like a reading. The library is narrowed by them (`store_tags` on each game,
   their names at `GET /api/v1/store-tags`).
 

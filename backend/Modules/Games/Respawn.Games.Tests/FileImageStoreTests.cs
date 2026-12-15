@@ -110,6 +110,18 @@ public sealed class FileImageStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task A_kept_file_cut_short_is_written_again()
+    {
+        var cover = new ImageName("cover", "steam", "620-0123456789abcdef", "image/jpeg");
+        Assert.True(await _store.WriteAsync(cover, Jpeg, TestContext.Current.CancellationToken));
+        await File.WriteAllBytesAsync(Path.Combine(_data, "images", "cover", "steam", "620-0123456789abcdef.jpg"), Jpeg[..^1], TestContext.Current.CancellationToken);
+
+        Assert.True(await _store.WriteAsync(cover, Jpeg, TestContext.Current.CancellationToken));
+
+        Assert.Equal(Jpeg, await BytesAsync(cover));
+    }
+
+    [Fact]
     public async Task A_kept_file_that_cannot_be_read_and_is_removed_does_not_hide_the_next_one()
     {
         var cover = new ImageName("cover", "steam", "620-0123456789abcdef", "image/jpeg");

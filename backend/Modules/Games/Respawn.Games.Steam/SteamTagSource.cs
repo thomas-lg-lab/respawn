@@ -98,10 +98,9 @@ internal sealed class SteamTagSource(SteamClient steam, TimeProvider clock) : IS
             using var document = JsonDocument.Parse(body);
             var response = Response(document);
             var tags = new Dictionary<string, IReadOnlyList<StoreTag>>(StringComparer.Ordinal);
-            // An answer about games always has their list, empty or not: without it, it says nothing.
-            if (!response.TryGetProperty("store_items", out var items) || items.ValueKind != JsonValueKind.Array)
+            if (!response.TryGetProperty("store_items", out var items))
             {
-                throw new SourceException(SourceError.Unreadable, "Steam's answer has no store_items");
+                return tags;
             }
 
             foreach (var item in items.EnumerateArray())
@@ -155,7 +154,8 @@ internal sealed class SteamTagSource(SteamClient steam, TimeProvider clock) : IS
         }
     }
 
-    /// <summary>The tags an answer names, each with its name: those of a known shape alone.</summary>
+    /// <summary>The tags an answer names, each with its name: those of a known shape alone. Without the NUL
+    /// characters JSON lets through: PostgreSQL refuses a text that has one, and the whole batch with it.</summary>
     private static IEnumerable<(string Id, string Name)> Names(string body)
     {
         var names = new List<(string, string)>();
@@ -176,7 +176,7 @@ internal sealed class SteamTagSource(SteamClient steam, TimeProvider clock) : IS
                     && id.TryGetUInt32(out var number)
                     && tag.TryGetProperty("name", out var name)
                     && name.ValueKind == JsonValueKind.String
-                    && name.GetString()?.Trim() is { Length: > 0 and <= Limits.StoreTagName } text)
+                    && name.GetString()?.Replace("\0", "", StringComparison.Ordinal).Trim() is { Length: > 0 and <= Limits.StoreTagName } text)
                 {
                     names.Add((number.ToString(CultureInfo.InvariantCulture), text));
                 }
