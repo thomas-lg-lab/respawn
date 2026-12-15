@@ -123,6 +123,16 @@ public sealed class LoginRequest
     public string Password { get; init; } = "";
 }
 
+/// <summary>A new password for the signed-in account, and the one it has, which proves who asks.</summary>
+public sealed class PasswordRequest
+{
+    [Required, StringLength(AccountOptions.PasswordMaxLength)]
+    public string CurrentPassword { get; init; } = "";
+
+    [Required, StringLength(AccountOptions.PasswordMaxLength)]
+    public string NewPassword { get; init; } = "";
+}
+
 /// <summary>What the signed-in account shares and with whom.</summary>
 /// <param name="Scopes">library, opinions and activity, always the three, in this order.</param>
 /// <param name="Group">The group they are shared with.</param>

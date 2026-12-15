@@ -738,6 +738,73 @@
         }
       }
     },
+    "/api/v1/me/password": {
+      "put": {
+        "tags": [
+          "Me"
+        ],
+        "summary": "Change the password of the signed-in account",
+        "description": "The current password is proven as at a sign-in: 401 invalid_credentials when it is wrong or the account is locked for a while, and a wrong one counts toward that lock. The new one then replaces it, and every other session of the account is closed; the one making the request stays open. 409 no_password: the account signs in through a provider only. 422 weak_password: the new one is shorter than the instance asks. Counted with the sign-in routes' attempts.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content",
+            "content": {
+              "application/json": { }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/me/shares": {
       "get": {
         "tags": [
@@ -4605,6 +4672,25 @@
         "type": "object",
         "properties": {
           "key": {
+            "maxLength": 256,
+            "minLength": 0,
+            "type": "string"
+          }
+        }
+      },
+      "PasswordRequest": {
+        "required": [
+          "current_password",
+          "new_password"
+        ],
+        "type": "object",
+        "properties": {
+          "current_password": {
+            "maxLength": 256,
+            "minLength": 0,
+            "type": "string"
+          },
+          "new_password": {
             "maxLength": 256,
             "minLength": 0,
             "type": "string"

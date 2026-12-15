@@ -5,6 +5,7 @@ import type {
   Account,
   AccountProvider,
   LoginRequest,
+  PasswordRequest,
   RegisterRequest,
   SessionsClosed,
   SettingsRequest,
@@ -157,6 +158,17 @@ export class AccountQueries {
   signOutElsewhere() {
     return mutationOptions({
       mutationFn: () => this.api.delete<SessionsClosed>('/me/other-sessions'),
+    });
+  }
+
+  /**
+   * Puts a new password in place of the account's. The API closes its other sessions with
+   * it: this one stays signed in, so nothing it read changes. Neither password is kept here.
+   */
+  changePassword() {
+    return mutationOptions({
+      mutationFn: (body: PasswordRequest) => this.api.put<void>('/me/password', body),
+      gcTime: 0,
     });
   }
 

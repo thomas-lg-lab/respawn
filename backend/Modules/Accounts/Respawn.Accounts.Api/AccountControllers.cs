@@ -361,6 +361,7 @@ public sealed class ProviderSignInController(AccountOptions options, ILogger<Pro
 [ApiController]
 [Route("api/v1")]
 [Produces("application/json")]
+[AccountRefusals]
 public sealed class MeController(IAccountService accounts) : ControllerBase
 {
     [HttpGet("me")]
@@ -410,6 +411,31 @@ public sealed class MeController(IAccountService accounts) : ControllerBase
         SessionCookie.Carried(HttpContext) is { Length: > 0 } token
             ? new SessionsClosedResponse(await accounts.SignOutElsewhereAsync(SignedIn, token, ct))
             : AccountsApi.Error(AccountErrors.NotSignedIn);
+
+    [HttpPut("me/password")]
+    [Authorize]
+    [EnableRateLimiting(AccountsApi.SignInRateLimit)]
+    [EndpointSummary("Change the password of the signed-in account")]
+    [EndpointDescription(
+        "The current password is proven as at a sign-in: 401 invalid_credentials when it is wrong or the account "
+        + "is locked for a while, and a wrong one counts toward that lock. The new one then replaces it, and every "
+        + "other session of the account is closed; the one making the request stays open. 409 no_password: the "
+        + "account signs in through a provider only. 422 weak_password: the new one is shorter than the instance asks. "
+        + "Counted with the sign-in routes' attempts.")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<IActionResult> ChangePassword(PasswordRequest body, CancellationToken ct)
+    {
+        if (SessionCookie.Carried(HttpContext) is not { Length: > 0 } token)
+        {
+            return AccountsApi.Error(AccountErrors.NotSignedIn);
+        }
+
+        await accounts.ChangePasswordAsync(SignedIn, token, body.CurrentPassword, body.NewPassword, ct);
+        return NoContent();
+    }
 
     private Account SignedIn => HttpContext.Features.GetRequiredFeature<Account>();
 }

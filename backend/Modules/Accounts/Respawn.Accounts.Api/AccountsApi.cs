@@ -90,6 +90,7 @@ public static class AccountsApi
         AccountError.LocalSignInDisabled => AccountErrors.LocalSignInDisabled,
         AccountError.Forbidden => AccountErrors.Forbidden,
         AccountError.InvalidCredentials => AccountErrors.InvalidCredentials,
+        AccountError.NoPassword => AccountErrors.NoPassword,
         AccountError.InvitationUnknown => AccountErrors.InvitationUnknown,
         AccountError.InvitationUsed => AccountErrors.InvitationUsed,
         AccountError.InvitationExpired => AccountErrors.InvitationExpired,

@@ -23,7 +23,7 @@ public sealed partial class AccountService(
 
     internal const string DefaultGroupName = "Everyone";
 
-    /// <summary>How many times a sign-in verifies its password at most: again when the account's
+    /// <summary>How many times a password is verified at most: again when the account's
     /// password was written between the verification and the transaction.</summary>
     private const int VerificationsAtMost = 3;
 
@@ -96,27 +96,63 @@ public sealed partial class AccountService(
             throw new AccountException(AccountError.LocalSignInDisabled);
         }
 
+        var (signedIn, check) = await VerifiedAsync(NormaliseEmail(email), password, account => OpenSessionAsync(account, ct), ct);
+        await users.UpgradePasswordAsync(check, password, ct);
+        return signedIn;
+    }
+
+    public async Task ChangePasswordAsync(Account account, string sessionToken, string currentPassword, string newPassword, CancellationToken ct)
+    {
+        if (newPassword.Length < options.PasswordMinLength)
+        {
+            throw new AccountException(AccountError.WeakPassword);
+        }
+
+        if (account.Email is not { } email || !await users.HasPasswordAsync(account.Id, ct))
+        {
+            throw new AccountException(AccountError.NoPassword);
+        }
+
+        // Hashed before the transaction, as a registration's is, and before the current password is
+        // judged, which only the transaction does: a wrong one costs what the right one costs.
+        var hashed = await users.HashPasswordAsync(email, account.DisplayName, newPassword, ct);
+        await VerifiedAsync(
+            NormaliseEmail(email),
+            currentPassword,
+            async verified =>
+            {
+                await users.SetPasswordAsync(verified.Id, hashed, ct);
+                return await sessions.CloseOthersAsync(verified.Id, sessionToken, ct);
+            },
+            ct);
+    }
+
+    /// <summary>Judges a password as a sign-in does, a wrong one counted and a locked account refused, and
+    /// runs <paramref name="letIn"/> in the transaction that let the account in, its row still locked.
+    /// Answers what verifying said too, for <see cref="IUserDirectory.UpgradePasswordAsync"/>.</summary>
+    /// <exception cref="AccountException"><see cref="AccountError.InvalidCredentials"/>.</exception>
+    private async Task<(T Result, PasswordCheck Check)> VerifiedAsync<T>(
+        string address, string password, Func<Account, Task<T>> letIn, CancellationToken ct)
+    {
         // The password is verified before the transaction, never inside it: a sign-in that waits for
         // its turn to verify, or that verifies, holds no connection and no lock on the account. So
         // however many are sent together, to one account or to many, they leave the database to the
         // other requests, and none keeps a turn while it waits for another's transaction.
-        var address = NormaliseEmail(email);
         for (var verification = 1; ; verification++)
         {
             var check = await users.CheckPasswordAsync(address, password, ct);
-            var (signedIn, verifyAgain) = await unitOfWork.RunAsync<(SignedIn? SignedIn, bool VerifyAgain)>(
+            var (account, result, verifyAgain) = await unitOfWork.RunAsync<(Account? Account, T? Result, bool VerifyAgain)>(
                 serialiseRegistrations: false,
                 async () =>
                 {
                     // A refusal returns instead of throwing, so that the failed-attempt count is committed.
                     var answer = await users.AuthenticateAsync(check, ct);
-                    return (answer.Account is null ? null : await OpenSessionAsync(answer.Account, ct), answer.VerifyAgain);
+                    return (answer.Account, answer.Account is null ? default : await letIn(answer.Account), answer.VerifyAgain);
                 },
                 ct);
-            if (signedIn is not null)
+            if (account is not null)
             {
-                await users.UpgradePasswordAsync(check, password, ct);
-                return signedIn;
+                return (result!, check);
             }
 
             // The account's password was written while this one was verified against the one before:

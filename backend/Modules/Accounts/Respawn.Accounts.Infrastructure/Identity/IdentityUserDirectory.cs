@@ -221,6 +221,25 @@ internal sealed class IdentityUserDirectory(
         }
     }
 
+    public Task<bool> HasPasswordAsync(Guid accountId, CancellationToken ct) =>
+        db.Users.AnyAsync(u => u.Id == accountId && u.PasswordHash != null, ct);
+
+    public async Task SetPasswordAsync(Guid accountId, HashedPassword password, CancellationToken ct)
+    {
+        var user = await users.FindByIdAsync(accountId.ToString())
+            ?? throw new InvalidOperationException("the account whose password changes no longer exists");
+        user.PasswordHash = Own(password).Hash;
+
+        // What UserManager.ChangePasswordAsync does once it has hashed: a new security stamp, saved with
+        // the hash. Asked of it rather than its ChangePasswordAsync, which would verify and hash with
+        // the transaction open.
+        var result = await users.UpdateSecurityStampAsync(user);
+        if (!result.Succeeded)
+        {
+            throw new InvalidOperationException("the password could not be changed: " + string.Join(", ", result.Errors.Select(e => e.Code)));
+        }
+    }
+
     /// <summary>A wrong password counted as UserManager.AccessFailedAsync counts it, through Identity's
     /// lockout store, but written as one UPDATE of the row: Identity's own save validates the user
     /// first (two queries) and wraps its UPDATE in a savepoint, a millisecond that an e-mail nobody has

@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Respawn.Accounts.Infrastructure.Identity;
 using Respawn.Accounts.Infrastructure.Persistence;
+using Respawn.Accounts.Tests.Support;
 using Respawn.Testing;
 using Sodium;
 
@@ -14,6 +15,10 @@ namespace Respawn.Accounts.Tests;
 public sealed class AccountsTests
 {
     private const string Login = "/api/v1/auth/login";
+
+    private const string OwnPassword = "/api/v1/me/password";
+
+    private const string NewPassword = "a new password, chosen since";
 
     [Fact]
     public async Task The_first_account_is_administrator_and_signed_in()
@@ -150,6 +155,130 @@ public sealed class AccountsTests
         Assert.Equal(
             (HttpStatusCode.Unauthorized, "not_signed_in"),
             await stranger.DeleteAsync("/api/v1/me/other-sessions", TestContext.Current.CancellationToken).RefusalAsync());
+    }
+
+    [Fact]
+    public async Task A_new_password_replaces_the_old_one_and_closes_the_other_sessions()
+    {
+        await using var app = await TestApp.StartAsync();
+        using var here = app.Browser();
+        using var phone = app.Browser();
+        await here.RegisterAsync();
+        await phone.LoginAsync("first@example.org", TestApp.Password);
+        var before = await OnlyUserAsync(app);
+
+        Assert.Equal(HttpStatusCode.NoContent, await ChangePasswordAsync(here, TestApp.Password, NewPassword).StatusAsync());
+
+        Assert.Equal(HttpStatusCode.OK, await here.GetAsync("/api/v1/me", TestContext.Current.CancellationToken).StatusAsync());
+        Assert.Equal(HttpStatusCode.Unauthorized, await phone.GetAsync("/api/v1/me", TestContext.Current.CancellationToken).StatusAsync());
+        using var later = app.Browser();
+        Assert.Equal(
+            (HttpStatusCode.Unauthorized, "invalid_credentials"),
+            await later.LoginAsync("first@example.org", TestApp.Password).RefusalAsync());
+        Assert.Equal(HttpStatusCode.OK, await later.LoginAsync("first@example.org", NewPassword).StatusAsync());
+
+        // What Identity changes with a password changed with it.
+        var after = await OnlyUserAsync(app);
+        Assert.NotEqual(before.PasswordHash, after.PasswordHash);
+        Assert.NotEqual(before.SecurityStamp, after.SecurityStamp);
+    }
+
+    [Fact]
+    public async Task A_wrong_current_password_changes_nothing_and_counts_toward_the_lock()
+    {
+        await using var app = await TestApp.StartAsync();
+        using var browser = app.Browser();
+        await browser.RegisterAsync();
+
+        for (var attempt = 1; attempt < 3; attempt++) // the lockout threshold of the test settings
+        {
+            Assert.Equal(
+                (HttpStatusCode.Unauthorized, "invalid_credentials"),
+                await ChangePasswordAsync(browser, "wrong password", NewPassword).RefusalAsync());
+            Assert.Equal(attempt, (await OnlyUserAsync(app)).AccessFailedCount);
+        }
+
+        // The third locks the account: the right password is then refused as a wrong one, here and at a sign-in.
+        await ChangePasswordAsync(browser, "wrong password", NewPassword);
+        Assert.NotNull((await OnlyUserAsync(app)).LockoutEnd);
+        Assert.Equal(
+            (HttpStatusCode.Unauthorized, "invalid_credentials"),
+            await ChangePasswordAsync(browser, TestApp.Password, NewPassword).RefusalAsync());
+        using var other = app.Browser();
+        Assert.Equal(HttpStatusCode.Unauthorized, await other.LoginAsync("first@example.org", TestApp.Password).StatusAsync());
+        Assert.Equal(HttpStatusCode.Unauthorized, await other.LoginAsync("first@example.org", NewPassword).StatusAsync());
+
+        // The session that asked stays: the lock stops a password, never a session already open.
+        Assert.Equal(HttpStatusCode.OK, await browser.GetAsync("/api/v1/me", TestContext.Current.CancellationToken).StatusAsync());
+    }
+
+    [Fact]
+    public async Task An_account_from_a_provider_has_no_password_to_change()
+    {
+        var issuer = new FakeIssuer();
+        await using var app = await issuer.StartAppAsync();
+        using var browser = app.Browser();
+        await browser.SignInAsync(issuer);
+
+        Assert.Equal(
+            (HttpStatusCode.Conflict, "no_password"),
+            await ChangePasswordAsync(browser, TestApp.Password, NewPassword).RefusalAsync());
+        Assert.Null((await OnlyUserAsync(app)).PasswordHash);
+    }
+
+    [Fact]
+    public async Task A_new_password_refused_for_its_length_is_neither_hashed_nor_the_current_one_verified()
+    {
+        var verified = new List<(string Hash, string Password)>();
+        var hashed = new List<string>();
+        await using var app = await TestApp.StartAsync(services: services =>
+            services.AddScoped<IPasswordHasher<AppUser>>(_ => new RecordingHasher(verified, hashed)));
+        using var browser = app.Browser();
+        await browser.RegisterAsync();
+        hashed.Clear();
+        var tooLong = new string('a', AccountOptions.PasswordMaxLength + 1);
+
+        Assert.Equal((HttpStatusCode.UnprocessableEntity, "invalid_request"), await ChangePasswordAsync(browser, TestApp.Password, tooLong).RefusalAsync());
+        Assert.Equal((HttpStatusCode.UnprocessableEntity, "invalid_request"), await ChangePasswordAsync(browser, TestApp.Password, "").RefusalAsync());
+        Assert.Equal((HttpStatusCode.UnprocessableEntity, "invalid_request"), await ChangePasswordAsync(browser, tooLong, NewPassword).RefusalAsync());
+        Assert.Equal((HttpStatusCode.UnprocessableEntity, "weak_password"), await ChangePasswordAsync(browser, TestApp.Password, "short").RefusalAsync());
+
+        Assert.Empty(hashed);
+        Assert.Empty(verified);
+        Assert.Equal(HttpStatusCode.OK, await browser.LoginAsync("first@example.org", TestApp.Password).StatusAsync());
+    }
+
+    [Fact]
+    public async Task Changing_the_password_asks_for_a_session()
+    {
+        await using var app = await TestApp.StartAsync();
+        using var stranger = app.Browser();
+
+        Assert.Equal(
+            (HttpStatusCode.Unauthorized, "not_signed_in"),
+            await ChangePasswordAsync(stranger, TestApp.Password, NewPassword).RefusalAsync());
+    }
+
+    [Theory]
+    [InlineData("/api/v1/auth/register")]
+    [InlineData(Login)]
+    public async Task A_password_longer_than_a_request_may_carry_is_refused_before_any_hash(string route)
+    {
+        var verified = new List<(string Hash, string Password)>();
+        var hashed = new List<string>();
+        await using var app = await TestApp.StartAsync(services: services =>
+            services.AddScoped<IPasswordHasher<AppUser>>(_ => new RecordingHasher(verified, hashed)));
+        using var browser = app.Browser();
+        var password = new string('a', AccountOptions.PasswordMaxLength + 1);
+        object body = route == Login
+            ? new { email = "first@example.org", password }
+            : new { email = "first@example.org", display_name = "First", password };
+
+        Assert.Equal(
+            (HttpStatusCode.UnprocessableEntity, "invalid_request"),
+            await browser.PostAsJsonAsync(route, body, TestContext.Current.CancellationToken).RefusalAsync());
+        Assert.Empty(hashed);
+        Assert.Empty(verified);
     }
 
     [Fact]
@@ -862,6 +991,25 @@ public sealed class AccountsTests
     }
 
     [Fact]
+    public async Task Changing_a_password_is_counted_with_the_sign_in_attempts()
+    {
+        // Registering is the first of the three; a refused change costs two hashes, which the limit bounds.
+        await using var app = await TestApp.StartAsync(new() { ["RESPAWN_AUTH_RATE_LIMIT"] = "3/minute" });
+        using var browser = app.Browser();
+        await browser.RegisterAsync();
+        var change = new { current_password = "not the password", new_password = TestApp.Password };
+
+        var codes = new List<HttpStatusCode>();
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            using var answer = await browser.PutAsJsonAsync(OwnPassword, change, TestContext.Current.CancellationToken);
+            codes.Add(answer.StatusCode);
+        }
+
+        Assert.Equal([HttpStatusCode.Unauthorized, HttpStatusCode.Unauthorized, HttpStatusCode.TooManyRequests], codes);
+    }
+
+    [Fact]
     public async Task A_forged_forwarded_address_does_not_dodge_the_rate_limit()
     {
         // The peer is not a listed proxy (the default): what it says about the client's address is ignored.
@@ -932,6 +1080,9 @@ public sealed class AccountsTests
 
         return [.. codes];
     }
+
+    private static Task<HttpResponseMessage> ChangePasswordAsync(HttpClient browser, string current, string replacement) =>
+        browser.PutAsJsonAsync(OwnPassword, new { current_password = current, new_password = replacement }, TestContext.Current.CancellationToken);
 
     /// <summary>The turns to hash of one app, saying when one is asked for.</summary>
     private sealed class AnnouncedTurns(SemaphoreSlim asked, PasswordTurns turns) : IPasswordTurns

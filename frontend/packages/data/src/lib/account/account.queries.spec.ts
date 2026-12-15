@@ -182,6 +182,22 @@ describe('AccountQueries', () => {
     await vi.waitFor(() => expect(client.getMutationCache().getAll()).toEqual([]));
   });
 
+  it('changes the password, and keeps neither one once the screen that asked let go', async () => {
+    const change = new MutationObserver(client, queries.changePassword());
+    const asked = change.mutate({ current_password: 'correct horse', new_password: 'battery' });
+    const sent = await request('/api/v1/me/password');
+    expect(sent.request.method).toBe('PUT');
+    expect(sent.request.body).toEqual({
+      current_password: 'correct horse',
+      new_password: 'battery',
+    });
+    sent.flush(null, { status: 204, statusText: '' });
+    await asked;
+
+    change.reset();
+    await vi.waitFor(() => expect(client.getMutationCache().getAll()).toEqual([]));
+  });
+
   it('leaves nothing of the account behind after a sign-out', async () => {
     client.setQueryData(accountKeys.me, ACCOUNT);
     client.setQueryData(['library'], { total: 3 });

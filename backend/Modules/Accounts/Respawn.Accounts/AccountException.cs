@@ -13,6 +13,9 @@ public enum AccountError
     LocalSignInDisabled,
     InvalidCredentials,
 
+    /// <summary>The account signs in through a provider only: it has no password to change.</summary>
+    NoPassword,
+
     /// <summary>The identity a provider proved is already linked to another account of the instance.</summary>
     ProviderLinkedElsewhere,
 

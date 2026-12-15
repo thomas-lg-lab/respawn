@@ -269,6 +269,11 @@ administrator, and registration is closed after it until the administrator opens
 `RESPAWN_LOCKOUT_THRESHOLD` failed sign-ins an account is locked for `RESPAWN_LOCKOUT_MINUTES`; a locked
 account, a wrong password and an unknown e-mail get the same answer.
 
+A password is changed on the account screen, with the current one: a wrong one counts toward the same lock, and
+the account's other sessions are closed with the change. There is no reset, since the instance sends no e-mail: a
+lost password is lost. When it is the administrator's, the operator makes another account an administrator in
+the database: `UPDATE accounts.users SET is_admin = true WHERE email = 'someone@example.org';`.
+
 **Two choices, kept on purpose.** A registration with an e-mail that already has an account is refused as
 `account_exists`, so whoever may register can learn that an address has an account here: hiding it needs a
 message sent to the address, and the instance sends no e-mail. And anyone who knows an address can keep its
@@ -327,6 +332,7 @@ part of the API.
 | `DELETE /api/v1/me/shares/{scope}` | Makes the scope private again (nothing to do when it was). Answers as `GET` |
 | `POST /api/v1/me/shares/prompt` | Answers "not now" to sharing the library: asked again only for someone who joins after. Answers as `GET` |
 | `DELETE /api/v1/me/other-sessions` | Signs out everywhere else: closes every session of the signed-in account but this one, and answers how many (`{"closed": 2}`) |
+| `PUT /api/v1/me/password` | Changes the password of the signed-in account (`{"current_password": "...", "new_password": "..."}`) and closes its other sessions; this one stays open. The current one is proven as at a sign-in: `401` with `invalid_credentials` when it is wrong or the account is locked, and a wrong one counts toward the lock. `409` with `no_password` for an account that signs in through a provider only, `422` with `weak_password` for a new one that is too short. Counted with the sign-in routes' attempts |
 | `GET /api/v1/linked-accounts` | The store accounts linked to the signed-in account, the earliest link first: whether a key of the user's own was given (`has_own_key`, never the key), and where its sync stands (`sync`: `running`, the `last` sync that ended, and `last_succeeded_at`, when a sync last recorded a library); when the API answered, on its clock (`answered_at`); and `awaiting_details`, a marker of what the other schedules add to the library list: how many questions to IGDB and to the store's tags about the account's games are still unanswered, which goes down as they are first answered and need not reach zero (no IGDB token, no IGDB). The front asks again every few minutes and reloads the library when a sync ended or this number changed |
 | `GET /api/v1/linked-accounts/steam/link` | Links a Steam account. A navigation from the app's pages, not a call: the browser is sent to Steam, then comes back on `return_to` (a path of the app, the home by default) with the outcome in the `steam_link` parameter: `linked`, `linked_elsewhere`, `failed` or `unavailable`. Unlike a provider sign-in it can answer an error: `401` when nobody is signed in, `403` with `cross_site_request` when started from another site's page |
 | `POST /api/v1/linked-accounts/{id}/sync` | Reads a linked account's library from its store now, and answers with the sync once it has ended: its `outcome` (`succeeded`, `nothing_visible`, `failed`) and, when it failed, its `error` (`not_configured`, `refused`, `unavailable`, `unreadable`). A store that cannot be read is not an error of the request. Once a minute per linked account (429 with `Retry-After`); 409 `sync_in_progress` while that account is being read |
@@ -379,7 +385,7 @@ Errors always have the same shape, whatever answered:
 | 403 | `registration_closed`, `local_sign_in_disabled`, `cross_site_request`, `forbidden` |
 | 404 | `invitation_unknown`, `unknown_scope`, `unknown_linked_account`, `unknown_game`, `no_cover`, `no_hero`, `not_in_library`, `not_removed`, `http_error` |
 | 405, 408 | `http_error` |
-| 409 | `account_exists`, `invitation_used`, `linked_to_another_account`, `sync_in_progress`, `not_played`, `still_listed`, `not_back`, `no_such_cover` |
+| 409 | `account_exists`, `no_password`, `invitation_used`, `linked_to_another_account`, `sync_in_progress`, `not_played`, `still_listed`, `not_back`, `no_such_cover` |
 | 410 | `invitation_expired` |
 | 413, 415 | `http_error` |
 | 422 | `invalid_request`, `invalid_email`, `weak_password` |

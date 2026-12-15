@@ -41,6 +41,7 @@ import { saidOnce } from '@app/session/said-once';
 import { previewGame } from '@app/sharing/share-preview';
 import { type AccountNotice, LinkedAccount } from './components/linked-account';
 import { OtherSessions } from './components/other-sessions';
+import { type NewPassword, PasswordForm } from './components/password-form';
 import { Invitations, type MadeInvitation } from './components/invitations';
 import { Registration } from './components/registration';
 import { Sharing } from './components/sharing';
@@ -62,6 +63,15 @@ const SECTIONS: readonly { section: AccountSection; path: string }[] = [
 function sectionOf(route: ActivatedRoute): AccountSection {
   return (route.snapshot.firstChild?.data['section'] as AccountSection | undefined) ?? 'account';
 }
+
+/**
+ * The refusals of a change of password that have a sentence of their own here: the general
+ * one of `invalid_credentials` speaks of an e-mail, which nobody typed.
+ */
+const PASSWORD_REFUSALS: Readonly<Record<string, string | undefined>> = {
+  invalid_credentials: 'account.password.wrong',
+  no_password: 'account.password.none',
+};
 
 /** What a card may be waiting for: a reading, its key kept or taken away, its unlinking. */
 type Asked = 'sync' | 'key' | 'unlink';
@@ -92,6 +102,7 @@ type Asked = 'sync' | 'key' | 'unlink';
     Invitations,
     LinkedAccount,
     OtherSessions,
+    PasswordForm,
     Registration,
     Sharing,
     TimeZonePicker,
@@ -109,15 +120,16 @@ export class Account {
   protected readonly me = injectQuery(() => this.queries.me());
   protected readonly accounts = injectQuery(() => this.linked.list());
 
-  /** What the instance offers, for its administrator alone: whether registration is open. */
-  protected readonly offered = injectQuery(() => ({
-    ...this.queries.signInOptions(),
-    enabled: this.me.data()?.is_admin === true,
-  }));
+  /** What the instance offers: the shortest password it takes, and whether registration is open. */
+  protected readonly offered = injectQuery(() => this.queries.signInOptions());
   protected readonly settingRegistration = injectMutation(() => this.queries.setRegistration());
 
   /** Closing every other session of the account, this one kept. */
   protected readonly signingOutElsewhere = injectMutation(() => this.queries.signOutElsewhere());
+
+  protected readonly changingPassword = injectMutation(() => this.queries.changePassword());
+  /** What came of the last change of password asked. */
+  protected readonly passwordNotice = signal<AccountNotice | null>(null);
 
   private readonly timeZones = inject(TimeZoneQueries);
   /** The time zone the account's days are counted in, and a pick of another. */
@@ -264,6 +276,24 @@ export class Account {
         left.delete(id);
         return left;
       });
+    }
+  }
+
+  /**
+   * Changes the password. The form is told once the API took it, and only then lets go of
+   * what was typed; nothing of the passwords stays here either, whatever the API answered.
+   */
+  protected async changePassword(asked: NewPassword): Promise<void> {
+    this.passwordNotice.set(null);
+    try {
+      await this.changingPassword.mutateAsync(asked.passwords);
+      asked.changed();
+      this.passwordNotice.set({ tone: 'status', key: 'account.password.changed' });
+    } catch (failure) {
+      const own = failure instanceof ApiFailure ? PASSWORD_REFUSALS[failure.code] : undefined;
+      this.passwordNotice.set({ tone: 'warn', key: own ?? failureKey(failure) });
+    } finally {
+      this.changingPassword.reset();
     }
   }
 
