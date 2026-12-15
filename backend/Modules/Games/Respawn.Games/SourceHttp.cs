@@ -86,11 +86,12 @@ public static class SourceHttp
     /// <summary>An answer other than 200, said as a connector says it.</summary>
     /// <param name="who">Who answered.</param>
     /// <param name="status">Its answer.</param>
-    /// <param name="refused">What it refused when it says so: a key, a token, or the request itself.</param>
-    public static SourceException Refusal(string who, HttpStatusCode status, string refused)
+    /// <param name="refused">What it refused when it says so: the key or the token sent; null when none
+    /// was.</param>
+    public static SourceException Refusal(string who, HttpStatusCode status, string? refused)
     {
         var code = (int)status;
-        var error = ErrorOf(status, accessSent: true);
+        var error = ErrorOf(status, accessSent: refused is not null);
         return new SourceException(error, error switch
         {
             SourceError.Refused => string.Create(CultureInfo.InvariantCulture, $"{who} refused {refused} ({code})"),

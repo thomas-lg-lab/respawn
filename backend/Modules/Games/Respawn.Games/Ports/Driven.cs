@@ -171,6 +171,10 @@ public interface ICatalogue
     /// more is forgotten.</summary>
     Task SetGameDataAsync(IReadOnlyCollection<GameFacts> games, IReadOnlyCollection<GameDataMatch> matches, DateTimeOffset at, CancellationToken ct);
 
+    /// <summary>Keeps that the game database was asked about these store entries at that moment, and
+    /// nothing else: it could not be read, so which of its games each one is stays as it was.</summary>
+    Task SetGameDataAskedAsync(IReadOnlyCollection<Guid> storeEntryIds, DateTimeOffset at, CancellationToken ct);
+
     /// <summary>The stores, among these, that have a store entry never asked for its tags, or asked before
     /// <paramref name="askedBefore"/>.</summary>
     Task<IReadOnlyList<string>> ListStoresWithStoreTagsDueAsync(IReadOnlyCollection<string> stores, DateTimeOffset askedBefore, CancellationToken ct);

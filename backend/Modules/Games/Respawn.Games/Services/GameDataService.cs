@@ -113,19 +113,13 @@ public sealed class GameDataService(
             if (unreadable >= GameDataSchedule.UnreadableBeforeSetAside && asking is { Length: > 0 } stuck)
             {
                 // The same games, the first due, made the answer unreadable at every turn: set aside as
-                // unknown, they let the games after them be asked about, and are asked about again later.
-                await work.RunAsync(
-                    async () =>
-                    {
-                        await catalogue.SetGameDataAsync([], [.. stuck.Select(entry => new GameDataMatch(entry.StoreEntryId, null))], now, ct);
-                        return true;
-                    },
-                    ct);
+                // asked, they let the games after them be asked about. An answer that cannot be read is
+                // not the database saying it knows none of them: what it said of each before is kept.
+                await catalogue.SetGameDataAskedAsync([.. stuck.Select(entry => entry.StoreEntryId)], now, ct);
                 gate.SetAside(store);
-                unknown += stuck.Length;
                 detail = string.Create(
                     CultureInfo.InvariantCulture,
-                    $"{stuck.Length} games set aside after {unreadable} unreadable answers in a row, asked about again in {GameDataSchedule.UnknownAskAgainAfter.TotalDays} days; {detail}");
+                    $"{stuck.Length} games set aside after {unreadable} unreadable answers in a row, asked about again when they are next due; {detail}");
             }
 
             return new GameDataRead(matched, unknown, ex.Error, Details.Cut(detail));

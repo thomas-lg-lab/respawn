@@ -697,6 +697,13 @@ internal sealed class EfCatalogue(GamesDbContext db) : ICatalogue
         }
     }
 
+    public Task SetGameDataAskedAsync(IReadOnlyCollection<Guid> storeEntryIds, DateTimeOffset at, CancellationToken ct)
+    {
+        Guid[] ids = [.. storeEntryIds];
+        return db.StoreEntries.Where(e => ids.Contains(e.Id))
+            .ExecuteUpdateAsync(set => set.SetProperty(e => e.IgdbAskedAt, at), ct);
+    }
+
     public async Task<IReadOnlyList<string>> ListStoresWithStoreTagsDueAsync(IReadOnlyCollection<string> stores, DateTimeOffset askedBefore, CancellationToken ct)
     {
         string[] asked = [.. stores];

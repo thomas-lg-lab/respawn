@@ -401,7 +401,7 @@ public sealed class IgdbTests : IDisposable
         // Two questions, each about every game at once.
         Assert.Equal(
             [
-                ("https://api.igdb.com/v4/games", "fields name,slug,url,cover.image_id,artworks.image_id,genres.name,themes.name,summary,first_release_date,similar_games,game_type,version_parent,parent_game; where id = (71,72,233); sort id asc; limit 500;"),
+                ("https://api.igdb.com/v4/games", "fields name,slug,url,cover.image_id,artworks.image_id,genres.name,themes.name,summary,first_release_date,similar_games; where id = (71,72,233); sort id asc; limit 500;"),
                 ("https://api.igdb.com/v4/game_time_to_beats", "fields game_id,hastily,normally,completely,count; where game_id = (71,72,233); sort id asc; limit 500;"),
             ],
             igdb.Requests.Select(request => (request.Address.ToString(), request.Query)));

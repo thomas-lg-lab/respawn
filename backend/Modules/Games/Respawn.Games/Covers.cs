@@ -114,8 +114,9 @@ public static class CoverSchedule
     public static readonly TimeSpan RetryAfter = TimeSpan.FromHours(1);
 
     /// <summary>How many answers in a row may name none of the games they were asked about before those
-    /// games are kept as having no place said, to be asked again after <see cref="AskAgainAfter"/>: a
-    /// batch the store leaves out of every answer must not be due again every hour for ever.</summary>
+    /// games are kept as asked, with the places said before, to be asked again after
+    /// <see cref="AskAgainAfter"/>: a batch the store leaves out of every answer must not be due again
+    /// every hour for ever.</summary>
     public const int EmptyBeforeSetAside = 3;
 }
 
