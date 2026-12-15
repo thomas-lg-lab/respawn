@@ -120,8 +120,14 @@ export class Account {
   protected readonly me = injectQuery(() => this.queries.me());
   protected readonly accounts = injectQuery(() => this.linked.list());
 
-  /** What the instance offers: the shortest password it takes, and whether registration is open. */
-  protected readonly offered = injectQuery(() => this.queries.signInOptions());
+  /**
+   * What the instance offers: whether registration is open, for its administrator, and the
+   * shortest password it takes, for an account that has one to change.
+   */
+  protected readonly offered = injectQuery(() => ({
+    ...this.queries.signInOptions(),
+    enabled: this.me.data()?.is_admin === true || this.me.data()?.has_password === true,
+  }));
   protected readonly settingRegistration = injectMutation(() => this.queries.setRegistration());
 
   /** Closing every other session of the account, this one kept. */

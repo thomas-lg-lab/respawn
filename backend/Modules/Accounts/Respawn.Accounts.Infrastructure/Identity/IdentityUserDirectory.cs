@@ -221,9 +221,6 @@ internal sealed class IdentityUserDirectory(
         }
     }
 
-    public Task<bool> HasPasswordAsync(Guid accountId, CancellationToken ct) =>
-        db.Users.AnyAsync(u => u.Id == accountId && u.PasswordHash != null, ct);
-
     public async Task SetPasswordAsync(Guid accountId, HashedPassword password, CancellationToken ct)
     {
         var user = await users.FindByIdAsync(accountId.ToString())

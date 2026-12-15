@@ -790,6 +790,28 @@ describe('Account', () => {
     ).toBe('12 caractères au minimum.');
   });
 
+  it('offers no password to change to an account that signs in through a provider only', async () => {
+    const { harness, server, arrived } = await start('/account');
+    await server.answer('/me', { ...ACCOUNT, is_admin: false, has_password: false });
+    await arrived;
+    await server.home([]);
+    await server.shares();
+    await server.answer(LAST_PLAYED, NONE_PLAYED);
+    await harness.fixture.whenStable();
+
+    const screen = harness.fixture.nativeElement as HTMLElement;
+    expect(screen.querySelector('[data-sessions]')).not.toBeNull();
+    expect(screen.querySelector('[data-password-section]')).toBeNull();
+    server.http.expectNone('/api/v1/config');
+  });
+
+  it('offers the password to change to an account that has one', async () => {
+    const { screen } = await open([]);
+
+    expect(text(screen, '[data-password-section] h2')).toBe('Mot de passe');
+    expect(screen.querySelector('[data-password-form]')).not.toBeNull();
+  });
+
   it('counts the days in the time zone applied, and says why one was refused', async () => {
     const { harness, server, screen } = await open([linkedAccount()]);
     const list = screen.querySelector<HTMLSelectElement>('[data-time-zone-list]')!;
@@ -934,7 +956,7 @@ describe('Account', () => {
     await arrived;
     await server.home([]);
     await server.shares();
-    // Any account asks what the instance offers: the shortest password it takes.
+    // An account with a password asks what the instance offers: the shortest password it takes.
     await server.answer('/config', SIGN_IN_OPTIONS);
     await server.answer(LAST_PLAYED, NONE_PLAYED);
     await harness.fixture.whenStable();

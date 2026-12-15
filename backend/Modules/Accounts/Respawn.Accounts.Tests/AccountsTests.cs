@@ -33,11 +33,14 @@ public sealed class AccountsTests
         var response = await browser.RegisterAsync();
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-        Assert.True((await response.JsonAsync()).GetProperty("is_admin").GetBoolean());
+        var registered = await response.JsonAsync();
+        Assert.True(registered.GetProperty("is_admin").GetBoolean());
+        Assert.True(registered.GetProperty("has_password").GetBoolean());
         Assert.Contains("httponly", string.Join(';', response.Headers.GetValues("Set-Cookie")), StringComparison.OrdinalIgnoreCase);
         var me = await browser.GetAsync("/api/v1/me", TestContext.Current.CancellationToken).JsonAsync();
         Assert.Equal("first@example.org", me.GetProperty("email").GetString());
         Assert.Equal("First", me.GetProperty("display_name").GetString());
+        Assert.True(me.GetProperty("has_password").GetBoolean());
     }
 
     [Fact]
@@ -219,6 +222,8 @@ public sealed class AccountsTests
         using var browser = app.Browser();
         await browser.SignInAsync(issuer);
 
+        var me = await browser.GetAsync("/api/v1/me", TestContext.Current.CancellationToken).JsonAsync();
+        Assert.False(me.GetProperty("has_password").GetBoolean());
         Assert.Equal(
             (HttpStatusCode.Conflict, "no_password"),
             await ChangePasswordAsync(browser, TestApp.Password, NewPassword).RefusalAsync());
@@ -226,6 +231,17 @@ public sealed class AccountsTests
             (HttpStatusCode.Conflict, "no_password"),
             await ChangePasswordAsync(browser, TestApp.Password, "short").RefusalAsync());
         Assert.Null((await OnlyUserAsync(app)).PasswordHash);
+    }
+
+    [Fact]
+    public async Task A_password_is_still_changed_while_local_sign_in_is_turned_off()
+    {
+        await using var app = await TestApp.StartAsync();
+        using var browser = app.Browser();
+        await browser.RegisterAsync();
+        TestDatabase.Run("INSERT INTO accounts.settings (key, value) VALUES ('local_sign_in_enabled', 'false')");
+
+        Assert.Equal(HttpStatusCode.NoContent, await ChangePasswordAsync(browser, TestApp.Password, NewPassword).StatusAsync());
     }
 
     [Fact]

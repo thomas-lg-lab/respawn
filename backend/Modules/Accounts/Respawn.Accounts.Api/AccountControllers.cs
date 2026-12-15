@@ -421,7 +421,7 @@ public sealed class MeController(IAccountService accounts) : ControllerBase
         + "is locked for a while, and a wrong one counts toward that lock. The new one then replaces it, and every "
         + "other session of the account is closed; the one making the request stays open. 409 no_password: the "
         + "account signs in through a provider only. 422 weak_password: the new one is shorter than the instance asks. "
-        + "Counted with the sign-in routes' attempts.")]
+        + "Counted with the sign-in routes' attempts. Still allowed while the instance has local sign-in turned off.")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status409Conflict)]

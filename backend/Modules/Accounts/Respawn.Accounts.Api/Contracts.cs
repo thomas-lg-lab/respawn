@@ -8,7 +8,9 @@ namespace Respawn.Accounts.Api;
 /// <summary>An account.</summary>
 /// <param name="Settings">The settings of the interface kept on the account; null while it never chose any,
 /// and the browser's own choices apply.</param>
-public sealed record UserResponse(Guid Id, string? Email, string DisplayName, bool IsAdmin, SettingsResponse? Settings)
+/// <param name="HasPassword">Whether the account signs in with a local password, which it may then change; false
+/// for an account that signs in through a provider only.</param>
+public sealed record UserResponse(Guid Id, string? Email, string DisplayName, bool IsAdmin, SettingsResponse? Settings, bool HasPassword)
 {
     public static UserResponse From(Account account) => new(
         account.Id,
@@ -18,7 +20,8 @@ public sealed record UserResponse(Guid Id, string? Email, string DisplayName, bo
         account.Settings is { } settings
             ? new SettingsResponse(
                 SettingWords.Of(settings.Language), SettingWords.Of(settings.Theme), SettingWords.Of(settings.Character))
-            : null);
+            : null,
+        account.HasPassword);
 }
 
 /// <summary>The settings of the interface.</summary>

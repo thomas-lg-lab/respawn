@@ -744,7 +744,7 @@
           "Me"
         ],
         "summary": "Change the password of the signed-in account",
-        "description": "The current password is proven as at a sign-in: 401 invalid_credentials when it is wrong or the account is locked for a while, and a wrong one counts toward that lock. The new one then replaces it, and every other session of the account is closed; the one making the request stays open. 409 no_password: the account signs in through a provider only. 422 weak_password: the new one is shorter than the instance asks. Counted with the sign-in routes' attempts.",
+        "description": "The current password is proven as at a sign-in: 401 invalid_credentials when it is wrong or the account is locked for a while, and a wrong one counts toward that lock. The new one then replaces it, and every other session of the account is closed; the one making the request stays open. 409 no_password: the account signs in through a provider only. 422 weak_password: the new one is shorter than the instance asks. Counted with the sign-in routes' attempts. Still allowed while the instance has local sign-in turned off.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -5309,7 +5309,8 @@
           "email",
           "display_name",
           "is_admin",
-          "settings"
+          "settings",
+          "has_password"
         ],
         "type": "object",
         "properties": {
@@ -5338,6 +5339,9 @@
                 "$ref": "#/components/schemas/SettingsResponse"
               }
             ]
+          },
+          "has_password": {
+            "type": "boolean"
           }
         }
       },

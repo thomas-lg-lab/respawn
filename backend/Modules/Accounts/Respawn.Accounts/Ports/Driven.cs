@@ -77,9 +77,6 @@ public interface IUserDirectory
     /// throws for what it could not write, which the next sign-in tries again.</summary>
     Task UpgradePasswordAsync(PasswordCheck check, string password, CancellationToken ct);
 
-    /// <summary>Whether the account signs in with a password, and so has one to change.</summary>
-    Task<bool> HasPasswordAsync(Guid accountId, CancellationToken ct);
-
     /// <summary>Replaces the account's password, inside the transaction that proved the one it had
     /// (<see cref="AuthenticateAsync"/>): what changes with a password changes with it.</summary>
     Task SetPasswordAsync(Guid accountId, HashedPassword password, CancellationToken ct);

@@ -189,21 +189,23 @@
         </section>
       }
 
-      @if (offered.data(); as options) {
-        <section class="flex flex-col gap-4" data-password-section>
-          <h2 class="type-card-title">{{ t('account.password.title') }}</h2>
-          <rs-password-form
-            [passwordMinLength]="options.password_min_length"
-            [pending]="changingPassword.isPending()"
-            [notice]="passwordNotice()"
-            (submitted)="changePassword($event)"
-          />
-        </section>
-      } @else if (offered.isError()) {
-        <section class="flex flex-col gap-4" data-password-section>
-          <h2 class="type-card-title">{{ t('account.password.title') }}</h2>
-          <rs-query-failure [error]="offered.error()" (retry)="offered.refetch()" />
-        </section>
+      @if (me.data()?.has_password) {
+        @if (offered.data(); as options) {
+          <section class="flex flex-col gap-4" data-password-section>
+            <h2 class="type-card-title">{{ t('account.password.title') }}</h2>
+            <rs-password-form
+              [passwordMinLength]="options.password_min_length"
+              [pending]="changingPassword.isPending()"
+              [notice]="passwordNotice()"
+              (submitted)="changePassword($event)"
+            />
+          </section>
+        } @else if (offered.isError()) {
+          <section class="flex flex-col gap-4" data-password-section>
+            <h2 class="type-card-title">{{ t('account.password.title') }}</h2>
+            <rs-query-failure [error]="offered.error()" (retry)="offered.refetch()" />
+          </section>
+        }
       }
 
       <section class="flex flex-col gap-4" data-sessions>

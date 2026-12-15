@@ -103,7 +103,7 @@ public sealed partial class AccountService(
 
     public async Task ChangePasswordAsync(Account account, string sessionToken, string currentPassword, string newPassword, CancellationToken ct)
     {
-        if (account.Email is not { } email || !await users.HasPasswordAsync(account.Id, ct))
+        if (account.Email is not { } email || !account.HasPassword)
         {
             throw new AccountException(AccountError.NoPassword);
         }
