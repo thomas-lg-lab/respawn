@@ -121,6 +121,38 @@ public sealed class ContractTests
         Assert.Equal("image/svg+xml", response.Content.Headers.ContentType?.MediaType);
     }
 
+    // A slash after a file's name: the file system says the file is there, then refuses to open it.
+    // Such an address is no file: a screen like any other, or a missing file where only files are.
+    [Theory]
+    [InlineData("/favicon.svg/")]
+    [InlineData("/favicon.svg//")]
+    [InlineData("/index.html/")]
+    [InlineData("/main-QX2ZHB7T.js/")]
+    public async Task A_slash_after_a_file_of_the_front_is_a_screen(string path)
+    {
+        await using var app = TestApp.Offline();
+        using var client = app.Browser();
+
+        var response = await client.GetAsync(path, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("<rs-root", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.Ordinal);
+        Assert.Equal(0, app.Logs.Count("unhandled error"));
+    }
+
+    [Theory]
+    [InlineData("/docs/init.js/")]
+    [InlineData("/docs/index.html/")]
+    [InlineData("/docs/LICENSE/")]
+    public async Task A_slash_after_a_file_the_server_answers_for_is_a_missing_file(string path)
+    {
+        await using var app = TestApp.Offline();
+        using var client = app.Browser();
+
+        Assert.Equal((HttpStatusCode.NotFound, "http_error"), await client.GetAsync(path, TestContext.Current.CancellationToken).RefusalAsync());
+        Assert.Equal(0, app.Logs.Count("unhandled error"));
+    }
+
     // The front's components bring their styles as style elements, which the policy only lets through
     // with the nonce of the response: the document and its policy must name the same one.
     [Theory]

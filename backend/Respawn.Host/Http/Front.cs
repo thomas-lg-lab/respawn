@@ -101,6 +101,9 @@ internal static partial class Front
     /// any screen. And an address where only the build puts files (its media folder, a name that
     /// ends with a hash of the content) stays a missing file when nothing is there: a script or a
     /// font from an older build must get a 404, not a page.
+    ///
+    /// An address that ends with a slash is no file either, whatever is there: for "/favicon.svg/"
+    /// the file system says the file exists, then refuses to open it.
     /// </summary>
     private static bool IsDocument(HttpContext context)
     {
@@ -116,7 +119,8 @@ internal static partial class Front
         }
 
         var files = context.RequestServices.GetRequiredService<IWebHostEnvironment>().WebRootFileProvider;
-        return !files.GetFileInfo(path.Value ?? "").Exists && !IsTheBuildsOwn(path);
+        var file = !Path.EndsInDirectorySeparator(path.Value) && files.GetFileInfo(path.Value ?? "").Exists;
+        return !file && !IsTheBuildsOwn(path);
     }
 
     /// <summary>Whether only the build puts files at an address: under its media folder, or under a
@@ -166,7 +170,8 @@ internal static partial class Front
     /// What a file of the build is served as: what its extension says, and plain text for a file with
     /// no extension at all. The licence and the notice that come with a library the app ships
     /// ("LICENSE", "NOTICE") are named that way, and are there to be read. A file whose extension is
-    /// unknown is still not served.
+    /// unknown is still not served, nor is an address that ends with a slash: the file system finds
+    /// the file before it ("/docs/LICENSE/") and refuses to open it.
     /// </summary>
     private sealed class ServedFileTypes : IContentTypeProvider
     {
@@ -178,7 +183,7 @@ internal static partial class Front
             }
 
             contentType = "text/plain; charset=utf-8";
-            return !Path.HasExtension(subpath);
+            return !Path.HasExtension(subpath) && !Path.EndsInDirectorySeparator(subpath);
         }
     }
 
