@@ -339,7 +339,7 @@ part of the API.
 | `GET /api/v1/library/set-aside` | The games set aside in the last 30 days that would be proposed otherwise (not finished or dropped by hand, said to have no end or no longer listed since, and sharing something with the rest of the taste), the last first, each as in the library `game` with `set_at` and `until`, when it may be proposed again |
 | `GET /api/v1/library/stats` | The same library in figures: games, launched and never launched, missing (flagged on every entry), total and recent playtime, games played lately, and `tracking_since`, the earliest reading that listed one of them. What a store said was played lately stops counting once the store's window has passed since that reading (Steam: two weeks), here and in the library |
 | `GET /api/v1/library/history` | What was played day by day since `tracking_since`: for each day, the games played and their `seconds`, the earliest day first. A store gives totals and no history, so a day's time is the growth of those totals between two readings in a row, dated in the account's time zone (`library/time-zone`, UTC while it has none) by the day the store says the game was last played when that lies between the two, and otherwise by the later reading: a reading of the small hours holds the evening before it, which stays in its own day, month and year. Totals say no more than that: what was played over several days between two readings, or across midnight, is all of the day it ended; the total a game had at its first reading is not split over time, and days and games with nothing played are left out. `from` and `to` (`YYYY-MM-DD`, both included) ask for a part of it |
-| `GET /api/v1/library/years` | What was played year by year, in the account's time zone, the earliest first: for each year its `seconds`, its `source`, the days it covers (`first_day`, `last_day`) and `whole`, whether that is all of it. A year is counted from the store's own review (`review`: Steam's Year in Review, every month of it, from 2022 on) when every linked account has one, and otherwise from the daily readings (`readings`, from the first reading on); a year before the first reading, from the reviews of the accounts that have one. A review counts every game played, owned or not; the readings count the games of the library |
+| `GET /api/v1/library/years` | What was played year by year, in the account's time zone, the earliest first: for each year its `seconds`, its `source`, the days it covers (`first_day`, `last_day`) and `whole`, whether that is all of it. A year is counted from the store's own review (`review`: Steam's Year in Review, every month of it, from 2022 on) when every linked account has one and no account's review is empty while its own readings counted time in that year, and otherwise from the daily readings (`readings`, from the first reading on); a year before the first reading, from the reviews of the accounts that have one. A review counts every game played, owned or not; the readings count the games of the library |
 | `GET /api/v1/library/months/{month}` | What was played in one month (`YYYY-MM`), game by game, the most played first, each with its `name` and its `seconds`; counted as the month's year is in `/library/years`, which `source`, `first_day` and `last_day` say. A month nothing counts (before the first reading in a year with no review, or still to come) answers with `source` null and no game |
 | `GET /api/v1/library/time-zone` | The time zone the account's days, months and years are counted in, by its IANA name (`Europe/Paris`), or `null` while it has none and they are UTC's. The front gives an account with none the browser's zone, once, and the account screen lets its owner pick another |
 | `PUT /api/v1/library/time-zone` | Counts the account's days in a time zone (`{"time_zone": "Europe/Paris"}`), what was played until then included: the day of every gain of its linked accounts is worked out again (a few seconds for years of daily readings), so a session ending after midnight there counts for the next day, month and year. `400` with `unknown_time_zone` for a name that is not an IANA time zone both the database and the runtime know (an offset written as a name, `UTC+3`, is not one). The sync's own day stays the instance's (04:00 UTC) |
@@ -397,7 +397,9 @@ The library of every linked account is read from its store once a day, by the ap
 other container. A day of the sync starts at 04:00 UTC; a few minutes later each library is read, one after
 the other, and an account linked during the day is read within minutes. An app that was stopped reads once
 when it is back. Each reading keeps the store's answer as it came, dated, and the history of a library (what
-was played, and when) is the difference between two of them: a day that was not read is not recovered.
+was played, and when) is the difference between two of them: a day that was not read is not recovered,
+and what a game was played before the first reading that lists it is not counted (the first session of a
+game bought since, or of a free game, which Steam lists once played).
 What each game gained is kept with the reading that shows it, so the history, the years and the months add
 those up rather than comparing every reading at each request.
 
@@ -435,8 +437,11 @@ accounts that miss a year, so a newly linked account gets its past within minute
   sync: the review comes from a call Steam does not document, which may close without notice.
 - Each answer is kept as it came, like a reading. Unlinking an account forgets its reviews with the rest.
 - `GET /api/v1/library/years` counts a year the readings reach from the reviews only when every linked
-  account has one, a year before them from the accounts that have one, and says of each year whether it is
-  whole. The home draws the whole years and names the others.
+  account has one and no account's review is empty while its own readings counted time in that year (a
+  review that says nothing, a call Steam closed or a review made private, hides nothing of what the
+  readings counted; an empty review of an account the readings found unplayed is taken at its word), a
+  year before them from the accounts that have one, and says of each year whether it is whole. The home
+  draws the whole years and names the others.
 - One rule counts them all: the months of a game (`GET /api/v1/games/{id}/months`) and the games of a
   month (`GET /api/v1/library/months/{month}`) come from the review when their year does in
   `/library/years`, and from the readings otherwise.

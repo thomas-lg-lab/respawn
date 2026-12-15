@@ -353,8 +353,10 @@ public interface IYearReviewStore
     /// A year kept already is replaced whole.</summary>
     Task RecordAsync(Guid linkedAccountId, int year, Guid snapshotId, IReadOnlyCollection<MonthPlayed> months, CancellationToken ct);
 
-    /// <summary>The years kept for each of an owner's linked accounts.</summary>
-    Task<IReadOnlyList<(Guid LinkedAccountId, int Year)>> ListOwnerYearsAsync(Guid ownerId, CancellationToken ct);
+    /// <summary>The years kept for each of an owner's linked accounts, whether the review of each
+    /// says anything was played (a review kept with no month says nothing was), and whether that
+    /// account's own readings counted any time in that year, by the days of its gains.</summary>
+    Task<IReadOnlyList<(Guid LinkedAccountId, int Year, bool Played, bool ReadingsCounted)>> ListOwnerYearsAsync(Guid ownerId, CancellationToken ct);
 
     /// <summary>What an owner played per month and per game, from every review kept of their linked
     /// accounts, added up, in no order: a month and a game come once, however many accounts or store

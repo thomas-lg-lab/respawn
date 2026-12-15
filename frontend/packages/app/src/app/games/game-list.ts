@@ -19,9 +19,9 @@ export type LibraryView = (typeof VIEWS)[number];
 export const SORTS = ['last_played', 'playtime', 'name'] as const;
 export type LibrarySort = (typeof SORTS)[number];
 
-/** A store said it was played: the same count as the home's figures. */
+/** A store said it was played, some time or a last session: the rule of the API's figures, which the home shows. */
 function launched(game: LibraryGame): boolean {
-  return (game.playtime_seconds ?? 0) > 0;
+  return (game.playtime_seconds ?? 0) > 0 || game.last_played_at !== null;
 }
 
 /**
