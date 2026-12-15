@@ -99,11 +99,12 @@ public sealed class ContractTests
     [InlineData("/styles-5INURTSO.css")]
     [InlineData("/media/inter-latin-wght-normal-NRMW37G5.woff2")]
     [InlineData("/media/anything")]
+    [InlineData("//media/anything")]
     public async Task A_file_of_the_build_that_is_missing_stays_missing(string path)
     {
         await using var app = TestApp.Offline();
         using var client = app.Browser();
-        using var request = new HttpRequestMessage(HttpMethod.Get, path);
+        using var request = new HttpRequestMessage(HttpMethod.Get, AsWritten(client, path));
         request.Headers.TryAddWithoutValidation("Accept", "text/html");
 
         Assert.Equal((HttpStatusCode.NotFound, "http_error"), await client.SendAsync(request, TestContext.Current.CancellationToken).RefusalAsync());
@@ -229,11 +230,14 @@ public sealed class ContractTests
     }
 
     // A file named after its content is kept for a year: what is answered in its place must not be.
+    // Nor any other error without a body of its own, outside the API too.
     [Theory]
+    [InlineData("/api/v1/nothing", null, null, HttpStatusCode.NotFound)]
+    [InlineData("/healthz/nothing", null, null, HttpStatusCode.NotFound)]
     [InlineData("/main-MISSING0.js", null, null, HttpStatusCode.NotFound)]
     [InlineData("/main-QX2ZHB7T.js", "If-Match", "\"nope\"", HttpStatusCode.PreconditionFailed)]
     [InlineData("/main-QX2ZHB7T.js", "Range", "bytes=9000-9999", HttpStatusCode.RequestedRangeNotSatisfiable)]
-    public async Task An_error_in_place_of_a_file_is_kept_by_nobody(string path, string? header, string? value, HttpStatusCode status)
+    public async Task An_error_without_a_body_of_its_own_is_kept_by_nobody(string path, string? header, string? value, HttpStatusCode status)
     {
         await using var app = TestApp.Offline();
         using var client = app.Browser();

@@ -96,11 +96,12 @@ internal static partial class Front
     /// Whether an address gets the document: any address of the front that is not a file of its build.
     ///
     /// What is a file is what the build ships, not what an address looks like: "/games/archive.zip"
-    /// and "/users/someone@example.org" are screens, whatever asks for them. Two exceptions. The
+    /// and "/users/someone@example.org" are screens, whatever asks for them. Three exceptions. The
     /// document's own file is never sent as it is (it would carry no nonce), so it is written like
     /// any screen. And an address where only the build puts files (its media folder, a name that
     /// ends with a hash of the content) stays a missing file when nothing is there: a script or a
-    /// font from an older build must get a 404, not a page.
+    /// font from an older build must get a 404, not a page. And an address with a slash too many is
+    /// never a file, even when the build ships one there (<see cref="MayBeAFile"/>).
     /// </summary>
     private static bool IsDocument(HttpContext context)
     {
@@ -131,7 +132,8 @@ internal static partial class Front
     /// <summary>Whether only the build puts files at an address: under its media folder, or under a
     /// name that ends with a hash of the content.</summary>
     private static bool IsTheBuildsOwn(PathString path) =>
-        path.StartsWithSegments(BuildMedia, StringComparison.OrdinalIgnoreCase) || NamedAfterItsContent().IsMatch(path.Value ?? "");
+        new PathString("/" + path.Value?.TrimStart('/')).StartsWithSegments(BuildMedia, StringComparison.OrdinalIgnoreCase)
+        || NamedAfterItsContent().IsMatch(path.Value ?? "");
 
     /// <summary>
     /// Writes the document with a nonce of its own, the same one as in the policy of the response.
