@@ -18,10 +18,11 @@ internal static class HostErrors
 
     /// <summary>A status answered without a body of its own, by the framework rather than by a route: an unknown
     /// route (404), a method the route does not allow (405), a body of a type it does not read (415), a request the
-    /// server could not read (400, 408, 413). A claim, not derived from the framework: <see cref="HttpError"/> takes
-    /// any status, and one the framework starts answering must be added here and to the README.</summary>
+    /// server could not read (400, 408, 413), a condition or a range a file does not meet (412, 416).
+    /// A claim, not derived from the framework: <see cref="HttpError"/> takes any status, and one the framework
+    /// starts answering must be added here and to the README.</summary>
     public static readonly IReadOnlyList<ApiError> HttpErrors =
-        [.. new[] { 400, 404, 405, 408, 413, 415 }.Select(HttpError)];
+        [.. new[] { 400, 404, 405, 408, 412, 413, 415, 416 }.Select(HttpError)];
 
     /// <summary>The refusal of a status answered without a body of its own.</summary>
     public static ApiError HttpError(int status) => new(status, "http_error", ReasonPhrases.GetReasonPhrase(status));

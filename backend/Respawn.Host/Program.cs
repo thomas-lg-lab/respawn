@@ -150,10 +150,14 @@ app.UseMiddleware<PublicAddressMiddleware>((IReadOnlyList<string>)[GamesApi.Stea
 app.UseMiddleware<SiteGuardMiddleware>();
 app.UseExceptionHandler(_ => { });
 // A status without a body (an unknown route, a method that is not allowed) still answers in the one
-// error format.
-app.UseStatusCodePages(context => ApiErrors.WriteAsync(
-    context.HttpContext,
-    HostErrors.HttpError(context.HttpContext.Response.StatusCode)));
+// error format. Kept by nobody: a file's own "keep it for a year" is already set when the static files
+// refuse a range or a condition.
+app.UseStatusCodePages(context =>
+{
+    var response = context.HttpContext.Response;
+    response.Headers.CacheControl = "no-store";
+    return ApiErrors.WriteAsync(context.HttpContext, HostErrors.HttpError(response.StatusCode));
+});
 app.UseFront();
 app.UseRouting();
 app.UseRateLimiter();

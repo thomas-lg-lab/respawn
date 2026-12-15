@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Respawn.Host.Errors;
 using Respawn.Host.Http;
 using Respawn.SharedKernel;
 using Respawn.Testing;
@@ -144,12 +145,14 @@ public sealed class ContractTests
     [InlineData("/docs/init.js/")]
     [InlineData("/docs/index.html/")]
     [InlineData("/docs/LICENSE/")]
-    public async Task A_slash_after_a_file_the_server_answers_for_is_a_missing_file(string path)
+    [InlineData("//docs/index.html")]
+    [InlineData("//docs/LICENSE")]
+    public async Task A_slash_too_many_around_a_file_the_server_answers_for_is_a_missing_file(string path)
     {
         await using var app = TestApp.Offline();
         using var client = app.Browser();
 
-        Assert.Equal((HttpStatusCode.NotFound, "http_error"), await client.GetAsync(path, TestContext.Current.CancellationToken).RefusalAsync());
+        Assert.Equal((HttpStatusCode.NotFound, "http_error"), await client.GetAsync(AsWritten(client, path), TestContext.Current.CancellationToken).RefusalAsync());
         Assert.Equal(0, app.Logs.Count("unhandled error"));
     }
 
@@ -159,12 +162,14 @@ public sealed class ContractTests
     [InlineData("/")]
     [InlineData("/sign-in")]
     [InlineData("/index.html")]
+    [InlineData("//index.html")]
+    [InlineData("//favicon.svg")]
     public async Task The_document_carries_the_nonce_its_policy_allows(string path)
     {
         await using var app = TestApp.Offline();
         using var client = app.Browser();
 
-        var response = await client.GetAsync(path, TestContext.Current.CancellationToken);
+        var response = await client.GetAsync(AsWritten(client, path), TestContext.Current.CancellationToken);
         var policy = response.Headers.GetValues("Content-Security-Policy").Single();
         var nonce = Regex.Match(policy, "'nonce-([A-Za-z0-9+/=]+)'").Groups[1].Value;
 
@@ -221,6 +226,28 @@ public sealed class ContractTests
         var response = await client.GetAsync(path, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'", response.Headers.GetValues("Content-Security-Policy").Single());
+    }
+
+    // A file named after its content is kept for a year: what is answered in its place must not be.
+    [Theory]
+    [InlineData("/main-MISSING0.js", null, null, HttpStatusCode.NotFound)]
+    [InlineData("/main-QX2ZHB7T.js", "If-Match", "\"nope\"", HttpStatusCode.PreconditionFailed)]
+    [InlineData("/main-QX2ZHB7T.js", "Range", "bytes=9000-9999", HttpStatusCode.RequestedRangeNotSatisfiable)]
+    public async Task An_error_in_place_of_a_file_is_kept_by_nobody(string path, string? header, string? value, HttpStatusCode status)
+    {
+        await using var app = TestApp.Offline();
+        using var client = app.Browser();
+        using var request = new HttpRequestMessage(HttpMethod.Get, path);
+        if (header is not null)
+        {
+            request.Headers.TryAddWithoutValidation(header, value);
+        }
+
+        var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.Equal((status, "http_error"), await response.RefusalAsync());
+        Assert.Contains(HostErrors.HttpErrors, error => error.Status == (int)status);
+        Assert.Equal("no-store", response.Headers.CacheControl?.ToString());
     }
 
     [Theory]
@@ -504,4 +531,8 @@ public sealed class ContractTests
             JsonValueKind.Array => string.Concat(element.EnumerateArray().Select(NumberTypes)),
             _ => "",
         };
+
+    /// <summary>The address of a path with its slashes as written: a relative address that starts with two
+    /// of them names another host.</summary>
+    private static Uri AsWritten(HttpClient client, string path) => new(client.BaseAddress!.GetLeftPart(UriPartial.Authority) + path);
 }
