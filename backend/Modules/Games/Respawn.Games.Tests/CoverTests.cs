@@ -299,6 +299,38 @@ public sealed class CoverTests
     }
 
     [Fact]
+    public async Task Games_set_aside_keep_the_places_the_store_gave_before()
+    {
+        var (steam, clock) = (new FakeSteam(), new TestClock());
+        await using var app = await StartAsync(steam, clock);
+        using var browser = app.Browser();
+        await LinkAsync(app, browser);
+        Assert.Equal(1, await TurnAsync(app));
+        var before = await PlacesAsync(app);
+        Assert.Contains(before, entry => entry.Value.CoverPath is not null);
+
+        clock.Advance(TimeSpan.FromDays(31));
+        steam.StoreBody = """{"response":{}}""";
+        for (var look = 0; look < CoverSchedule.EmptyBeforeSetAside; look++)
+        {
+            Assert.Equal(1, await CoversAsync(app));
+            clock.Advance(CoverSchedule.RetryAfter);
+        }
+
+        Assert.Contains("games set aside after 3 answers in a row", app.Logs.Text, StringComparison.Ordinal);
+        Assert.Equal(before, await PlacesAsync(app));
+        Assert.Equal(0, await CoversAsync(app));
+    }
+
+    private static async Task<Dictionary<string, (string? CoverPath, string? HeroPath)>> PlacesAsync(TestApp app)
+    {
+        await using var scope = app.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
+        return await db.StoreEntries.AsNoTracking()
+            .ToDictionaryAsync(e => e.ExternalId, e => (e.CoverPath, e.HeroPath), cancellationToken: TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
     public async Task Empty_answers_parted_by_a_store_that_could_not_be_reached_are_not_in_a_row()
     {
         // Empty, unreachable, empty, empty: never three empty answers in a row.

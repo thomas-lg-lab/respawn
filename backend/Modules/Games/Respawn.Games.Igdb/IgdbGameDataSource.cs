@@ -123,7 +123,7 @@ internal sealed class IgdbGameDataSource(IgdbClient igdb, IgdbImages images, Tim
             "games",
             string.Create(
                 CultureInfo.InvariantCulture,
-                $"fields name,slug,url,cover.image_id,artworks.image_id,genres.name,themes.name,summary,first_release_date,similar_games,game_type,version_parent,parent_game; where id = ({ids}); sort id asc; limit {RowsPerAnswer};"),
+                $"fields name,slug,url,cover.image_id,artworks.image_id,genres.name,themes.name,summary,first_release_date,similar_games; where id = ({ids}); sort id asc; limit {RowsPerAnswer};"),
             ct);
         var (times, timesAt) = await igdb.PostAsync(
             "game_time_to_beats",
@@ -152,8 +152,7 @@ internal sealed class IgdbGameDataSource(IgdbClient igdb, IgdbImages images, Tim
         foreach (var row in rows)
         {
             // A row with no game, or about a game that was not asked, says nothing of the games asked.
-            if (row.TryGetProperty("uid", out var uid) && uid.ValueKind == JsonValueKind.String
-                && uid.GetString() is { } externalId && asked.Contains(externalId)
+            if (Word(row, "uid") is { } externalId && asked.Contains(externalId)
                 && Id(row, "game") is { } gameId)
             {
                 matches.Add(new GameMatch(externalId, gameId.ToString(CultureInfo.InvariantCulture)));
@@ -288,12 +287,28 @@ internal sealed class IgdbGameDataSource(IgdbClient igdb, IgdbImages images, Tim
             : null;
 
     /// <summary>A text of at most <paramref name="max"/> characters, without its blanks around; null when
-    /// there is none, or a longer one.</summary>
-    private static string? Text(JsonElement row, string name, int max) =>
-        row.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
-        && value.GetString()?.Trim() is { Length: > 0 } text && text.Length <= max
-            ? text
-            : null;
+    /// there is none, a longer one, or one that cannot be read. Without the NUL characters JSON lets
+    /// through: PostgreSQL refuses a text that has one, and the whole batch with it.</summary>
+    private static string? Text(JsonElement row, string name, int max)
+    {
+        if (!row.TryGetProperty(name, out var value) || value.ValueKind != JsonValueKind.String)
+        {
+            return null;
+        }
+
+        try
+        {
+            return value.GetString()?.Replace("\0", "", StringComparison.Ordinal).Trim() is { Length: > 0 } text && text.Length <= max
+                ? text
+                : null;
+        }
+        catch (InvalidOperationException)
+        {
+            // Half a surrogate pair: JSON lets it through, and it is no text. Left out alone: an answer
+            // refused whole would keep the other games of the batch without anything for ever.
+            return null;
+        }
+    }
 
     private static string? Word(JsonElement row, string name) => Text(row, name, Limits.GameDataWord);
 

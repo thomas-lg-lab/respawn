@@ -108,8 +108,9 @@ public static class GameDataSchedule
     public static readonly TimeSpan RetryAfter = TimeSpan.FromHours(1);
 
     /// <summary>How many times in a row the same games may leave the database's answer unreadable before
-    /// they are set aside as unknown, to be asked about again after <see cref="UnknownAskAgainAfter"/>:
-    /// a batch whose answer cannot be read must not hold back every game after it.</summary>
+    /// they are set aside as asked, keeping what the database said of them before, to be asked about
+    /// again after <see cref="AskAgainAfter"/> when it knew them and <see cref="UnknownAskAgainAfter"/>
+    /// when it did not: a batch whose answer cannot be read must not hold back every game after it.</summary>
     public const int UnreadableBeforeSetAside = 3;
 
     /// <summary>The most games asked about in one turn, unless the instance says otherwise: a library

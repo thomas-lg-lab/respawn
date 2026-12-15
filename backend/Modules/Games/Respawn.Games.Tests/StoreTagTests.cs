@@ -163,19 +163,53 @@ public sealed class StoreTagTests
     }
 
     [Fact]
-    public async Task An_answer_without_the_list_of_games_is_not_a_batch_without_tags()
+    public async Task An_answer_without_the_list_of_games_leaves_their_tags_and_does_not_hold_back_the_others()
     {
         var (steam, clock) = (Store(), new TestClock());
         await using var app = await StartAsync(steam, clock);
         await AddGamesAsync(app, AppIds);
-        steam.StoreAnswerFor = (_, address) => Answer(address, """{"response":{}}""");
+        Assert.Equal(1, await TagsAsync(app));
+
+        clock.Advance(TimeSpan.FromDays(31));
+        steam.StoreAnswerFor = (_, address) => Answer(address, FakeSteam.Recorded("store-tags-none.json"));
+        Assert.Equal(1, await TagsAsync(app));
+
+        await using var scope = app.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
+        Assert.Equal(9, await db.StoreEntryTags.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
+        Assert.All(await db.StoreEntries.AsNoTracking().ToListAsync(cancellationToken: TestContext.Current.CancellationToken), entry => Assert.Equal(clock.Now, entry.TagsAskedAt));
+    }
+
+    [Fact]
+    public async Task An_answer_without_a_response_is_a_store_that_could_not_be_read()
+    {
+        var (steam, clock) = (Store(), new TestClock());
+        await using var app = await StartAsync(steam, clock);
+        await AddGamesAsync(app, AppIds);
+        steam.StoreAnswerFor = (_, address) => Answer(address, "{}");
 
         Assert.Equal(1, await TagsAsync(app));
 
         await using var scope = app.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
         Assert.All(await db.StoreEntries.AsNoTracking().ToListAsync(cancellationToken: TestContext.Current.CancellationToken), entry => Assert.Null(entry.TagsAskedAt));
-        Assert.Contains("has no store_items", app.Logs.Text, StringComparison.Ordinal);
+        Assert.Contains("Steam's answer has no response", app.Logs.Text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Unauthorized, "Steam answered 401")]
+    [InlineData(HttpStatusCode.Forbidden, "Steam answered 403")]
+    public async Task A_store_asked_without_a_key_is_never_said_to_have_refused_one(HttpStatusCode status, string said)
+    {
+        var (steam, clock) = (Store(), new TestClock());
+        await using var app = await StartAsync(steam, clock);
+        await AddGamesAsync(app, AppIds);
+        steam.StoreAnswerFor = (_, _) => (status, "");
+
+        Assert.Equal(1, await TagsAsync(app));
+
+        Assert.Contains(said, app.Logs.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("refused", app.Logs.Text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -270,6 +304,25 @@ public sealed class StoreTagTests
         var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
         Assert.Equal(1, steam.StoreRequests.Count(request => request.Address.AbsolutePath.Contains("GetTagList", StringComparison.Ordinal)));
         Assert.Equal(1, await db.RawSnapshots.CountAsync(s => s.Kind.StartsWith("tag-names"), cancellationToken: TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task A_tag_name_with_a_character_postgresql_refuses_does_not_lose_the_batch()
+    {
+        var (steam, clock) = (Store(), new TestClock());
+        steam.StoreAnswerFor = (_, address) => Answer(address, null) is var (status, body)
+            ? (status, body.Replace("\"Puzzle\"", "\"Puz\\u0000zle\"", StringComparison.Ordinal))
+            : null;
+        await using var app = await StartAsync(steam, clock);
+        await AddGamesAsync(app, AppIds);
+
+        await TagsAsync(app);
+
+        Assert.DoesNotContain("0x00", app.Logs.Text, StringComparison.Ordinal);
+        await using var scope = app.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
+        Assert.Equal("Puzzle", (await db.StoreTagNames.SingleAsync(name => name.TagId == "1664", cancellationToken: TestContext.Current.CancellationToken)).Name);
+        Assert.All(await db.StoreEntries.AsNoTracking().ToListAsync(cancellationToken: TestContext.Current.CancellationToken), entry => Assert.NotNull(entry.TagsAskedAt));
     }
 
     /// <summary>Steam's store answering the questions of the tags as recorded.</summary>

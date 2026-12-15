@@ -51,6 +51,12 @@ describe('library view', () => {
     expect(kept(ALL, 'all')).toHaveLength(4);
   });
 
+  it('takes a game with a last session and no time yet as launched, as the stats of the API do', () => {
+    const brief = game('Brief', { playtime_seconds: 0, last_played_at: '2026-11-20T20:00:00Z' });
+    expect(names(kept([brief], 'launched'))).toEqual(['Brief']);
+    expect(kept([brief], 'never')).toEqual([]);
+  });
+
   it('counts an unknown playtime among the never launched, as the home does', () => {
     expect(names(kept(ALL, 'never'))).toEqual(['Pokémon', 'celeste']);
     expect(filterCounts(ALL)).toEqual({ all: 4, launched: 2, recent: 1, never: 2, backlog: 2 });
