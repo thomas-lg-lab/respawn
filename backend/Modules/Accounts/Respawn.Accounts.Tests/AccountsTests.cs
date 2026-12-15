@@ -191,6 +191,7 @@ public sealed class AccountsTests
         await using var app = await TestApp.StartAsync();
         using var browser = app.Browser();
         await browser.RegisterAsync();
+        var before = await OnlyUserAsync(app);
 
         for (var attempt = 1; attempt < 3; attempt++) // the lockout threshold of the test settings
         {
@@ -201,11 +202,18 @@ public sealed class AccountsTests
         }
 
         // The third locks the account: the right password is then refused as a wrong one, here and at a sign-in.
-        await ChangePasswordAsync(browser, "wrong password", NewPassword);
+        Assert.Equal(
+            (HttpStatusCode.Unauthorized, "invalid_credentials"),
+            await ChangePasswordAsync(browser, "wrong password", NewPassword).RefusalAsync());
         Assert.NotNull((await OnlyUserAsync(app)).LockoutEnd);
         Assert.Equal(
             (HttpStatusCode.Unauthorized, "invalid_credentials"),
             await ChangePasswordAsync(browser, TestApp.Password, NewPassword).RefusalAsync());
+
+        // The lock refuses both passwords at a sign-in whatever is kept: only the row says nothing was written.
+        var after = await OnlyUserAsync(app);
+        Assert.Equal(before.PasswordHash, after.PasswordHash);
+        Assert.Equal(before.SecurityStamp, after.SecurityStamp);
         using var other = app.Browser();
         Assert.Equal(HttpStatusCode.Unauthorized, await other.LoginAsync("first@example.org", TestApp.Password).StatusAsync());
         Assert.Equal(HttpStatusCode.Unauthorized, await other.LoginAsync("first@example.org", NewPassword).StatusAsync());
