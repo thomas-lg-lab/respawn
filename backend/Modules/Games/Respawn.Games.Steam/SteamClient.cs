@@ -60,7 +60,7 @@ internal sealed class SteamClient(IHttpClientFactory http, Func<SteamOptions> op
         var answer = await SendAsync(SteamCoverSource.StoreClientName, address, null, SteamLibrarySource.MaxAnswerBytes, SteamLibrarySource.Patience, ct);
         if (answer.Status != HttpStatusCode.OK)
         {
-            throw Refusal(answer.Status, "the request");
+            throw Refusal(answer.Status, refused: null);
         }
 
         return Text(answer);
@@ -97,6 +97,6 @@ internal sealed class SteamClient(IHttpClientFactory http, Func<SteamOptions> op
 
     /// <summary>What an answer other than 200 means.</summary>
     /// <param name="status">Steam's answer.</param>
-    /// <param name="refused">What Steam refused when it says so: a key, or the request itself.</param>
-    private static SourceException Refusal(HttpStatusCode status, string refused) => SourceHttp.Refusal("Steam", status, refused);
+    /// <param name="refused">The key Steam refused when it says so; null when none was sent.</param>
+    private static SourceException Refusal(HttpStatusCode status, string? refused) => SourceHttp.Refusal("Steam", status, refused);
 }

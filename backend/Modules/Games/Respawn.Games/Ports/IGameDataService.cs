@@ -19,7 +19,8 @@ public interface IGameDataService
     /// as several of its games is taken as the one with the smallest id, and one it names but says
     /// nothing of as unknown. A database that cannot be read stops the run there; when the same games
     /// leave its answer unreadable <see cref="GameDataSchedule.UnreadableBeforeSetAside"/> turns in a row,
-    /// they are set aside as unknown, for the games after them to be asked about. Any other failure
+    /// they are set aside as asked, with what the database said of them before, for the games after
+    /// them to be asked about. Any other failure
     /// leaves the store alone for <see cref="GameDataSchedule.RetryAfter"/> too, and is thrown.
     /// Null when there is nothing to do: no access, a store it is not asked about, a turn already on its
     /// way, one that failed less than <see cref="GameDataSchedule.RetryAfter"/> ago, or nothing due.</summary>

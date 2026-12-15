@@ -171,6 +171,10 @@ public interface ICatalogue
     /// more is forgotten.</summary>
     Task SetGameDataAsync(IReadOnlyCollection<GameFacts> games, IReadOnlyCollection<GameDataMatch> matches, DateTimeOffset at, CancellationToken ct);
 
+    /// <summary>Keeps that the game database was asked about these store entries at that moment, and
+    /// nothing else: it could not be read, so which of its games each one is stays as it was.</summary>
+    Task SetGameDataAskedAsync(IReadOnlyCollection<Guid> storeEntryIds, DateTimeOffset at, CancellationToken ct);
+
     /// <summary>The stores, among these, that have a store entry never asked for its tags, or asked before
     /// <paramref name="askedBefore"/>.</summary>
     Task<IReadOnlyList<string>> ListStoresWithStoreTagsDueAsync(IReadOnlyCollection<string> stores, DateTimeOffset askedBefore, CancellationToken ct);
@@ -353,8 +357,10 @@ public interface IYearReviewStore
     /// A year kept already is replaced whole.</summary>
     Task RecordAsync(Guid linkedAccountId, int year, Guid snapshotId, IReadOnlyCollection<MonthPlayed> months, CancellationToken ct);
 
-    /// <summary>The years kept for each of an owner's linked accounts.</summary>
-    Task<IReadOnlyList<(Guid LinkedAccountId, int Year)>> ListOwnerYearsAsync(Guid ownerId, CancellationToken ct);
+    /// <summary>The years kept for each of an owner's linked accounts, whether the review of each
+    /// says anything was played (a review kept with no month says nothing was), and whether that
+    /// account's own readings counted any time in that year, by the days of its gains.</summary>
+    Task<IReadOnlyList<(Guid LinkedAccountId, int Year, bool Played, bool ReadingsCounted)>> ListOwnerYearsAsync(Guid ownerId, CancellationToken ct);
 
     /// <summary>What an owner played per month and per game, from every review kept of their linked
     /// accounts, added up, in no order: a month and a game come once, however many accounts or store

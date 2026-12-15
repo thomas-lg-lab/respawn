@@ -96,11 +96,12 @@ internal static partial class Front
     /// Whether an address gets the document: any address of the front that is not a file of its build.
     ///
     /// What is a file is what the build ships, not what an address looks like: "/games/archive.zip"
-    /// and "/users/someone@example.org" are screens, whatever asks for them. Two exceptions. The
+    /// and "/users/someone@example.org" are screens, whatever asks for them. Three exceptions. The
     /// document's own file is never sent as it is (it would carry no nonce), so it is written like
     /// any screen. And an address where only the build puts files (its media folder, a name that
     /// ends with a hash of the content) stays a missing file when nothing is there: a script or a
-    /// font from an older build must get a 404, not a page.
+    /// font from an older build must get a 404, not a page. And an address with a slash too many is
+    /// never a file, even when the build ships one there (<see cref="MayBeAFile"/>).
     /// </summary>
     private static bool IsDocument(HttpContext context)
     {
@@ -116,13 +117,23 @@ internal static partial class Front
         }
 
         var files = context.RequestServices.GetRequiredService<IWebHostEnvironment>().WebRootFileProvider;
-        return !files.GetFileInfo(path.Value ?? "").Exists && !IsTheBuildsOwn(path);
+        var file = MayBeAFile(path.Value ?? "") && files.GetFileInfo(path.Value ?? "").Exists;
+        return !file && !IsTheBuildsOwn(path);
     }
+
+    /// <summary>
+    /// Whether an address is written as a file's: with no slash too many, which the lookup of a file
+    /// forgives. For "/favicon.svg/" it says the file exists, then the file system refuses to open it;
+    /// for "//index.html" it finds the document's own file, which is never sent as it is.
+    /// </summary>
+    private static bool MayBeAFile(string path) =>
+        !path.StartsWith("//", StringComparison.Ordinal) && !path.EndsWith('/');
 
     /// <summary>Whether only the build puts files at an address: under its media folder, or under a
     /// name that ends with a hash of the content.</summary>
     private static bool IsTheBuildsOwn(PathString path) =>
-        path.StartsWithSegments(BuildMedia, StringComparison.OrdinalIgnoreCase) || NamedAfterItsContent().IsMatch(path.Value ?? "");
+        new PathString("/" + path.Value?.TrimStart('/')).StartsWithSegments(BuildMedia, StringComparison.OrdinalIgnoreCase)
+        || NamedAfterItsContent().IsMatch(path.Value ?? "");
 
     /// <summary>
     /// Writes the document with a nonce of its own, the same one as in the policy of the response.
@@ -166,7 +177,8 @@ internal static partial class Front
     /// What a file of the build is served as: what its extension says, and plain text for a file with
     /// no extension at all. The licence and the notice that come with a library the app ships
     /// ("LICENSE", "NOTICE") are named that way, and are there to be read. A file whose extension is
-    /// unknown is still not served.
+    /// unknown is still not served, nor is an address with a slash too many
+    /// (<see cref="MayBeAFile"/>).
     /// </summary>
     private sealed class ServedFileTypes : IContentTypeProvider
     {
@@ -174,11 +186,11 @@ internal static partial class Front
         {
             if (FileTypes.TryGetContentType(subpath, out contentType!))
             {
-                return true;
+                return MayBeAFile(subpath);
             }
 
             contentType = "text/plain; charset=utf-8";
-            return !Path.HasExtension(subpath);
+            return !Path.HasExtension(subpath) && MayBeAFile(subpath);
         }
     }
 

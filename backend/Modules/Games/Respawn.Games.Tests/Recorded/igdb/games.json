@@ -12,7 +12,6 @@
       }
     ],
     "first_release_date": 1191974400,
-    "game_type": 0,
     "genres": [
       {
         "id": 5,
@@ -56,7 +55,6 @@
       }
     ],
     "first_release_date": 1303084800,
-    "game_type": 0,
     "genres": [
       {
         "id": 5,
@@ -97,7 +95,6 @@
       "id": 100233,
       "image_id": "co0fake233"
     },
-    "game_type": 0,
     "genres": [
       {
         "id": 5,

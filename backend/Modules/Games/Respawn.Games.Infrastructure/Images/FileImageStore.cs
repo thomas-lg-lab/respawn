@@ -89,8 +89,8 @@ public sealed partial class FileImageStore(string directory, ILogger<FileImageSt
         }
 
         // The same name holds the same bytes, and a file is only ever moved into place whole: one that
-        // is there already needs no second write, unless it could not be read.
-        if (File.Exists(path) && !Unreadable(path))
+        // is there already needs no second write, unless it could not be read or a power cut left it short.
+        if (new FileInfo(path) is { Exists: true } kept && kept.Length == bytes.Length && !Unreadable(path))
         {
             return true;
         }
@@ -103,7 +103,7 @@ public sealed partial class FileImageStore(string directory, ILogger<FileImageSt
             System.IO.Directory.CreateDirectory(Path.GetDirectoryName(path)!);
 
             // Overwritten only by a write of the same image that got there first, with the same bytes,
-            // or over a file that could not be read.
+            // or over a file that could not be read or was cut short.
             File.Move(written, path, overwrite: true);
             lock (_unreadable)
             {

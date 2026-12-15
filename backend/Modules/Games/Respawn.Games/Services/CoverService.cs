@@ -400,9 +400,9 @@ public sealed class CoverService(
                 }
                 else
                 {
-                    // The same games left out of answer after answer: kept as having no place said,
-                    // asked again a month from now, so that they stop being due every hour. One batch
-                    // at a time: the next empty answer starts the count again.
+                    // The same games left out of answer after answer: kept as asked, with the places
+                    // the store said before, and asked again a month from now, so that they stop being
+                    // due every hour. One batch at a time: the next empty answer starts the count again.
                     gate.Answered(account.Id);
                     setAside = true;
                 }
@@ -418,7 +418,9 @@ public sealed class CoverService(
                             var withCover = !(entry.AskedAt >= now - CoverSchedule.AskAgainAfter);
                             return said.GetValueOrDefault(entry.ExternalId) is { } art
                                 ? new CoverPath(entry.StoreEntryId, Kept(art.Cover), Kept(art.Hero), withCover)
-                                : new CoverPath(entry.StoreEntryId, null, null, withCover);
+                                : setAside
+                                    ? new CoverPath(entry.StoreEntryId, entry.CoverPath, entry.HeroPath, withCover)
+                                    : new CoverPath(entry.StoreEntryId, null, null, withCover);
                         }),
                     ],
                     now,
