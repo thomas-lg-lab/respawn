@@ -28,6 +28,10 @@ public static class LibraryReadings
             // Older than what is known: it is history. Its total is taken at its word, but for a zero that
             // says nothing (Known), and of what is known it may only tell the game was owned earlier than
             // thought. It renames nothing: a name is the latest the store gave.
+            // Not safe yet for an import of the past: a reading in order that said nothing wrote the total
+            // carried over as known, so a late one before it with a greater total has its growth counted
+            // twice, once from the reading before and once more from the carried total. Only a clock
+            // going back records late today.
             return new ReadItem(
                 new Observation(entry, item.Playtime, item.LastPlayedAt, Known(item.Playtime, current.Playtime, saysNoTime), item.RecentPlaytime),
                 takenAt < current.FirstSeenAt ? current with { FirstSeenAt = takenAt } : null,

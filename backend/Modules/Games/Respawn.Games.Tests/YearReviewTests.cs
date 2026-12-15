@@ -381,6 +381,24 @@ public sealed class YearReviewTests
     }
 
     [Fact]
+    public async Task An_empty_review_of_a_year_the_readings_counted_does_not_hide_what_they_counted()
+    {
+        // February 2027: Steam has no review of 2026 for the account, whose readings counted an hour in 2026.
+        var clock = new TestClock { Now = new DateTimeOffset(2027, 2, 10, 6, 0, 0, TimeSpan.Zero) };
+        var steam = new FakeSteam { BodyFor = address => ReviewFor(address, []) };
+        await using var app = await StartAsync(steam, clock);
+        using var browser = app.Browser();
+        var account = await LinkAsync(app, browser);
+        await RecordAsync(app, account, Day(1), ("620", "Portal 2", 90));
+        await RecordAsync(app, account, Day(2), ("620", "Portal 2", 150));
+        Assert.Contains((2026, 3600L, "readings", "2026-11-01", "2026-12-31", false), await YearsAsync(browser));
+
+        Assert.Equal(1, await TurnAsync(app));
+
+        Assert.Contains((2026, 3600L, "readings", "2026-11-01", "2026-12-31", false), await YearsAsync(browser));
+    }
+
+    [Fact]
     public async Task Unlinking_forgets_the_reviews()
     {
         var steam = new FakeSteam { BodyFor = address => ReviewFor(address, new() { [2024] = FakeSteam.Recorded("year-in-review-2024.json") }) };

@@ -144,7 +144,9 @@ public sealed class PlaytimeService(
     ///
     /// A year the readings reach is the reviews' when every linked account has one of it: otherwise
     /// part of the time would be counted from a review and part from readings, which do not count the
-    /// same games. A year before the first reading has the reviews only: it is counted from the
+    /// same games. And when one of them at least says something was played: reviews that all say
+    /// nothing (a store that stopped answering, a review made private) never hide what the readings
+    /// counted. A year before the first reading has the reviews only: it is counted from the
     /// accounts that have one, so that an account whose reviews cannot be read hides nothing of the
     /// others. The other years, from the first reading to today, are the readings'.</summary>
     private async Task<IReadOnlyList<YearCover>> CoverAsync(Guid ownerId, CancellationToken ct)
@@ -157,9 +159,11 @@ public sealed class PlaytimeService(
 
         var zone = await ZoneAsync(ownerId, ct);
         DateOnly? firstReading = await library.FindFirstSeenAsync(ownerId, ct) is { } seen ? DayIn(seen, zone) : null;
-        var kept = (await reviews.ListOwnerYearsAsync(ownerId, ct)).ToLookup(pair => pair.Year, pair => pair.LinkedAccountId);
+        var kept = (await reviews.ListOwnerYearsAsync(ownerId, ct)).ToLookup(review => review.Year);
         var years = kept
-            .Where(year => firstReading is not { } reached || year.Key < reached.Year || accounts.All(account => year.Contains(account.Id)))
+            .Where(year => firstReading is not { } reached
+                || year.Key < reached.Year
+                || (accounts.All(account => year.Any(review => review.LinkedAccountId == account.Id)) && year.Any(review => review.Played)))
             .ToDictionary(
                 year => year.Key,
                 year => new YearCover(year.Key, YearSource.Review, new DateOnly(year.Key, 1, 1), new DateOnly(year.Key, 12, 31), Whole: true));
