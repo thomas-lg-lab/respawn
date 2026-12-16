@@ -188,6 +188,34 @@ public sealed class DatabaseTests
     }
 
     [Fact]
+    public async Task A_migration_outlasts_the_command_timeout_and_stops_with_the_app()
+    {
+        // A statement held by a lock stands for one that rewrites years of data: every module's
+        // migration waits for it well past the timeout of its connection, retries included.
+        await using var app = await TestApp.StartAsync();
+        var target = ConnectionStrings.Parse(TestDatabase.Url);
+        target.CommandTimeout = 1;
+        await using var dataSource = NpgsqlDataSource.Create(target);
+        await using var holder = await dataSource.OpenConnectionAsync(TestContext.Current.CancellationToken);
+        await using var held = await holder.BeginTransactionAsync(TestContext.Current.CancellationToken);
+        Scalar(holder, "LOCK TABLE accounts.\"__EFMigrationsHistory\", games.\"__EFMigrationsHistory\"");
+        using var stopping = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+
+        Task[] migrations = [.. app.Services.GetServices<ISchemaMigrator>().Select(m => m.MigrateAsync(dataSource, stopping.Token))];
+        await Task.Delay(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, migrations.Length);
+        Assert.All(migrations, migration => Assert.Null(migration.Exception));
+        Assert.All(migrations, migration => Assert.False(migration.IsCompleted));
+
+        await stopping.CancelAsync();
+        foreach (var migration in migrations)
+        {
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => migration.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+        }
+    }
+
+    [Fact]
     public void A_database_that_does_not_answer_is_not_said_busy()
     {
         // A port that takes the connection and never says a word: the attempt connects until its timeout.

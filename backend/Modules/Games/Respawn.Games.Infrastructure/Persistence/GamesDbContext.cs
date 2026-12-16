@@ -72,8 +72,8 @@ public sealed class GamesDbContext(DbContextOptions<GamesDbContext> options) : D
     {
         modelBuilder.HasDefaultSchema(Schema);
 
-        // Nothing is deleted along with something else: the one use case that deletes,
-        // unlinking an account, says itself what goes with what.
+        // Nothing is deleted along with something else: whatever deletes rows says itself what goes
+        // with them, so a table added here that points to another is added to what deletes from that one.
         modelBuilder.Entity<GameRow>(game =>
         {
             game.ToTable("games");
@@ -334,6 +334,9 @@ internal sealed class GamesSchemaMigrator : ISchemaMigrator
         var options = new DbContextOptionsBuilder<GamesDbContext>();
         GamesDbContext.Configure(options, dataSource);
         await using var context = new GamesDbContext(options.Options);
+        // No limit: a statement that rewrites years of data may outlast the driver's 30 seconds, and would
+        // then fail at every attempt. Stopping the app still stops it.
+        context.Database.SetCommandTimeout(TimeSpan.Zero);
         await context.Database.MigrateAsync(ct);
     }
 }
