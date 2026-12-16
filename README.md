@@ -276,8 +276,9 @@ the database: `UPDATE accounts.users SET is_admin = true WHERE email = 'someone@
 
 The display name is what the other members see of an account, and its owner changes it on the account screen or with
 `PUT /api/v1/me/display-name`; two members may have the same. It is never the e-mail address unless its owner
-types it: an account a provider gives no name, or only an address for one, is called `Player`. An account made
-through a provider by an earlier version may still have its address as its name: its owner changes it the same way.
+types it: an account whose provider gives neither a name nor a user name that may be shown, only an address
+say, is called `Player`. An account made through a provider by an earlier version may still have its address as its
+name: its owner changes it the same way.
 
 **Two choices, kept on purpose.** A registration with an e-mail that already has an account is refused as
 `account_exists`, so whoever may register can learn that an address has an account here: hiding it needs a
@@ -332,7 +333,7 @@ part of the API.
 | `GET /api/v1/me` | The signed-in account, with the settings of its interface (`settings`: `language`, `theme`, `character`; null while it never chose) and `has_password`: whether it signs in with a local password, which it may then change (false for an account that signs in through a provider only) |
 | `GET /api/v1/me/providers` | The providers of `/api/v1/config`, in the same order, each with `linked`: whether the signed-in account already signs in with it |
 | `PUT /api/v1/me/settings` | Keeps the three settings of the interface on the signed-in account, together, in place of the ones it had |
-| `PUT /api/v1/me/display-name` | Changes the display name of the signed-in account (`{"display_name": "..."}`), which the other members see; not unique. Answers the account as `GET /api/v1/me` does, and closes no session. `422` with `invalid_request` when it is empty, longer than 100 characters or holds a control character, as at registration |
+| `PUT /api/v1/me/display-name` | Changes the display name of the signed-in account (`{"display_name": "..."}`), which the other members see; not unique. Answers the account as `GET /api/v1/me` does, and closes no session. `422` with `invalid_request` when it has nothing to see, is longer than 100 characters, or holds a control character or one that changes the direction of the text, as at registration |
 | `GET /api/v1/me/shares` | What the signed-in account shares with its group: `scopes`, always `library` (the games and their total time), `opinions` (the statuses set by hand, the favourites, the games said to have no end) and `activity` (when the games were played), each `shared` since a moment or private, as every one is at first; the `group`, today the instance's default one, every account's, with its other `members` by display name; and `ask_to_share`, the `new_member` who joined since the account joined or last answered, while it shares no library (null otherwise) |
 | `PUT /api/v1/me/shares/{scope}` | Shares `library`, `opinions` or `activity` with the group; again keeps when it started. Sharing the library answers the question too. `404` with `unknown_scope` for another word. Answers as `GET` |
 | `DELETE /api/v1/me/shares/{scope}` | Makes the scope private again (nothing to do when it was). Answers as `GET` |

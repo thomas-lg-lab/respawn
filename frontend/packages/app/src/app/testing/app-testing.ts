@@ -168,7 +168,7 @@ export function api() {
 /** Types into a field, the way a person does: the value, then the event. */
 export function type(input: HTMLInputElement, value: string): void {
   input.value = value;
-  input.dispatchEvent(new Event('input'));
+  input.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
 /** The field under a label, by the label's words. */

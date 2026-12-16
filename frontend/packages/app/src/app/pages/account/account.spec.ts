@@ -685,6 +685,55 @@ describe('Account', () => {
     expect(shown.map((each) => each.textContent.trim())).toEqual(['Ada', 'Ada']);
   });
 
+  it('shows the name as it was kept, even when it is the one it had', async () => {
+    const { harness, server, screen } = await open([linkedAccount()]);
+    const name = field(screen, 'Nom affiché');
+    type(name, ' First ');
+    screen.querySelector<HTMLFormElement>('[data-display-name-form]')!.requestSubmit();
+    await server.answer('/me/display-name', ACCOUNT);
+    await harness.fixture.whenStable();
+
+    expect(name.value).toBe('First');
+  });
+
+  it('keeps what is typed while a change of name is on its way', async () => {
+    const { harness, server, screen } = await open([linkedAccount()]);
+    const name = field(screen, 'Nom affiché');
+    type(name, 'Ada');
+    screen.querySelector<HTMLFormElement>('[data-display-name-form]')!.requestSubmit();
+    const sent = await server.request('/me/display-name');
+    type(name, 'Ada Lovelace');
+    sent.flush({ ...ACCOUNT, display_name: 'Ada' });
+    await harness.fixture.whenStable();
+
+    expect(name.value).toBe('Ada Lovelace');
+    expect(text(screen, '[data-identity] [data-account-name]')).toBe('Ada');
+  });
+
+  it('says that the name is changed until another is typed or another tab is shown', async () => {
+    const { harness, server, screen } = await open([linkedAccount()]);
+    const change = async (to: string) => {
+      type(field(screen, 'Nom affiché'), to);
+      screen.querySelector<HTMLFormElement>('[data-display-name-form]')!.requestSubmit();
+      await server.answer('/me/display-name', { ...ACCOUNT, display_name: to });
+      await harness.fixture.whenStable();
+      expect(text(screen, '[data-display-name-notice]')).toBe('Votre nom affiché est changé.');
+    };
+
+    await change('Ada');
+    type(field(screen, 'Nom affiché'), '');
+    await harness.fixture.whenStable();
+    expect(screen.querySelector('[data-display-name-notice]')).toBeNull();
+
+    await change('Grace');
+    click(screen, '[data-account-tab="linked"]');
+    await harness.fixture.whenStable();
+    click(screen, '[data-account-tab="account"]');
+    await harness.fixture.whenStable();
+    expect(field(screen, 'Nom affiché').value).toBe('Grace');
+    expect(screen.querySelector('[data-display-name-notice]')).toBeNull();
+  });
+
   it('says why a change of name was refused, and keeps what was typed', async () => {
     const { harness, server, screen } = await open([linkedAccount()]);
     const name = field(screen, 'Nom affiché');

@@ -311,12 +311,7 @@ public sealed partial class AccountService(
             throw new AccountException(AccountError.LinkProviderFirst);
         }
 
-        // The other members read the name, and an address was given to the instance, not to them. Some
-        // providers send it as the name, or as the user name, when they have no better one.
-        var name = identity.DisplayName is { } sent && !EmailShape().IsMatch(sent)
-            ? Cut(sent, Account.DisplayNameMaxLength)
-            : "Player";
-        return await CreateAccountAsync(email, name, password: null, ct);
+        return await CreateAccountAsync(email, DisplayNameRule.FromProvider(identity.Names), password: null, ct);
     }
 
     /// <summary>Every account is created here, inside the caller's transaction: it is in the default
@@ -408,12 +403,6 @@ public sealed partial class AccountService(
     private async Task<bool> IsFirstAccountAsync(CancellationToken ct) => !await users.AnyAsync(ct);
 
     private static string NormaliseEmail(string email) => email.Trim().ToLowerInvariant();
-
-    /// <summary>A text cut to at most <paramref name="max"/> UTF-16 units, on a whole character: a
-    /// character outside the first plane is two units, and keeping the first alone leaves a text that
-    /// is no UTF-8, which PostgreSQL refuses.</summary>
-    private static string Cut(string text, int max) =>
-        text.Length <= max ? text : text[..(char.IsHighSurrogate(text[max - 1]) ? max - 1 : max)];
 
     [GeneratedRegex(@"^[^@\s]+@[^@\s]+\.[^@\s]+$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex EmailShape();

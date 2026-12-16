@@ -144,14 +144,13 @@ public sealed class DisplayNameRequest
     public string DisplayName { get; init; } = "";
 }
 
-/// <summary>What a display name may be, at registration and when it changes: at most
-/// <see cref="Account.DisplayNameMaxLength"/> characters, and no control character, one of which (NUL)
-/// PostgreSQL refuses to keep.</summary>
+/// <summary>A display name <see cref="DisplayNameRule"/> allows, at registration and when it changes. The
+/// length is also the attribute's own, which is how the API's description says it.</summary>
 [AttributeUsage(AttributeTargets.Property)]
-internal sealed class AccountNameAttribute() : StringLengthAttribute(Account.DisplayNameMaxLength)
+internal sealed class AccountNameAttribute() : StringLengthAttribute(DisplayNameRule.MaxLength)
 {
     public override bool IsValid(object? value) =>
-        base.IsValid(value) && !(value is string name && name.Trim().Any(char.IsControl));
+        base.IsValid(value) && (value is not string name || DisplayNameRule.Allows(name.Trim()));
 }
 
 /// <summary>What the signed-in account shares and with whom.</summary>

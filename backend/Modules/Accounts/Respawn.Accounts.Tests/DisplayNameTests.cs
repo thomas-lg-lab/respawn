@@ -18,6 +18,9 @@ public sealed class DisplayNameTests
     [InlineData(null, null)]
     [InlineData(null, Address)]
     [InlineData(Address, null)]
+    [InlineData(null, "ada@localhost")]
+    [InlineData("Ada <player@example.org>", null)]
+    [InlineData("\u200b", null)]
     public async Task An_account_a_provider_gives_no_name_is_not_shown_by_its_address(string? name, string? username)
     {
         var issuer = new FakeIssuer();
@@ -35,6 +38,33 @@ public sealed class DisplayNameTests
         var seen = await SharesAsync(member);
         Assert.Equal(["Player"], Members(seen));
         Assert.DoesNotContain(Address, seen.GetRawText(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(Address, "ada", "ada")]
+    [InlineData("Nul\0l", null, "Null")]
+    [InlineData("Two\nlines", null, "Two lines")]
+    [InlineData("\u202eAda", null, "Ada")]
+    public async Task The_best_name_a_provider_gives_is_kept_without_what_a_name_may_not_have(string name, string? username, string kept)
+    {
+        var issuer = new FakeIssuer();
+        await using var app = await issuer.StartAppAsync();
+        using var browser = app.Browser();
+
+        Assert.Equal("/", (await browser.SignInAsync(issuer, "/", ("name", name), ("preferred_username", username))).Landing());
+        Assert.Equal(kept, (await MeAsync(browser)).GetProperty("display_name").GetString());
+    }
+
+    [Fact]
+    public async Task An_emoji_made_with_a_joiner_is_a_name()
+    {
+        await using var app = await TestApp.StartAsync();
+        using var browser = app.Browser();
+        await browser.RegisterAsync();
+
+        const string Emoji = "\U0001F469\u200D\U0001F680";
+        Assert.Equal(HttpStatusCode.OK, (await ChangeAsync(browser, Emoji)).StatusCode);
+        Assert.Equal(Emoji, (await MeAsync(browser)).GetProperty("display_name").GetString());
     }
 
     [Fact]
@@ -84,6 +114,8 @@ public sealed class DisplayNameTests
         "\"   \"",
         "\"Two\\nlines\"",
         "\"Nul\\u0000l\"",
+        "\"\\u200b\"",
+        "\"\\u202eAda\"",
         "\"" + new string('a', 101) + "\"",
     ];
 

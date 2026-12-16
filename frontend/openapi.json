@@ -713,7 +713,7 @@
           "Me"
         ],
         "summary": "Change the display name of the signed-in account",
-        "description": "The name the other members see the account by, in place of the one it had. Not unique: another account may have the same. No session is closed. The answer is the account as it now is. 422 invalid_request: the name is empty, too long or holds a control character, as at registration.",
+        "description": "The name the other members see the account by, in place of the one it had. Not unique: another account may have the same. No session is closed. The answer is the account as it now is. 422 invalid_request: the name has nothing to see, is too long, or holds a control character or one that changes the direction of the text, as at registration.",
         "requestBody": {
           "content": {
             "application/json": {

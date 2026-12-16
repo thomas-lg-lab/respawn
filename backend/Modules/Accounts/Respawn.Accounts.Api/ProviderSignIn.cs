@@ -243,7 +243,7 @@ internal static class ProviderSignIn
             Subject: subject,
             Email: Claim(principal, "email")?.ToLowerInvariant(),
             EmailVerified: verified,
-            DisplayName: Claim(principal, "name") ?? Claim(principal, "preferred_username"));
+            Names: [.. new[] { Claim(principal, "name"), Claim(principal, "preferred_username") }.OfType<string>()]);
     }
 
     /// <summary>The provider turned the visitor away (its own policy, or the visitor said no).</summary>

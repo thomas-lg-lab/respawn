@@ -405,7 +405,8 @@ public sealed class MeController(IAccountService accounts) : ControllerBase
     [EndpointDescription(
         "The name the other members see the account by, in place of the one it had. Not unique: another account "
         + "may have the same. No session is closed. The answer is the account as it now is. 422 invalid_request: "
-        + "the name is empty, too long or holds a control character, as at registration.")]
+        + "the name has nothing to see, is too long, or holds a control character or one that changes the direction "
+        + "of the text, as at registration.")]
     [ProducesResponseType<UserResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status422UnprocessableEntity)]

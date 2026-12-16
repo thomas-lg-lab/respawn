@@ -177,7 +177,8 @@
             [name]="account.display_name"
             [pending]="changingDisplayName.isPending()"
             [notice]="displayNameNotice()"
-            (submitted)="changingDisplayName.mutate($event)"
+            (submitted)="changeDisplayName($event)"
+            (edited)="displayNameNotice.set(null)"
           />
         </section>
       }

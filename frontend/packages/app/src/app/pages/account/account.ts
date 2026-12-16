@@ -7,6 +7,7 @@ import {
   afterNextRender,
   computed,
   inject,
+  linkedSignal,
   signal,
 } from '@angular/core';
 import { ActivatedRoute, NavigationEnd, Router, RouterLink } from '@angular/router';
@@ -40,7 +41,7 @@ import { syncErrorKey, syncRefusalKey } from '@app/sync/sync-view';
 import { saidOnce } from '@app/session/said-once';
 import { previewGame } from '@app/sharing/share-preview';
 import { type AccountNotice, LinkedAccount } from './components/linked-account';
-import { DisplayNameForm } from './components/display-name-form';
+import { DisplayNameForm, type NewDisplayName } from './components/display-name-form';
 import { OtherSessions } from './components/other-sessions';
 import { type NewPassword, PasswordForm } from './components/password-form';
 import { Invitations, type MadeInvitation } from './components/invitations';
@@ -136,15 +137,10 @@ export class Account {
   protected readonly signingOutElsewhere = injectMutation(() => this.queries.signOutElsewhere());
 
   protected readonly changingDisplayName = injectMutation(() => this.queries.changeDisplayName());
-  /** What came of the last change of name. Its one field is the only one a refusal can speak of. */
-  protected readonly displayNameNotice = computed<AccountNotice | null>(() => {
-    if (this.changingDisplayName.isSuccess()) {
-      return { tone: 'status', key: 'account.displayName.changed' };
-    }
-    const failure = this.changingDisplayName.error();
-    if (!failure) return null;
-    const refused = failure instanceof ApiFailure && failure.code === 'invalid_request';
-    return { tone: 'warn', key: refused ? 'account.displayName.refused' : failureKey(failure) };
+  /** What came of the last change of name, until another is typed or another tab is shown. */
+  protected readonly displayNameNotice = linkedSignal<AccountSection, AccountNotice | null>({
+    source: () => this.section(),
+    computation: () => null,
   });
 
   protected readonly changingPassword = injectMutation(() => this.queries.changePassword());
@@ -294,6 +290,22 @@ export class Account {
         const left = new Set(ids);
         left.delete(id);
         return left;
+      });
+    }
+  }
+
+  /** Changes the display name. Its one field is the only one a refusal can speak of. */
+  protected async changeDisplayName(asked: NewDisplayName): Promise<void> {
+    this.displayNameNotice.set(null);
+    try {
+      const account = await this.changingDisplayName.mutateAsync(asked.body);
+      asked.changed(account.display_name);
+      this.displayNameNotice.set({ tone: 'status', key: 'account.displayName.changed' });
+    } catch (failure) {
+      const refused = failure instanceof ApiFailure && failure.code === 'invalid_request';
+      this.displayNameNotice.set({
+        tone: 'warn',
+        key: refused ? 'account.displayName.refused' : failureKey(failure),
       });
     }
   }
