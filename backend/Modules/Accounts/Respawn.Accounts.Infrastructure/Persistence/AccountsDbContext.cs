@@ -165,6 +165,9 @@ internal sealed class AccountsSchemaMigrator : ISchemaMigrator
         var options = new DbContextOptionsBuilder<AccountsDbContext>();
         AccountsDbContext.Configure(options, dataSource);
         await using var context = new AccountsDbContext(options.Options);
+        // No limit: a statement that rewrites years of data may outlast the driver's 30 seconds, and would
+        // then fail at every attempt. Stopping the app still stops it.
+        context.Database.SetCommandTimeout(TimeSpan.Zero);
         await context.Database.MigrateAsync(ct);
     }
 }
