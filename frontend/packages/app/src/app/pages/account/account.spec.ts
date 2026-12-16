@@ -1074,6 +1074,35 @@ describe('Account', () => {
     expect(text(screen, '[data-sharing-members]')).toBe('Aujourd’hui : Sam, Léa et Max.');
   });
 
+  it('says that what the instance offers is on its way, then that it could not be told, and asks again', async () => {
+    const { harness, server, arrived, screen } = await start('/account/instance');
+    await server.answer('/me', ACCOUNT);
+    await server.home([]);
+    await arrived;
+    await server.shares();
+    await server.answer(INVITATIONS, []);
+    await server.answer(LAST_PLAYED, NONE_PLAYED);
+
+    // The screen is not stable while /config is open: what is drawn meanwhile is waited for.
+    await vi.waitFor(() =>
+      expect(text(screen, '[data-instance] [role="status"]')).toBe('Chargement…'),
+    );
+    expect(text(screen, '[data-instance] h2')).toBe('Cette instance');
+
+    await server.refuse('/config', 502, 'http_error');
+    await harness.fixture.whenStable();
+    expect(text(screen, '[data-instance] h2')).toBe('Cette instance');
+    expect(screen.querySelector('[data-instance] [role="alert"]')).not.toBeNull();
+    // An invitation needs nothing of what could not be told.
+    expect(screen.querySelector('[data-invitation-make]')).not.toBeNull();
+
+    click(screen, '[data-instance] [data-retry]');
+    await server.answer('/config', SIGN_IN_OPTIONS);
+    await harness.fixture.whenStable();
+    expect(screen.querySelector('[data-instance] [data-registration]')).not.toBeNull();
+    expect(screen.querySelector('[data-instance] [role="alert"]')).toBeNull();
+  });
+
   it('says nothing of the instance to an account that is not its administrator', async () => {
     // Even at the address of the instance's tab: the account's first tab is shown instead.
     const { harness, server, arrived } = await start('/account/instance');

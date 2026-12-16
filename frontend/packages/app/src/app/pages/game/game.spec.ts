@@ -1123,6 +1123,46 @@ describe('Game', () => {
     expect(document.title).toBe('Ce jeu est introuvable · respawn');
   });
 
+  it('heads the page when the game could not be read, says so, and asks again', async () => {
+    const { harness, server, screen } = await open(null);
+    await server.refuse(`/games/${ID}`, 500, 'internal_error');
+    await server.answer(`/games/${ID}/months`, { months: [] });
+    await server.answer('/library/years', YEARS);
+    await server.answer('/library/stats', STATS);
+    await harness.fixture.whenStable();
+
+    expect(text(screen, 'h1')).toBe('Jeu');
+    expect(text(screen, '[data-game-refused] [role="alert"]')).toContain(
+      'Une erreur s’est produite sur le serveur.',
+    );
+
+    screen.querySelector<HTMLButtonElement>('[data-game-refused] [data-retry]')!.click();
+    await server.answer(`/games/${ID}`, eldenRing());
+    await harness.fixture.whenStable();
+    expect(text(screen, 'h1')).toBe('Elden Ring');
+    expect(screen.querySelector('[data-game-refused]')).toBeNull();
+  });
+
+  it('says what else was played in a month could not be read, and asks again', async () => {
+    const { harness, server, screen } = await open(null);
+    await server.answer(`/games/${ID}`, eldenRing());
+    await server.answer(`/games/${ID}/months`, { months: months() });
+    await server.answer('/library/years', YEARS);
+    await server.answer('/library/stats', STATS);
+    await server.refuse(`/library/months/${THIS_MONTH}`, 500, 'internal_error');
+    await harness.fixture.whenStable();
+
+    expect(screen.querySelector('[data-month-failed]')).not.toBeNull();
+    // The game's own time is known without the others'.
+    expect(text(screen, '[data-month-time]')).toBe('6 h');
+
+    screen.querySelector<HTMLButtonElement>('[data-month-retry]')!.click();
+    await server.answer(`/library/months/${THIS_MONTH}`, thisMonth());
+    await harness.fixture.whenStable();
+    expect(screen.querySelector('[data-month-failed]')).toBeNull();
+    expect(screen.querySelectorAll('[data-month-games] [data-name]')).toHaveLength(3);
+  });
+
   it('names the document of a game with no name as its page heads it', async () => {
     document.title = 'respawn';
     await open(eldenRing({ name: null }));

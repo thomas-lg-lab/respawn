@@ -1,7 +1,9 @@
+import { Location } from '@angular/common';
 import { Component } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, RouterLink, type Routes } from '@angular/router';
 import { SIGN_IN_OPTIONS, api, configureApp } from '@app/testing/app-testing';
+import { Leave } from '@app/session/leave';
 import { App } from './app';
 // The screens are chunks the router fetches when first shown; loaded up front, as in the
 // routes' spec, so a navigation finds them.
@@ -91,5 +93,138 @@ describe('App, from one screen to another', () => {
     pressed.focus();
     await arrive(fixture, '/two?filter=played');
     expect(document.activeElement).toBe(pressed);
+  });
+});
+
+describe('App, when a screen cannot be fetched', () => {
+  const gone = () => Promise.reject(new TypeError('Failed to fetch dynamically imported module'));
+
+  @Component({ template: '' })
+  class Broken {
+    constructor() {
+      throw new Error('a mistake of the screen');
+    }
+  }
+
+  const SCREENS: Routes = [
+    { path: 'one', component: ScreenOne },
+    { path: 'two', component: ScreenTwo },
+    { path: 'gone', loadComponent: gone },
+    { path: 'broken', loadComponent: () => Promise.resolve(Broken) },
+  ];
+
+  function open() {
+    configureApp('fr', [], SCREENS);
+    const leave = TestBed.inject(Leave);
+    const fixture = TestBed.createComponent(App);
+    return {
+      fixture,
+      screen: fixture.nativeElement as HTMLElement,
+      answers: vi.spyOn(leave, 'answers').mockResolvedValue(true),
+      to: vi.spyOn(leave, 'to').mockImplementation(() => undefined),
+      reload: vi.spyOn(leave, 'reload').mockImplementation(() => undefined),
+      go: async (address: string) => {
+        await TestBed.inject(Router)
+          .navigateByUrl(address)
+          .catch(() => undefined);
+        await fixture.whenStable();
+      },
+    };
+  }
+
+  // An instance upgraded while a tab is open no longer has the chunks of the build before.
+  it('loads the address as a document, which brings the new build', async () => {
+    const { screen, to, go } = open();
+
+    await go('/one');
+    await go('/gone?filter=played');
+
+    expect(to).toHaveBeenCalledExactlyOnceWith('/gone?filter=played');
+    expect(screen.querySelector('[data-start-failed]')).toBeNull();
+  });
+
+  it('says that it could not start on the first screen, and reloads only when asked', async () => {
+    const { screen, to, reload, go } = open();
+
+    await go('/gone#token');
+
+    expect(screen.querySelector('[role="alert"]')?.textContent).toContain(
+      'L’application n’a pas pu démarrer.',
+    );
+    expect(screen.querySelector('p.wait')).toBeNull();
+    expect(to).not.toHaveBeenCalled();
+    expect(reload).not.toHaveBeenCalled();
+    // What is loaded again is the address asked for: an invitation's carries its token.
+    expect(TestBed.inject(Location).path(true)).toBe('/gone#token');
+
+    screen.querySelector<HTMLButtonElement>('[data-start-failed] button')!.click();
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the screen shown while the server does not answer, and tries again when asked', async () => {
+    const { fixture, screen, answers, to, go } = open();
+    answers.mockResolvedValue(false);
+
+    await go('/one');
+    await go('/gone');
+
+    expect(to).not.toHaveBeenCalled();
+    expect(screen.querySelector('main a')).not.toBeNull();
+    expect(screen.querySelector('[data-screen-failed] [role="alert"]')?.textContent).toContain(
+      'Cet écran n’a pas pu être chargé.',
+    );
+
+    answers.mockResolvedValue(true);
+    screen.querySelector<HTMLButtonElement>('[data-screen-failed] button')!.click();
+    await vi.waitFor(() => expect(to).toHaveBeenCalledExactlyOnceWith('/gone'));
+    await fixture.whenStable();
+  });
+
+  it('leaves the visitor where they went while the server was asked', async () => {
+    const { fixture, screen, answers, to, go } = open();
+    let answer!: (answers: boolean) => void;
+    answers.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+
+    await go('/one');
+    await go('/gone');
+    await go('/two');
+    answer(true);
+    await fixture.whenStable();
+
+    expect(to).not.toHaveBeenCalled();
+    expect(screen.querySelector('main button')).not.toBeNull();
+    expect(screen.querySelector('[data-screen-failed]')).toBeNull();
+  });
+
+  // Loaded as a document, it would fail the same.
+  it('says that a screen fetched fails on its own, and offers the one before again', async () => {
+    const { screen, to, reload, go } = open();
+
+    await go('/one');
+    await go('/broken');
+
+    expect(to).not.toHaveBeenCalled();
+    // The router let go of the screen before: without a word the page would be empty.
+    expect(screen.querySelector('main')).toBeNull();
+    expect(screen.querySelector('[data-screen-failed] [role="alert"]')?.textContent).toContain(
+      'Cet écran n’a pas pu s’afficher.',
+    );
+    expect(TestBed.inject(Location).path()).toBe('/one');
+    screen.querySelector<HTMLButtonElement>('[data-screen-failed] button')!.click();
+    expect(reload).toHaveBeenCalledOnce();
+
+    await go('/two');
+    expect(screen.querySelector('[data-screen-failed]')).toBeNull();
+  });
+
+  it('does not take a fetch given up and failed since for the one of a broken screen', async () => {
+    const { answers, to, go } = open();
+
+    await go('/one');
+    await Promise.all([go('/gone'), go('/two')]);
+    await go('/broken');
+
+    expect(answers).not.toHaveBeenCalled();
+    expect(to).not.toHaveBeenCalled();
   });
 });

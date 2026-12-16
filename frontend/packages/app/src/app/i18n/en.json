@@ -1,6 +1,10 @@
 {
   "app": {
     "loading": "Loading…",
+    "failed": "The app could not start. Check your connection and try again.",
+    "unreachable": "This screen could not be loaded. Check your connection and try again.",
+    "broken": "This screen could not be shown.",
+    "reload": "Reload the page",
     "title": "{{ screen }} · {{ app }}",
     "retry": "Try again",
     "unknown": "—"

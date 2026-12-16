@@ -38,7 +38,8 @@ const DEAD = ['invitation_unknown', 'invitation_used', 'invitation_expired'];
  * - `loading` while it learns who is there and whether the invitation holds;
  * - `signed-in`: someone already has a session here, and an invitation is for someone else;
  * - `dead`, with why: no token in the link, or one the API refused;
- * - `unavailable`: the API could not say;
+ * - `unavailable`: the API could not say, and never did: an answer it gave holds, and the form
+ *   with what was typed, when asking again fails;
  * - `valid`: the forms to create the account, locally or through a provider.
  */
 type View = 'loading' | 'signed-in' | 'dead' | 'unavailable' | 'valid';
@@ -143,7 +144,7 @@ export class Invitation {
   protected readonly view = computed<View>(() => {
     // Created: the app opens, and nothing else is shown meanwhile.
     if (this.registering.isSuccess()) return 'loading';
-    if (this.me.isError()) return 'unavailable';
+    if (this.me.isError() && this.me.data() === undefined) return 'unavailable';
     if (this.me.isPending()) return 'loading';
     // Back from a provider with a session, or a session with no invitation to speak of: the app opens.
     if (this.me.data()) return this.opensApp() ? 'loading' : 'signed-in';
@@ -151,7 +152,7 @@ export class Invitation {
     if (this.deadOutcome() || this.deadRefusal()) return 'dead';
     if (this.check.isError()) return this.deadReason() ? 'dead' : 'unavailable';
     if (this.check.isPending() || this.options.isPending()) return 'loading';
-    return this.options.isError() ? 'unavailable' : 'valid';
+    return this.options.data() ? 'valid' : 'unavailable';
   });
 
   /**

@@ -1,10 +1,36 @@
 @if (starting()) {
-  <p
-    class="wait flex min-h-dvh items-center justify-center px-4 text-muted"
-    role="status"
+  @if (failure()) {
+    <main
+      class="flex min-h-dvh flex-col items-center justify-center gap-5 px-4"
+      data-start-failed
+      *transloco="let t"
+    >
+      <rs-banner tone="warn" role="alert">{{ t('app.failed') }}</rs-banner>
+      <button rsButton type="button" (click)="leave.reload()">{{ t('app.retry') }}</button>
+    </main>
+  } @else {
+    <p
+      class="wait flex min-h-dvh items-center justify-center px-4 text-muted"
+      role="status"
+      *transloco="let t"
+    >
+      {{ t('app.loading') }}
+    </p>
+  }
+} @else if (failure(); as failed) {
+  <!-- Above the screen and its header, wherever the page is scrolled. -->
+  <div
+    class="sticky top-0 z-30 flex flex-wrap items-center justify-center gap-3 border-b border-line bg-bg px-4 py-3"
+    data-screen-failed
     *transloco="let t"
   >
-    {{ t('app.loading') }}
-  </p>
+    @if (failed.kind === 'unreachable') {
+      <rs-banner tone="warn" role="alert">{{ t('app.unreachable') }}</rs-banner>
+      <button rsButton type="button" (click)="retry(failed.address)">{{ t('app.retry') }}</button>
+    } @else {
+      <rs-banner tone="warn" role="alert">{{ t('app.broken') }}</rs-banner>
+      <button rsButton type="button" (click)="leave.reload()">{{ t('app.reload') }}</button>
+    }
+  </div>
 }
 <router-outlet />

@@ -1,6 +1,10 @@
 {
   "app": {
     "loading": "Chargement…",
+    "failed": "L’application n’a pas pu démarrer. Vérifiez votre connexion et réessayez.",
+    "unreachable": "Cet écran n’a pas pu être chargé. Vérifiez votre connexion et réessayez.",
+    "broken": "Cet écran n’a pas pu s’afficher.",
+    "reload": "Recharger la page",
     "title": "{{ screen }} · {{ app }}",
     "retry": "Réessayer",
     "unknown": "—"

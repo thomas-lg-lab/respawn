@@ -15,6 +15,7 @@ import type {
   GameStanding,
   LibraryGame,
   LibraryMonth,
+  NextGames,
   NotFinished,
   StatusValue,
 } from '../models/models';
@@ -33,8 +34,11 @@ export const gameKeys = {
 /** What an answer of the account takes back: the request that says it is a `DELETE`. */
 const TAKEN_BACK = Symbol('taken back');
 
-/** The library's own lists of games, each a row per game: the library, and the maybe finished. */
-const GAME_LISTS = [libraryKeys.games, libraryKeys.maybeFinished];
+/**
+ * The library's own lists of games, each a row per game: the library, the maybe finished, and
+ * the last played.
+ */
+const GAME_LISTS = [libraryKeys.games, libraryKeys.maybeFinished, libraryKeys.lastPlayed];
 
 /** Every game kept on its own (`gameKeys.one`), whichever it is: its months are not one. */
 const EVERY_GAME: QueryFilters = {
@@ -106,7 +110,8 @@ export class GameQueries {
   /**
    * Chooses the cover the account sees for a game, by its source; null goes back to the game's
    * own. The answer is written wherever the cache shows the game's cover: the game, the
-   * library's lists, and the close games of the other games kept. Nothing is asked again.
+   * library's lists, the next games, and the close games of the other games kept. Nothing is
+   * asked again.
    */
   chooseCover() {
     return mutationOptions({
@@ -119,6 +124,12 @@ export class GameQueries {
           covers,
         }));
         this.patchRows(id, { cover_source });
+        this.patch<NextGames>({ queryKey: libraryKeys.nextGames }, (told) => ({
+          ...told,
+          games: told.games.map((next) =>
+            next.game.game_id === id ? { ...next, game: { ...next.game, cover_source } } : next,
+          ),
+        }));
         this.patch<Game>(EVERY_GAME, (game) => {
           const similar = game.game_data?.similar;
           if (!similar?.some((close) => close.game_id === id)) return undefined;

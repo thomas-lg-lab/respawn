@@ -22,7 +22,7 @@ export class SharingQueries {
   private readonly api = inject(Api);
   private readonly client = inject(QueryClient);
 
-  /** Changed only from here, and from another tab: asked again when the window is back in front. */
+  /** Changed only from here, and from another tab: asked again when the tab is shown again. */
   shares() {
     return queryOptions({
       queryKey: sharingKeys.shares,

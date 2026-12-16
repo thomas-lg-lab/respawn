@@ -1,6 +1,8 @@
 import { Location } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
-import type { NextGames, SetAside } from '@respawn/data';
+import { Router } from '@angular/router';
+import { type NextGames, type SetAside, libraryKeys } from '@respawn/data';
+import { QueryClient } from '@tanstack/angular-query';
 import { TEST_LINKED_ACCOUNT } from '@respawn/data/testing';
 import type { Language } from '@app/i18n/language';
 import { ACCOUNT, api, start, text } from '@app/testing/app-testing';
@@ -587,6 +589,76 @@ describe('Next games', () => {
     await harness.fixture.whenStable();
 
     expect(names(screen)).toEqual(['Hollow Knight', 'Hades', 'Tunic']);
+  });
+
+  it('shows the proposals with the keys of their tags when the names cannot be read', async () => {
+    const { harness, server, arrived, screen } = await start('/next-games');
+    await server.answer('/me', ACCOUNT);
+    await arrived;
+    await server.answer('/linked-accounts', told([TEST_LINKED_ACCOUNT]));
+    await server.answer(part(), three());
+    await server.answer(SET_ASIDE, NONE_ASIDE);
+    await server.refuse('/store-tags', 500, 'internal_error');
+    await harness.fixture.whenStable();
+
+    expect(names(screen)).toEqual(['Hollow Knight', 'Hades', 'Tunic']);
+    expect(text(screen, '[data-detail] [data-feature]')).toBe('steam:29482');
+    expect(screen.querySelector('[data-retry]')).toBeNull();
+  });
+
+  it('waits for the names asked again on the next visit, rather than show the keys', async () => {
+    const { harness, server, arrived, screen } = await start('/next-games');
+    await server.answer('/me', ACCOUNT);
+    await arrived;
+    await server.answer('/linked-accounts', told([TEST_LINKED_ACCOUNT]));
+    await server.answer(part(), three());
+    await server.answer(SET_ASIDE, NONE_ASIDE);
+    await server.refuse('/store-tags', 500, 'internal_error');
+    await harness.fixture.whenStable();
+
+    await TestBed.inject(Router).navigateByUrl('/nowhere');
+    await TestBed.inject(Router).navigateByUrl('/next-games');
+    await server.answer('/linked-accounts', told([TEST_LINKED_ACCOUNT]));
+    const asked = await server.request('/store-tags');
+    expect(names(screen)).toEqual([]);
+    asked.flush({ tags: PROPOSAL_TAGS });
+    await harness.fixture.whenStable();
+    expect(names(screen)).toEqual(['Hollow Knight', 'Hades', 'Tunic']);
+  });
+
+  // Nothing to expect but the silence: a rejection nobody handles fails the run.
+  it('does nothing of ten more that come once the page is left', async () => {
+    const first = Array.from({ length: 10 }, (_, at) => proposal(`Game ${at + 1}`));
+    const { harness, server, screen } = await open(proposals(first, { total: 12 }));
+
+    screen.querySelector<HTMLButtonElement>('[data-more]')!.click();
+    const asked = await server.request(part('', 20));
+    await TestBed.inject(Router).navigateByUrl('/nowhere');
+    asked.flush(proposals(first, { total: 12, limit: 20 }));
+    await new Promise((turn) => setTimeout(turn));
+    await harness.fixture.whenStable();
+  });
+
+  it('does nothing of a game taken back that comes once the page is left', async () => {
+    const proposed = three();
+    const id = proposed.games[0]!.game.game_id;
+    const { harness, server, screen } = await open(proposed);
+    screen.querySelector<HTMLButtonElement>('[data-detail] [data-set-aside]')!.click();
+    await written(server, aside(id), 'PUT');
+    await harness.fixture.whenStable();
+    void TestBed.inject(QueryClient).refetchQueries({ queryKey: libraryKeys.nextGames });
+    await server.answer(part(), proposals(proposed.games.slice(1)));
+    await harness.fixture.whenStable();
+
+    screen.querySelector<HTMLButtonElement>(`[data-undo="${id}"] button`)!.click();
+    await written(server, aside(id), 'DELETE');
+    const asked = await server.request(part());
+    await TestBed.inject(Router).navigateByUrl('/nowhere');
+    // Not there yet, and more are proposed: a screen still there would read on.
+    asked.flush(proposals(proposed.games.slice(1), { total: 30 }));
+    await new Promise((turn) => setTimeout(turn));
+    await harness.fixture.whenStable();
+    server.http.expectNone(`/api/v1${part('', 20)}`);
   });
 
   it('says the page in English too', async () => {

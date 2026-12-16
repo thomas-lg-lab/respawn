@@ -88,8 +88,6 @@
     </div>
   } @else if (nextGames.isError()) {
     <rs-query-failure [error]="nextGames.error()" (retry)="nextGames.refetch()" />
-  } @else if (storeTags.isError()) {
-    <rs-query-failure [error]="storeTags.error()" (retry)="storeTags.refetch()" />
   } @else {
     <rs-placeholder class="flex flex-col gap-2" [label]="t('next.loading')">
       @for (row of [0, 1, 2, 3, 4]; track row) {
