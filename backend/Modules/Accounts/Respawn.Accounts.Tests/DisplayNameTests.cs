@@ -1,6 +1,5 @@
 using System.Net;
 using System.Net.Http.Json;
-using System.Text;
 using System.Text.Json;
 using Respawn.Accounts.Tests.Support;
 using Respawn.Testing;
@@ -107,21 +106,21 @@ public sealed class DisplayNameTests
         Assert.DoesNotContain("second@example.org", seen.GetRawText(), StringComparison.Ordinal);
     }
 
-    public static TheoryData<string> RefusedNames =>
+    public static TheoryData<string?> RefusedNames =>
     [
-        "null",
-        "\"\"",
-        "\"   \"",
-        "\"Two\\nlines\"",
-        "\"Nul\\u0000l\"",
-        "\"\\u200b\"",
-        "\"\\u202eAda\"",
-        "\"" + new string('a', 101) + "\"",
+        (string?)null,
+        "",
+        "   ",
+        "Two\nlines",
+        "Nul\0l",
+        "\u200b",
+        "\u202eAda",
+        new string('a', 101),
     ];
 
     [Theory]
     [MemberData(nameof(RefusedNames))]
-    public async Task A_name_that_is_none_is_refused_and_nothing_is_written(string name)
+    public async Task A_name_that_is_none_is_refused_and_nothing_is_written(string? name)
     {
         await using var app = await TestApp.StartAsync();
         using var browser = app.Browser();
@@ -129,21 +128,20 @@ public sealed class DisplayNameTests
 
         Assert.Equal(
             (HttpStatusCode.UnprocessableEntity, "invalid_request"),
-            await browser.PutAsync(DisplayName, Json($$"""{"display_name": {{name}}}"""), TestContext.Current.CancellationToken).RefusalAsync());
+            await ChangeAsync(browser, name).RefusalAsync());
         Assert.Equal("First", (await MeAsync(browser)).GetProperty("display_name").GetString());
     }
 
     [Theory]
     [MemberData(nameof(RefusedNames))]
-    public async Task A_registration_refuses_the_same_names(string name)
+    public async Task A_registration_refuses_the_same_names(string? name)
     {
         await using var app = await TestApp.StartAsync();
         using var browser = app.Browser();
 
-        var body = $$"""{"email": "first@example.org", "password": "{{TestApp.Password}}", "display_name": {{name}}}""";
         Assert.Equal(
             (HttpStatusCode.UnprocessableEntity, "invalid_request"),
-            await browser.PostAsync("/api/v1/auth/register", Json(body), TestContext.Current.CancellationToken).RefusalAsync());
+            await browser.RegisterAsync(name: name!).RefusalAsync());
         Assert.True((await browser.GetAsync("/api/v1/config", TestContext.Current.CancellationToken).JsonAsync()).GetProperty("first_account").GetBoolean());
     }
 
@@ -156,7 +154,7 @@ public sealed class DisplayNameTests
         Assert.Equal((HttpStatusCode.Unauthorized, "not_signed_in"), await (await ChangeAsync(stranger, "Ada")).RefusalAsync());
     }
 
-    private static Task<HttpResponseMessage> ChangeAsync(HttpClient browser, string name) =>
+    private static Task<HttpResponseMessage> ChangeAsync(HttpClient browser, string? name) =>
         browser.PutAsJsonAsync(DisplayName, new { display_name = name }, TestContext.Current.CancellationToken);
 
     private static Task<JsonElement> MeAsync(HttpClient browser) =>
@@ -167,6 +165,4 @@ public sealed class DisplayNameTests
 
     private static IEnumerable<string?> Members(JsonElement shares) =>
         shares.GetProperty("group").GetProperty("members").EnumerateArray().Select(each => each.GetString());
-
-    private static StringContent Json(string body) => new(body, Encoding.UTF8, "application/json");
 }
