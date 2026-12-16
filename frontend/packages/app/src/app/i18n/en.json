@@ -1,6 +1,7 @@
 {
   "app": {
     "loading": "Loading…",
+    "failed": "The app could not start. Check your connection and try again.",
     "title": "{{ screen }} · {{ app }}",
     "retry": "Try again",
     "unknown": "—"

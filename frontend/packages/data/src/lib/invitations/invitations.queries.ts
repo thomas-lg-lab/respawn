@@ -73,11 +73,13 @@ export class InvitationQueries {
 
   /**
    * Keeps the link's invitation for the sign-in through a provider that follows: the browser
-   * holds it in a cookie only that sign-in reads, so that it is never in an address.
+   * holds it in a cookie only that sign-in reads, so that it is never in an address. The
+   * token is not kept once the screen lets go of it.
    */
   hold() {
     return mutationOptions({
       mutationFn: (token: string) => this.api.post<void>('/invitations/hold', { token }),
+      gcTime: 0,
     });
   }
 

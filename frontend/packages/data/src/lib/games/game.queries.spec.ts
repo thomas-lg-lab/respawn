@@ -1,13 +1,15 @@
 import type { HttpTestingController } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { MutationObserver, type QueryClient } from '@tanstack/angular-query';
+import { MutationObserver, type QueryClient, type QueryKey } from '@tanstack/angular-query';
 import { LibraryQueries, libraryKeys } from '../library/library.queries';
+import { nextGamesKeys } from '../next-games/next-games.queries';
 import type {
   Game,
   GameCovers,
   GameData,
   GameStanding,
   LibraryGame,
+  NextGames,
   SimilarGame,
 } from '../models/models';
 import { TEST_LIBRARY_STATS } from '../testing/fixtures';
@@ -46,7 +48,7 @@ describe('GameQueries', () => {
 
   afterEach(() => http.verify());
 
-  const stale = (key: readonly string[]) => client.getQueryState(key)?.isInvalidated;
+  const stale = (key: QueryKey) => client.getQueryState(key)?.isInvalidated;
 
   it('reads a game, and a refusal is not asked again', async () => {
     const game = client.fetchQuery(queries.game(ID)).catch((thrown: unknown) => thrown);
@@ -69,6 +71,9 @@ describe('GameQueries', () => {
     client.setQueryData(gameKeys.one('third'), closeTo([close(OTHER)]));
     client.setQueryData(libraryKeys.games, [row(ID), row(OTHER)]);
     client.setQueryData(libraryKeys.maybeFinished, [row(ID)]);
+    client.setQueryData(libraryKeys.lastPlayed, [row(OTHER), row(ID)]);
+    const proposed = nextGamesKeys.part('home', {}, 10);
+    client.setQueryData(proposed, { games: [{ game: row(ID) }, { game: row(OTHER) }] });
     client.setQueryData(libraryKeys.stats, TEST_LIBRARY_STATS);
     const choose = new MutationObserver(client, queries.chooseCover());
 
@@ -84,6 +89,11 @@ describe('GameQueries', () => {
       client.getQueryData<LibraryGame[]>(key)!.map((game) => game.cover_source);
     expect(covers(libraryKeys.games)).toEqual(['igdb', null]);
     expect(covers(libraryKeys.maybeFinished)).toEqual(['igdb']);
+    expect(covers(libraryKeys.lastPlayed)).toEqual([null, 'igdb']);
+    expect(
+      client.getQueryData<NextGames>(proposed)!.games.map((next) => next.game.cover_source),
+    ).toEqual(['igdb', null]);
+    expect(stale(proposed)).toBe(false);
     const similar = (id: string) =>
       client
         .getQueryData<Game>(gameKeys.one(id))!

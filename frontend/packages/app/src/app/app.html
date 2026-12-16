@@ -1,10 +1,21 @@
 @if (starting()) {
-  <p
-    class="wait flex min-h-dvh items-center justify-center px-4 text-muted"
-    role="status"
-    *transloco="let t"
-  >
-    {{ t('app.loading') }}
-  </p>
+  @if (failed()) {
+    <main
+      class="flex min-h-dvh flex-col items-center justify-center gap-5 px-4"
+      data-start-failed
+      *transloco="let t"
+    >
+      <rs-banner tone="warn" role="alert">{{ t('app.failed') }}</rs-banner>
+      <button rsButton type="button" (click)="leave.reload()">{{ t('app.retry') }}</button>
+    </main>
+  } @else {
+    <p
+      class="wait flex min-h-dvh items-center justify-center px-4 text-muted"
+      role="status"
+      *transloco="let t"
+    >
+      {{ t('app.loading') }}
+    </p>
+  }
 }
 <router-outlet />

@@ -44,6 +44,16 @@ describe('InvitationQueries', () => {
     await held;
   });
 
+  it('keeps no token once the screen that held the invitation is left', async () => {
+    const hold = new MutationObserver(client, queries.hold());
+    const held = hold.mutate('the-token');
+    (await request('/api/v1/invitations/hold')).flush(null, { status: 204, statusText: '' });
+    await held;
+
+    hold.reset();
+    await vi.waitFor(() => expect(client.getMutationCache().getAll()).toEqual([]));
+  });
+
   it('makes an invitation, and asks the list again', async () => {
     client.setQueryData(invitationKeys.pending, []);
     const made = new MutationObserver(client, queries.create()).mutate();

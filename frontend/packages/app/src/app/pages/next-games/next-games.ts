@@ -1,5 +1,6 @@
 import {
   Component,
+  DestroyRef,
   ElementRef,
   Injector,
   afterNextRender,
@@ -100,6 +101,7 @@ export class NextGames {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly injector = inject(Injector);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
   protected readonly choices = TIME_CHOICES;
@@ -120,7 +122,7 @@ export class NextGames {
   }));
 
   /** The names of the stores' tags, asked once a proposal says one of them. */
-  protected readonly storeTags = injectQuery(() => ({
+  private readonly storeTags = injectQuery(() => ({
     ...this.library.storeTags(),
     enabled: namesStoreTags(this.nextGames.data()?.games ?? []),
   }));
@@ -161,11 +163,14 @@ export class NextGames {
     () => new Map(this.asideViews().map((each) => [each.id, each.until])),
   );
 
-  /** Whether the table can be drawn: the proposals are read, and the names of their tags. */
+  /**
+   * Whether the table can be drawn: the proposals are read, and the names of their tags asked
+   * for. Names that could not be read hold nothing back: a tag is then shown by its key.
+   */
   protected readonly told = computed(
     () =>
       this.nextGames.data() !== undefined &&
-      (!namesStoreTags(this.nextGames.data()?.games ?? []) || this.storeTags.data() !== undefined),
+      (!namesStoreTags(this.nextGames.data()?.games ?? []) || this.storeTags.isFetched()),
   );
 
   /**
@@ -263,7 +268,7 @@ export class NextGames {
     } finally {
       this.readingMore.set(false);
     }
-    if (this.time() !== time) return;
+    if (this.destroyRef.destroyed || this.time() !== time) return;
     this.limit.set(limit);
     afterNextRender(
       () => {
@@ -401,6 +406,7 @@ export class NextGames {
       }
       this.limit.set(limit);
     }
+    if (this.destroyRef.destroyed) return;
     this.takingBack.set(false);
     this.forget(id);
     this.opened.set(id);

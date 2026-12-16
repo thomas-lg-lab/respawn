@@ -118,20 +118,28 @@
     }
     @case ('instance') {
       <!-- The instance, for its administrator: nobody else is told what it offers here. -->
-      @if (me.data()?.is_admin && offered.data(); as options) {
+      @if (me.data()?.is_admin) {
         <section class="flex flex-col gap-4" data-instance>
           <div class="flex flex-col gap-1">
             <h2 class="type-card-title">{{ t('account.instance.title') }}</h2>
             <p class="max-w-[44em] text-muted">{{ t('account.instance.text') }}</p>
           </div>
-          <rs-registration
-            [open]="options.registration_open"
-            [busy]="settingRegistration.isPending()"
-            [failure]="
-              settingRegistration.isError() ? failureKey(settingRegistration.error()) : null
-            "
-            (changed)="settingRegistration.mutate($event)"
-          />
+          @if (offered.data(); as options) {
+            <rs-registration
+              [open]="options.registration_open"
+              [busy]="settingRegistration.isPending()"
+              [failure]="
+                settingRegistration.isError() ? failureKey(settingRegistration.error()) : null
+              "
+              (changed)="settingRegistration.mutate($event)"
+            />
+          } @else if (offered.isError()) {
+            <rs-query-failure [error]="offered.error()" (retry)="offered.refetch()" />
+          } @else {
+            <rs-placeholder [label]="t('app.loading')">
+              <rs-skeleton class="h-40" />
+            </rs-placeholder>
+          }
           @if (pendingInvitations.data(); as pending) {
             <rs-invitations
               [pending]="pending"

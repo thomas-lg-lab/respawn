@@ -1,6 +1,7 @@
 {
   "app": {
     "loading": "Chargement…",
+    "failed": "L’application n’a pas pu démarrer. Vérifiez votre connexion et réessayez.",
     "title": "{{ screen }} · {{ app }}",
     "retry": "Réessayer",
     "unknown": "—"

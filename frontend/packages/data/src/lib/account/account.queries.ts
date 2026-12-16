@@ -83,7 +83,7 @@ export class AccountQueries {
   /**
    * The signed-in account, or `null`: "nobody is signed in" is an answer here, not a
    * failure. Kept until a sign-in or a sign-out changes it, and asked again each time the
-   * window is back in front: the session may have ended meanwhile, in another tab or by age.
+   * tab is shown again: the session may have ended meanwhile, in another tab or by age.
    * It may also be another account's, signed in from another tab: what was read for the one
    * before is then forgotten, and the screens in view ask again.
    */

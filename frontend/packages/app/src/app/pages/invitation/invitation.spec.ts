@@ -266,6 +266,42 @@ describe('Invitation', () => {
     expect(screen.querySelector('form')).toBeNull();
   });
 
+  // Both are asked again when the tab is shown again, say back from a password manager.
+  it.each(['/me', '/config'])(
+    'keeps the form and what was typed when %s cannot be read again',
+    async (path) => {
+      const { harness, server, screen } = await open();
+      await server.answer(CHECK, { expires_at: '2026-12-16T10:00:00Z' });
+      await harness.fixture.whenStable();
+      type(field(screen, 'Nom affiché'), 'Sam');
+
+      const accounts = TestBed.inject(AccountQueries);
+      const { queryKey } = path === '/me' ? accounts.me() : accounts.signInOptions();
+      const read = TestBed.inject(QueryClient).refetchQueries({ queryKey });
+      await server.refuse(path, 502, 'http_error');
+      await read;
+      await harness.fixture.whenStable();
+
+      expect(screen.querySelector('[data-retry]')).toBeNull();
+      expect(field(screen, 'Nom affiché').value).toBe('Sam');
+    },
+  );
+
+  it('says that it cannot tell what the instance offers, and asks again', async () => {
+    const { harness, server, arrived, screen } = await start('/invitation#a-token');
+    await server.refuse('/me', 401, 'not_signed_in');
+    await arrived;
+    await server.refuse('/config', 502, 'http_error');
+    await server.answer(CHECK, { expires_at: '2026-12-16T10:00:00Z' });
+    await harness.fixture.whenStable();
+    expect(screen.querySelector('form')).toBeNull();
+
+    screen.querySelector<HTMLButtonElement>('[data-retry]')!.click();
+    await server.answer('/config', SIGN_IN_OPTIONS);
+    await harness.fixture.whenStable();
+    expect(screen.querySelector('form')).not.toBeNull();
+  });
+
   it('says that it cannot tell who is there when the API does not answer, and asks again', async () => {
     const { harness, server, arrived } = await start('/invitation#a-token');
     await server.refuse('/me', 500, 'http_error');

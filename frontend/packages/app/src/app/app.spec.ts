@@ -1,7 +1,9 @@
+import { Location } from '@angular/common';
 import { Component } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, RouterLink, type Routes } from '@angular/router';
 import { SIGN_IN_OPTIONS, api, configureApp } from '@app/testing/app-testing';
+import { Leave } from '@app/session/leave';
 import { App } from './app';
 // The screens are chunks the router fetches when first shown; loaded up front, as in the
 // routes' spec, so a navigation finds them.
@@ -91,5 +93,80 @@ describe('App, from one screen to another', () => {
     pressed.focus();
     await arrive(fixture, '/two?filter=played');
     expect(document.activeElement).toBe(pressed);
+  });
+});
+
+describe('App, when a screen cannot be fetched', () => {
+  const gone = () => Promise.reject(new TypeError('Failed to fetch dynamically imported module'));
+
+  @Component({ template: '' })
+  class Broken {
+    constructor() {
+      throw new Error('a mistake of the screen');
+    }
+  }
+
+  const SCREENS: Routes = [
+    { path: 'one', component: ScreenOne },
+    { path: 'gone', loadComponent: gone },
+    { path: 'broken', loadComponent: () => Promise.resolve(Broken) },
+  ];
+
+  function open() {
+    configureApp('fr', [], SCREENS);
+    const leave = TestBed.inject(Leave);
+    const fixture = TestBed.createComponent(App);
+    return {
+      fixture,
+      screen: fixture.nativeElement as HTMLElement,
+      to: vi.spyOn(leave, 'to').mockImplementation(() => undefined),
+      reload: vi.spyOn(leave, 'reload').mockImplementation(() => undefined),
+      go: async (address: string) => {
+        await TestBed.inject(Router)
+          .navigateByUrl(address)
+          .catch(() => undefined);
+        await fixture.whenStable();
+      },
+    };
+  }
+
+  // An instance upgraded while a tab is open no longer has the chunks of the build before.
+  it('loads the address as a document, which brings the new build', async () => {
+    const { screen, to, go } = open();
+
+    await go('/one');
+    await go('/gone?filter=played');
+
+    expect(to).toHaveBeenCalledExactlyOnceWith('/gone?filter=played');
+    expect(screen.querySelector('[data-start-failed]')).toBeNull();
+  });
+
+  it('says that it could not start on the first screen, and reloads only when asked', async () => {
+    const { screen, to, reload, go } = open();
+
+    await go('/gone#token');
+
+    expect(screen.querySelector('[role="alert"]')?.textContent).toContain(
+      'L’application n’a pas pu démarrer.',
+    );
+    expect(screen.querySelector('p.wait')).toBeNull();
+    expect(to).not.toHaveBeenCalled();
+    expect(reload).not.toHaveBeenCalled();
+    // What is loaded again is the address asked for: an invitation's carries its token.
+    expect(TestBed.inject(Location).path(true)).toBe('/gone#token');
+
+    screen.querySelector<HTMLButtonElement>('[data-start-failed] button')!.click();
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  // Loaded again, it would fail the same, and the screen still shown would be lost.
+  it('stays on the screen shown when the next one was fetched and fails on its own', async () => {
+    const { screen, to, go } = open();
+
+    await go('/one');
+    await go('/broken');
+
+    expect(to).not.toHaveBeenCalled();
+    expect(screen.querySelector('[data-start-failed]')).toBeNull();
   });
 });
