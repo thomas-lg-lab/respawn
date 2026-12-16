@@ -221,13 +221,14 @@ it answer 503 (`database_unavailable`) until it is. The app connects and migrate
 the background, and `GET /readyz` answers 200 once it is done, and 503 again if the database stops answering
 later. While a migration runs (an upgrade's may rewrite data and take a while), those routes answer 503
 `database_unavailable` with `Retry-After: 2`, and the front asks again by itself for about a minute; no request
-holds the migration or is held by it, and no time limit stops it. While the app is still connecting, or if the
-database does not answer, they answer 503 without `Retry-After`, and the next request or readiness check after
-five seconds tries again; if a migration fails, the routes keep answering 503 (without `Retry-After`), the log
-holds the error and the migration is tried again a minute later. A trouble that lasts is said once in the log,
-and again only when it changes; the next attempts that fail the same way are said at debug level, so a readiness
-probe does not fill the log. Stopping the app stops a migration under way; the next start runs what it did not
-finish.
+holds the migration or is held by it, and no time limit stops it; a server that vanished without closing the
+connection is noticed by TCP keepalive, and the migration then fails like any other. While the app is still
+connecting, or if the database does not answer, they answer 503 without `Retry-After`, and the next request or
+readiness check after five seconds tries again; if a migration fails, the routes keep answering 503 (without
+`Retry-After`), the log holds the error and the migration is tried again a minute later. A trouble that lasts is
+said once in the log, and again only when it changes; the next attempts that fail the same way are said at debug
+level, so a readiness probe does not fill the log. Stopping the app stops a migration under way; the next start
+runs what it did not finish.
 
 The connection string is read again for every new connection to the database, and its password is used: a
 rotated password is picked up without a restart. Another host, database or user in it is not followed while

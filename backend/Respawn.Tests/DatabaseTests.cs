@@ -100,6 +100,19 @@ public sealed class DatabaseTests
     }
 
     [Fact]
+    public void A_server_that_vanished_is_noticed_unless_the_connection_string_says_otherwise()
+    {
+        string[] silent = [TestDatabase.Url, "Host=db.example.org"];
+        Assert.All(silent.Select(ConnectionStrings.Parse), target => Assert.Equal(
+            (true, ConnectionStrings.KeepAliveTimeSeconds, ConnectionStrings.KeepAliveIntervalSeconds),
+            (target.TcpKeepAlive, target.TcpKeepAliveTime, target.TcpKeepAliveInterval)));
+
+        Assert.False(ConnectionStrings.Parse("Host=db.example.org;TCP Keepalive=false").TcpKeepAlive);
+        var given = ConnectionStrings.Parse("Host=db.example.org;TcpKeepAliveTime=90");
+        Assert.Equal((90, 0), (given.TcpKeepAliveTime, given.TcpKeepAliveInterval));
+    }
+
+    [Fact]
     public async Task A_failed_migration_is_logged_and_not_retried_at_once()
     {
         TestDatabase.EnsureCreated();

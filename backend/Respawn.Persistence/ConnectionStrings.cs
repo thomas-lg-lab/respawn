@@ -38,6 +38,13 @@ internal static class ConnectionStrings
     /// attempt for much longer.</summary>
     public const int ConnectTimeoutSeconds = 5;
 
+    /// <summary>How long a connection stays silent before the system asks whether the server is still
+    /// there, and then between two unanswered questions. A migration has no time limit: without this, one
+    /// whose server vanished without closing the connection would wait for its answer until a restart.</summary>
+    public const int KeepAliveTimeSeconds = 30;
+
+    public const int KeepAliveIntervalSeconds = 10;
+
     private static readonly string[] UriPrefixes = ["postgresql://", "postgres://"];
 
     /// <summary>Accepts the plain PostgreSQL URI an operator or a managed database hands out, and
@@ -47,6 +54,7 @@ internal static class ConnectionStrings
     {
         bool timeoutGiven;
         var kerberosGiven = false;
+        var keepAliveGiven = false;
         NpgsqlConnectionStringBuilder builder;
         try
         {
@@ -60,6 +68,8 @@ internal static class ConnectionStrings
                 var given = new DbConnectionStringBuilder { ConnectionString = value };
                 timeoutGiven = given.ContainsKey("Timeout");
                 kerberosGiven = given.Keys.Cast<string>().Any(key => key.Contains("gss", StringComparison.OrdinalIgnoreCase));
+                keepAliveGiven = given.Keys.Cast<string>().Any(key =>
+                    key.Replace(" ", "", StringComparison.Ordinal).StartsWith("tcpkeepalive", StringComparison.OrdinalIgnoreCase));
             }
         }
         catch (Exception ex) when (ex is ArgumentException or UriFormatException or OverflowException)
@@ -70,6 +80,13 @@ internal static class ConnectionStrings
         if (!timeoutGiven)
         {
             builder.Timeout = ConnectTimeoutSeconds;
+        }
+
+        if (!keepAliveGiven)
+        {
+            builder.TcpKeepAlive = true;
+            builder.TcpKeepAliveTime = KeepAliveTimeSeconds;
+            builder.TcpKeepAliveInterval = KeepAliveIntervalSeconds;
         }
 
         if (!kerberosGiven)
