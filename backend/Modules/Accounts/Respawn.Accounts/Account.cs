@@ -3,7 +3,10 @@ namespace Respawn.Accounts;
 /// <summary>An account as the use cases see it. There is no e-mail for an account created from a
 /// provider that sends none; the settings, for an account that never chose any. <c>HasPassword</c>: it may
 /// sign in with a local password, which an account created through a provider never has.</summary>
-public sealed record Account(Guid Id, string? Email, string DisplayName, bool IsAdmin, InterfaceSettings? Settings, bool HasPassword);
+public sealed record Account(Guid Id, string? Email, string DisplayName, bool IsAdmin, InterfaceSettings? Settings, bool HasPassword)
+{
+    public const int DisplayNameMaxLength = 100;
+}
 
 /// <summary>The languages the interface is written in.</summary>
 public enum Language

@@ -4,6 +4,7 @@ import { Api, ApiFailure, HTTP_ERROR } from '../api/api';
 import type {
   Account,
   AccountProvider,
+  DisplayNameRequest,
   LoginRequest,
   PasswordRequest,
   RegisterRequest,
@@ -169,6 +170,14 @@ export class AccountQueries {
     return mutationOptions({
       mutationFn: (body: PasswordRequest) => this.api.put<void>('/me/password', body),
       gcTime: 0,
+    });
+  }
+
+  /** Gives the account the name the other members see, and keeps the account as it answered. */
+  changeDisplayName() {
+    return mutationOptions({
+      mutationFn: (body: DisplayNameRequest) => this.api.put<Account>('/me/display-name', body),
+      onSuccess: (account) => this.client.setQueryData(accountKeys.me, account),
     });
   }
 

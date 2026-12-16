@@ -170,6 +170,16 @@
             }
           </div>
         </rs-card>
+
+        <section class="flex flex-col gap-4" data-display-name-section>
+          <h2 class="type-card-title">{{ t('account.displayName.title') }}</h2>
+          <rs-display-name-form
+            [name]="account.display_name"
+            [pending]="changingDisplayName.isPending()"
+            [notice]="displayNameNotice()"
+            (submitted)="changingDisplayName.mutate($event)"
+          />
+        </section>
       }
 
       @if (timeZone.data(); as zone) {

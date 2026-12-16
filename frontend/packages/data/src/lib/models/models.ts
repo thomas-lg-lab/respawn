@@ -192,6 +192,7 @@ export type SetAsideGame = Schemas['SetAsideGameResponse'];
 export type LoginRequest = Schemas['LoginRequest'];
 export type RegisterRequest = Schemas['RegisterRequest'];
 export type PasswordRequest = Schemas['PasswordRequest'];
+export type DisplayNameRequest = Schemas['DisplayNameRequest'];
 
 /** The one error format: `{"error": {"code", "message"}}`. */
 export type ApiError = Schemas['ErrorResponse'];

@@ -16,8 +16,6 @@ public sealed partial class AccountService(
     AccountOptions options,
     TimeProvider clock) : IAccountService
 {
-    private const int DisplayNameMaxLength = 100;
-
     /// <summary>The longest e-mail address there is: 64 characters, an @, 255 more.</summary>
     private const int EmailMaxLength = 320;
 
@@ -242,6 +240,9 @@ public sealed partial class AccountService(
     public Task<Account?> SaveSettingsAsync(Guid accountId, InterfaceSettings settings, CancellationToken ct) =>
         users.SaveSettingsAsync(accountId, settings, ct);
 
+    public Task<Account?> SetDisplayNameAsync(Guid accountId, string displayName, CancellationToken ct) =>
+        users.SetDisplayNameAsync(accountId, displayName.Trim(), ct);
+
     public Task SetRegistrationOpenAsync(Account actor, bool open, CancellationToken ct) =>
         // The rule is here, whatever asks: a route today, something else tomorrow.
         actor.IsAdmin
@@ -310,7 +311,11 @@ public sealed partial class AccountService(
             throw new AccountException(AccountError.LinkProviderFirst);
         }
 
-        var name = Cut(identity.DisplayName ?? email ?? "Player", DisplayNameMaxLength);
+        // The other members read the name, and an address was given to the instance, not to them. Some
+        // providers send it as the name, or as the user name, when they have no better one.
+        var name = identity.DisplayName is { } sent && !EmailShape().IsMatch(sent)
+            ? Cut(sent, Account.DisplayNameMaxLength)
+            : "Player";
         return await CreateAccountAsync(email, name, password: null, ct);
     }
 

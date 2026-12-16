@@ -82,7 +82,7 @@ public sealed class RegisterRequest
     [Required, StringLength(320)]
     public string Email { get; init; } = "";
 
-    [Required, StringLength(100)]
+    [Required, AccountName]
     public string DisplayName { get; init; } = "";
 
     [Required, StringLength(AccountOptions.PasswordMaxLength)]
@@ -134,6 +134,24 @@ public sealed class PasswordRequest
 
     [Required, StringLength(AccountOptions.PasswordMaxLength)]
     public string NewPassword { get; init; } = "";
+}
+
+/// <summary>The name the other members of the instance see the signed-in account by.</summary>
+public sealed class DisplayNameRequest
+{
+    /// <summary>Kept without the spaces around it. Another account may have the same.</summary>
+    [Required, AccountName]
+    public string DisplayName { get; init; } = "";
+}
+
+/// <summary>What a display name may be, at registration and when it changes: at most
+/// <see cref="Account.DisplayNameMaxLength"/> characters, and no control character, one of which (NUL)
+/// PostgreSQL refuses to keep.</summary>
+[AttributeUsage(AttributeTargets.Property)]
+internal sealed class AccountNameAttribute() : StringLengthAttribute(Account.DisplayNameMaxLength)
+{
+    public override bool IsValid(object? value) =>
+        base.IsValid(value) && !(value is string name && name.Trim().Any(char.IsControl));
 }
 
 /// <summary>What the signed-in account shares and with whom.</summary>

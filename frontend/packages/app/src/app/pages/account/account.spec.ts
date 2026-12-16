@@ -657,6 +657,82 @@ describe('Account', () => {
     expect(text(screen, '[data-sessions-closed]')).toBe('Aucune autre session n’était ouverte.');
   });
 
+  it('changes the display name, which the header shows at once', async () => {
+    const { harness, server, screen } = await open([linkedAccount()]);
+    const name = field(screen, 'Nom affiché');
+    expect(name.value).toBe('First');
+
+    type(name, ' Ada ');
+    await harness.fixture.whenStable();
+    const form = screen.querySelector<HTMLFormElement>('[data-display-name-form]')!;
+    form.requestSubmit();
+    const sent = await server.request('/me/display-name');
+    expect(sent.request.method).toBe('PUT');
+    expect(sent.request.body).toEqual({ display_name: ' Ada ' });
+    // While it is on its way the button stays where it is, and a second submission asks nothing more.
+    const button = screen.querySelector<HTMLButtonElement>('[data-display-name-change]')!;
+    await vi.waitFor(() => expect(button.getAttribute('aria-disabled')).toBe('true'));
+    expect(button.disabled).toBe(false);
+    form.requestSubmit();
+    sent.flush({ ...ACCOUNT, display_name: 'Ada' });
+    await harness.fixture.whenStable();
+
+    expect(text(screen, '[data-display-name-notice]')).toBe('Votre nom affiché est changé.');
+    expect(screen.querySelector('[data-display-name-notice]')?.getAttribute('role')).toBe('status');
+    expect(button.getAttribute('aria-disabled')).toBeNull();
+    expect(name.value).toBe('Ada');
+    const shown = [...screen.querySelectorAll('[data-account-name]')];
+    expect(shown.map((each) => each.textContent.trim())).toEqual(['Ada', 'Ada']);
+  });
+
+  it('says why a change of name was refused, and keeps what was typed', async () => {
+    const { harness, server, screen } = await open([linkedAccount()]);
+    const name = field(screen, 'Nom affiché');
+    const form = screen.querySelector<HTMLFormElement>('[data-display-name-form]')!;
+    type(name, '   ');
+    await harness.fixture.whenStable();
+
+    const refusals = [
+      [
+        422,
+        'invalid_request',
+        'Ce nom ne peut pas être gardé : il est vide, trop long, ou contient un caractère invisible.',
+      ],
+      [503, 'database_unavailable', 'La base de données ne répond pas. Réessayez dans un instant.'],
+    ] as const;
+    for (const [status, code, sentence] of refusals) {
+      form.requestSubmit();
+      await server.refuse('/me/display-name', status, code);
+      await harness.fixture.whenStable();
+
+      expect(text(screen, '[data-display-name-notice]')).toBe(sentence);
+      expect(screen.querySelector('[data-display-name-notice]')?.getAttribute('role')).toBe(
+        'alert',
+      );
+    }
+    expect(name.value).toBe('   ');
+    expect(text(screen, '[data-identity] [data-account-name]')).toBe('First');
+  });
+
+  it('sends no name missing or too long, and says which', async () => {
+    const { harness, server, screen } = await open([linkedAccount()]);
+    const name = field(screen, 'Nom affiché');
+    const form = screen.querySelector<HTMLFormElement>('[data-display-name-form]')!;
+    const said = () =>
+      screen.querySelector(`#${name.getAttribute('aria-describedby')}`)?.textContent;
+
+    type(name, '');
+    form.requestSubmit();
+    await harness.fixture.whenStable();
+    expect(said()).toBe('Ce champ est à remplir.');
+
+    type(name, 'a'.repeat(101));
+    form.requestSubmit();
+    await harness.fixture.whenStable();
+    expect(said()).toBe('Cette valeur est trop longue.');
+    server.http.expectNone('/api/v1/me/display-name');
+  });
+
   it('changes the password with the current one, and keeps neither in the page', async () => {
     const { harness, server, screen } = await open([linkedAccount()]);
     const current = field(screen, 'Mot de passe actuel');

@@ -198,6 +198,20 @@ describe('AccountQueries', () => {
     await vi.waitFor(() => expect(client.getMutationCache().getAll()).toEqual([]));
   });
 
+  it('changes the display name, and keeps the account as it answered', async () => {
+    client.setQueryData(accountKeys.me, ACCOUNT);
+    const change = new MutationObserver(client, queries.changeDisplayName());
+
+    const done = change.mutate({ display_name: ' Ada ' });
+    const sent = await request('/api/v1/me/display-name');
+    expect(sent.request.method).toBe('PUT');
+    expect(sent.request.body).toEqual({ display_name: ' Ada ' });
+    sent.flush({ ...ACCOUNT, display_name: 'Ada' });
+    await done;
+
+    expect(client.getQueryData(accountKeys.me)).toEqual({ ...ACCOUNT, display_name: 'Ada' });
+  });
+
   it('leaves nothing of the account behind after a sign-out', async () => {
     client.setQueryData(accountKeys.me, ACCOUNT);
     client.setQueryData(['library'], { total: 3 });

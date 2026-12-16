@@ -180,6 +180,13 @@
       "apply": "Compter dans ce fuseau",
       "cancel": "Annuler"
     },
+    "displayName": {
+      "title": "Nom affiché",
+      "text": "Les autres membres de l’instance vous voient sous ce nom.",
+      "change": "Changer le nom",
+      "changed": "Votre nom affiché est changé.",
+      "refused": "Ce nom ne peut pas être gardé : il est vide, trop long, ou contient un caractère invisible."
+    },
     "password": {
       "title": "Mot de passe",
       "text": "Changer de mot de passe déconnecte vos autres navigateurs et appareils : celui-ci reste connecté.",

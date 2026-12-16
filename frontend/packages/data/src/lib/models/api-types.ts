@@ -830,6 +830,69 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/display-name": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change the display name of the signed-in account
+         * @description The name the other members see the account by, in place of the one it had. Not unique: another account may have the same. No session is closed. The answer is the account as it now is. 422 invalid_request: the name is empty, too long or holds a control character, as at registration.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["DisplayNameRequest"];
+                    "text/json": components["schemas"]["DisplayNameRequest"];
+                    "application/*+json": components["schemas"]["DisplayNameRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UserResponse"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unprocessable Entity */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/other-sessions": {
         parameters: {
             query?: never;
@@ -3615,6 +3678,9 @@ export interface components {
         };
         CreditsResponse: {
             credits: components["schemas"]["CreditResponse"][];
+        };
+        DisplayNameRequest: {
+            display_name: string;
         };
         ErrorBody: {
             code: string;

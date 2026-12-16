@@ -1,0 +1,32 @@
+<rs-card data-display-name *transloco="let t">
+  <form class="flex flex-col gap-4" data-display-name-form [formRoot]="form">
+    <p class="max-w-[44em] text-muted">{{ t('account.displayName.text') }}</p>
+
+    @let nameError = fieldErrorKey(form.display_name().errors());
+    <rs-text-field
+      autocomplete="name"
+      [formField]="form.display_name"
+      [label]="t('account.displayName.title')"
+      [error]="nameError && t(nameError)"
+    />
+
+    <button
+      rsButton
+      class="self-start"
+      type="submit"
+      data-display-name-change
+      [attr.aria-disabled]="pending() || null"
+    >
+      {{ t('account.displayName.change') }}
+    </button>
+
+    @if (notice(); as said) {
+      <rs-banner
+        [tone]="said.tone"
+        [attr.role]="said.tone === 'warn' ? 'alert' : 'status'"
+        data-display-name-notice
+        >{{ t(said.key) }}</rs-banner
+      >
+    }
+  </form>
+</rs-card>

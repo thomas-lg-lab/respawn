@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -91,10 +92,12 @@ public sealed class SettingsTests
             await browser.PutAsJsonAsync(Settings, new { language = "fr", theme = "dark", character = "plain" }, cancellationToken: TestContext.Current.CancellationToken).RefusalAsync());
     }
 
-    [Fact]
-    public async Task An_account_gone_during_the_request_is_no_longer_signed_in()
+    [Theory]
+    [InlineData(Settings, """{"language": "fr", "theme": "dark", "character": "plain"}""")]
+    [InlineData("/api/v1/me/display-name", """{"display_name": "Ada"}""")]
+    public async Task An_account_gone_during_the_request_is_no_longer_signed_in(string route, string body)
     {
-        // The session is checked, then the account is deleted before its settings are saved.
+        // The session is checked, then the account is deleted before the change is saved.
         await using var app = await TestApp.StartAsync(services: services =>
         {
             services.AddScoped<AccountService>();
@@ -107,10 +110,11 @@ public sealed class SettingsTests
         TestDatabase.OpenRegistration();
         using var browser = app.Browser();
         await browser.RegisterAsync("second@example.org", "Second");
+        using var content = new StringContent(body, Encoding.UTF8, "application/json");
 
         Assert.Equal(
             (HttpStatusCode.Unauthorized, "not_signed_in"),
-            await browser.PutAsJsonAsync(Settings, new { language = "fr", theme = "dark", character = "plain" }, cancellationToken: TestContext.Current.CancellationToken).RefusalAsync());
+            await browser.PutAsync(route, content, TestContext.Current.CancellationToken).RefusalAsync());
     }
 
     private static void AssertSettings((string Language, string Theme, string Character) expected, JsonElement account)
@@ -121,7 +125,7 @@ public sealed class SettingsTests
         Assert.Equal(expected.Character, settings.GetProperty("character").GetString());
     }
 
-    /// <summary>The account service, but the account is deleted right before its settings are saved, as
+    /// <summary>The account service, but the account is deleted right before its settings or its name are saved, as
     /// if it went away while the request was on its way.</summary>
     private sealed class GoneBeforeSaving(AccountService inner, AccountsDbContext db) : IAccountService
     {
@@ -149,6 +153,12 @@ public sealed class SettingsTests
         {
             await db.Database.ExecuteSqlAsync($"DELETE FROM accounts.users WHERE id = {accountId}", ct);
             return await inner.SaveSettingsAsync(accountId, settings, ct);
+        }
+
+        public async Task<Account?> SetDisplayNameAsync(Guid accountId, string displayName, CancellationToken ct)
+        {
+            await db.Database.ExecuteSqlAsync($"DELETE FROM accounts.users WHERE id = {accountId}", ct);
+            return await inner.SetDisplayNameAsync(accountId, displayName, ct);
         }
 
         public Task SetRegistrationOpenAsync(Account actor, bool open, CancellationToken ct) =>
