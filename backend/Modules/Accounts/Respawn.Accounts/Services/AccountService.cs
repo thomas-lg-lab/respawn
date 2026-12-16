@@ -16,8 +16,6 @@ public sealed partial class AccountService(
     AccountOptions options,
     TimeProvider clock) : IAccountService
 {
-    private const int DisplayNameMaxLength = 100;
-
     /// <summary>The longest e-mail address there is: 64 characters, an @, 255 more.</summary>
     private const int EmailMaxLength = 320;
 
@@ -242,6 +240,9 @@ public sealed partial class AccountService(
     public Task<Account?> SaveSettingsAsync(Guid accountId, InterfaceSettings settings, CancellationToken ct) =>
         users.SaveSettingsAsync(accountId, settings, ct);
 
+    public Task<Account?> SetDisplayNameAsync(Guid accountId, string displayName, CancellationToken ct) =>
+        users.SetDisplayNameAsync(accountId, displayName.Trim(), ct);
+
     public Task SetRegistrationOpenAsync(Account actor, bool open, CancellationToken ct) =>
         // The rule is here, whatever asks: a route today, something else tomorrow.
         actor.IsAdmin
@@ -310,8 +311,7 @@ public sealed partial class AccountService(
             throw new AccountException(AccountError.LinkProviderFirst);
         }
 
-        var name = Cut(identity.DisplayName ?? email ?? "Player", DisplayNameMaxLength);
-        return await CreateAccountAsync(email, name, password: null, ct);
+        return await CreateAccountAsync(email, DisplayNameRule.FromProvider(identity.Names), password: null, ct);
     }
 
     /// <summary>Every account is created here, inside the caller's transaction: it is in the default
@@ -403,12 +403,6 @@ public sealed partial class AccountService(
     private async Task<bool> IsFirstAccountAsync(CancellationToken ct) => !await users.AnyAsync(ct);
 
     private static string NormaliseEmail(string email) => email.Trim().ToLowerInvariant();
-
-    /// <summary>A text cut to at most <paramref name="max"/> UTF-16 units, on a whole character: a
-    /// character outside the first plane is two units, and keeping the first alone leaves a text that
-    /// is no UTF-8, which PostgreSQL refuses.</summary>
-    private static string Cut(string text, int max) =>
-        text.Length <= max ? text : text[..(char.IsHighSurrogate(text[max - 1]) ? max - 1 : max)];
 
     [GeneratedRegex(@"^[^@\s]+@[^@\s]+\.[^@\s]+$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex EmailShape();

@@ -89,6 +89,10 @@ public interface IUserDirectory
     /// <summary>Replaces the account's settings and answers the account as it now is; null when the
     /// account no longer exists.</summary>
     Task<Account?> SaveSettingsAsync(Guid accountId, InterfaceSettings settings, CancellationToken ct);
+
+    /// <summary>Replaces the account's display name and answers the account as it now is; null when the
+    /// account no longer exists.</summary>
+    Task<Account?> SetDisplayNameAsync(Guid accountId, string displayName, CancellationToken ct);
 }
 
 /// <summary>Groups are sharing scopes: what an account makes visible, it shares with a group, never with

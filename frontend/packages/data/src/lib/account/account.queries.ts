@@ -4,6 +4,7 @@ import { Api, ApiFailure, HTTP_ERROR } from '../api/api';
 import type {
   Account,
   AccountProvider,
+  DisplayNameRequest,
   LoginRequest,
   PasswordRequest,
   RegisterRequest,
@@ -55,6 +56,12 @@ export function closeSession(client: QueryClient): void {
 function notWhoIsSignedIn(query: { queryHash: string }): boolean {
   return query.queryHash !== hashKey(accountKeys.me);
 }
+
+/**
+ * What writes the account goes one at a time: each answer is the whole account, and one read
+ * before another change would put back what that change replaced.
+ */
+const ACCOUNT_WRITES = { id: 'account-writes' };
 
 /** The refusals that mean the sign-in page offered what the instance no longer does. */
 const NO_LONGER_OFFERED = ['registration_closed', 'local_sign_in_disabled'];
@@ -172,6 +179,15 @@ export class AccountQueries {
     });
   }
 
+  /** Gives the account the name the other members see, and keeps the account as it answered. */
+  changeDisplayName() {
+    return mutationOptions({
+      scope: ACCOUNT_WRITES,
+      mutationFn: (body: DisplayNameRequest) => this.api.put<Account>('/me/display-name', body),
+      onSuccess: (account) => this.client.setQueryData(accountKeys.me, account),
+    });
+  }
+
   /**
    * Keeps the three settings of the interface on the account, which answers as it now is.
    * The interface already shows them: this only makes them follow the account elsewhere.
@@ -179,9 +195,7 @@ export class AccountQueries {
   saveSettings() {
     return mutationOptions({
       mutationKey: accountKeys.saveSettings,
-      // One save at a time, in the order of the picks: the account ends on the last one, and
-      // so does the server state.
-      scope: { id: 'account-save-settings' },
+      scope: ACCOUNT_WRITES,
       mutationFn: (body: SettingsRequest) => this.api.put<Account>('/me/settings', body),
       onSuccess: (account) => this.client.setQueryData(accountKeys.me, account),
     });

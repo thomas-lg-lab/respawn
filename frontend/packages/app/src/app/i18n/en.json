@@ -180,6 +180,13 @@
       "apply": "Count in this zone",
       "cancel": "Cancel"
     },
+    "displayName": {
+      "title": "Display name",
+      "text": "The other members of the instance see you by this name.",
+      "change": "Change the name",
+      "changed": "Your display name is changed.",
+      "refused": "This name cannot be kept: it is empty, too long, or holds an invisible character."
+    },
     "password": {
       "title": "Password",
       "text": "Changing your password signs out your other browsers and devices: this one stays signed in.",

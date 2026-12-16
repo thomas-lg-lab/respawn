@@ -327,6 +327,14 @@ internal sealed class IdentityUserDirectory(
         return (await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == accountId, ct))?.ToAccount();
     }
 
+    public async Task<Account?> SetDisplayNameAsync(Guid accountId, string displayName, CancellationToken ct)
+    {
+        await db.Users
+            .Where(u => u.Id == accountId)
+            .ExecuteUpdateAsync(set => set.SetProperty(u => u.DisplayName, displayName), ct);
+        return (await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == accountId, ct))?.ToAccount();
+    }
+
     private static Account? ToAccount(AppUser? user) => user?.ToAccount();
 
     /// <summary>What verifying said: the account the e-mail is the one of when it has a password, the

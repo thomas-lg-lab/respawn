@@ -707,6 +707,67 @@
         }
       }
     },
+    "/api/v1/me/display-name": {
+      "put": {
+        "tags": [
+          "Me"
+        ],
+        "summary": "Change the display name of the signed-in account",
+        "description": "The name the other members see the account by, in place of the one it had. Not unique: another account may have the same. No session is closed. The answer is the account as it now is. 422 invalid_request: the name has nothing to see, is too long, or holds a control character or one that changes the direction of the text, as at registration.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DisplayNameRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DisplayNameRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/DisplayNameRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/me/other-sessions": {
       "delete": {
         "tags": [
@@ -3526,6 +3587,19 @@
             "items": {
               "$ref": "#/components/schemas/CreditResponse"
             }
+          }
+        }
+      },
+      "DisplayNameRequest": {
+        "required": [
+          "display_name"
+        ],
+        "type": "object",
+        "properties": {
+          "display_name": {
+            "maxLength": 100,
+            "minLength": 0,
+            "type": "string"
           }
         }
       },

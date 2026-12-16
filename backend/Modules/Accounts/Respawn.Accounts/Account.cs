@@ -32,13 +32,14 @@ public enum Character
 /// the browser's own choices apply.</summary>
 public sealed record InterfaceSettings(Language Language, Theme Theme, Character Character);
 
-/// <summary>Someone a provider has proven, known by its issuer and subject, never by its e-mail.</summary>
+/// <summary>Someone a provider has proven, known by its issuer and subject, never by its e-mail.
+/// <c>Names</c>: what the provider calls them, the best first, as it wrote them.</summary>
 public sealed record ExternalIdentity(
     string Issuer,
     string Subject,
     string? Email,
     bool EmailVerified,
-    string? DisplayName);
+    IReadOnlyList<string> Names);
 
 /// <summary>An OpenID Connect provider the instance signs in with. <c>Name</c> is its short name in the
 /// addresses of the API, <c>Label</c> what the sign-in page shows. Public values only: the instance is a

@@ -399,6 +399,23 @@ public sealed class MeController(IAccountService accounts) : ControllerBase
             // The account went away during the request: its session goes with it.
             : AccountsApi.Error(AccountErrors.NotSignedIn);
 
+    [HttpPut("me/display-name")]
+    [Authorize]
+    [EndpointSummary("Change the display name of the signed-in account")]
+    [EndpointDescription(
+        "The name the other members see the account by, in place of the one it had. Not unique: another account "
+        + "may have the same. No session is closed. The answer is the account as it now is. 422 invalid_request: "
+        + "the name has nothing to see, is too long, or holds a control character or one that changes the direction "
+        + "of the text, as at registration.")]
+    [ProducesResponseType<UserResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<ActionResult<UserResponse>> ChangeDisplayName(DisplayNameRequest body, CancellationToken ct) =>
+        await accounts.SetDisplayNameAsync(SignedIn.Id, body.DisplayName, ct) is { } account
+            ? UserResponse.From(account)
+            // As for the settings: the account went away during the request.
+            : AccountsApi.Error(AccountErrors.NotSignedIn);
+
     [HttpDelete("me/other-sessions")]
     [Authorize]
     [EndpointSummary("Sign out everywhere else")]
