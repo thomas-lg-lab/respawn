@@ -170,7 +170,9 @@ export class NextGames {
   protected readonly told = computed(
     () =>
       this.nextGames.data() !== undefined &&
-      (!namesStoreTags(this.nextGames.data()?.games ?? []) || this.storeTags.isFetched()),
+      (!namesStoreTags(this.nextGames.data()?.games ?? []) ||
+        this.storeTags.data() !== undefined ||
+        this.storeTags.isFetchedAfterMount()),
   );
 
   /**
@@ -388,7 +390,7 @@ export class NextGames {
       }
       let told = answer.data;
       let limit = this.limit();
-      while (told && !holds(told) && hasMore(told, limit)) {
+      while (!this.destroyRef.destroyed && told && !holds(told) && hasMore(told, limit)) {
         limit += PAGE;
         try {
           told = await this.queries.read('records', timeFilter(time), limit);

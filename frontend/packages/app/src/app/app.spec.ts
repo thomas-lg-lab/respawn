@@ -108,6 +108,7 @@ describe('App, when a screen cannot be fetched', () => {
 
   const SCREENS: Routes = [
     { path: 'one', component: ScreenOne },
+    { path: 'two', component: ScreenTwo },
     { path: 'gone', loadComponent: gone },
     { path: 'broken', loadComponent: () => Promise.resolve(Broken) },
   ];
@@ -119,6 +120,7 @@ describe('App, when a screen cannot be fetched', () => {
     return {
       fixture,
       screen: fixture.nativeElement as HTMLElement,
+      answers: vi.spyOn(leave, 'answers').mockResolvedValue(true),
       to: vi.spyOn(leave, 'to').mockImplementation(() => undefined),
       reload: vi.spyOn(leave, 'reload').mockImplementation(() => undefined),
       go: async (address: string) => {
@@ -159,14 +161,70 @@ describe('App, when a screen cannot be fetched', () => {
     expect(reload).toHaveBeenCalledOnce();
   });
 
-  // Loaded again, it would fail the same, and the screen still shown would be lost.
-  it('stays on the screen shown when the next one was fetched and fails on its own', async () => {
-    const { screen, to, go } = open();
+  it('keeps the screen shown while the server does not answer, and tries again when asked', async () => {
+    const { fixture, screen, answers, to, go } = open();
+    answers.mockResolvedValue(false);
+
+    await go('/one');
+    await go('/gone');
+
+    expect(to).not.toHaveBeenCalled();
+    expect(screen.querySelector('main a')).not.toBeNull();
+    expect(screen.querySelector('[data-screen-failed] [role="alert"]')?.textContent).toContain(
+      'Cet écran n’a pas pu être chargé.',
+    );
+
+    answers.mockResolvedValue(true);
+    screen.querySelector<HTMLButtonElement>('[data-screen-failed] button')!.click();
+    await vi.waitFor(() => expect(to).toHaveBeenCalledExactlyOnceWith('/gone'));
+    await fixture.whenStable();
+  });
+
+  it('leaves the visitor where they went while the server was asked', async () => {
+    const { fixture, screen, answers, to, go } = open();
+    let answer!: (answers: boolean) => void;
+    answers.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+
+    await go('/one');
+    await go('/gone');
+    await go('/two');
+    answer(true);
+    await fixture.whenStable();
+
+    expect(to).not.toHaveBeenCalled();
+    expect(screen.querySelector('main button')).not.toBeNull();
+    expect(screen.querySelector('[data-screen-failed]')).toBeNull();
+  });
+
+  // Loaded as a document, it would fail the same.
+  it('says that a screen fetched fails on its own, and offers the one before again', async () => {
+    const { screen, to, reload, go } = open();
 
     await go('/one');
     await go('/broken');
 
     expect(to).not.toHaveBeenCalled();
-    expect(screen.querySelector('[data-start-failed]')).toBeNull();
+    // The router let go of the screen before: without a word the page would be empty.
+    expect(screen.querySelector('main')).toBeNull();
+    expect(screen.querySelector('[data-screen-failed] [role="alert"]')?.textContent).toContain(
+      'Cet écran n’a pas pu s’afficher.',
+    );
+    expect(TestBed.inject(Location).path()).toBe('/one');
+    screen.querySelector<HTMLButtonElement>('[data-screen-failed] button')!.click();
+    expect(reload).toHaveBeenCalledOnce();
+
+    await go('/two');
+    expect(screen.querySelector('[data-screen-failed]')).toBeNull();
+  });
+
+  it('does not take a fetch given up and failed since for the one of a broken screen', async () => {
+    const { answers, to, go } = open();
+
+    await go('/one');
+    await Promise.all([go('/gone'), go('/two')]);
+    await go('/broken');
+
+    expect(answers).not.toHaveBeenCalled();
+    expect(to).not.toHaveBeenCalled();
   });
 });

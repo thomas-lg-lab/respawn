@@ -257,11 +257,16 @@ export class Home {
     () => this.settingAside.isPending() || this.takingBack(),
   );
 
-  /** Whether the block can be drawn: the proposals are read, and the names of their tags. */
+  /**
+   * Whether the block can be drawn: the proposals are read, and the names of their tags asked
+   * for. Names that could not be read hold nothing back: a tag is then shown by its key.
+   */
   protected readonly nextGamesTold = computed(
     () =>
       this.nextGames.data() !== undefined &&
-      (!namesStoreTags(this.nextGames.data()?.games ?? []) || this.storeTags.data() !== undefined),
+      (!namesStoreTags(this.nextGames.data()?.games ?? []) ||
+        this.storeTags.data() !== undefined ||
+        this.storeTags.isFetchedAfterMount()),
   );
 
   /** The proposals as the block draws them, without the ones set aside on this visit. */

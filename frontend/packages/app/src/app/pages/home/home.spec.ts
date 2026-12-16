@@ -108,6 +108,7 @@ async function library(
   hero = false,
   maybeFinished: LibraryGame[] = [],
   nextGames: NextGames = NO_NEXT_GAMES,
+  namesRefused = false,
 ): Promise<void> {
   await server.answer('/library/stats', stats);
   await server.answer(MAYBE_FINISHED, { games: maybeFinished });
@@ -117,7 +118,9 @@ async function library(
   await server.answer(LIBRARY_FIRST_PAGE, { total: games.length, offset: 0, limit: 500, games });
   await resumedRecord(server, games, hero);
   // The names of the stores' tags are asked once a proposal bears one.
-  if (namesStoreTags(nextGames.games)) await server.answer('/store-tags', { tags: PROPOSAL_TAGS });
+  if (!namesStoreTags(nextGames.games)) return;
+  if (namesRefused) await server.refuse('/store-tags', 500, 'internal_error');
+  else await server.answer('/store-tags', { tags: PROPOSAL_TAGS });
 }
 
 /**
@@ -160,6 +163,7 @@ describe('Home', () => {
       hero = false,
       maybeFinished = [],
       nextGames = NO_NEXT_GAMES,
+      namesRefused = false,
       shares = NOTHING_SHARED,
     }: {
       path?: string;
@@ -170,6 +174,7 @@ describe('Home', () => {
       hero?: boolean;
       maybeFinished?: LibraryGame[];
       nextGames?: NextGames;
+      namesRefused?: boolean;
       shares?: Shares;
     } = {},
   ) {
@@ -178,7 +183,17 @@ describe('Home', () => {
     await server.answer('/linked-accounts', told(accounts));
     const read = accounts.some((each) => each.sync.last_succeeded_at);
     if (read && stats) {
-      await library(server, stats, games, history, years, hero, maybeFinished, nextGames);
+      await library(
+        server,
+        stats,
+        games,
+        history,
+        years,
+        hero,
+        maybeFinished,
+        nextGames,
+        namesRefused,
+      );
     }
     await arrived;
     await server.shares(shares);
@@ -1207,6 +1222,17 @@ describe('Home', () => {
       expect(go.textContent.trim()).toBe('Voir le jeu');
       expect(go.getAttribute('href')).toBe(`/games/${first.game.game_id}`);
       expect(screen.querySelector('[data-to-records]')?.getAttribute('href')).toBe('/next-games');
+    });
+
+    it('shows the proposals with the keys of their tags when the names cannot be read', async () => {
+      const { screen } = await open([linkedAccount()], {
+        games: played(),
+        nextGames: proposals([proposal('Hollow Knight')]),
+        namesRefused: true,
+      });
+
+      expect(shown(screen)).toBe('Hollow Knight');
+      expect(features(screen)).toContain('steam:29482');
     });
 
     it('shows another proposal when its cover is picked, and goes round with the arrows', async () => {
