@@ -1,5 +1,14 @@
 import { Location } from '@angular/common';
-import { Component, type Signal, computed, inject, linkedSignal, signal } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  Injector,
+  type Signal,
+  computed,
+  inject,
+  linkedSignal,
+  signal,
+} from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, NavigationEnd, type ParamMap, Router, RouterLink } from '@angular/router';
 import { filter, map, scan } from 'rxjs';
@@ -12,6 +21,7 @@ import { injectMutation, injectQuery } from '@tanstack/angular-query';
 import { withoutSaidOnce } from '@app/session/said-once';
 import { formatCount, saidCount } from '@app/format/format';
 import { LanguageSetting } from '@app/i18n/language';
+import { handFocusOver } from '@app/layout/screen-focus';
 import { GameGrid } from './components/game-grid';
 import { GameTable } from './components/game-table';
 import type { FilterChoice, FilterChoices } from './components/filter-menu';
@@ -96,6 +106,8 @@ export class Library {
   private readonly router = inject(Router);
   private readonly location = inject(Location);
   private readonly language = inject(LanguageSetting);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly injector = inject(Injector);
 
   protected readonly currentLanguage = this.language.current;
   protected readonly placeholders = [0, 1, 2, 3, 4, 5, 6, 7];
@@ -350,14 +362,19 @@ export class Library {
 
   /**
    * One step more, written on the entry of the history beside what the router keeps there:
-   * no navigation happens, and the way back to this entry finds the list as long.
+   * no navigation happens, and the way back to this entry finds the list as long. With the last
+   * step the button leaves: the focus goes to the first game it brought.
    */
   protected showMore(): void {
+    const first = this.listed()[this.shown().length];
     const steps = this.steps() + 1;
     this.steps.set(steps);
     this.location.replaceState(this.location.path(true), '', {
       ...(this.location.getState() as object | null),
       [STEPS_KEPT]: steps,
     });
+    if (first && !this.more()) {
+      handFocusOver(this.host, this.injector, `[data-game="${first.game_id}"] a[data-name]`);
+    }
   }
 }

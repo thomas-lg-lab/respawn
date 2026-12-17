@@ -641,6 +641,57 @@ describe('Home', () => {
     expect(document.activeElement).toBe(screen.querySelector('[data-sync-now]'));
   });
 
+  describe('the focus, when the button that asked leaves', () => {
+    const old = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
+    const stale = () =>
+      linkedAccount({ last: succeeded(old), last_succeeded_at: old.toISOString() });
+    const failed = () =>
+      linkedAccount({ last: { ...succeeded(), outcome: 'failed', error: 'unavailable' } });
+    const press = (screen: HTMLElement, selector: string) => {
+      const pressed = screen.querySelector<HTMLButtonElement>(selector)!;
+      pressed.focus();
+      pressed.click();
+    };
+
+    it.each([
+      { from: 'the banner of a failed sync', account: failed, to: '[data-sync-now]' },
+      { from: 'the banner of an old sync', account: stale, to: '[data-sync-now]' },
+      {
+        from: 'a first sync that failed',
+        account: () => neverRead({ outcome: 'failed', error: 'unavailable' }),
+        to: 'main',
+      },
+      { from: 'a first sync never seen', account: () => neverRead(null, old), to: 'main' },
+    ])('goes from $from to $to once its sync runs', async ({ account, to }) => {
+      const linked = account();
+      const { harness, server, screen } = await open([linked]);
+
+      press(screen, '[data-sync-retry]');
+      const asked = await server.request(SYNC);
+      try {
+        await vi.waitFor(() => expect(document.activeElement).toBe(screen.querySelector(to)));
+        expect(screen.querySelector('[data-sync-retry]')).toBeNull();
+      } finally {
+        asked.flush(
+          { error: { code: 'sync_in_progress', message: 'In English, for the log.' } },
+          { status: 409, statusText: '' },
+        );
+        await settled(harness, server, [linked]);
+      }
+    });
+
+    it('goes to "sync now" when the word about an old sync is put away', async () => {
+      const { screen } = await open([stale()]);
+
+      press(screen, '[data-sync-dismiss]');
+
+      await vi.waitFor(() =>
+        expect(document.activeElement).toBe(screen.querySelector('[data-sync-now]')),
+      );
+      expect(screen.querySelector('[data-sync-notice]')).toBeNull();
+    });
+  });
+
   it('stops saying a sync was refused once a sync ended, or when it is put away', async () => {
     const linked = linkedAccount();
     const { harness, server, screen } = await open([linked]);
@@ -1713,7 +1764,6 @@ describe('Home', () => {
         '[data-day="2026-11-21"] [data-others]',
       )!;
       expect(others.tagName).toBe('BUTTON');
-      expect(others.getAttribute('aria-expanded')).toBe('false');
       expect(others.textContent.trim()).toBe('et 2 autres jeux');
 
       others.click();

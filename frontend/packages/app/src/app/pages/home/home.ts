@@ -37,7 +37,7 @@ import { type AsideTrouble, namesStoreTags, proposalView, tagNames } from '@app/
 import { timeTiles } from '@app/games/time-tiles';
 import { LanguageSetting } from '@app/i18n/language';
 import { injectAccountZone } from '@app/format/account-zone';
-import { focusScreen } from '@app/layout/screen-focus';
+import { focusScreen, handFocusOver } from '@app/layout/screen-focus';
 import { saidOnce } from '@app/session/said-once';
 import { Activity } from './components/activity';
 import { Backlog, hasBacklog } from './components/backlog';
@@ -563,13 +563,18 @@ export class Home {
     if (unread) this.read(unread.id, READ_ANYWAY);
   }
 
-  /** Asks for a reading, unless one is running: the button says so, and keeps the focus. */
+  /**
+   * Asks for a reading, unless one is running: the screen's "sync now" says so, and keeps the
+   * focus. Any other button that asks leaves once the sync runs, and hands the focus to it, or to
+   * the screen while there is no library to show.
+   */
   protected syncNow(): void {
     const account = this.account();
     if (!account || this.notice() === 'running') return;
     const focused = this.document.activeElement;
     this.asker = focused instanceof HTMLElement && this.host.contains(focused) ? focused : null;
     this.read(account.id);
+    handFocusOver(this.host, this.injector, '[data-sync-now]');
   }
 
   /**
@@ -602,6 +607,7 @@ export class Home {
 
   protected dismissStale(): void {
     this.staleDismissed.set(true);
+    handFocusOver(this.host, this.injector, '[data-sync-now]');
   }
 
   protected drawAgain(): void {
