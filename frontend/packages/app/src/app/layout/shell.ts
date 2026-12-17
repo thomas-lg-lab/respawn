@@ -251,6 +251,7 @@ export class Shell {
   }
 
   protected signOut(): void {
+    if (this.signingOut.isPending()) return;
     this.signingOut.mutate(undefined, {
       onSuccess: () => void this.router.navigateByUrl('/sign-in'),
     });

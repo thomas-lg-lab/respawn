@@ -179,9 +179,22 @@ describe('routes', () => {
     await server.answer('/credits', { credits: [] });
     await server.answer('/me/providers', []);
     await harness.fixture.whenStable();
-    button(screen, 'Se déconnecter').click();
-    await server.refuse('/auth/logout', 503, 'database_unavailable');
+    const signOut = button(screen, 'Se déconnecter');
+    signOut.focus();
+    signOut.click();
+    const sent = await server.request('/auth/logout');
+    // While it is on its way the button keeps the focus, and a second press asks nothing more.
+    await vi.waitFor(() => expect(signOut.getAttribute('aria-disabled')).toBe('true'));
+    expect(signOut.disabled).toBe(false);
+    signOut.click();
+    sent.flush(
+      { error: { code: 'database_unavailable', message: '' } },
+      { status: 503, statusText: '' },
+    );
     await harness.fixture.whenStable();
+    server.http.expectNone('/api/v1/auth/logout');
+    expect(signOut.getAttribute('aria-disabled')).toBeNull();
+    expect(document.activeElement).toBe(signOut);
 
     expect(router.url).toBe('/');
     expect(screen.querySelector('[role="alert"]')?.textContent).toContain(

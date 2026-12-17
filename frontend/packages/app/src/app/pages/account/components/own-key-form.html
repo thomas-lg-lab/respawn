@@ -9,7 +9,13 @@
     [error]="keyError && t(keyError)"
   />
   <div class="flex flex-wrap gap-2">
-    <button rsButton type="submit" data-key-give [disabled]="pending() || !typed()">
+    <button
+      rsButton
+      type="submit"
+      data-key-give
+      [attr.aria-disabled]="pending() || null"
+      [disabled]="!typed()"
+    >
       {{ t(hasKey() ? 'account.key.replace' : 'account.key.give') }}
     </button>
     @if (hasKey()) {
@@ -17,8 +23,8 @@
         rsButton
         type="button"
         data-key-remove
-        [disabled]="pending()"
-        (click)="removed.emit()"
+        [attr.aria-disabled]="pending() || null"
+        (click)="remove()"
       >
         {{ t('account.key.remove') }}
       </button>

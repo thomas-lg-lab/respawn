@@ -122,7 +122,7 @@
         variant="row"
         type="button"
         data-sign-out
-        [disabled]="signingOut()"
+        [attr.aria-disabled]="signingOut() || null"
         (click)="signOut.emit()"
       >
         <svg lucideLogOut class="size-icon"></svg>

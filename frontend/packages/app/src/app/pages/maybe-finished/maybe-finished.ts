@@ -253,11 +253,12 @@ export class MaybeFinished {
   /**
    * Makes the game just said finished a favourite, or no longer one: shown at once, put back as it
    * was when refused. Pressed again before the API answered, it waits: two requests on their way
-   * could be kept in either order. Only a heart refused before is no longer said.
+   * could be kept in either order. While an answer is taken back it waits too: its heart goes with
+   * it. Only a heart refused before is no longer said.
    */
   protected toggleFavourite(game: LibraryGame): void {
     const id = game.game_id;
-    if (this.hearting(game)) return;
+    if (this.hearting(game) || this.undoing()) return;
     const was = this.loved(game);
     if (this.refused() === 'favourite') this.refused.set(null);
     this.setHeart(id, !was);

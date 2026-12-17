@@ -26,7 +26,13 @@
     [error]="passwordError && t(passwordError, { count: passwordMinLength() })"
   />
 
-  <button rsButton variant="primary" shape="field" type="submit" [disabled]="pending()">
+  <button
+    rsButton
+    variant="primary"
+    shape="field"
+    type="submit"
+    [attr.aria-disabled]="pending() || null"
+  >
     {{ t('createAccount.submit') }}
   </button>
 </form>

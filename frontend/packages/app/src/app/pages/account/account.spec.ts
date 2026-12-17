@@ -507,17 +507,67 @@ describe('Account', () => {
 
     click(screen, '[data-unlink]');
     await harness.fixture.whenStable();
-    click(screen, '[data-unlink-confirm]');
+    const confirm = screen.querySelector<HTMLButtonElement>('[data-unlink-confirm]')!;
+    confirm.focus();
+    confirm.click();
     const sent = await server.request(LINKED);
 
-    await vi.waitFor(() =>
-      expect(screen.querySelector('[data-sync-now]')!.getAttribute('aria-disabled')).toBe('true'),
+    const waiting = ['sync-now', 'key-remove', 'unlink-confirm', 'unlink-cancel'].map((name) =>
+      screen.querySelector<HTMLButtonElement>(`[data-${name}]`)!,
     );
-    expect(screen.querySelector<HTMLButtonElement>('[data-key-remove]')!.disabled).toBe(true);
+    await vi.waitFor(() =>
+      expect(waiting.map((each) => each.getAttribute('aria-disabled'))).toEqual(
+        waiting.map(() => 'true'),
+      ),
+    );
+    expect(waiting.some((each) => each.disabled)).toBe(false);
+    for (const each of waiting) each.click();
+    await new Promise((turn) => setTimeout(turn));
+    server.http.expectNone(() => true);
+    expect(screen.querySelector('[data-unlink-warning]')).not.toBeNull();
+    expect(document.activeElement).toBe(confirm);
 
     sent.flush(null, { status: 204, statusText: '' });
     await told([]);
   });
+
+  it.each(['data-key-give', 'data-key-remove'])(
+    'keeps the focus on %s while the key is on its way, and asks nothing more',
+    async (press) => {
+      const { screen, server, harness, told } = await open(
+        [linkedAccount({}, { has_own_key: true })],
+        '/account/linked',
+      );
+      type(field(screen, 'Une autre clé d’API Web Steam'), 'A1B2');
+      click(screen, '[data-unlink]');
+      await harness.fixture.whenStable();
+      const pressed = screen.querySelector<HTMLButtonElement>(`[${press}]`)!;
+      pressed.focus();
+      pressed.click();
+      const sent = await server.request(KEY);
+
+      const waiting = ['key-give', 'key-remove', 'unlink-confirm'].map((name) =>
+        screen.querySelector<HTMLButtonElement>(`[data-${name}]`)!,
+      );
+      await vi.waitFor(() =>
+        expect(waiting.map((each) => each.getAttribute('aria-disabled'))).toEqual(
+          waiting.map(() => 'true'),
+        ),
+      );
+      expect(waiting.some((each) => each.disabled)).toBe(false);
+      screen.querySelector<HTMLFormElement>('[data-own-key]')!.requestSubmit();
+      for (const each of waiting) each.click();
+      sent.flush(
+        { error: { code: 'database_unavailable', message: '' } },
+        { status: 503, statusText: '' },
+      );
+      await told([linkedAccount({}, { has_own_key: true })]);
+
+      server.http.expectNone(() => true);
+      expect(pressed.getAttribute('aria-disabled')).toBeNull();
+      expect(document.activeElement).toBe(pressed);
+    },
+  );
 
   it('takes the owner’s key away', async () => {
     const { screen, server, told } = await open(

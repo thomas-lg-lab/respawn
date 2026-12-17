@@ -357,16 +357,19 @@ export class Game {
   );
 
   protected takeOut(): void {
+    if (this.busy()) return;
     this.reset();
     this.takingOut.mutate(this.id());
   }
 
   protected putBack(): void {
+    if (this.busy()) return;
     this.reset();
     this.puttingBack.mutate(this.id());
   }
 
   protected dismiss(): void {
+    if (this.busy()) return;
     this.reset();
     this.dismissing.mutate(this.id());
   }

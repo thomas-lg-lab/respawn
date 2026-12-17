@@ -52,7 +52,7 @@ export class AccountForm {
       submission: {
         // Reached only with every rule met. Nothing to wait for: the screen takes over.
         action: () => {
-          this.submitted.emit(this.model());
+          if (!this.pending()) this.submitted.emit(this.model());
           return Promise.resolve();
         },
         onInvalid: (field) => field().errorSummary()[0]?.fieldTree().focusBoundControl(),
