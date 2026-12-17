@@ -77,7 +77,28 @@ describe('SignIn', () => {
       'E-mail ou mot de passe incorrect, ou compte verrouillé pour un moment.',
     );
     expect(field(screen, 'E-mail').value).toBe('first@example.org');
-    expect(button(screen, 'Se connecter').disabled).toBe(false);
+  });
+
+  it('keeps the focus on the button while the sign-in is on its way, and asks once', async () => {
+    const { fixture, server, screen } = await open();
+    type(field(screen, 'E-mail'), 'first@example.org');
+    type(field(screen, 'Mot de passe'), 'not the password');
+    const pressed = button(screen, 'Se connecter');
+    pressed.focus();
+    pressed.click();
+
+    const sent = await server.request('/auth/login');
+    await vi.waitFor(() => expect(pressed.getAttribute('aria-disabled')).toBe('true'));
+    expect(pressed.disabled).toBe(false);
+    submit(screen);
+    sent.flush(
+      { error: { code: 'invalid_credentials', message: '' } },
+      { status: 401, statusText: '' },
+    );
+    await fixture.whenStable();
+
+    expect(pressed.getAttribute('aria-disabled')).toBeNull();
+    expect(document.activeElement).toBe(pressed);
   });
 
   it('says so after too many attempts', async () => {
@@ -164,6 +185,28 @@ describe('SignIn', () => {
     await fixture.whenStable();
 
     await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/'));
+  });
+
+  it('keeps the focus on the button while the account is being created, and asks once', async () => {
+    const { fixture, server, screen } = await open({ registration_open: true });
+    button(screen, 'Créer un compte').click();
+    await fixture.whenStable();
+    type(field(screen, 'Nom affiché'), 'Second');
+    type(field(screen, 'E-mail'), 'first@example.org');
+    type(field(screen, 'Mot de passe'), 'correct horse battery');
+    const pressed = screen.querySelector<HTMLButtonElement>('form button[type="submit"]')!;
+    pressed.focus();
+    pressed.click();
+
+    const sent = await server.request('/auth/register');
+    await vi.waitFor(() => expect(pressed.getAttribute('aria-disabled')).toBe('true'));
+    expect(pressed.disabled).toBe(false);
+    submit(screen);
+    sent.flush({ error: { code: 'account_exists', message: '' } }, { status: 409, statusText: '' });
+    await fixture.whenStable();
+
+    expect(pressed.getAttribute('aria-disabled')).toBeNull();
+    expect(document.activeElement).toBe(pressed);
   });
 
   it('leads to the account form and back where registration is open', async () => {

@@ -139,11 +139,10 @@
           @if (said.answer === 'finished') {
             <button
               type="button"
-              class="inline-flex min-h-touch items-center gap-1.5 font-semibold text-text hover:underline disabled:opacity-60 aria-disabled:opacity-60"
+              class="inline-flex min-h-touch items-center gap-1.5 font-semibold text-text hover:underline aria-disabled:opacity-60"
               data-favourite
               [attr.aria-pressed]="loved(said.game)"
-              [attr.aria-disabled]="hearting(said.game) || null"
-              [disabled]="undoing()"
+              [attr.aria-disabled]="hearting(said.game) || undoing() || null"
               (click)="toggleFavourite(said.game)"
             >
               <rs-heart class="w-4" [filled]="loved(said.game)" />
@@ -152,9 +151,9 @@
           }
           <button
             type="button"
-            class="min-h-touch font-semibold text-accent-text hover:underline disabled:opacity-60"
+            class="min-h-touch font-semibold text-accent-text hover:underline aria-disabled:opacity-60"
             data-undo
-            [disabled]="undoing()"
+            [attr.aria-disabled]="undoing() || null"
             (click)="undo()"
           >
             {{ t('deck.undo') }}

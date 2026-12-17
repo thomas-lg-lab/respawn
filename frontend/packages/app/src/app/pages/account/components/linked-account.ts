@@ -64,12 +64,17 @@ export class LinkedAccount {
     if (!this.syncing() && !this.unlinking()) this.syncNow.emit();
   }
 
+  protected confirmUnlink(): void {
+    if (!this.unlinking() && !this.savingKey()) this.unlink.emit();
+  }
+
   /**
    * Asking and taking it back each replace the button pressed by another: the focus goes to
    * the one that took its place (cancel when asking: the harmless one) rather than falling to
    * the page.
    */
   protected confirm(asked: boolean): void {
+    if (this.unlinking()) return;
     this.confirming.set(asked);
     afterNextRender(
       () =>

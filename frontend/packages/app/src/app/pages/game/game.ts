@@ -1,5 +1,5 @@
 import { Location } from '@angular/common';
-import { Component, computed, inject, linkedSignal } from '@angular/core';
+import { Component, ElementRef, Injector, computed, inject, linkedSignal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, NavigationEnd, Router } from '@angular/router';
 import { filter, map, startWith } from 'rxjs';
@@ -23,6 +23,7 @@ import { igdbPage } from '@app/games/game-traits';
 import { ORIGINS, type Origin, gamePageOrigin } from '@app/games/game-page';
 import { LanguageSetting } from '@app/i18n/language';
 import { injectAccountZone } from '@app/format/account-zone';
+import { handFocusOver } from '@app/layout/screen-focus';
 import { ScreenTitle } from '@app/layout/screen-title';
 import { GameAbout } from './components/game-about';
 import { GameDurations } from './components/game-durations';
@@ -66,6 +67,8 @@ export class Game {
   private readonly location = inject(Location);
   private readonly router = inject(Router);
   private readonly language = inject(LanguageSetting);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly injector = inject(Injector);
   protected readonly zone = injectAccountZone();
 
   protected readonly failureKey = failureKey;
@@ -357,18 +360,26 @@ export class Game {
   );
 
   protected takeOut(): void {
+    if (this.busy()) return;
     this.reset();
-    this.takingOut.mutate(this.id());
+    this.takingOut.mutate(this.id(), { onSuccess: () => this.noticeAnswered() });
   }
 
   protected putBack(): void {
+    if (this.busy()) return;
     this.reset();
-    this.puttingBack.mutate(this.id());
+    this.puttingBack.mutate(this.id(), { onSuccess: () => this.noticeAnswered() });
   }
 
   protected dismiss(): void {
+    if (this.busy()) return;
     this.reset();
-    this.dismissing.mutate(this.id());
+    this.dismissing.mutate(this.id(), { onSuccess: () => this.noticeAnswered() });
+  }
+
+  /** The notice's button left with what it said: the focus goes to the next notice's, if any. */
+  private noticeAnswered(): void {
+    handFocusOver(this.host, this.injector, '[data-notice] button');
   }
 
   /** The cover the account sees for the game, by its source; null for the game's own. */

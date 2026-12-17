@@ -57,11 +57,17 @@ export class OwnKeyForm {
         // says when the key was kept, which is when it leaves the page.
         action: () => {
           const key = this.typed();
-          if (key) this.given.emit({ key, kept: () => this.form().reset({ key: '' }) });
+          if (key && !this.pending()) {
+            this.given.emit({ key, kept: () => this.form().reset({ key: '' }) });
+          }
           return Promise.resolve();
         },
         onInvalid: (field) => field().errorSummary()[0]?.fieldTree().focusBoundControl(),
       },
     },
   );
+
+  protected remove(): void {
+    if (!this.pending()) this.removed.emit();
+  }
 }

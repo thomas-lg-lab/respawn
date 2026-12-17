@@ -37,6 +37,7 @@ import { QueryFailure } from '@app/components/query-failure/query-failure';
 import { injectMutation, injectQuery } from '@tanstack/angular-query';
 import { failureKey } from '@app/errors/failure-message';
 import { LanguageSetting } from '@app/i18n/language';
+import { handFocusOver } from '@app/layout/screen-focus';
 import { syncErrorKey, syncRefusalKey } from '@app/sync/sync-view';
 import { saidOnce } from '@app/session/said-once';
 import { previewGame } from '@app/sharing/share-preview';
@@ -383,7 +384,14 @@ export class Account {
 
   protected removeKey(accountId: string): void {
     void this.ask('key', accountId, () => this.removingKey.mutateAsync(accountId), {
-      done: () => this.say(accountId, { tone: 'status', key: 'account.key.removed' }),
+      done: () => {
+        this.say(accountId, { tone: 'status', key: 'account.key.removed' });
+        handFocusOver(
+          this.host,
+          this.injector,
+          `[data-linked-account="${accountId}"] [data-own-key] input`,
+        );
+      },
     });
   }
 
@@ -393,6 +401,7 @@ export class Account {
         this.unlinked.add(accountId);
         this.say(accountId, null);
         this.screenNotice.set({ tone: 'status', key: 'account.unlink.done' });
+        handFocusOver(this.host, this.injector, '[data-link-steam]');
       },
     });
   }

@@ -70,8 +70,8 @@
           variant="primary"
           type="button"
           data-unlink-confirm
-          [disabled]="unlinking() || savingKey()"
-          (click)="unlink.emit()"
+          [attr.aria-disabled]="unlinking() || savingKey() || null"
+          (click)="confirmUnlink()"
         >
           {{ t('account.unlink.confirm') }}
         </button>
@@ -79,7 +79,7 @@
           rsButton
           type="button"
           data-unlink-cancel
-          [disabled]="unlinking()"
+          [attr.aria-disabled]="unlinking() || null"
           (click)="confirm(false)"
         >
           {{ t('account.unlink.cancel') }}

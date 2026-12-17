@@ -364,7 +364,9 @@ describe('Account', () => {
     type(field(screen, 'Votre clé d’API Web Steam'), ' 0123456789ABCDEF0123456789ABCDEF ');
     // Drawn before it is sent, as when a person types then submits.
     await harness.fixture.whenStable();
-    screen.querySelector<HTMLFormElement>('[data-own-key]')!.requestSubmit();
+    const give = screen.querySelector<HTMLButtonElement>('[data-key-give]')!;
+    give.focus();
+    give.click();
     const sent = await server.request(KEY);
     expect(sent.request.method).toBe('PUT');
     expect(sent.request.body).toEqual({ key: '0123456789ABCDEF0123456789ABCDEF' });
@@ -376,13 +378,17 @@ describe('Account', () => {
     );
     expect(text(screen, '[data-key-state]')).toBe('Lu avec votre propre clé');
     expect(field(screen, 'Une autre clé d’API Web Steam').value).toBe('');
+    // Nothing is left to give, and the button still keeps the focus.
+    expect(give.getAttribute('aria-disabled')).toBe('true');
+    expect(give.disabled).toBe(false);
+    expect(document.activeElement).toBe(give);
   });
 
   it('waits for a key before it sends one, and marks no error on an empty field', async () => {
     const { screen, harness } = await open([linkedAccount()], '/account/linked');
     const key = field(screen, 'Votre clé d’API Web Steam');
 
-    expect(screen.querySelector<HTMLButtonElement>('[data-key-give]')!.disabled).toBe(true);
+    expect(screen.querySelector('[data-key-give]')!.getAttribute('aria-disabled')).toBe('true');
     key.dispatchEvent(new Event('blur'));
     screen.querySelector<HTMLFormElement>('[data-own-key]')!.requestSubmit();
     await harness.fixture.whenStable();
@@ -392,7 +398,7 @@ describe('Account', () => {
 
     type(key, 'A1B2');
     await harness.fixture.whenStable();
-    expect(screen.querySelector<HTMLButtonElement>('[data-key-give]')!.disabled).toBe(false);
+    expect(screen.querySelector('[data-key-give]')!.getAttribute('aria-disabled')).toBeNull();
   });
 
   it('says that a key is not one of the store’s', async () => {
@@ -507,17 +513,67 @@ describe('Account', () => {
 
     click(screen, '[data-unlink]');
     await harness.fixture.whenStable();
-    click(screen, '[data-unlink-confirm]');
+    const confirm = screen.querySelector<HTMLButtonElement>('[data-unlink-confirm]')!;
+    confirm.focus();
+    confirm.click();
     const sent = await server.request(LINKED);
 
-    await vi.waitFor(() =>
-      expect(screen.querySelector('[data-sync-now]')!.getAttribute('aria-disabled')).toBe('true'),
+    const waiting = ['sync-now', 'key-remove', 'unlink-confirm', 'unlink-cancel'].map((name) =>
+      screen.querySelector<HTMLButtonElement>(`[data-${name}]`)!,
     );
-    expect(screen.querySelector<HTMLButtonElement>('[data-key-remove]')!.disabled).toBe(true);
+    await vi.waitFor(() =>
+      expect(waiting.map((each) => each.getAttribute('aria-disabled'))).toEqual(
+        waiting.map(() => 'true'),
+      ),
+    );
+    expect(waiting.some((each) => each.disabled)).toBe(false);
+    for (const each of waiting) each.click();
+    await new Promise((turn) => setTimeout(turn));
+    server.http.expectNone(() => true);
+    expect(screen.querySelector('[data-unlink-warning]')).not.toBeNull();
+    expect(document.activeElement).toBe(confirm);
 
     sent.flush(null, { status: 204, statusText: '' });
     await told([]);
   });
+
+  it.each(['data-key-give', 'data-key-remove'])(
+    'keeps the focus on %s while the key is on its way, and asks nothing more',
+    async (press) => {
+      const { screen, server, harness, told } = await open(
+        [linkedAccount({}, { has_own_key: true })],
+        '/account/linked',
+      );
+      type(field(screen, 'Une autre clé d’API Web Steam'), 'A1B2');
+      click(screen, '[data-unlink]');
+      await harness.fixture.whenStable();
+      const pressed = screen.querySelector<HTMLButtonElement>(`[${press}]`)!;
+      pressed.focus();
+      pressed.click();
+      const sent = await server.request(KEY);
+
+      const waiting = ['key-give', 'key-remove', 'unlink-confirm'].map((name) =>
+        screen.querySelector<HTMLButtonElement>(`[data-${name}]`)!,
+      );
+      await vi.waitFor(() =>
+        expect(waiting.map((each) => each.getAttribute('aria-disabled'))).toEqual(
+          waiting.map(() => 'true'),
+        ),
+      );
+      expect(waiting.some((each) => each.disabled)).toBe(false);
+      screen.querySelector<HTMLFormElement>('[data-own-key]')!.requestSubmit();
+      for (const each of waiting) each.click();
+      sent.flush(
+        { error: { code: 'database_unavailable', message: '' } },
+        { status: 503, statusText: '' },
+      );
+      await told([linkedAccount({}, { has_own_key: true })]);
+
+      server.http.expectNone(() => true);
+      expect(pressed.getAttribute('aria-disabled')).toBeNull();
+      expect(document.activeElement).toBe(pressed);
+    },
+  );
 
   it('takes the owner’s key away', async () => {
     const { screen, server, told } = await open(
@@ -525,7 +581,9 @@ describe('Account', () => {
       '/account/linked',
     );
 
-    click(screen, '[data-key-remove]');
+    const remove = screen.querySelector<HTMLButtonElement>('[data-key-remove]')!;
+    remove.focus();
+    remove.click();
     const sent = await server.request(KEY);
     expect(sent.request.method).toBe('DELETE');
     sent.flush(null, { status: 204, statusText: '' });
@@ -533,6 +591,28 @@ describe('Account', () => {
 
     expect(text(screen, '[data-notice]')).toContain('Votre clé est retirée');
     expect(text(screen, '[data-key-state]')).toBe('Lu avec la clé de l’instance');
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(field(screen, 'Votre clé d’API Web Steam')),
+    );
+  });
+
+  it('leaves the focus where the visitor moved it while the key was being taken away', async () => {
+    const { screen, server, told } = await open(
+      [linkedAccount({}, { has_own_key: true })],
+      '/account/linked',
+    );
+    const remove = screen.querySelector<HTMLButtonElement>('[data-key-remove]')!;
+    remove.focus();
+    remove.click();
+    const sent = await server.request(KEY);
+    const tab = screen.querySelector<HTMLElement>('[data-account-tab="linked"]')!;
+    tab.focus();
+    sent.flush(null, { status: 204, statusText: '' });
+    await told([linkedAccount()]);
+    await new Promise((turn) => setTimeout(turn, 20));
+
+    expect(screen.querySelector('[data-key-remove]')).toBeNull();
+    expect(document.activeElement).toBe(tab);
   });
 
   it('unlinks only once asked twice, and says what is forgotten in between', async () => {
@@ -542,7 +622,9 @@ describe('Account', () => {
     await harness.fixture.whenStable();
     expect(text(screen, '[data-unlink-warning]')).toContain('C’est définitif');
 
-    click(screen, '[data-unlink-confirm]');
+    const confirm = screen.querySelector<HTMLButtonElement>('[data-unlink-confirm]')!;
+    confirm.focus();
+    confirm.click();
     const sent = await server.request(LINKED);
     expect(sent.request.method).toBe('DELETE');
     sent.flush(null, { status: 204, statusText: '' });
@@ -553,6 +635,9 @@ describe('Account', () => {
       'Le compte est délié, et ce qui en avait été lu est oublié.',
     );
     expect(text(screen, '[data-none-linked]')).toBe('Aucun compte de jeu n’est encore lié.');
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(screen.querySelector('[data-link-steam]')),
+    );
   });
 
   it('keeps the account linked when the visitor thinks again', async () => {

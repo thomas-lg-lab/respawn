@@ -36,22 +36,40 @@
             type="button"
             class="border-warn text-warn"
             data-take-out
-            [disabled]="busy()"
+            [attr.aria-disabled]="busy() || null"
             (click)="takeOut.emit()"
           >
             {{ t('missing.takeOut') }}
           </button>
         }
         @case ('removed') {
-          <button rsButton type="button" data-put-back [disabled]="busy()" (click)="putBack.emit()">
+          <button
+            rsButton
+            type="button"
+            data-put-back
+            [attr.aria-disabled]="busy() || null"
+            (click)="putBack.emit()"
+          >
             {{ justTakenOut() ? t('removed.undo') : t('removed.putBack') }}
           </button>
         }
         @case ('back') {
-          <button rsButton type="button" data-put-back [disabled]="busy()" (click)="putBack.emit()">
+          <button
+            rsButton
+            type="button"
+            data-put-back
+            [attr.aria-disabled]="busy() || null"
+            (click)="putBack.emit()"
+          >
             {{ t('back.putBack') }}
           </button>
-          <button rsButton type="button" data-dismiss [disabled]="busy()" (click)="dismiss.emit()">
+          <button
+            rsButton
+            type="button"
+            data-dismiss
+            [attr.aria-disabled]="busy() || null"
+            (click)="dismiss.emit()"
+          >
             {{ t('back.dismiss') }}
           </button>
         }

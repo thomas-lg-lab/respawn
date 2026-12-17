@@ -299,7 +299,7 @@ describe('Maybe finished', () => {
       standing({ endless_since: SINCE }),
     );
     await harness.fixture.whenStable();
-    expect(screen.querySelector<HTMLButtonElement>('[data-undo]')!.disabled).toBe(false);
+    expect(screen.querySelector('[data-undo]')!.getAttribute('aria-disabled')).toBeNull();
 
     // Answered again, it leaves for the card that was shown before it came back.
     answer(screen, 'finished').click();
@@ -409,9 +409,17 @@ describe('Maybe finished', () => {
 
     answer(screen, 'finished').click();
     TestBed.tick();
+    undo().focus();
     undo().click();
     TestBed.tick();
-    expect(undo().disabled).toBe(true);
+    // It waits with the focus on it; pressed again, or the heart beside it, nothing more is asked.
+    const heart = screen.querySelector<HTMLButtonElement>('[data-last-answer] [data-favourite]')!;
+    for (const waiting of [undo(), heart]) {
+      expect(waiting.getAttribute('aria-disabled')).toBe('true');
+      expect(waiting.disabled).toBe(false);
+      waiting.click();
+    }
+    expect(document.activeElement).toBe(undo());
     (await server.request(`/games/${hades!.game_id}/status`)).flush(
       standing({ status: { value: 'finished', set_by: 'hand', since: SINCE } }),
     );
@@ -421,6 +429,8 @@ describe('Maybe finished', () => {
     await harness.fixture.whenStable();
     expect(text(screen, '[data-deck-card] [data-name]')).toBe('Hades');
     expect(screen.querySelector('[data-last-answer]')).toBeNull();
+    // The button left with the answer: the one that gave it takes the focus.
+    await vi.waitFor(() => expect(document.activeElement).toBe(answer(screen, 'finished')));
 
     // An answer refused meanwhile is not taken back, nor the one before it.
     answer(screen, 'finished').click();
@@ -438,7 +448,7 @@ describe('Maybe finished', () => {
     expect(text(screen, '[data-refused]')).toBe(
       'Votre réponse n’a pas été enregistrée. Réessayez.',
     );
-    expect(undo().disabled).toBe(false);
+    expect(undo().getAttribute('aria-disabled')).toBeNull();
   });
 
   it('drags with the main button alone, and lets go of a mouse no longer held', async () => {

@@ -1083,6 +1083,91 @@ describe('Game', () => {
     );
   });
 
+  it.each([
+    { press: 'data-take-out', path: `/library/games/${ID}`, back_since: undefined },
+    { press: 'data-put-back', path: `/library/games/${ID}`, back_since: null },
+    { press: 'data-put-back', path: `/library/games/${ID}`, back_since: '2026-11-20T04:00:00Z' },
+    {
+      press: 'data-dismiss',
+      path: `/library/removed/${ID}/notice`,
+      back_since: '2026-11-20T04:00:00Z',
+    },
+  ])(
+    'keeps the focus on $press while it waits, and asks once (back since: $back_since)',
+    async ({ press, path, back_since }) => {
+      const { harness, server, screen } = await open(
+        back_since === undefined
+          ? eldenRing({ entries: [entry({ missing_since: '2026-11-12T04:00:00Z' })] })
+          : eldenRing({
+              entries: [],
+              rank: null,
+              removed: { game_id: ID, name: 'Elden Ring', back_since, entries: [] },
+            }),
+      );
+      const pressed = screen.querySelector<HTMLButtonElement>(`[${press}]`)!;
+      const all = [...screen.querySelectorAll<HTMLButtonElement>('[data-notice] button')];
+      pressed.focus();
+      pressed.click();
+
+      const sent = await server.request(path);
+      await vi.waitFor(() =>
+        expect(all.every((each) => each.getAttribute('aria-disabled') === 'true')).toBe(true),
+      );
+      expect(all.some((each) => each.disabled)).toBe(false);
+      for (const each of all) each.click();
+      sent.flush(
+        { error: { code: 'database_unavailable', message: '' } },
+        { status: 503, statusText: '' },
+      );
+      await harness.fixture.whenStable();
+
+      server.http.expectNone(() => true);
+      expect(pressed.getAttribute('aria-disabled')).toBeNull();
+      expect(document.activeElement).toBe(pressed);
+    },
+  );
+
+  it('hands the focus to what takes the place of the notice’s button, or to the screen', async () => {
+    const removed = (back_since: string | null) =>
+      eldenRing({
+        entries: [],
+        rank: null,
+        removed: { game_id: ID, name: 'Elden Ring', back_since, entries: [] },
+      });
+    const { server, screen } = await open(
+      eldenRing({ entries: [entry({ missing_since: '2026-11-12T04:00:00Z' })] }),
+    );
+    const press = async (name: string, then: Game) => {
+      const pressed = screen.querySelector<HTMLButtonElement>(`[${name}]`)!;
+      pressed.focus();
+      pressed.click();
+      (await server.request(`/library/games/${ID}`)).flush(null, { status: 204, statusText: '' });
+      await answerAll(server, then);
+      await vi.waitFor(() => expect(pressed.isConnected).toBe(false));
+    };
+
+    await press('data-take-out', removed('2026-11-20T04:00:00Z'));
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(screen.querySelector('[data-notice="back"] button')),
+    );
+
+    const dismiss = screen.querySelector<HTMLButtonElement>('[data-dismiss]')!;
+    dismiss.focus();
+    dismiss.click();
+    (await server.request(`/library/removed/${ID}/notice`)).flush(null, {
+      status: 204,
+      statusText: '',
+    });
+    await server.answer(`/games/${ID}`, removed(null));
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(screen.querySelector('[data-notice="removed"] button')),
+    );
+
+    await press('data-put-back', eldenRing());
+    expect(screen.querySelector('[data-notice]')).toBeNull();
+    await vi.waitFor(() => expect(document.activeElement).toBe(screen.querySelector('main')));
+  });
+
   it('says a game taken out is listed again, and leaves it out on request', async () => {
     const back = eldenRing({
       entries: [],
