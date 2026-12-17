@@ -1,6 +1,7 @@
-import { Component, computed, input, output } from '@angular/core';
+import { Component, computed, input } from '@angular/core';
 import { TranslocoDirective } from '@jsverse/transloco';
-import { Button, Label, SegmentedBar } from '@respawn/ui';
+import { Label, SegmentedBar } from '@respawn/ui';
+import { RetryButton } from '@app/components/retry-button/retry-button';
 import { formatCount, formatShare, ordinalForm, saidCount, saidPlaytime } from '@app/format/format';
 import { GameLink } from '@app/games/game-link';
 import type { Origin } from '@app/games/game-page';
@@ -18,7 +19,7 @@ const SEGMENTS = 16;
  */
 @Component({
   selector: 'rs-month-detail',
-  imports: [GameLink, TranslocoDirective, Button, Label, SegmentedBar],
+  imports: [GameLink, TranslocoDirective, Label, RetryButton, SegmentedBar],
   templateUrl: './month-detail.html',
 })
 export class MonthDetail {
@@ -34,7 +35,8 @@ export class MonthDetail {
   readonly language = input.required<string>();
   /** The screen this page leads back to. */
   readonly origin = input.required<Origin>();
-  readonly retry = output<void>();
+  /** Asks again; settles once the answer or the refusal is there. */
+  readonly retry = input.required<() => Promise<unknown>>();
 
   protected readonly segments = SEGMENTS;
   protected readonly name = computed(() => monthName(this.month(), this.language()));

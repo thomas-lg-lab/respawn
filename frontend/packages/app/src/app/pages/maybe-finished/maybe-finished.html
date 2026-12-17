@@ -162,7 +162,7 @@
       </div>
     }
   } @else if (offered.isError()) {
-    <rs-query-failure data-list-refused [error]="offered.error()" (retry)="offered.refetch()" />
+    <rs-query-failure data-list-refused [error]="offered.error()" [retry]="offered.refetch" />
   } @else {
     <rs-placeholder [label]="t('app.loading')">
       <rs-skeleton class="h-80" />

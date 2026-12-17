@@ -345,10 +345,10 @@ export class Game {
     else void this.router.navigateByUrl(ORIGINS[this.origin()]);
   }
 
-  protected retryHistory(): void {
-    if (this.months.isError()) void this.months.refetch();
-    if (this.years.isError()) void this.years.refetch();
-  }
+  protected readonly retryHistory = () =>
+    Promise.all(
+      [this.months, this.years].filter((each) => each.isError()).map((each) => each.refetch()),
+    );
 
   protected pick(month: MonthKey): void {
     this.picked.set(month);
@@ -404,10 +404,6 @@ export class Game {
   protected setFavourite(favourite: boolean): void {
     this.reset();
     this.settingFavourite.mutate({ id: this.id(), favourite });
-  }
-
-  protected retryMonth(): void {
-    void this.month.refetch();
   }
 
   /**

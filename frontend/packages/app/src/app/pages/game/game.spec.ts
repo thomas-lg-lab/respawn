@@ -1241,7 +1241,14 @@ describe('Game', () => {
     // The game's own time is known without the others'.
     expect(text(screen, '[data-month-time]')).toBe('6 h');
 
-    screen.querySelector<HTMLButtonElement>('[data-month-retry]')!.click();
+    screen.querySelector<HTMLButtonElement>('[data-month-retry] [data-retry]')!.click();
+    await vi.waitFor(() => expect(document.activeElement).toBe(screen.querySelector('main')));
+    await server.refuse(`/library/months/${THIS_MONTH}`, 500, 'internal_error');
+    const again = () => screen.querySelector<HTMLButtonElement>('[data-month-retry] [data-retry]');
+    await vi.waitFor(() => expect(again()).not.toBeNull());
+    await vi.waitFor(() => expect(document.activeElement).toBe(again()));
+
+    again()!.click();
     await server.answer(`/library/months/${THIS_MONTH}`, thisMonth());
     await harness.fixture.whenStable();
     expect(screen.querySelector('[data-month-failed]')).toBeNull();
