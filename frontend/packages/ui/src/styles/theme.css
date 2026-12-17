@@ -241,8 +241,12 @@
     font-size: 100%;
     -webkit-text-size-adjust: 100%;
     /* A phone's bar of tabs stays over the foot of the window: without this room, the browser
-       takes what is under it for visible, and does not scroll to it when it takes the focus. */
-    scroll-padding-bottom: 5rem;
+       takes what is under it for visible, and does not scroll to it when it takes the focus.
+       The root stands outside the app's container, so `wide:` cannot be used here, and a window's
+       width counts its scrollbar: the 20px over 640 keep the room while the bar is still there. */
+    @media (width < 660px) {
+      scroll-padding-bottom: calc(4.5rem + max(0.5rem, env(safe-area-inset-bottom)));
+    }
   }
   body {
     margin: 0;
