@@ -429,6 +429,8 @@ describe('Maybe finished', () => {
     await harness.fixture.whenStable();
     expect(text(screen, '[data-deck-card] [data-name]')).toBe('Hades');
     expect(screen.querySelector('[data-last-answer]')).toBeNull();
+    // The button left with the answer: the one that gave it takes the focus.
+    await vi.waitFor(() => expect(document.activeElement).toBe(answer(screen, 'finished')));
 
     // An answer refused meanwhile is not taken back, nor the one before it.
     answer(screen, 'finished').click();

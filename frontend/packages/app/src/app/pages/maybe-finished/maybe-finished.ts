@@ -25,6 +25,7 @@ import { QueryFailure } from '@app/components/query-failure/query-failure';
 import { injectMutation, injectQuery } from '@tanstack/angular-query';
 import { saidCount } from '@app/format/format';
 import { LanguageSetting } from '@app/i18n/language';
+import { handFocusOver } from '@app/layout/screen-focus';
 import { DeckCard } from './components/deck-card';
 import { type DeckAnswer, type Given, statusBefore, tally } from './deck';
 import { cardArrives, cardComesUnder, cardLeaves, under } from './motion';
@@ -232,8 +233,12 @@ export class MaybeFinished {
     void this.sent(this.send(last.game, last.answer, false))
       .then(
         () => {
+          const host = this.host.nativeElement;
+          // Taken back by the keyboard with nothing focused, nothing is to hand over.
+          const held = host.contains(this.document.activeElement);
           this.back = last;
           this.given.update((given) => given.filter((each) => each !== last));
+          if (held) handFocusOver(host, this.injector, `[data-answer="${last.answer}"]`);
         },
         (failure: unknown) => this.refused.set(notPlayed(failure) ? 'not_played' : 'undo'),
       )

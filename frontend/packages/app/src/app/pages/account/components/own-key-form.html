@@ -13,8 +13,7 @@
       rsButton
       type="submit"
       data-key-give
-      [attr.aria-disabled]="pending() || null"
-      [disabled]="!typed()"
+      [attr.aria-disabled]="pending() || !typed() || null"
     >
       {{ t(hasKey() ? 'account.key.replace' : 'account.key.give') }}
     </button>
