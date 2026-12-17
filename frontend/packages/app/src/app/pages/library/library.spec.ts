@@ -1019,6 +1019,27 @@ describe('Library', () => {
       expect(document.activeElement).toBe(menu(screen, 'genres'));
     });
 
+    it.each(['covers', 'list'])(
+      'goes from the last "show more" to the first game it brought (%s)',
+      async (view) => {
+        localStorage.setItem('respawn.library-view', view);
+        const many = Array.from({ length: 230 }, (_, index) =>
+          game(`Game ${String(index).padStart(3, '0')}`),
+        );
+        const { harness, screen } = await open(many, 'fr', '/library?sort=name');
+        const more = screen.querySelector<HTMLButtonElement>('[data-more]')!;
+
+        press(more);
+        await harness.fixture.whenStable();
+        expect(document.activeElement).toBe(more);
+
+        press(more);
+        await vi.waitFor(() =>
+          expect(document.activeElement).toBe(row(screen, 'Game 200').querySelector('a')),
+        );
+      },
+    );
+
     it('stays on the "clear" of a menu once nothing is left to clear', async () => {
       const { harness, screen } = await open(library(), 'fr', '/library?genre=Indie');
       menu(screen, 'genres').click();
