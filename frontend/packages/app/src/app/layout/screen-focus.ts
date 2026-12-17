@@ -21,10 +21,12 @@ export function focusScreen(main: HTMLElement | null | undefined): void {
  * where it is.
  */
 export function handFocusOver(host: HTMLElement, injector: Injector, ...selectors: string[]): void {
+  // Asked for at once: an environment injector that is destroyed meanwhile refuses to give it.
+  const destroyRef = injector.get(DestroyRef);
   // A mutation ends before the queries it asked again are told to the screen: drawn at once, the
   // control would still be there, and its focus lost right after.
   notifyManager.schedule(() => {
-    if (injector.get(DestroyRef).destroyed) return;
+    if (destroyRef.destroyed) return;
     afterNextRender(
       () => {
         const { activeElement, body } = host.ownerDocument;
