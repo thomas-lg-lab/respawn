@@ -29,6 +29,11 @@ let samPage: Page;
 /** What offers to create an account on the sign-in page, while registration is open. */
 const signUpOffer = (page: Page) => page.getByRole('button', { name: 'Create an account' });
 const signInHeading = (page: Page) => page.getByRole('heading', { name: 'Sign in' });
+/**
+ * The sign-in form, shown once the instance's configuration came, with the offer when there is
+ * one: the heading is there while it loads too, so an absence is asserted after this.
+ */
+const signInForm = (page: Page) => page.getByLabel('E-mail');
 
 test.beforeAll(async ({ browser }) => {
   ({ context: adminContext, page: adminPage } = await asAdmin(browser));
@@ -59,7 +64,7 @@ test('a wrong password is refused, the right one signs in, and signing out ends 
 }) => {
   await inNewBrowser(browser, async (page) => {
     await page.goto('/sign-in');
-    await expect(signInHeading(page)).toBeVisible();
+    await expect(signInForm(page)).toBeVisible();
     // Registration is closed: nothing offers to create an account.
     await expect(signUpOffer(page)).toHaveCount(0);
 
@@ -103,7 +108,7 @@ test('registration opened lets anyone create an account, and closed it no longer
 
   await inNewBrowser(browser, async (page) => {
     await page.goto('/sign-in');
-    await expect(signInHeading(page)).toBeVisible();
+    await expect(signInForm(page)).toBeVisible();
     await expect(signUpOffer(page)).toHaveCount(0);
   });
 });

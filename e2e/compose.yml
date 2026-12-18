@@ -76,6 +76,10 @@ services:
       SSL_CERT_FILE: /certs/trusted.pem
     volumes:
       - certs:/certs:ro
+    # The image's own HEALTHCHECK, only asked more often: the tests wait for it to pass, and nothing else
+    # runs it (the CI's image test asks /healthz itself).
+    healthcheck:
+      interval: 2s
 
   tests:
     # Its version is @playwright/test's in package.json: the browsers it brings are the ones that
@@ -85,7 +89,8 @@ services:
     # The app's network: the browser reaches it on localhost:8080.
     network_mode: service:app
     depends_on:
-      - app
+      app:
+        condition: service_healthy
     shm_size: 1gb
     working_dir: /e2e
     environment:
