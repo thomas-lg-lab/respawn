@@ -106,8 +106,9 @@ public interface IGroupDirectory
     /// never by a sign-in.</summary>
     Task EnsureEveryoneInDefaultGroupAsync(string defaultGroupName, CancellationToken ct);
 
-    /// <summary>The same rule for one account: the default group exists, created as above when it is
-    /// missing, and this account is a member of it. Reads no other account's membership.</summary>
+    /// <summary>The same rule for one account, asked when it is created: the default group exists, created
+    /// as above when it is missing, and this account is a member of it. Reads no other account's
+    /// membership.</summary>
     Task EnsureInDefaultGroupAsync(Guid accountId, string defaultGroupName, CancellationToken ct);
 }
 
@@ -118,8 +119,10 @@ public interface IShareStore
     /// <summary>The scopes the account shares with the default group, each with when it started.</summary>
     Task<IReadOnlyDictionary<ShareScope, DateTimeOffset>> SharedAsync(Guid accountId, CancellationToken ct);
 
-    /// <summary>Shares the scope with the default group from <paramref name="since"/>, which the account
-    /// must already be a member of. Sharing it again keeps the first moment.</summary>
+    /// <summary>Shares the scope with the default group from <paramref name="since"/>. Sharing it again
+    /// keeps the first moment. An account missing from the group still shares with it, and is put back in
+    /// it by the schedule (<see cref="IGroupDirectory.EnsureEveryoneInDefaultGroupAsync"/>); where the group
+    /// itself is missing, nothing is shared.</summary>
     Task ShareAsync(Guid accountId, ShareScope scope, DateTimeOffset since, CancellationToken ct);
 
     /// <summary>Stops sharing the scope with any group. Nothing to do when it was private.</summary>

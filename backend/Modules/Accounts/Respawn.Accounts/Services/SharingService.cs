@@ -3,12 +3,10 @@ using Respawn.Accounts.Ports;
 
 namespace Respawn.Accounts.Services;
 
-/// <summary>Who shares what. A share targets the default group, the only one there is: an account is put
-/// in it first, in the same transaction, should it be missing from it.</summary>
+/// <summary>Who shares what. A share targets the default group, the only one there is.</summary>
 public sealed class SharingService(
     IUnitOfWork unitOfWork,
     IShareStore shares,
-    IGroupDirectory groups,
     TimeProvider clock) : ISharingService
 {
     public Task<Sharing> GetAsync(Guid accountId, CancellationToken ct) => ReadAsync(accountId, ct);
@@ -18,7 +16,6 @@ public sealed class SharingService(
             serialiseRegistrations: false,
             async () =>
             {
-                await groups.EnsureInDefaultGroupAsync(accountId, AccountService.DefaultGroupName, ct);
                 var now = clock.GetUtcNow();
                 await shares.ShareAsync(accountId, scope, now, ct);
                 if (scope == ShareScope.Library)

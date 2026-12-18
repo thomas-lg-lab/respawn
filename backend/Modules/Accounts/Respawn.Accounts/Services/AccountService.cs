@@ -36,7 +36,7 @@ public sealed partial class AccountService(
     {
         var firstAccount = await IsFirstAccountAsync(ct);
         return new(
-            await settings.GetFlagAsync(InstanceFlags.LocalSignIn, true, ct),
+            options.LocalSignIn,
             await RegistrationAllowedAsync(firstAccount, ct),
             firstAccount,
             options.PasswordMinLength,
@@ -89,7 +89,7 @@ public sealed partial class AccountService(
 
     public async Task<SignedIn> LoginAsync(string email, string password, CancellationToken ct)
     {
-        if (!await settings.GetFlagAsync(InstanceFlags.LocalSignIn, true, ct))
+        if (!options.LocalSignIn)
         {
             throw new AccountException(AccountError.LocalSignInDisabled);
         }
@@ -326,12 +326,6 @@ public sealed partial class AccountService(
     /// <summary>Every sign-in ends here, the one of a new account included, inside its transaction.</summary>
     private async Task<SignedIn> OpenSessionAsync(Account account, CancellationToken ct)
     {
-        // The account signing in is in the default group. The rule is restored here as well as when an
-        // account is created: it may have been created by something that knows no groups (an instance
-        // of the previous version during an update), and the group itself may be missing. This
-        // account's membership only, which keeps the transaction short: every other account's is
-        // restored on a schedule (KeepUpAsync), and at its own sign-in.
-        await groups.EnsureInDefaultGroupAsync(account.Id, DefaultGroupName, ct);
         var token = await sessions.OpenAsync(account.Id, clock.GetUtcNow().AddDays(options.SessionDays), ct);
         return new SignedIn(account, token);
     }
@@ -340,7 +334,7 @@ public sealed partial class AccountService(
     /// password turned off, registration closed and no invitation, or the e-mail already an account's.</summary>
     private async Task RefuseRegistrationAsync(string address, bool invited, CancellationToken ct)
     {
-        if (!await settings.GetFlagAsync(InstanceFlags.LocalSignIn, true, ct) || (!invited && !await RegistrationAllowedAsync(ct)))
+        if (!options.LocalSignIn || (!invited && !await RegistrationAllowedAsync(ct)))
         {
             throw new AccountException(AccountError.RegistrationClosed);
         }

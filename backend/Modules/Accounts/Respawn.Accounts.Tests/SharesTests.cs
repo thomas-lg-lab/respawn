@@ -141,6 +141,25 @@ public sealed class SharesTests
         Assert.Equal(JsonValueKind.Null, (await SendAsync(first, HttpMethod.Delete, "library")).GetProperty("ask_to_share").ValueKind);
     }
 
+    [Fact]
+    public async Task An_account_missing_from_the_group_still_shares_and_is_back_in_it_at_the_next_upkeep()
+    {
+        await using var app = await TestApp.StartAsync();
+        using var first = app.Browser();
+        await first.RegisterAsync();
+        TestDatabase.OpenRegistration();
+        using var second = app.Browser();
+        await second.RegisterAsync("second@example.org", "Second");
+        TestDatabase.Run("DELETE FROM accounts.group_memberships");
+
+        Assert.True(Scopes(await SendAsync(second, HttpMethod.Put, "library")).Single(each => each.Scope == "library").Shared);
+        Assert.Empty((await GetAsync(first)).GetProperty("group").GetProperty("members").EnumerateArray());
+
+        Assert.True(await UpkeepTests.UpkeepAsync(app));
+        Assert.Equal(["Second"], (await GetAsync(first)).GetProperty("group").GetProperty("members").EnumerateArray().Select(member => member.GetString()));
+        Assert.True(Scopes(await GetAsync(second)).Single(each => each.Scope == "library").Shared);
+    }
+
     private static async Task<JsonElement> GetAsync(HttpClient browser)
     {
         using var answer = await browser.GetAsync(Shares, TestContext.Current.CancellationToken);

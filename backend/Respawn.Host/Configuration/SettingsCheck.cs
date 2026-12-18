@@ -19,12 +19,13 @@ internal sealed class SettingsCheck(IServiceProvider services, ILogger<SettingsC
     /// fail there first, without the line below.</summary>
     public Task StartingAsync(CancellationToken cancellationToken)
     {
+        AccountOptions accounts;
         IImageStore images;
         GameDataOptions gameData;
         try
         {
             services.GetRequiredService<HttpSettings>();
-            services.GetRequiredService<AccountOptions>();
+            accounts = services.GetRequiredService<AccountOptions>();
             images = services.GetRequiredService<IImageStore>();
             gameData = services.GetRequiredService<GameDataOptions>();
         }
@@ -33,6 +34,12 @@ internal sealed class SettingsCheck(IServiceProvider services, ILogger<SettingsC
             // The message names the setting and never quotes its value.
             logger.LogCritical("a setting cannot be read, the app does not start: {Reason}", ex.Message);
             throw new StartRefusedException("a setting cannot be read", ex);
+        }
+
+        if (!accounts.LocalSignIn && accounts.OidcProviders.Count == 0)
+        {
+            logger.LogCritical("local sign-in is off (RESPAWN_LOCAL_SIGN_IN) and no sign-in provider is configured (RESPAWN_OIDC_PROVIDERS): nobody could sign in, the app does not start");
+            throw new StartRefusedException("nobody could sign in");
         }
 
         // Said once: where the covers come from, for whoever runs the instance.

@@ -243,17 +243,6 @@ public sealed class AccountsTests
     }
 
     [Fact]
-    public async Task A_password_is_still_changed_while_local_sign_in_is_turned_off()
-    {
-        await using var app = await TestApp.StartAsync();
-        using var browser = app.Browser();
-        await browser.RegisterAsync();
-        TestDatabase.Run("INSERT INTO accounts.settings (key, value) VALUES ('local_sign_in_enabled', 'false')");
-
-        Assert.Equal(HttpStatusCode.NoContent, await ChangePasswordAsync(browser, TestApp.Password, NewPassword).StatusAsync());
-    }
-
-    [Fact]
     public async Task A_new_password_refused_for_its_length_is_neither_hashed_nor_the_current_one_verified()
     {
         var verified = new List<(string Hash, string Password)>();
@@ -341,20 +330,38 @@ public sealed class AccountsTests
     }
 
     [Fact]
-    public async Task Local_sign_in_can_be_turned_off()
+    public async Task Local_sign_in_turned_off_refuses_a_local_sign_in_and_keeps_what_was_opened_before()
     {
-        await using var app = await TestApp.StartAsync();
-        using var browser = app.Browser();
-        await browser.RegisterAsync();
-        TestDatabase.Run("INSERT INTO accounts.settings (key, value) VALUES ('local_sign_in_enabled', 'false')");
+        string session;
+        await using (var before = await TestApp.StartAsync())
+        {
+            using var browser = before.Browser();
+            session = (await browser.RegisterAsync()).Headers.GetValues("Set-Cookie").Single().Split(';')[0];
+        }
 
+        // The same database, the instance started again with local sign-in off and a provider to sign in with.
+        await using var app = TestApp.Create(new()
+        {
+            ["RESPAWN_LOCAL_SIGN_IN"] = "false",
+            ["RESPAWN_OIDC_PROVIDERS"] = FakeIssuer.Providers(FakeIssuer.Issuer),
+        });
         using var other = app.Browser();
+        await app.ReadyAsync(other);
+        TestDatabase.OpenRegistration();
+
         Assert.False((await other.GetAsync("/api/v1/config", TestContext.Current.CancellationToken).JsonAsync()).GetProperty("local_sign_in").GetBoolean());
         Assert.Equal(
             (HttpStatusCode.Forbidden, "local_sign_in_disabled"),
             await other.LoginAsync("first@example.org", TestApp.Password).RefusalAsync());
-        // The session opened before stays.
-        Assert.Equal(HttpStatusCode.OK, await browser.GetAsync("/api/v1/me", TestContext.Current.CancellationToken).StatusAsync());
+        Assert.Equal(
+            (HttpStatusCode.Forbidden, "registration_closed"),
+            await other.RegisterAsync("second@example.org", "Second").RefusalAsync());
+
+        // The session opened before stays, and its password can still be changed.
+        using var kept = app.Browser();
+        kept.DefaultRequestHeaders.Add("Cookie", session);
+        Assert.Equal(HttpStatusCode.OK, await kept.GetAsync("/api/v1/me", TestContext.Current.CancellationToken).StatusAsync());
+        Assert.Equal(HttpStatusCode.NoContent, await ChangePasswordAsync(kept, TestApp.Password, NewPassword).StatusAsync());
     }
 
     [Theory]
