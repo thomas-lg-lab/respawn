@@ -23,8 +23,8 @@
     }
   }
 
-  /* The artwork, the whole ground, cut to it; and over it a shade, deepest on the words' side
-     and at the foot, so that they read on any image. */
+  /* The artwork, the whole ground, cut to it; and over it a shade, even: a long title, or any
+     title on a phone, runs across the whole width, so no side of the image is left to the light. */
   .art,
   .shade {
     position: absolute;
@@ -39,9 +39,7 @@
   }
 
   .shade {
-    background:
-      linear-gradient(90deg, var(--rs-scrim) 0%, var(--rs-scrim) 30%, transparent 75%),
-      linear-gradient(0deg, var(--rs-scrim) 0%, transparent 60%);
+    background-color: var(--rs-scrim);
   }
 
   .letter {

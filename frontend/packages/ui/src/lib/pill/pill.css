@@ -90,4 +90,15 @@
     background-color: var(--rs-inverse);
     color: var(--rs-on-inverse);
   }
+
+  /* Forced colours paint every fill the same: the pressed one would be its neighbours' twin. */
+  @media (forced-colors: active) {
+    :host([data-variant='block'][aria-pressed='true']),
+    :host([data-variant='segment'][aria-pressed='true']) {
+      forced-color-adjust: none;
+      border-color: Highlight;
+      background-color: Highlight;
+      color: HighlightText;
+    }
+  }
 }

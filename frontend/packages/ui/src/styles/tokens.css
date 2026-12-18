@@ -51,7 +51,7 @@
   --rs-on-inverse: var(--rs-bg);
 
   /* Colour: what dims an image to write on it. Dark in both themes: an image is its own light. */
-  --rs-scrim: rgb(8 10 15 / 0.62);
+  --rs-scrim: rgb(8 10 15 / 0.66);
   --rs-on-scrim: #f2f4f8;
 
   /* A code a phone reads: dark on light whatever the theme, as many readers expect. */
@@ -67,15 +67,6 @@
   --rs-on-recency-3: #07111c;
   --rs-recency-4: #33415a;
   --rs-on-recency-4: #eef1f5;
-  /* Colour: groups. Used by nothing yet, and kept for when they are drawn. */
-  --rs-group-0: #33415a;
-  --rs-on-group-0: #eef1f5;
-  --rs-group-1: #3f5fb5;
-  --rs-on-group-1: #ffffff;
-  --rs-group-2: #8fb0ff;
-  --rs-on-group-2: #081230;
-  --rs-group-3: #dde8ff;
-  --rs-on-group-3: #081230;
 
   /* Colour: a cover's placeholder. Its hue is the game's, set on the cover itself
      (`--rs-cover-hue`); these two are the same for every cover and in both themes. */
@@ -114,7 +105,6 @@
   --rs-radius-row: 14px;
   --rs-radius-field: 12px;
   --rs-radius-thumb: 6px;
-  --rs-radius-line: 10px; /* a line of a table that opens, like the records' */
   --rs-radius-key: 5px; /* an arcade key */
 
   /* Size. */
