@@ -26,13 +26,6 @@ public enum GamesError
     /// <summary>The catalogue has no such game.</summary>
     UnknownGame,
 
-    /// <summary>No source has a cover for the game. Never thrown: an answer of its own
-    /// (<see cref="CoverAnswer"/>), named here for the refusal it becomes.</summary>
-    NoCover,
-
-    /// <summary>No source has a wide image for the game. Never thrown, as <see cref="NoCover"/>.</summary>
-    NoHero,
-
     /// <summary>The game has no cover from the source a choice names.</summary>
     NoSuchCover,
 

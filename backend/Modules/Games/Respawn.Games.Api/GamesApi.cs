@@ -42,7 +42,7 @@ public static class GamesApi
     }
 
     internal static ObjectResult Error(ApiError error) =>
-        new(new ErrorResponse(error)) { StatusCode = error.Status };
+        new(ErrorResponse.Of(error)) { StatusCode = error.Status };
 
     /// <summary>The refusal each error of the module answers.</summary>
     internal static ApiError Refusal(GamesError error) => error switch
@@ -55,8 +55,6 @@ public static class GamesApi
         GamesError.InvalidCredential => GamesErrors.InvalidCredential,
         GamesError.CredentialsUnavailable => GamesErrors.CredentialsUnavailable,
         GamesError.UnknownGame => GamesErrors.UnknownGame,
-        GamesError.NoCover => GamesErrors.NoCover,
-        GamesError.NoHero => GamesErrors.NoHero,
         GamesError.NoSuchCover => GamesErrors.NoSuchCover,
         GamesError.NotInLibrary => GamesErrors.NotInLibrary,
         GamesError.NotPlayed => GamesErrors.NotPlayed,

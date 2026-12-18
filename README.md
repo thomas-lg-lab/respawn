@@ -169,12 +169,14 @@ Everything is read from the environment. Nothing is required to start.
 | `RESPAWN_SESSION_DAYS` | `30` | Lifetime of a sign-in |
 | `RESPAWN_PASSWORD_MIN_LENGTH` | `12` | Minimum length of a local password, 256 at most: a request carries no longer one |
 | `RESPAWN_LOCKOUT_THRESHOLD`, `RESPAWN_LOCKOUT_MINUTES` | `5`, `15` | Failed sign-ins before an account is locked, and for how long |
-| `RESPAWN_AUTH_RATE_LIMIT` | `10/minute` | Requests per client on the sign-in routes, and apart on the returns from a sign-in provider, on the returns from Steam when an account is linked, and on the routes that give or take away a user's own Steam key (`second`, `minute` or `hour`). A client is an IPv4 address or an IPv6 /64 |
+| `RESPAWN_LOCAL_SIGN_IN` | `true` | Sign-in and registration with an e-mail and a password. `false` leaves the providers of `RESPAWN_OIDC_PROVIDERS` as the only way in: the app does not start without one. A session opened before stays, and its password can still be changed. The row `local_sign_in_enabled` of `accounts.settings`, which turned it off before, is no longer read: while it is there and this is `true`, the start logs a warning |
+| `RESPAWN_AUTH_RATE_LIMIT` | `10/minute` | Requests per client on the sign-in routes, and apart on the returns from a sign-in provider, on the returns from Steam when an account is linked, and on the routes that give or take away a user's own Steam key (`second`, `minute` or `hour`). A client is an IPv4 address or an IPv6 /64; a request over the limit is answered 429 `too_many_requests` with `Retry-After`, the seconds left in the window, a return from a provider or from Steam goes back to the app instead |
 | `RESPAWN_OIDC_PROVIDERS` | none | JSON list of `{"name", "issuer", "client_id"}`, with an optional `"label"` (what the sign-in page shows, 40 characters at most) and `"create_accounts": true` (someone the provider proves gets a member account even while registration is closed): OpenID Connect providers to sign in with, the instance being a public client of each (no secret). A name is lower case letters, digits and dashes (32 at most), once per list; an issuer is an `https` URL. Each provider sends the browser back to `<public address>/api/v1/auth/oidc/<name>/callback`, the address to register with it |
 | `RESPAWN_TRUSTED_PROXIES` | `127.0.0.1,::1` | Comma-separated addresses or networks (`192.0.2.10`, `198.51.100.0/24`) of the reverse proxies whose `X-Forwarded-For` is trusted. Set it behind a reverse proxy |
+| `AllowedHosts` | `*` | Semicolon-separated host names the app answers (`respawn.example.org`, `*.example.org`); a request for another gets a 400. ASP.NET Core's own setting, under its own name. The image's `HEALTHCHECK` asks for the first one, so it stays `healthy` |
 
-Numbers are whole numbers from 1 to 1,000,000 (`RESPAWN_PASSWORD_MIN_LENGTH` to 256). `RESPAWN_COOKIE_SECURE` is `true` or `false` (`1`, `yes`, `on` and
-`0`, `no`, `off` are read too). A value that cannot be read is refused by name, not replaced by its default: the app does not start, and its log says which.
+Numbers are whole numbers from 1 to 1,000,000 (`RESPAWN_PASSWORD_MIN_LENGTH` to 256). `RESPAWN_COOKIE_SECURE` and `RESPAWN_LOCAL_SIGN_IN` are `true` or `false`
+(`1`, `yes`, `on` and `0`, `no`, `off` are read too). A value that cannot be read is refused by name, not replaced by its default: the app does not start, and its log says which.
 
 A URI connection string accepts the options `sslmode`, `sslrootcert`, `connect_timeout` and `application_name`;
 any other is refused, so a typo is not silently ignored. Without `connect_timeout`, a connection attempt is given
@@ -324,7 +326,7 @@ part of the API.
 | `POST /api/v1/auth/register` | Creates a local account and signs in. With `invitation`, the token of an invitation, while registration is closed too: the invitation is used by the account. While registration is closed, `404` with `invitation_unknown`, `409` with `invitation_used`, `410` with `invitation_expired`, and nothing is created; where it is open, such an invitation changes nothing |
 | `POST /api/v1/invitations/check` | Whether an invitation (`{"token": "..."}`) still lets someone in: its `expires_at`, or the same refusals. Counted with the sign-in routes' attempts |
 | `POST /api/v1/invitations/hold` | Keeps an invitation (`{"token": "..."}`) for the next sign-in through a provider, in an HttpOnly cookie read only by `GET /api/v1/auth/oidc/{provider}`, for 15 minutes and by the first start that goes on to the provider: the token is never in an address. Checked when it is used. Counted with the sign-in routes' attempts |
-| `POST /api/v1/auth/login` | Signs in with a local account |
+| `POST /api/v1/auth/login` | Signs in with a local account. `401` with `invalid_credentials` for a wrong e-mail or password, or an account locked for a while; `403` with `local_sign_in_disabled` where the instance takes no local sign-in. Counted with the sign-in routes' attempts |
 | `GET /api/v1/auth/oidc/{provider}` | Signs in through a configured provider, never links (a session the browser carries is closed and replaced). A navigation from the app's pages, not a call: the browser is sent to the provider, then comes back on `return_to` (a path of the app, the home by default), with the outcome in the `provider_sign_in` parameter unless a session was opened: `registration_closed`, `invitation_unknown`, `invitation_used`, `invitation_expired`, `link_provider_first`, `denied`, `failed` or `unavailable`. An invitation held by `POST /api/v1/invitations/hold` lets it create an account while registration is closed, and is used by it (the `invitation_` outcomes say why it did not; where the provider would create the account anyway, such an invitation changes nothing); an account that exists already signs in and leaves it unused. It always answers a redirect, never an error: a start from another site's page, an unknown provider or too many attempts come back as `failed` |
 | `GET /api/v1/auth/oidc/{provider}/link` | Links a configured provider to the signed-in account, the same navigation; the account must still be signed in when the browser comes back. The outcome: `linked`, `linked_elsewhere`, `denied`, `failed` (also when nobody is signed in) or `unavailable` |
 | `POST /api/v1/auth/logout` | Signs out of this browser |
@@ -336,7 +338,7 @@ part of the API.
 | `GET /api/v1/me/providers` | The providers of `/api/v1/config`, in the same order, each with `linked`: whether the signed-in account already signs in with it |
 | `PUT /api/v1/me/settings` | Keeps the three settings of the interface on the signed-in account, together, in place of the ones it had |
 | `PUT /api/v1/me/display-name` | Changes the display name of the signed-in account (`{"display_name": "..."}`), which the other members see; not unique. Answers the account as `GET /api/v1/me` does, and closes no session. `422` with `invalid_request` when it has nothing to see, is longer than 100 characters, or holds a control character or one that changes the direction of the text, as at registration |
-| `GET /api/v1/me/shares` | What the signed-in account shares with its group: `scopes`, always `library` (the games and their total time), `opinions` (the statuses set by hand, the favourites, the games said to have no end) and `activity` (when the games were played), each `shared` since a moment or private, as every one is at first; the `group`, today the instance's default one, every account's, with its other `members` by display name; and `ask_to_share`, the `new_member` who joined since the account joined or last answered, while it shares no library (null otherwise) |
+| `GET /api/v1/me/shares` | What the signed-in account shares with its group: `scopes`, always `library` (the games and their total time), `opinions` (the statuses set by hand, the favourites, the games said to have no end) and `activity` (when the games were played), each `shared` since a moment or private, as every one is at first; the `group`, today the instance's default one, every account's, with its other `members` by display name; and `ask_to_share`, the `new_member` who joined since the account joined or last answered, while it shares no library (null otherwise). A share is recorded and not yet shown to anyone: no route reads what another account shares |
 | `PUT /api/v1/me/shares/{scope}` | Shares `library`, `opinions` or `activity` with the group; again keeps when it started. Sharing the library answers the question too. `404` with `unknown_scope` for another word. Answers as `GET` |
 | `DELETE /api/v1/me/shares/{scope}` | Makes the scope private again (nothing to do when it was). Answers as `GET` |
 | `POST /api/v1/me/shares/prompt` | Answers "not now" to sharing the library: asked again only for someone who joins after. Answers as `GET` |
@@ -366,7 +368,7 @@ part of the API.
 | `GET /api/v1/games/{id}/hero` | A game's wide image, across the top of its page, as an image: Steam's library hero (1920 x 620) where Steam's store says one is, else IGDB's first artwork (1920 x 1080). Kept, tagged and cached as the game's own cover is; nobody chooses it. The game says `has_hero` when a source has one. `404` with `no_hero` when none has, `503` with `hero_unavailable` when its source does not answer |
 | `PUT /api/v1/games/{id}/cover-choice` | Chooses the cover the account sees for that game, by its `source`, one of `covers.sources`; choosing the first, the game's own, is choosing none. For this account alone: the game's page and the library (`cover_source` of each game) show it. Answers the game's `covers`. `409` with `no_such_cover` when the game has no cover from that source |
 | `DELETE /api/v1/games/{id}/cover-choice` | Goes back to the game's own cover. Answers the game's `covers` |
-| `PUT /api/v1/games/{id}/status` | Sets the game's status by hand (`{"status": "finished"}`: `to_play`, `playing`, `paused`, `finished` or `dropped`), for this account alone, whether the game is in its library or not. It stays until the account takes it away, whatever it plays; the same status again keeps its date. The game's page and each game of the library say it in `status` (`value`, `set_by`: `hand`, and `since`). While none is set, a game of the library gets one from its sessions (`set_by`: `play`), worked out at each request: `playing` while its last session is less than 30 days old (`since` that session), `paused` after (`since` 30 days after it); a game never launched, or whose store never said when it was last played, has none. Answers the game's `status`, `endless_since`, `not_finished` and `favourite_since`. `404` with `unknown_game` |
+| `PUT /api/v1/games/{id}/status` | Sets the game's status by hand (`{"status": "finished"}`: `to_play`, `playing`, `paused`, `finished` or `dropped`), for this account alone, whether the game is in its library or not. It stays until the account takes it away, whatever it plays; the same status again keeps its date. The game's page and each game of the library say it in `status` (`value`, `set_by`: `hand`, and `since`). With `{"since": "..."}` beside it, the status is set with that date, to put back one an earlier read gave (a date to come is taken as now, one before 1970 is refused, 422). While none is set, a game of the library gets one from its sessions (`set_by`: `play`), worked out at each request: `playing` while its last session is less than 30 days old (`since` that session), `paused` after (`since` 30 days after it); a game never launched, or whose store never said when it was last played, has none. Answers the game's `status`, `endless_since`, `not_finished` and `favourite_since`. `404` with `unknown_game` |
 | `DELETE /api/v1/games/{id}/status` | Takes away the status set by hand: the game's sessions give it theirs again at once. Answers the same |
 | `PUT /api/v1/games/{id}/endless` | Says the game has no end to reach (a sandbox, a game played on and on), for this account alone, apart from its status; `endless_since` on the game's page and in the library. Said again, it keeps its date; a game so marked is never offered as maybe finished. Answers the game's `status`, `endless_since`, `not_finished` and `favourite_since` |
 | `DELETE /api/v1/games/{id}/endless` | Takes that back. Answers the same |
@@ -374,7 +376,7 @@ part of the API.
 | `DELETE /api/v1/games/{id}/favourite` | Takes that back. Answers the same |
 | `PUT /api/v1/games/{id}/set-aside` | Sets the game aside from the next games, for this account alone: it is not proposed for 30 days, then it is a candidate again like any other. Set aside again, the 30 days start again. `204`; `404` with `unknown_game` |
 | `DELETE /api/v1/games/{id}/set-aside` | Takes it back at once (an undo). `204` |
-| `PUT /api/v1/games/{id}/not-finished` | Answers that a game offered as maybe finished is not, for this account alone: kept in `not_finished` (`playtime_seconds`, the time played so far, and `at`) on the game's page and in the library. The game is not offered again until played half as long again, or until it has less time than was kept (an account unlinked since): the answer then no longer holds; answered again, the time of now is counted from. Answers the game's `status`, `endless_since`, `not_finished` and `favourite_since`. `404` with `unknown_game`, or `not_in_library`: a game the account does not own has no time to keep; `409` with `not_played` for a game never played |
+| `PUT /api/v1/games/{id}/not-finished` | Answers that a game offered as maybe finished is not, for this account alone: kept in `not_finished` (`playtime_seconds`, the time played so far, and `at`) on the game's page and in the library. The game is not offered again until played half as long again, or until it has less time than was kept (an account unlinked since): the answer then no longer holds; answered again, the time of now is counted from. With `{"playtime_seconds": ..., "at": "..."}`, the answer an earlier read gave is put back as it was, its time and date (a date to come is taken as now, a time longer than the game was played as that time; a date before 1970 or a time over a century is refused, 422): taking back a later answer brings that one back rather than none. Answers the game's `status`, `endless_since`, `not_finished` and `favourite_since`. `404` with `unknown_game`, or `not_in_library`: a game the account does not own has no time to keep; `409` with `not_played` for a game never played |
 | `DELETE /api/v1/games/{id}/not-finished` | Takes that answer back: the game is offered again as long as it may be finished. Answers the same |
 | `GET /api/v1/games/{id}/months` | The months that game was played in, the earliest first, each with its `seconds` and its `source`, counted as in `/library/years`: the months of a year add up to the game's part of that year there. A month with nothing played is left out |
 | `GET /api/v1/games/{id}/cover` | A game's cover, as an image (JPEG, PNG or WebP). With `RESPAWN_DATA_DIR` set, the instance keeps each cover it serves: fetched from Steam, or from IGDB when Steam has none, the first time it is asked for, then served from the file with an `ETag` (`304` to a browser that holds it), fetched again once Steam's store said again where it is, and still served when Steam does not answer or no longer has it. Without it, the cover is fetched from its source at each request. `Cache-Control` lets the browser keep it for a week (an hour until Steam's store has said where the cover is, a few minutes after the first sync). `404` with `no_cover` when the game has none, `503` with `cover_unavailable` when its source does not answer, `429` for a client that asks for too many (2000 in a row, then 600 a minute). With `source` (`steam`, `igdb`), the cover of that source alone, as a choice names it, kept apart; the game's own when that source has none or does not answer, which the browser keeps an hour only. For any signed-in account and any game |
@@ -404,7 +406,11 @@ Errors always have the same shape, whatever answered:
 
 `http_error` is the code of any status answered without a body of its own: an unknown route (404), a method a
 route does not allow (405), a body of a type the route does not read (415), a condition or a range a file does not
-meet (412, 416), and a request the server could not read (400, 408, or 413 for a body over its limit).
+meet (412, 416), and a request the server could not read (400, 408, or 413 for a body over 64 KB).
+
+`too_many_requests` says one of two things: too many attempts from the client on the routes `RESPAWN_AUTH_RATE_LIMIT`
+counts, or a sync asked for less than a minute after the last one of that linked account
+(`POST /api/v1/linked-accounts/{id}/sync`). Both say in `Retry-After` how many seconds to wait.
 
 ### The sync
 
@@ -520,8 +526,9 @@ terms apply.
 - Each answer is kept as it came, like a reading. The library is narrowed by them (`store_tags` on each game,
   their names at `GET /api/v1/store-tags`).
 
-These five schedules (the sync, the yearly reviews, the covers, IGDB, the stores' tags) live in the app's
-process, which is one more reason the app runs as one replica.
+These schedules (the sync, the yearly reviews, the covers, IGDB, the stores' tags, the removal of the instance's
+old answers, the encryption key while it is changed, the accounts' upkeep) live in the app's process, which is
+one more reason the app runs as one replica.
 
 A breaking change to these routes means a new version beside `/api/v1`, not a change to it.
 
@@ -535,12 +542,12 @@ adapters around it.
 | --- | --- |
 | `Respawn.Host` | Composition only: the HTTP pipeline, one registration per module, the front's files |
 | `Respawn.Persistence` | The database connection: opened and the schemas migrated in the background from the start, a rotated password followed |
-| `Respawn.SharedKernel` | What modules and the host agree on: the error format, the database contracts, what a navigation may come back to |
+| `Respawn.SharedKernel` | What modules and the host agree on: the error format, the database contracts, what a navigation may come back to, a query's closed list of words |
 | `Modules/Accounts` | Accounts, sign-in and groups: a core, its infrastructure (EF Core, ASP.NET Core Identity) and its API, which runs the sign-in through a provider |
 | `Modules/Games` | The catalogue and the libraries: games, linked store accounts, what each source answered, the sync and what each game gained by each reading, the yearly reviews, the covers, what IGDB says, the tags the stores' players gave, what each account says of a game (its status, a game with no end, a favourite, a game set aside from the next games), the games that may be finished and the games to play next, and what is read back of it all; with its connectors, one project per outside source (`Respawn.Games.Steam`, `Respawn.Games.Igdb`). [CONTRIBUTING.md](CONTRIBUTING.md#layout) has each project |
 | `Modules/<Name>/Respawn.<Name>.Tests` | The tests of a module, which start the real app against a real PostgreSQL |
 | `Respawn.Tests`, `Respawn.Testing` | The tests of the host and of the architecture rules; what every test project shares |
-| [`frontend/`](frontend/README.md) | The front: Angular 22, Tailwind 4, Transloco and Vitest, in four packages (the app, the base components and design tokens, the display settings, the API: its types, its client and each feature's queries) |
+| [`frontend/`](frontend/README.md) | The front: Angular 22, Tailwind 4, Transloco and Vitest, in three packages (the app, the base components and design tokens, the API: its types, its client and each feature's queries) |
 
 The image builds the front and the app serves it: its files at the root, and its document for every address
 that is neither a file nor under `/api`, `/healthz`, `/readyz` or `/docs`, so the front routes its own screens and a reload lands
@@ -567,6 +574,8 @@ Merging is not releasing: a release is published by hand from its draft, whose n
 titles of the merged pull requests (the first release, `v0.1.0`, had no earlier one to compare with: its notes
 were written by hand). Every image is built by the CI after the checks pass, then started as it
 is meant to run (non-root, read-only filesystem, no database, no secret) and scanned before it is pushed.
+The image is published for amd64 and arm64, and only the amd64 one is started, tested and scanned by the CI: the
+arm64 one is built from the same sources and never run before it is pushed.
 
 ## Development
 

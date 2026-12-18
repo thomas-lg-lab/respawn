@@ -16,28 +16,30 @@ export function focusScreen(main: HTMLElement | null | undefined): void {
 }
 
 /**
+ * Moves the focus once the screen has drawn what was just answered. An answer ends before the
+ * queries are told to the screen: moved at once, the focus would go to a control about to leave.
+ */
+export function focusOnceDrawn(injector: Injector, move: () => void): void {
+  // Asked for at once: an environment injector that is destroyed meanwhile refuses to give it.
+  const destroyRef = injector.get(DestroyRef);
+  notifyManager.schedule(() => {
+    if (!destroyRef.destroyed) afterNextRender(move, { injector });
+  });
+}
+
+/**
  * Hands the focus over once the control that held it left the screen: to the first control these
  * selectors find in `host`, or to the screen itself. A focus the visitor moved meanwhile stays
  * where it is.
  */
 export function handFocusOver(host: HTMLElement, injector: Injector, ...selectors: string[]): void {
-  // Asked for at once: an environment injector that is destroyed meanwhile refuses to give it.
-  const destroyRef = injector.get(DestroyRef);
-  // A mutation ends before the queries it asked again are told to the screen: drawn at once, the
-  // control would still be there, and its focus lost right after.
-  notifyManager.schedule(() => {
-    if (destroyRef.destroyed) return;
-    afterNextRender(
-      () => {
-        const { activeElement, body } = host.ownerDocument;
-        if (activeElement && activeElement !== body) return;
-        const next = selectors
-          .map((selector) => host.querySelector<HTMLElement>(selector))
-          .find((each) => each !== null);
-        if (next) next.focus();
-        else focusScreen(host.closest('main'));
-      },
-      { injector },
-    );
+  focusOnceDrawn(injector, () => {
+    const { activeElement, body } = host.ownerDocument;
+    if (activeElement && activeElement !== body) return;
+    const next = selectors
+      .map((selector) => host.querySelector<HTMLElement>(selector))
+      .find((each) => each !== null);
+    if (next) next.focus();
+    else focusScreen(host.closest('main'));
   });
 }

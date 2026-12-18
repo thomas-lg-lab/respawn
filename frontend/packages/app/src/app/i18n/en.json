@@ -146,7 +146,7 @@
     },
     "sharing": {
       "title": "Sharing",
-      "text": "What the other members of the instance can see of you. Everything is private until you share it.",
+      "text": "What the other members of the instance will see of you. Everything is private until you share it.",
       "withEveryone": "Shared with everyone on this instance.",
       "withGroup": "Shared with the group {{ name }}.",
       "members": "Today: {{ names }}.",

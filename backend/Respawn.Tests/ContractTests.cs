@@ -1,9 +1,11 @@
 using System.Net;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.DataProtection.KeyManagement;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -403,6 +405,31 @@ public sealed class ContractTests
         Assert.Equal((HttpStatusCode.Unauthorized, "not_signed_in"), await stranger.SendAsync(request, TestContext.Current.CancellationToken).RefusalAsync());
     }
 
+    // The front asks for /me at every load before signing in, and anyone may ask as often as they like.
+    [Fact]
+    public async Task A_request_without_a_session_writes_nothing_to_the_log()
+    {
+        await using var app = TestApp.Offline();
+        using var client = app.Browser();
+        Assert.Equal(HttpStatusCode.Unauthorized, await client.GetAsync("/api/v1/me", TestContext.Current.CancellationToken).StatusAsync());
+        Assert.DoesNotContain("Session was challenged", app.Logs.Text, StringComparison.Ordinal);
+    }
+
+    // No route takes more than a few hundred bytes: a larger body is not read, whoever sends it.
+    [Fact]
+    public async Task A_body_larger_than_any_route_takes_is_not_read()
+    {
+        TestDatabase.EnsureCreated();
+        await using var app = TestApp.Create();
+        app.UseKestrel(0); // the in-process server applies no limit to a body
+        using var client = app.CreateClient();
+        await app.ReadyAsync(client);
+        using var body = new StringContent($$"""{"email": "{{new string('a', 100_000)}}", "password": "x"}""", Encoding.UTF8, "application/json");
+        Assert.Equal(
+            (HttpStatusCode.RequestEntityTooLarge, "http_error"),
+            await client.PostAsync("/api/v1/auth/login", body, TestContext.Current.CancellationToken).RefusalAsync());
+    }
+
     /// <summary>The routes anyone may reach. A route of the API is added here on purpose, with
     /// [AllowAnonymous] on it.</summary>
     private static readonly string[] OpenRoutes =
@@ -503,24 +530,82 @@ public sealed class ContractTests
         Assert.Empty(withoutSuccess);
 
         // Every route described is under the API's version, and every refusal it declares is in the one
-        // error format: the front reads a refusal's code from it, whatever the route.
+        // error format, as JSON and nothing else: the front reads a refusal's code from it, whatever the route.
         Assert.All(api.Operations(), operation => Assert.StartsWith("/api/v1/", operation.Path, StringComparison.Ordinal));
         var otherRefusals =
             from operation in api.Operations()
             from response in operation.Operation.GetProperty("responses").EnumerateObject()
             where response.Name[0] is '4' or '5'
-            let schemas = response.Value.TryGetProperty("content", out var content)
-                ? content.EnumerateObject().Select(type => type.Value.GetProperty("schema").TryGetProperty("$ref", out var reference) ? reference.GetString() : null).ToList()
-                : []
-            where schemas.Count == 0 || schemas.Any(schema => schema?.EndsWith("/ErrorResponse", StringComparison.Ordinal) != true)
+            let types = response.Value.TryGetProperty("content", out var content) ? content.EnumerateObject().ToList() : []
+            where types.Count == 0 || types.Any(type => type.Name != "application/json"
+                || !(type.Value.GetProperty("schema").TryGetProperty("$ref", out var schema)
+                    && schema.GetString()!.EndsWith("/ErrorResponse", StringComparison.Ordinal)))
             select $"{operation.Method} {operation.Path} {response.Name}";
         Assert.Empty(otherRefusals);
+        Assert.Equal(
+            ["error"],
+            api.Schemas.GetProperty("ErrorResponse").TryGetProperty("required", out var required) ? required.EnumerateArray().Select(field => field.GetString()) : []);
 
         // A number is described as a number, never as "a number or a string".
         Assert.DoesNotContain("\"string\"", NumberTypes(document));
 
         // The same document wherever it is asked: no address of the host in it.
         Assert.False(document.TryGetProperty("servers", out var servers) && servers.GetArrayLength() > 0);
+    }
+
+    // What the pipeline answers whatever the route does is said by each route it reaches, or a client typed
+    // from the description has no type for it: the site guard's 403 to a request that changes something, the
+    // rate limiter's 429 where one counts (a navigation goes back to the app instead), and the 422 of a body
+    // that is not what the route reads.
+    [Fact]
+    public async Task Every_route_describes_what_the_pipeline_may_answer_it()
+    {
+        await using var app = await TestApp.StartAsync();
+        using var client = app.Browser();
+        var api = await ApiDescription.ReadAsync(client);
+        var limited = app.Services.GetRequiredService<EndpointDataSource>().Endpoints
+            .OfType<RouteEndpoint>()
+            .Where(endpoint => endpoint.Metadata.GetMetadata<EnableRateLimitingAttribute>() is not null
+                && endpoint.Metadata.GetMetadata<DisableRateLimitingAttribute>() is null
+                && endpoint.Metadata.GetMetadata<NavigationAttribute>() is null)
+            .SelectMany(endpoint => endpoint.Metadata.GetRequiredMetadata<IHttpMethodMetadata>().HttpMethods.Select(method =>
+                $"{method} /{Regex.Replace(endpoint.RoutePattern.RawText!.TrimStart('/'), @"\{\**(\w+)[^}]*\}", "{$1}")}"))
+            .ToHashSet();
+        Assert.Contains("POST /api/v1/auth/login", limited);
+
+        var unsaid =
+            from operation in api.Operations()
+            let route = $"{operation.Method} {operation.Path}"
+            let statuses = api.Statuses(operation.Path, operation.Method.ToLowerInvariant())
+            from status in new[]
+            {
+                operation.Method is "POST" or "PUT" or "PATCH" or "DELETE" ? "403" : null,
+                limited.Contains(route) ? "429" : null,
+                operation.Operation.TryGetProperty("requestBody", out _) ? "422" : null,
+            }
+            where status is not null && !statuses.Contains(status)
+            select $"{route} {status}";
+        Assert.Empty(unsaid);
+    }
+
+    // An answer that holds one of a few words says which, so the front's types list them and a word misspelt
+    // there does not compile. A field that may be null says it too.
+    [Fact]
+    public async Task A_field_that_answers_a_closed_set_of_words_says_them()
+    {
+        await using var app = await TestApp.StartAsync();
+        using var client = app.Browser();
+        var api = await ApiDescription.ReadAsync(client);
+        Assert.Equal(["scheduled", "manual"], api.Words("SyncRunResponse", "trigger"));
+        Assert.Equal(["succeeded", "nothing_visible", "failed"], api.Words("SyncRunResponse", "outcome"));
+        Assert.Equal(["not_configured", "refused", "unavailable", "unreadable", ""], api.Words("SyncRunResponse", "error"));
+        Assert.Equal(["review", "readings"], api.Words("YearResponse", "source"));
+        Assert.Equal(["review", "readings"], api.Words("GameMonthResponse", "source"));
+        Assert.Equal(["review", "readings", ""], api.Words("LibraryMonthResponse", "source"));
+        Assert.Equal(["fr", "en"], api.Words("SettingsResponse", "language"));
+        Assert.Equal(["system", "dark", "light"], api.Words("SettingsResponse", "theme"));
+        Assert.Equal(["pixel", "plain"], api.Words("SettingsResponse", "character"));
+        Assert.Equal(["library", "opinions", "activity"], api.Words("ShareResponse", "scope"));
     }
 
     /// <summary>Every "type" of the description that is a list naming a number, as written.</summary>

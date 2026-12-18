@@ -20,6 +20,11 @@
   .cursor {
     fill: var(--rs-accent-text);
   }
+  /* The ground showing through where the R's rectangles meet, as icon.png draws it. */
+  .seam {
+    fill: var(--rs-bg);
+    fill-opacity: 0.11;
+  }
 
   /* Always in the logo face, whatever the character. */
   .name {

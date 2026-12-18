@@ -9,15 +9,16 @@ namespace Respawn.Persistence;
 public static class DatabaseFailures
 {
     /// <summary>Whether an exception, or one it wraps, says the database cannot be reached right now
-    /// (as opposed to a query it refused). A refused sign-in counts: it is what a new connection gets
-    /// while a rotated password has reached the server and not yet this app.</summary>
+    /// (as opposed to a query it refused, even one worth retrying: a deadlock or a full disk is an error
+    /// to log, not an outage). A refused sign-in counts: it is what a new connection gets while a
+    /// rotated password has reached the server and not yet this app.</summary>
     public static bool MeanUnavailable(Exception? exception)
     {
         for (var current = exception; current is not null; current = current.InnerException)
         {
-            if (current is DatabaseUnavailableException or NpgsqlException { IsTransient: true }
-                or PostgresException { SqlState: PostgresErrorCodes.InvalidPassword or PostgresErrorCodes.InvalidAuthorizationSpecification }
-                || (current is NpgsqlException && current is not PostgresException))
+            if (current is DatabaseUnavailableException
+                || (current is NpgsqlException && current is not PostgresException)
+                || (current is PostgresException { SqlState: var state } && SaysUnreachable(state)))
             {
                 return true;
             }
@@ -25,6 +26,13 @@ public static class DatabaseFailures
 
         return false;
     }
+
+    /// <summary>A connection lost (class 08), a server shutting down or not yet taking connections
+    /// (57P), a sign-in refused (28).</summary>
+    private static bool SaysUnreachable(string state) =>
+        state.StartsWith("08", StringComparison.Ordinal)
+        || state.StartsWith("57P", StringComparison.Ordinal)
+        || state.StartsWith("28", StringComparison.Ordinal);
 }
 
 /// <summary>

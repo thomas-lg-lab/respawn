@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Respawn.Accounts.Infrastructure.Identity;
 using Respawn.Accounts.Infrastructure.Persistence;
+using Respawn.Accounts.Infrastructure.Persistence.Migrations;
 using Respawn.Accounts.Tests.Support;
 using Respawn.Testing;
 using Sodium;
@@ -242,17 +243,6 @@ public sealed class AccountsTests
     }
 
     [Fact]
-    public async Task A_password_is_still_changed_while_local_sign_in_is_turned_off()
-    {
-        await using var app = await TestApp.StartAsync();
-        using var browser = app.Browser();
-        await browser.RegisterAsync();
-        TestDatabase.Run("INSERT INTO accounts.settings (key, value) VALUES ('local_sign_in_enabled', 'false')");
-
-        Assert.Equal(HttpStatusCode.NoContent, await ChangePasswordAsync(browser, TestApp.Password, NewPassword).StatusAsync());
-    }
-
-    [Fact]
     public async Task A_new_password_refused_for_its_length_is_neither_hashed_nor_the_current_one_verified()
     {
         var verified = new List<(string Hash, string Password)>();
@@ -340,20 +330,63 @@ public sealed class AccountsTests
     }
 
     [Fact]
-    public async Task Local_sign_in_can_be_turned_off()
+    public async Task Local_sign_in_turned_off_refuses_a_local_sign_in_and_keeps_what_was_opened_before()
     {
-        await using var app = await TestApp.StartAsync();
-        using var browser = app.Browser();
-        await browser.RegisterAsync();
-        TestDatabase.Run("INSERT INTO accounts.settings (key, value) VALUES ('local_sign_in_enabled', 'false')");
+        string session;
+        await using (var before = await TestApp.StartAsync())
+        {
+            using var browser = before.Browser();
+            session = (await browser.RegisterAsync()).Headers.GetValues("Set-Cookie").Single().Split(';')[0];
+        }
 
+        await using var app = TestApp.Create(new()
+        {
+            ["RESPAWN_LOCAL_SIGN_IN"] = "false",
+            ["RESPAWN_OIDC_PROVIDERS"] = FakeIssuer.Providers(FakeIssuer.Issuer),
+        });
         using var other = app.Browser();
+        await app.ReadyAsync(other);
+        TestDatabase.OpenRegistration();
+
         Assert.False((await other.GetAsync("/api/v1/config", TestContext.Current.CancellationToken).JsonAsync()).GetProperty("local_sign_in").GetBoolean());
         Assert.Equal(
             (HttpStatusCode.Forbidden, "local_sign_in_disabled"),
             await other.LoginAsync("first@example.org", TestApp.Password).RefusalAsync());
-        // The session opened before stays.
-        Assert.Equal(HttpStatusCode.OK, await browser.GetAsync("/api/v1/me", TestContext.Current.CancellationToken).StatusAsync());
+        Assert.Equal(
+            (HttpStatusCode.Forbidden, "registration_closed"),
+            await other.RegisterAsync("second@example.org", "Second").RefusalAsync());
+
+        using var kept = app.Browser();
+        kept.DefaultRequestHeaders.Add("Cookie", session);
+        Assert.Equal(HttpStatusCode.OK, await kept.GetAsync("/api/v1/me", TestContext.Current.CancellationToken).StatusAsync());
+        Assert.Equal(HttpStatusCode.NoContent, await ChangePasswordAsync(kept, TestApp.Password, NewPassword).StatusAsync());
+    }
+
+    [Fact]
+    public async Task Local_sign_in_once_turned_off_in_the_database_is_said_at_the_start_until_the_setting_turns_it_off()
+    {
+        const string Warning = "local sign-in is on, yet accounts.settings still turns it off";
+        await using (await TestApp.StartAsync())
+        {
+            TestDatabase.Run("INSERT INTO accounts.settings (key, value) VALUES ('local_sign_in_enabled', 'false')");
+        }
+
+        await using (var on = TestApp.Create())
+        {
+            using var browser = on.Browser();
+            await on.ReadyAsync(browser);
+            Assert.True((await browser.GetAsync("/api/v1/config", TestContext.Current.CancellationToken).JsonAsync()).GetProperty("local_sign_in").GetBoolean());
+            Assert.Equal(1, on.Logs.Count(Warning));
+        }
+
+        await using var off = TestApp.Create(new()
+        {
+            ["RESPAWN_LOCAL_SIGN_IN"] = "false",
+            ["RESPAWN_OIDC_PROVIDERS"] = FakeIssuer.Providers(FakeIssuer.Issuer),
+        });
+        using var other = off.Browser();
+        await off.ReadyAsync(other);
+        Assert.Equal(0, off.Logs.Count(Warning));
     }
 
     [Theory]
@@ -866,35 +899,26 @@ public sealed class AccountsTests
     }
 
     [Fact]
-    public async Task A_session_of_before_the_prefix_is_closed_at_the_next_sign_in_and_its_cookie_taken_away()
+    public async Task The_sessions_of_before_the_prefix_are_closed_by_their_migration_and_no_other()
     {
-        // The same database, read by the app as it was (the plain name) and as it is over HTTPS.
-        await using var before = await TestApp.StartAsync();
-        using var browser = before.Browser();
-        var old = (await browser.RegisterAsync()).Headers.GetValues("Set-Cookie").Single().Split(';')[0];
-        Assert.StartsWith("respawn_session=", old, StringComparison.Ordinal);
+        await using var app = await TestApp.StartAsync();
+        using var before = app.Browser();
+        Assert.Equal(HttpStatusCode.Created, await before.RegisterAsync().StatusAsync());
+        using var after = app.Browser();
+        Assert.Equal(HttpStatusCode.OK, await after.LoginAsync("first@example.org", TestApp.Password).StatusAsync());
 
-        await using var after = TestApp.Create(new() { ["RESPAWN_COOKIE_SECURE"] = "true" });
-        using var updated = after.Browser();
-        await after.ReadyAsync(updated);
-        using var signIn = new HttpRequestMessage(HttpMethod.Post, "/api/v1/auth/login")
-        {
-            Content = JsonContent.Create(new { email = "first@example.org", password = TestApp.Password }),
-        };
-        signIn.Headers.Add("Cookie", old);
-        var signedIn = await updated.SendAsync(signIn, TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.OK, signedIn.StatusCode);
+        await using var scope = app.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AccountsDbContext>();
+        var ct = TestContext.Current.CancellationToken;
+        var old = await db.Sessions.OrderBy(s => s.CreatedAt).Select(s => s.Id).FirstAsync(ct);
+        await db.Sessions.Where(s => s.Id == old)
+            .ExecuteUpdateAsync(set => set.SetProperty(s => s.CreatedAt, new DateTimeOffset(2026, 11, 27, 23, 59, 0, TimeSpan.Zero)), ct);
 
-        // The new session under the prefixed name, and the old cookie told to go.
-        var set = signedIn.Headers.GetValues("Set-Cookie").ToArray();
-        Assert.Contains(set, cookie => cookie.StartsWith("__Host-respawn_session=", StringComparison.Ordinal) && !cookie.StartsWith("__Host-respawn_session=;", StringComparison.Ordinal));
-        Assert.Contains(set, cookie => cookie.StartsWith("respawn_session=;", StringComparison.Ordinal));
+        await db.Database.ExecuteSqlRawAsync(_20261218132735_SessionsOfBeforeThePrefix.Sql, ct);
+        await db.Database.ExecuteSqlRawAsync(_20261218132735_SessionsOfBeforeThePrefix.Sql, ct);
 
-        // Its session is closed too: read under the plain name again, it opens nothing.
-        using var replay = before.Browser();
-        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/me");
-        request.Headers.Add("Cookie", old);
-        Assert.Equal(HttpStatusCode.Unauthorized, await replay.SendAsync(request, TestContext.Current.CancellationToken).StatusAsync());
+        Assert.Equal(HttpStatusCode.Unauthorized, (await before.GetAsync("/api/v1/me", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await after.GetAsync("/api/v1/me", ct)).StatusCode);
     }
 
     [Fact]
@@ -1011,9 +1035,11 @@ public sealed class AccountsTests
         Assert.Equal(
             [HttpStatusCode.Unauthorized, HttpStatusCode.Unauthorized, HttpStatusCode.TooManyRequests],
             await LoginCodesAsync(browser, [null, null, null]));
-        Assert.Equal(
-            (HttpStatusCode.TooManyRequests, "too_many_requests"),
-            await browser.LoginAsync("x@example.org", TestApp.Password).RefusalAsync());
+        // Asked a moment into the window, so that the time left in it differs from the whole window.
+        await Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+        using var refused = await browser.LoginAsync("x@example.org", TestApp.Password);
+        Assert.Equal((HttpStatusCode.TooManyRequests, "too_many_requests"), await refused.RefusalAsync());
+        Assert.InRange(refused.Headers.RetryAfter?.Delta ?? TimeSpan.Zero, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(58));
     }
 
     [Fact]

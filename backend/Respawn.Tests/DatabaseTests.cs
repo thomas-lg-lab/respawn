@@ -291,7 +291,7 @@ public sealed class DatabaseTests
         var logs = new LogCollector();
         using var loggers = new LoggerFactory([logs]);
         using var database = new Database(
-            new DatabaseOptions { UrlFile = file }, [new AccountsSchemaMigrator()], TimeProvider.System, loggers.CreateLogger<Database>());
+            new DatabaseOptions { UrlFile = file }, [new AccountsSchemaMigrator(app.Services)], TimeProvider.System, loggers.CreateLogger<Database>());
         var dataSource = database.Start() is { } attempt ? await attempt ?? database.DataSource() : database.DataSource();
         await File.WriteAllTextAsync(file, other, TestContext.Current.CancellationToken);
 
@@ -381,6 +381,9 @@ public sealed class DatabaseTests
         // What a new connection gets between a password rotation on the server and its arrival here.
         var refused = new PostgresException("password authentication failed", "FATAL", "FATAL", PostgresErrorCodes.InvalidPassword);
         Assert.True(DatabaseFailures.MeanUnavailable(new InvalidOperationException("wrapped", refused)));
+        Assert.True(DatabaseFailures.MeanUnavailable(new PostgresException("shutting down", "FATAL", "FATAL", PostgresErrorCodes.AdminShutdown)));
+        Assert.True(DatabaseFailures.MeanUnavailable(new PostgresException("lost", "FATAL", "FATAL", PostgresErrorCodes.ConnectionFailure)));
+        Assert.True(DatabaseFailures.MeanUnavailable(new NpgsqlException("cut", new IOException("reset"))));
 
         var query = new PostgresException("syntax error", "ERROR", "ERROR", PostgresErrorCodes.SyntaxError);
         Assert.False(DatabaseFailures.MeanUnavailable(query));
