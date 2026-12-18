@@ -5,7 +5,7 @@
   data-retry
   *transloco="let t"
   [attr.aria-disabled]="waiting() || null"
-  (focus)="held = true"
+  (focus)="hold()"
   (blur)="left()"
   (click)="ask()"
 >

@@ -9,7 +9,7 @@ import { QueryFailure } from './query-failure';
   template: `
     <main>
       @if (other()) {
-        <rs-query-failure data-other [error]="null" [retry]="ask" />
+        <rs-query-failure data-other [error]="null" [retry]="askOther" />
       }
       @if (refused()) {
         <rs-query-failure data-asked [error]="null" [retry]="ask" />
@@ -27,6 +27,7 @@ class Screen {
     this.asked++;
     return new Promise<void>((resolve) => (this.settle = resolve));
   };
+  readonly askOther = () => Promise.resolve();
 }
 
 describe('QueryFailure', () => {
@@ -39,6 +40,7 @@ describe('QueryFailure', () => {
     retry()!.focus();
     return {
       fixture,
+      root,
       screen: fixture.componentInstance,
       main: root.querySelector('main')!,
       elsewhere: root.querySelector('a')!,
@@ -71,19 +73,55 @@ describe('QueryFailure', () => {
 
   it('gives the focus to the button that comes back, not to another refusal', async () => {
     const { fixture, screen, main, retry, settled } = await open();
-    screen.other.set(true);
-    await fixture.whenStable();
 
     retry()!.click();
     screen.refused.set(false);
     await settled();
     expect(document.activeElement).toBe(main);
 
+    screen.other.set(true);
+    await fixture.whenStable();
     screen.refused.set(true);
     screen.settle();
     await settled();
     expect(retry()).not.toBeNull();
     expect(document.activeElement).toBe(retry());
+  });
+
+  it('leaves the focus on the screen when the answer shows another refusal', async () => {
+    const { screen, main, root, retry, settled } = await open();
+
+    retry()!.click();
+    screen.refused.set(false);
+    await settled();
+
+    screen.other.set(true);
+    screen.settle();
+    await settled();
+    expect(root.querySelector('[data-other] [data-retry]')).not.toBeNull();
+    expect(document.activeElement).toBe(main);
+  });
+
+  it('gives the focus to the screen when the button leaves without being pressed', async () => {
+    const { screen, main, retry, settled } = await open();
+    expect(document.activeElement).toBe(retry());
+
+    screen.refused.set(false);
+    await settled();
+    expect(screen.asked).toBe(0);
+    expect(document.activeElement).toBe(main);
+  });
+
+  it('says nothing when the app is gone before the answer', async () => {
+    const { fixture, screen, retry } = await open();
+
+    retry()!.click();
+    await fixture.whenStable();
+    TestBed.resetTestingModule();
+    screen.settle();
+    await new Promise((turn) => setTimeout(turn));
+    // A rejection nobody handles fails the run by itself.
+    expect(screen.asked).toBe(1);
   });
 
   it('waits on the button while it stays, and keeps the focus on it', async () => {

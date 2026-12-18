@@ -12,6 +12,9 @@ import { TranslocoDirective } from '@jsverse/transloco';
 import { focusOnceDrawn, handFocusOver } from '@app/layout/screen-focus';
 import { Button } from '@respawn/ui';
 
+/** The retry buttons on screen: what each asks tells which one comes back after a refusal. */
+const shown = new Set<RetryButton>();
+
 /**
  * Asks again for what could not be read. A query that holds no answer takes the button away as
  * soon as it is asked again; one that holds an answer takes it away only once it succeeds, and
@@ -25,11 +28,14 @@ import { Button } from '@respawn/ui';
   templateUrl: './retry-button.html',
 })
 export class RetryButton {
-  /** Asks again; settles once the answer or the refusal is there. */
+  /**
+   * Asks again; settles once the answer or the refusal is there. The same function each time the
+   * same thing is refused: the button that comes back is known by it.
+   */
   readonly retry = input.required<() => Promise<unknown>>();
 
   protected readonly waiting = signal(false);
-  protected held = false;
+  private held = false;
 
   private readonly button = viewChild.required<string, ElementRef<HTMLElement>>('button', {
     read: ElementRef,
@@ -37,12 +43,22 @@ export class RetryButton {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   /** The component's own injector is destroyed with the button, before the focus is handed over. */
   private readonly injector = inject(EnvironmentInjector);
+  /** Asked for at once: an environment injector destroyed during the wait refuses to give it. */
+  private readonly app = this.injector.get(DestroyRef);
   private main: HTMLElement | null = null;
 
   constructor() {
+    shown.add(this);
     inject(DestroyRef).onDestroy(() => {
+      shown.delete(this);
       if (this.held && this.main) handFocusOver(this.main, this.injector);
     });
+  }
+
+  /** The screen is looked for now: once the button is removed, it has none. */
+  protected hold(): void {
+    this.held = true;
+    this.main = this.host.closest('main');
   }
 
   /**
@@ -58,19 +74,20 @@ export class RetryButton {
     if (this.waiting()) return;
     // Safari does not focus a button that is clicked.
     this.button().nativeElement.focus();
-    const main = (this.main = this.host.closest('main'));
-    const before = new Set(main?.querySelectorAll('[data-retry]'));
+    this.hold();
+    const { main } = this;
+    const retry = this.retry();
     this.waiting.set(true);
     try {
-      await this.retry()();
+      await retry();
     } finally {
       this.waiting.set(false);
     }
-    if (!main) return;
+    if (!main || this.app.destroyed) return;
     focusOnceDrawn(this.injector, () => {
       if (main.ownerDocument.activeElement !== main) return;
-      const again = [...main.querySelectorAll<HTMLElement>('[data-retry]')];
-      again.find((each) => !before.has(each))?.focus();
+      const again = [...shown].find((each) => each.retry() === retry && main.contains(each.host));
+      again?.button().nativeElement.focus();
     });
   }
 }

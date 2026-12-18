@@ -1228,6 +1228,24 @@ describe('Game', () => {
     expect(screen.querySelector('[data-game-refused]')).toBeNull();
   });
 
+  it('keeps the focus on the screen when the game read again shows its months refused', async () => {
+    const { harness, server, screen } = await open(null);
+    await server.refuse(`/games/${ID}`, 500, 'internal_error');
+    await server.refuse(`/games/${ID}/months`, 500, 'internal_error');
+    await server.answer('/library/years', YEARS);
+    await server.answer('/library/stats', STATS);
+    await harness.fixture.whenStable();
+
+    screen.querySelector<HTMLButtonElement>('[data-game-refused] [data-retry]')!.click();
+    await vi.waitFor(() => expect(document.activeElement).toBe(screen.querySelector('main')));
+    await server.answer(`/games/${ID}`, eldenRing());
+    await harness.fixture.whenStable();
+    await new Promise((turn) => setTimeout(turn));
+    await harness.fixture.whenStable();
+    expect(screen.querySelector('[data-months-refused] [data-retry]')).not.toBeNull();
+    expect(document.activeElement).toBe(screen.querySelector('main'));
+  });
+
   it('says what else was played in a month could not be read, and asks again', async () => {
     const { harness, server, screen } = await open(null);
     await server.answer(`/games/${ID}`, eldenRing());
