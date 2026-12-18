@@ -437,10 +437,10 @@ export class Home {
   });
 
   /** Asks again what could not be read of the library's past. */
-  protected retryPast(): void {
-    if (this.history.isError()) void this.history.refetch();
-    if (this.pastYears.isError()) void this.pastYears.refetch();
-  }
+  protected readonly retryPast = () =>
+    Promise.all(
+      [this.history, this.pastYears].filter((each) => each.isError()).map((each) => each.refetch()),
+    );
 
   /**
    * The latest days something was played, each game as the library names it. While the games
