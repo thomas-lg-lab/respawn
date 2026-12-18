@@ -63,6 +63,10 @@ const NO_PAGE_FROM_COMPONENT = {
 const SPOKEN_ATTRIBUTES =
   '/^(alt|title|label|placeholder|caption|figure|note|hint|error|letter|aria-label|aria-description|aria-placeholder|aria-roledescription|aria-valuetext)$/';
 
+/** A key of the `host` object of a `@Component` or `@Directive`, as a selector; `call` narrows the decorator. */
+const hostKey = (call = '') =>
+  `Decorator > CallExpression[callee.name=/^(Component|Directive)$/]${call} Property[key.name='host'] > ObjectExpression > Property`;
+
 const NO_TEXT_IN_ATTRIBUTE =
   'No text written in a template: this attribute is read or heard, so its value comes from the translation files.';
 
@@ -118,6 +122,19 @@ module.exports = tseslint.config(
           selector:
             "MemberExpression[object.name='ChangeDetectionStrategy'][property.name=/^(Eager|Default)$/]",
           message: 'Components are OnPush, the default: state is a signal, not an eager check.',
+        },
+        // The template rules on `disabled`, inline styles and handlers, for what a component or a
+        // directive binds on its own element through `host`. `disabled` only where the selector
+        // names a button: a host on an input or a select may be disabled.
+        {
+          selector: `${hostKey()}:matches([key.value=/^(style|\\[attr\\.style\\]|on[a-z]+)$/i], [key.name=/^(style|on[a-z]+)$/i])`,
+          message:
+            'The content security policy refuses an inline style or script: bind [style.x], listen with (event).',
+        },
+        {
+          selector: `${hostKey(":has(Property[key.name='selector'][value.value=/(^|[\\s,])button\\b/])")}[key.value=/^\\[(attr\\.)?disabled\\]$/i]`,
+          message:
+            'A button that waits is [attr.aria-disabled] with a guard in its handler, never disabled.',
         },
       ],
       // A singleton is a `@Service()`, not an `@Injectable({ providedIn: 'root' })`.
@@ -190,12 +207,28 @@ module.exports = tseslint.config(
       'no-restricted-syntax': [
         'error',
         {
+          // Not `disabled`: it drops the focus to the page, and a button that waits keeps it.
+          selector: "Element[name='button'] > BoundAttribute[name='disabled']",
+          message:
+            'A button that waits is [attr.aria-disabled] with a guard in its handler, never disabled.',
+        },
+        {
           selector: `TextAttribute[name=${SPOKEN_ATTRIBUTES}][value=/\\S/]`,
           message: NO_TEXT_IN_ATTRIBUTE,
         },
         {
           selector: `BoundAttribute[name=${SPOKEN_ATTRIBUTES}] > ASTWithSource > LiteralPrimitive[value=/\\S/]`,
           message: NO_TEXT_IN_ATTRIBUTE,
+        },
+        {
+          // The dev server sends no content security policy: without this, such an attribute
+          // breaks in the image only. `[style.x]` and `[style]` go through the CSSOM, which it allows.
+          // A handler attribute is looked for on native elements only: a component's input may be
+          // named `only` or `once`. HTML names have no case, the parser keeps it.
+          selector:
+            'TextAttribute[name=/^style$/i], BoundAttribute[name=/^style$/i][__originalType=1], Element[name=/^[^-]+$/] > TextAttribute[name=/^on[a-z]+$/i]',
+          message:
+            'The content security policy refuses an inline style or script: bind [style.x], listen with (event).',
         },
       ],
     },
