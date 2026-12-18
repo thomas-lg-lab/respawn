@@ -1011,9 +1011,9 @@ public sealed class AccountsTests
         Assert.Equal(
             [HttpStatusCode.Unauthorized, HttpStatusCode.Unauthorized, HttpStatusCode.TooManyRequests],
             await LoginCodesAsync(browser, [null, null, null]));
-        Assert.Equal(
-            (HttpStatusCode.TooManyRequests, "too_many_requests"),
-            await browser.LoginAsync("x@example.org", TestApp.Password).RefusalAsync());
+        using var refused = await browser.LoginAsync("x@example.org", TestApp.Password);
+        Assert.Equal((HttpStatusCode.TooManyRequests, "too_many_requests"), await refused.RefusalAsync());
+        Assert.InRange(refused.Headers.RetryAfter?.Delta ?? TimeSpan.Zero, TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(1));
     }
 
     [Fact]

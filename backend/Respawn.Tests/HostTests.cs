@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
+using Npgsql;
 using Respawn.Host.Configuration;
 using Respawn.Host.Errors;
 using Respawn.Host.Modules;
@@ -174,6 +175,29 @@ public sealed class HostTests
         Assert.Equal(StatusCodes.Status500InternalServerError, context.Response.StatusCode);
         Assert.Contains("unhandled error in no endpoint", logs.Text, StringComparison.Ordinal);
         Assert.DoesNotContain("forged", logs.Text, StringComparison.Ordinal);
+    }
+
+    // A query the database refused, even one worth retrying, is not a database that cannot be reached:
+    // told as one, a deadlock or a full disk would look like an outage, and leave no line to find it by.
+    [Theory]
+    [InlineData(PostgresErrorCodes.DeadlockDetected)]
+    [InlineData(PostgresErrorCodes.SerializationFailure)]
+    [InlineData(PostgresErrorCodes.LockNotAvailable)]
+    [InlineData(PostgresErrorCodes.DiskFull)]
+    [InlineData(PostgresErrorCodes.OutOfMemory)]
+    public async Task A_query_the_database_refused_is_an_error_of_the_app(string state)
+    {
+        using var logs = new LogCollector();
+        using var factory = new LoggerFactory([logs]);
+        var handler = new ApiExceptionHandler(factory.CreateLogger<ApiExceptionHandler>());
+        var context = new DefaultHttpContext();
+        context.Response.Body = new MemoryStream();
+
+        var refused = new PostgresException("refused", "ERROR", "ERROR", state);
+        Assert.True(await handler.TryHandleAsync(context, new InvalidOperationException("wrapped", refused), CancellationToken.None));
+
+        Assert.Equal(StatusCodes.Status500InternalServerError, context.Response.StatusCode);
+        Assert.Contains("unhandled error in no endpoint", logs.Text, StringComparison.Ordinal);
     }
 
     private static IConfiguration Configuration(string name, string value) =>
