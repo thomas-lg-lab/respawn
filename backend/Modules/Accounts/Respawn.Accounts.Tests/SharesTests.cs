@@ -160,6 +160,22 @@ public sealed class SharesTests
         Assert.True(Scopes(await GetAsync(second)).Single(each => each.Scope == "library").Shared);
     }
 
+    [Fact]
+    public async Task A_share_made_while_the_default_group_is_missing_brings_the_group_back_and_is_kept()
+    {
+        await using var app = await TestApp.StartAsync();
+        using var browser = app.Browser();
+        await browser.RegisterAsync();
+        TestDatabase.Run("DELETE FROM accounts.groups");
+
+        var shares = await SendAsync(browser, HttpMethod.Put, "library");
+
+        Assert.True(Scopes(shares).Single(each => each.Scope == "library").Shared);
+        Assert.Equal("Everyone", shares.GetProperty("group").GetProperty("name").GetString());
+        Assert.True(await UpkeepTests.UpkeepAsync(app));
+        Assert.True(Scopes(await GetAsync(browser)).Single(each => each.Scope == "library").Shared);
+    }
+
     private static async Task<JsonElement> GetAsync(HttpClient browser)
     {
         using var answer = await browser.GetAsync(Shares, TestContext.Current.CancellationToken);

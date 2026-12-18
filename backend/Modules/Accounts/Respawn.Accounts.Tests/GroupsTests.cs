@@ -148,7 +148,6 @@ public sealed class GroupsTests
 
         TestDatabase.Run("DELETE FROM accounts.groups");
 
-        // Each repair finds the group missing; the database lets one create it and the others wait.
         await Task.WhenAll(Enumerable.Range(0, accounts).Select(async _ =>
         {
             await using var scope = app.Services.CreateAsyncScope();

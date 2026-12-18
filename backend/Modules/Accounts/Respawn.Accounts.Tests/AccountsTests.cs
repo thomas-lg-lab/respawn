@@ -339,7 +339,6 @@ public sealed class AccountsTests
             session = (await browser.RegisterAsync()).Headers.GetValues("Set-Cookie").Single().Split(';')[0];
         }
 
-        // The same database, the instance started again with local sign-in off and a provider to sign in with.
         await using var app = TestApp.Create(new()
         {
             ["RESPAWN_LOCAL_SIGN_IN"] = "false",
@@ -357,11 +356,37 @@ public sealed class AccountsTests
             (HttpStatusCode.Forbidden, "registration_closed"),
             await other.RegisterAsync("second@example.org", "Second").RefusalAsync());
 
-        // The session opened before stays, and its password can still be changed.
         using var kept = app.Browser();
         kept.DefaultRequestHeaders.Add("Cookie", session);
         Assert.Equal(HttpStatusCode.OK, await kept.GetAsync("/api/v1/me", TestContext.Current.CancellationToken).StatusAsync());
         Assert.Equal(HttpStatusCode.NoContent, await ChangePasswordAsync(kept, TestApp.Password, NewPassword).StatusAsync());
+    }
+
+    [Fact]
+    public async Task Local_sign_in_once_turned_off_in_the_database_is_said_at_the_start_until_the_setting_turns_it_off()
+    {
+        const string Warning = "local sign-in is on, yet accounts.settings still turns it off";
+        await using (await TestApp.StartAsync())
+        {
+            TestDatabase.Run("INSERT INTO accounts.settings (key, value) VALUES ('local_sign_in_enabled', 'false')");
+        }
+
+        await using (var on = TestApp.Create())
+        {
+            using var browser = on.Browser();
+            await on.ReadyAsync(browser);
+            Assert.True((await browser.GetAsync("/api/v1/config", TestContext.Current.CancellationToken).JsonAsync()).GetProperty("local_sign_in").GetBoolean());
+            Assert.Equal(1, on.Logs.Count(Warning));
+        }
+
+        await using var off = TestApp.Create(new()
+        {
+            ["RESPAWN_LOCAL_SIGN_IN"] = "false",
+            ["RESPAWN_OIDC_PROVIDERS"] = FakeIssuer.Providers(FakeIssuer.Issuer),
+        });
+        using var other = off.Browser();
+        await off.ReadyAsync(other);
+        Assert.Equal(0, off.Logs.Count(Warning));
     }
 
     [Theory]
