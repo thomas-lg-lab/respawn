@@ -6,7 +6,9 @@ public interface IUnitOfWork
 {
     /// <summary>Runs the work in one transaction, committed when it returns and rolled back when it
     /// throws. The work may run again from the start when the connection is lost on the way: it must
-    /// only touch the database. It is refused inside a transaction already under way.</summary>
+    /// only touch the database. It is refused inside a transaction already under way, a run's included:
+    /// no use case of Accounts runs one inside another, where Games' unit of work joins the run under
+    /// way.</summary>
     /// <param name="serialiseRegistrations">One registration at a time until the transaction ends, so
     /// two simultaneous first registrations cannot both pass the check and become administrator.</param>
     /// <param name="work">What the transaction holds.</param>
