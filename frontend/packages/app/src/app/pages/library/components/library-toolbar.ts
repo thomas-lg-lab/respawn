@@ -25,7 +25,7 @@ import {
   shortTag,
   toggled,
 } from '@app/games/game-list';
-import { FILTER_KINDS, type FilterChoices, type FilterKind, FilterMenu } from './filter-menu';
+import { FILTER_KINDS, type FilterChoices, FilterMenu } from './filter-menu';
 
 /**
  * A filter shown as a chip: a tag, shortened when long, with its whole name kept; or a length,
@@ -152,12 +152,12 @@ export class LibraryToolbar {
   }
 
   /** A choice of a menu picked, or unpicked. */
-  protected toggle(kind: FilterKind, choice: string): void {
+  protected toggle(kind: FilterDimension, choice: string): void {
     this.filtersChanged.emit(toggled(this.filters(), kind, choice));
   }
 
   /** A menu's picks all taken off: the ones it shows as picked. */
-  protected clear(kind: FilterKind): void {
+  protected clear(kind: FilterDimension): void {
     const picked = this.choices()[kind].filter((choice) => choice.picked);
     this.filtersChanged.emit(
       dropped(

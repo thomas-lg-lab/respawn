@@ -1,6 +1,6 @@
 import { DOCUMENT, Service, inject, signal } from '@angular/core';
 import { TranslocoService } from '@jsverse/transloco';
-import { readChoice, writeChoice } from '@respawn/util';
+import { readChoice, writeChoice } from '@app/settings/stored-choice';
 import { firstValueFrom } from 'rxjs';
 
 /** The languages the app is written in. */

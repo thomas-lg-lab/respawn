@@ -53,6 +53,7 @@ internal static partial class RespawnSettings
         LockoutThreshold = Number(configuration, "RESPAWN_LOCKOUT_THRESHOLD", 5),
         LockoutMinutes = Number(configuration, "RESPAWN_LOCKOUT_MINUTES", 15),
         OidcProviders = Providers(configuration["RESPAWN_OIDC_PROVIDERS"]),
+        LocalSignIn = Flag(configuration, "RESPAWN_LOCAL_SIGN_IN", true),
     };
 
     public static DatabaseOptions Database(IConfiguration configuration) => new()

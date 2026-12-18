@@ -196,6 +196,16 @@ public sealed class GameTests
         }
     }
 
+    // A refusal of the core with no answer of its own would fail inside the filter meant to answer it: a 500.
+    [Fact]
+    public void Every_refusal_of_the_module_has_its_answer()
+    {
+        foreach (var error in Enum.GetValues<GamesError>())
+        {
+            Assert.True(GamesApi.Refusal(error).Status is >= 400 and < 600, $"{error}");
+        }
+    }
+
     [Fact]
     public async Task The_description_says_what_a_game_and_a_month_answer()
     {

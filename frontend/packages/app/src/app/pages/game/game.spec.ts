@@ -114,7 +114,7 @@ const YEARS: LibraryYears = {
     ...[YEAR - 2, YEAR - 1].map((year) => ({
       year,
       seconds: 600 * HOUR,
-      source: 'review',
+      source: 'review' as const,
       first_day: `${year}-01-01`,
       last_day: `${year}-12-31`,
       whole: true,
@@ -1228,6 +1228,24 @@ describe('Game', () => {
     expect(screen.querySelector('[data-game-refused]')).toBeNull();
   });
 
+  it('keeps the focus on the screen when the game read again shows its months refused', async () => {
+    const { harness, server, screen } = await open(null);
+    await server.refuse(`/games/${ID}`, 500, 'internal_error');
+    await server.refuse(`/games/${ID}/months`, 500, 'internal_error');
+    await server.answer('/library/years', YEARS);
+    await server.answer('/library/stats', STATS);
+    await harness.fixture.whenStable();
+
+    screen.querySelector<HTMLButtonElement>('[data-game-refused] [data-retry]')!.click();
+    await vi.waitFor(() => expect(document.activeElement).toBe(screen.querySelector('main')));
+    await server.answer(`/games/${ID}`, eldenRing());
+    await harness.fixture.whenStable();
+    await new Promise((turn) => setTimeout(turn));
+    await harness.fixture.whenStable();
+    expect(screen.querySelector('[data-months-refused] [data-retry]')).not.toBeNull();
+    expect(document.activeElement).toBe(screen.querySelector('main'));
+  });
+
   it('says what else was played in a month could not be read, and asks again', async () => {
     const { harness, server, screen } = await open(null);
     await server.answer(`/games/${ID}`, eldenRing());
@@ -1241,7 +1259,14 @@ describe('Game', () => {
     // The game's own time is known without the others'.
     expect(text(screen, '[data-month-time]')).toBe('6 h');
 
-    screen.querySelector<HTMLButtonElement>('[data-month-retry]')!.click();
+    screen.querySelector<HTMLButtonElement>('[data-month-retry] [data-retry]')!.click();
+    await vi.waitFor(() => expect(document.activeElement).toBe(screen.querySelector('main')));
+    await server.refuse(`/library/months/${THIS_MONTH}`, 500, 'internal_error');
+    const again = () => screen.querySelector<HTMLButtonElement>('[data-month-retry] [data-retry]');
+    await vi.waitFor(() => expect(again()).not.toBeNull());
+    await vi.waitFor(() => expect(document.activeElement).toBe(again()));
+
+    again()!.click();
     await server.answer(`/library/months/${THIS_MONTH}`, thisMonth());
     await harness.fixture.whenStable();
     expect(screen.querySelector('[data-month-failed]')).toBeNull();

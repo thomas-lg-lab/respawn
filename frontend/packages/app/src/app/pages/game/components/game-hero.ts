@@ -18,7 +18,7 @@ import { GameTags } from './game-tags';
 import { StatusMenu } from './status-menu';
 
 /** How many genres and themes the hero shows at first; its last pill shows the rest in place. */
-export const HERO_TAGS = 4;
+const HERO_TAGS = 4;
 
 /**
  * Where the game stands for its owner, in one fact under its title: its last session, never

@@ -72,7 +72,7 @@ export class NextGameQueries {
    * shows them: it then knows when they are there.
    */
   read(reader: NextGamesReader, filter: NextGamesFilter, limit: number): Promise<NextGames> {
-    return this.client.fetchQuery(this.nextGames(reader, filter, limit));
+    return this.client.query(this.nextGames(reader, filter, limit));
   }
 
   /** The games set aside, the last first, each with the day it may be proposed again. */

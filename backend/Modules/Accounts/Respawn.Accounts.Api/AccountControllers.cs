@@ -122,10 +122,12 @@ public sealed class InvitationsController(IAccountService accounts) : Controller
         + "in an address. 404 invitation_unknown, 409 invitation_used, 410 invitation_expired. Counted with the "
         + "sign-in routes' attempts.")]
     [ProducesResponseType<InvitationCheckResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status409Conflict)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status410Gone)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status422UnprocessableEntity)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status429TooManyRequests)]
     public async Task<InvitationCheckResponse> Check(InvitationRequest body, CancellationToken ct) =>
         new(await accounts.CheckInvitationAsync(body.Token, ct));
 
@@ -139,7 +141,9 @@ public sealed class InvitationsController(IAccountService accounts) : Controller
         + "keeps it for a few minutes in an HttpOnly cookie that only that sign-in reads, then forgets. It is "
         + "checked when it is used, not here. Counted with the sign-in routes' attempts.")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status422UnprocessableEntity)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status429TooManyRequests)]
     public IActionResult Hold(InvitationRequest body)
     {
         InvitationCookie.Set(HttpContext, body.Token);
@@ -169,6 +173,7 @@ public sealed class AuthController(
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status409Conflict)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status410Gone)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status422UnprocessableEntity)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status429TooManyRequests)]
     public async Task<ActionResult<UserResponse>> Register(RegisterRequest body, CancellationToken ct)
     {
         var signedIn = await accounts.RegisterAsync(body.Email, body.DisplayName, body.Password, body.Invitation, ct);
@@ -179,8 +184,14 @@ public sealed class AuthController(
     [AllowAnonymous]
     [EnableRateLimiting(AccountsApi.SignInRateLimit)]
     [EndpointSummary("Sign in with a local account")]
+    [EndpointDescription(
+        "401 invalid_credentials: the e-mail or the password is wrong, or the account is locked for a while. "
+        + "403 local_sign_in_disabled: the instance takes no local sign-in. Counted with the sign-in routes' attempts.")]
     [ProducesResponseType<UserResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status422UnprocessableEntity)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status429TooManyRequests)]
     public async Task<UserResponse> Login(LoginRequest body, CancellationToken ct) =>
         await SignInAsync(await accounts.LoginAsync(body.Email, body.Password, ct));
 
@@ -188,10 +199,10 @@ public sealed class AuthController(
     [AllowAnonymous]
     [EndpointSummary("Sign out of this browser")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> Logout(CancellationToken ct)
     {
         await accounts.LogoutAsync(SessionCookie.Carried(HttpContext), ct);
-        await SessionCookie.CloseUnprefixedAsync(HttpContext, accounts, cookie, logger);
         SessionCookie.Clear(Response, cookie);
         return NoContent();
     }
@@ -392,6 +403,7 @@ public sealed class MeController(IAccountService accounts) : ControllerBase
         + "422 invalid_request: a setting is missing or not one of its words.")]
     [ProducesResponseType<UserResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status422UnprocessableEntity)]
     public async Task<ActionResult<UserResponse>> SaveSettings(SettingsRequest body, CancellationToken ct) =>
         await accounts.SaveSettingsAsync(SignedIn.Id, body.ToSettings(), ct) is { } account
@@ -409,6 +421,7 @@ public sealed class MeController(IAccountService accounts) : ControllerBase
         + "of the text, as at registration.")]
     [ProducesResponseType<UserResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status422UnprocessableEntity)]
     public async Task<ActionResult<UserResponse>> ChangeDisplayName(DisplayNameRequest body, CancellationToken ct) =>
         await accounts.SetDisplayNameAsync(SignedIn.Id, body.DisplayName, ct) is { } account
@@ -424,6 +437,7 @@ public sealed class MeController(IAccountService accounts) : ControllerBase
         + "every other browser is signed out at its next request. The answer says how many were closed.")]
     [ProducesResponseType<SessionsClosedResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status403Forbidden)]
     public async Task<ActionResult<SessionsClosedResponse>> SignOutElsewhere(CancellationToken ct) =>
         SessionCookie.Carried(HttpContext) is { Length: > 0 } token
             ? new SessionsClosedResponse(await accounts.SignOutElsewhereAsync(SignedIn, token, ct))
@@ -441,8 +455,10 @@ public sealed class MeController(IAccountService accounts) : ControllerBase
         + "Counted with the sign-in routes' attempts. Still allowed while the instance has local sign-in turned off.")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status409Conflict)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status422UnprocessableEntity)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status429TooManyRequests)]
     public async Task<IActionResult> ChangePassword(PasswordRequest body, CancellationToken ct)
     {
         if (SessionCookie.Carried(HttpContext) is not { Length: > 0 } token)
@@ -483,6 +499,7 @@ public sealed class SharesController(ISharingService sharing) : ControllerBase
         + "when it started. The answer is what the account shares now. 404 unknown_scope: not one of the three.")]
     [ProducesResponseType<SharesResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<SharesResponse>> Share(string scope, CancellationToken ct) =>
         ShareWords.Parse(scope) is { } known
@@ -497,6 +514,7 @@ public sealed class SharesController(ISharingService sharing) : ControllerBase
         + "what the account shares now. 404 unknown_scope: not one of the three.")]
     [ProducesResponseType<SharesResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<SharesResponse>> Unshare(string scope, CancellationToken ct) =>
         ShareWords.Parse(scope) is { } known
@@ -511,6 +529,7 @@ public sealed class SharesController(ISharingService sharing) : ControllerBase
         + "(PUT /api/v1/me/shares/library), which ends the question too. The answer is what the account shares now.")]
     [ProducesResponseType<SharesResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status403Forbidden)]
     public async Task<SharesResponse> AnswerPrompt(CancellationToken ct) =>
         SharesResponse.From(await sharing.AnswerPromptAsync(SignedIn.Id, ct));
 

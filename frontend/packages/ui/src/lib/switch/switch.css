@@ -30,6 +30,9 @@
   .thumb {
     width: calc(1.5rem - 8px);
     aspect-ratio: 1;
+    /* Transparent, until forced colours take the background away: then this edge is all that
+       draws the thumb, whose place says on or off. */
+    border: 1px solid transparent;
     border-radius: var(--rs-radius-pill);
     background-color: var(--rs-control-line);
     transition-duration: var(--rs-duration-hover);
@@ -53,12 +56,5 @@
   }
   :host([aria-disabled='true']) .track {
     opacity: 0.6;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .track,
-    .thumb {
-      transition: none;
-    }
   }
 }

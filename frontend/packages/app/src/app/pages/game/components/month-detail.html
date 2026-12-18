@@ -78,9 +78,7 @@
   } @else if (failed()) {
     <div class="flex min-w-0 flex-2 basis-72 flex-col items-start gap-2" role="alert">
       <p class="text-muted" data-month-failed>{{ t('game.month.failed') }}</p>
-      <button rsButton type="button" data-month-retry (click)="retry.emit()">
-        {{ t('app.retry') }}
-      </button>
+      <rs-retry-button data-month-retry [retry]="retry()" />
     </div>
   } @else {
     <p class="min-w-0 flex-2 basis-72 text-muted" role="status">{{ t('game.month.loading') }}</p>

@@ -94,12 +94,6 @@
       "sourceRoot": "packages/ui/src",
       "prefix": "rs"
     },
-    "@respawn/util": {
-      "projectType": "library",
-      "root": "packages/util",
-      "sourceRoot": "packages/util/src",
-      "prefix": "rs"
-    },
     "@respawn/data": {
       "projectType": "library",
       "root": "packages/data",

@@ -255,11 +255,12 @@ export class Invitation {
   }
 
   /** Asks again whatever could not be told; who is there, once told, may open the app. */
-  protected retry(): void {
-    if (this.check.isError()) void this.check.refetch();
-    if (this.options.isError()) void this.options.refetch();
-    if (this.me.isError()) void this.me.refetch();
-  }
+  protected readonly retry = () =>
+    Promise.all(
+      [this.check, this.options, this.me]
+        .filter((each) => each.isError())
+        .map((each) => each.refetch()),
+    );
 
   /**
    * Whether a session here opens the app rather than saying the invitation is for someone else:

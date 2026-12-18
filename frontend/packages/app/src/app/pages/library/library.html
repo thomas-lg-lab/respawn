@@ -71,7 +71,7 @@
       }
     }
   } @else if (games.isError()) {
-    <rs-query-failure [error]="games.error()" (retry)="games.refetch()" />
+    <rs-query-failure [error]="games.error()" [retry]="games.refetch" />
   } @else {
     <rs-placeholder [label]="t('library.loading')">
       @if (view() === 'covers') {

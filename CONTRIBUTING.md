@@ -4,6 +4,9 @@ The checks the CI runs, locally. They need Docker only: the tools run in the .NE
 against the database server of `docker-compose.yml`. With the .NET 11 SDK installed, the same `dotnet` commands
 run directly (the tests then reach the database on `localhost`, their default).
 
+A pull request comes from a branch of this repository. One from a fork cannot pass the required checks: its
+token is read-only, and `conventions / lint` and `image / build` send their findings to code scanning.
+
 ```bash
 docker compose up -d db
 # The network is named after the checkout's directory: <directory>_default.
@@ -142,13 +145,14 @@ that starts empty. Its projects run in order, each after the one before (`e2e/pl
   tabs, sharing, a used or taken back link, the home's question once someone joined;
 - `accounts`: signing in and out, registration opened and closed, the other sessions closed, the keyboard
   alone, the time zone, the theme and the language kept;
-- `phone`: on a phone's screen, each screen fits its width, the navigation, an invitation made;
+- `phone`: on a phone's screen, each screen fits its width (the library's screens empty: the instance has no
+  source) and is drawn with nothing its content security policy blocks, the navigation, an invitation made;
 - `providers`: signing in through a provider: refused with registration closed, let in by an invitation,
   signing in again, a provider linked to an existing account and then signed in with.
 
 Their tests go on from one another and need the instance empty at the start, so they are never retried.
-The steps they share are helpers in `e2e/support/`, one file per subject (browsers, accounts, invitations,
-the provider, the QR code), imported from `../support`. Playwright runs their TypeScript without checking
+The steps they share are helpers in `e2e/support/`, one file per subject (browsers, the people the tests make,
+accounts, invitations, the provider, the QR code), imported from `../support`. Playwright runs their TypeScript without checking
 its types: `npm run typecheck` does, with the front's strictness (`e2e/tsconfig.json`), before the tests.
 
 `e2e/compose.yml` starts the image as the CI's image test runs it (its own user, a read-only root filesystem,
@@ -190,7 +194,7 @@ and adapters around it.
 | --- | --- | --- |
 | `Respawn.Host` | composition only: `Program.cs`, the HTTP pipeline, one `Add<Module>()` per module, the front's files | everything, but no database driver; nothing references it but the tests |
 | `Respawn.Persistence` | the database connection: opened, and every module's schema migrated, in the background from the start; a rotated password followed | the shared kernel; no module |
-| `Respawn.SharedKernel` | what modules and the host agree on: the error format, the database contracts, and what a navigation may come back to (a path of the app, never another site) | nothing, not even a package |
+| `Respawn.SharedKernel` | what modules and the host agree on: the error format, the database contracts, what a navigation may come back to (a path of the app, never another site), and a query's closed list of words | nothing, not even a package |
 | `Modules/Accounts/Respawn.Accounts` | the core: use cases and the ports they need | nothing; no package |
 | `Modules/Accounts/Respawn.Accounts.Infrastructure` | outbound adapters: EF Core, ASP.NET Core Identity, sessions, and the module's contract implemented | its core, its contract, the shared kernel |
 | `Modules/Accounts/Respawn.Accounts.Contracts` | what another module may ask of Accounts: who shares what with a viewer (`IShares`) | nothing; no package |
@@ -228,6 +232,8 @@ in `Respawn.Host/Modules/`, and its assemblies and its schema to `ArchitectureTe
 empties every table of its schema before each test. A module's tests live in the module;
 what only they need (a fake of an outside service) stays there, not in `Respawn.Testing`. A port belongs to the module that uses it;
 an adapter that lives in its own project (a connector to an outside source) only references that module's core.
+A use case of a core is exposed through an interface of its `Ports/` (`IAccountService`, `IGameService`), even
+with a single implementation: the inbound adapters know the core by its ports only, never by its services.
 
 A connector is tested against recorded answers, never against its source: the answers are files under
 `Recorded/` in the module's tests, in the source's own shape and made anonymous (nobody's library, account
