@@ -18,6 +18,8 @@
   :host(:focus-within) {
     border-color: var(--rs-focus);
     box-shadow: 0 0 0 1px var(--rs-focus);
+    /* Unseen, until forced colours drop the colour and the shadow above: then it is the ring. */
+    outline: 2px solid transparent;
   }
 
   /* In the `pixel` character (the default) the field is a terminal's line: a prompt stands
