@@ -1,7 +1,9 @@
 using System.ComponentModel.DataAnnotations;
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc.ModelBinding.Metadata;
 using Microsoft.AspNetCore.RateLimiting;
@@ -29,7 +31,13 @@ builder.Logging.AddSimpleConsole(console =>
     console.UseUtcTimestamp = true;
     console.TimestampFormat = "yyyy-MM-ddTHH:mm:ssZ ";
 });
-builder.WebHost.ConfigureKestrel(kestrel => kestrel.AddServerHeader = false);
+builder.WebHost.ConfigureKestrel(kestrel =>
+{
+    kestrel.AddServerHeader = false;
+    // No route takes more than a few hundred bytes, so a larger body is refused before it is read
+    // rather than after. A provider's and Steam's answers come back in the address, not in a body.
+    kestrel.Limits.MaxRequestBodySize = 64 * 1024;
+});
 
 var services = builder.Services;
 
@@ -126,6 +134,11 @@ services.AddOptions<RateLimiterOptions>().Configure(limiter =>
             return new ValueTask(Results.LocalRedirect(Navigation.Back(
                 http.Request.Query[Navigation.ReturnParameter], navigation.OutcomeParameter, Navigation.Failed))
                 .ExecuteAsync(http));
+        }
+
+        if (rejected.Lease.TryGetMetadata(MetadataName.RetryAfter, out var wait))
+        {
+            http.Response.Headers.RetryAfter = ((int)Math.Ceiling(wait.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
         }
 
         return new ValueTask(ApiErrors.WriteAsync(http, HostErrors.TooManyRequests));

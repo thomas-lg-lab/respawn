@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authorization;
@@ -401,6 +402,31 @@ public sealed class ContractTests
         request.Headers.Add("Remote-User", "first@example.org");
         request.Headers.Add("Remote-Groups", "admins");
         Assert.Equal((HttpStatusCode.Unauthorized, "not_signed_in"), await stranger.SendAsync(request, TestContext.Current.CancellationToken).RefusalAsync());
+    }
+
+    // The front asks for /me at every load before signing in, and anyone may ask as often as they like.
+    [Fact]
+    public async Task A_request_without_a_session_writes_nothing_to_the_log()
+    {
+        await using var app = TestApp.Offline();
+        using var client = app.Browser();
+        Assert.Equal(HttpStatusCode.Unauthorized, await client.GetAsync("/api/v1/me", TestContext.Current.CancellationToken).StatusAsync());
+        Assert.DoesNotContain("Session was challenged", app.Logs.Text, StringComparison.Ordinal);
+    }
+
+    // No route takes more than a few hundred bytes: a larger body is not read, whoever sends it.
+    [Fact]
+    public async Task A_body_larger_than_any_route_takes_is_not_read()
+    {
+        TestDatabase.EnsureCreated();
+        await using var app = TestApp.Create();
+        app.UseKestrel(0); // the in-process server applies no limit to a body
+        using var client = app.CreateClient();
+        await app.ReadyAsync(client);
+        using var body = new StringContent($$"""{"email": "{{new string('a', 100_000)}}", "password": "x"}""", Encoding.UTF8, "application/json");
+        Assert.Equal(
+            (HttpStatusCode.RequestEntityTooLarge, "http_error"),
+            await client.PostAsync("/api/v1/auth/login", body, TestContext.Current.CancellationToken).RefusalAsync());
     }
 
     /// <summary>The routes anyone may reach. A route of the API is added here on purpose, with

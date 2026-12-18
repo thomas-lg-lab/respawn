@@ -169,7 +169,7 @@ Everything is read from the environment. Nothing is required to start.
 | `RESPAWN_SESSION_DAYS` | `30` | Lifetime of a sign-in |
 | `RESPAWN_PASSWORD_MIN_LENGTH` | `12` | Minimum length of a local password, 256 at most: a request carries no longer one |
 | `RESPAWN_LOCKOUT_THRESHOLD`, `RESPAWN_LOCKOUT_MINUTES` | `5`, `15` | Failed sign-ins before an account is locked, and for how long |
-| `RESPAWN_AUTH_RATE_LIMIT` | `10/minute` | Requests per client on the sign-in routes, and apart on the returns from a sign-in provider, on the returns from Steam when an account is linked, and on the routes that give or take away a user's own Steam key (`second`, `minute` or `hour`). A client is an IPv4 address or an IPv6 /64 |
+| `RESPAWN_AUTH_RATE_LIMIT` | `10/minute` | Requests per client on the sign-in routes, and apart on the returns from a sign-in provider, on the returns from Steam when an account is linked, and on the routes that give or take away a user's own Steam key (`second`, `minute` or `hour`). A client is an IPv4 address or an IPv6 /64; a request over the limit is answered 429 `too_many_requests` with `Retry-After`, the seconds left in the window, a return from a provider or from Steam goes back to the app instead |
 | `RESPAWN_OIDC_PROVIDERS` | none | JSON list of `{"name", "issuer", "client_id"}`, with an optional `"label"` (what the sign-in page shows, 40 characters at most) and `"create_accounts": true` (someone the provider proves gets a member account even while registration is closed): OpenID Connect providers to sign in with, the instance being a public client of each (no secret). A name is lower case letters, digits and dashes (32 at most), once per list; an issuer is an `https` URL. Each provider sends the browser back to `<public address>/api/v1/auth/oidc/<name>/callback`, the address to register with it |
 | `RESPAWN_TRUSTED_PROXIES` | `127.0.0.1,::1` | Comma-separated addresses or networks (`192.0.2.10`, `198.51.100.0/24`) of the reverse proxies whose `X-Forwarded-For` is trusted. Set it behind a reverse proxy |
 | `AllowedHosts` | `*` | Semicolon-separated host names the app answers (`respawn.example.org`, `*.example.org`); a request for another gets a 400. ASP.NET Core's own setting, under its own name. The image's `HEALTHCHECK` asks for the first one, so it stays `healthy` |
@@ -405,7 +405,7 @@ Errors always have the same shape, whatever answered:
 
 `http_error` is the code of any status answered without a body of its own: an unknown route (404), a method a
 route does not allow (405), a body of a type the route does not read (415), a condition or a range a file does not
-meet (412, 416), and a request the server could not read (400, 408, or 413 for a body over its limit).
+meet (412, 416), and a request the server could not read (400, 408, or 413 for a body over 64 KB).
 
 ### The sync
 
