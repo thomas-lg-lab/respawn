@@ -525,8 +525,9 @@ terms apply.
 - Each answer is kept as it came, like a reading. The library is narrowed by them (`store_tags` on each game,
   their names at `GET /api/v1/store-tags`).
 
-These five schedules (the sync, the yearly reviews, the covers, IGDB, the stores' tags) live in the app's
-process, which is one more reason the app runs as one replica.
+These schedules (the sync, the yearly reviews, the covers, IGDB, the stores' tags, the removal of the instance's
+old answers, the encryption key while it is changed, the accounts' upkeep) live in the app's process, which is
+one more reason the app runs as one replica.
 
 A breaking change to these routes means a new version beside `/api/v1`, not a change to it.
 
@@ -540,7 +541,7 @@ adapters around it.
 | --- | --- |
 | `Respawn.Host` | Composition only: the HTTP pipeline, one registration per module, the front's files |
 | `Respawn.Persistence` | The database connection: opened and the schemas migrated in the background from the start, a rotated password followed |
-| `Respawn.SharedKernel` | What modules and the host agree on: the error format, the database contracts, what a navigation may come back to |
+| `Respawn.SharedKernel` | What modules and the host agree on: the error format, the database contracts, what a navigation may come back to, a query's closed list of words |
 | `Modules/Accounts` | Accounts, sign-in and groups: a core, its infrastructure (EF Core, ASP.NET Core Identity) and its API, which runs the sign-in through a provider |
 | `Modules/Games` | The catalogue and the libraries: games, linked store accounts, what each source answered, the sync and what each game gained by each reading, the yearly reviews, the covers, what IGDB says, the tags the stores' players gave, what each account says of a game (its status, a game with no end, a favourite, a game set aside from the next games), the games that may be finished and the games to play next, and what is read back of it all; with its connectors, one project per outside source (`Respawn.Games.Steam`, `Respawn.Games.Igdb`). [CONTRIBUTING.md](CONTRIBUTING.md#layout) has each project |
 | `Modules/<Name>/Respawn.<Name>.Tests` | The tests of a module, which start the real app against a real PostgreSQL |

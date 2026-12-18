@@ -41,7 +41,7 @@ jobs:
           --health-timeout 2s
           --health-retries 30
     env:
-      # The base name of the databases the test projects create, one each (respawn_accounts_test, ...):
+      # The base name of the databases the tests create, one per test class (respawn_accounts_groups_test, ...):
       # they refuse a name that does not end in _test.
       RESPAWN_TEST_DATABASE_URL: postgresql://respawn:respawn@db:5432/respawn_test
       # Microsoft Testing Platform sends telemetry by default; the test runs send none.

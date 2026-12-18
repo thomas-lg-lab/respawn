@@ -28,11 +28,11 @@
 - **Layout.** `backend/`, .NET 11, split by responsibility: `Respawn.Host` (composition only: `Program.cs`, the
   HTTP pipeline, the front's files served from `wwwroot/`, which only the image fills), `Respawn.Persistence` (the database connection, opened and
   migrated in the background from the start), `Respawn.SharedKernel` (the error format,
-  the database contracts, what a navigation may come back to; no package), and one hexagonal module per responsibility under `Modules/`. Today
+  the database contracts, what a navigation may come back to, a query's closed list of words; no package), and one hexagonal module per responsibility under `Modules/`. Today
   `Modules/Accounts`: `Respawn.Accounts` (the core: use cases and ports, no package), `.Infrastructure` (EF Core
   and its migrations, ASP.NET Core Identity), `.Api` (the controllers, the session cookie, the sign-in through a provider, and `AccountsUpkeep`, the hourly schedule that deletes the expired sessions and the ended invitations and puts every account back in the default group, which a sign-in does for its own account only);
   and `Modules/Games`, the same three projects: the catalogue (a game as one record whatever the store), the
-  linked store accounts, the sources' answers kept untouched (a linked account's for good, its history; the instance's own for 90 days, `SnapshotRetentionService`, and `SnapshotRetentionScheduler` in `.Api`), ownership and playtime, what each game gained by
+  linked store accounts (their keys sealed again while the instance's encryption key is changed, `EncryptionKeyScheduler` in `.Api`), the sources' answers kept untouched (a linked account's for good, its history; the instance's own for 90 days, `SnapshotRetentionService`, and `SnapshotRetentionScheduler` in `.Api`), ownership and playtime, what each game gained by
   each reading (written with the reading, and again for the readings after one recorded late: the history adds
   those up and never compares readings at a request), and the sync (what is
   due and what a run becomes are the core's, `SyncService`; the timer that asks every few minutes is an
@@ -49,7 +49,7 @@
   instance, a store game pointing to its IGDB game and never merged for it), and the tags the stores' players
   gave each game, named in English whatever the language of the front (`StoreTagService`, and `StoreTagScheduler` in
   `.Api`: a few games a turn, kept once for the instance, by store entry), what an owner says of a game, by catalogue
-  game and not by store entry (a status set by hand, whether it has no end, and its last "not finished" with the
+  game and not by store entry (a status set by hand, whether it has no end, whether it is a favourite, and its last "not finished" with the
   time played then: `GameStanding`; while none is set, a game of the library is playing or paused from its
   sessions, worked out at each read by `StatusFromPlay` and never kept; the games that may be finished are
   worked out at each read too, by `MaybeFinished`; and so are the games to play next, scored against a taste
@@ -89,8 +89,8 @@
   a hash or a signature check by hand. A request header such as `Remote-User` never identifies anyone.
   "Sign in through Steam" links a library and never opens a session; its exchange is a library's too
   (AspNet.Security.OpenId.Steam), and what it proves is still checked to be a SteamID.
-  Whatever takes a way of signing in away from an account or replaces it (a new password, a provider unlinked,
-  when they come) closes the account's other sessions with `ISessionStore.CloseOthersAsync`, as "sign out
+  Whatever takes a way of signing in away from an account or replaces it (a new password; a provider unlinked,
+  when it comes) closes the account's other sessions with `ISessionStore.CloseOthersAsync`, as "sign out
   everywhere else" does; adding one (a provider linked) closes nothing.
 - **Warnings are errors** in a Release build, and `dotnet format --verify-no-changes` is a required check.
 - **Front.** `frontend/`, Angular 22 with signals and no Zone.js, Tailwind 4, Transloco, Vitest, in packages
@@ -104,7 +104,7 @@
   `detectChanges()`. Check angular.dev before reaching for an older idiom.
 - **A screen and the focus.** A route's `title` is the translation key of the screen's name: `ScreenTitle`, the
   router's title strategy, writes the document's title from it in the language shown; a screen never writes it
-  (a game's page only lends its name, with `named()`). Once another screen is shown, the root puts the focus on
+  (a screen whose name depends on what it shows, a game's page or the sign-in, only lends it, with `named()`). Once another screen is shown, the root puts the focus on
   its `main` with `focusScreen`, which makes it focusable for that moment only: a `main` left focusable would
   take the focus of every click on plain text, and close the menus open in it. A control that leaves when pressed hands the focus to what takes its place; a button that
   waits after a press is `aria-disabled="true"` with a guard in its handler, never `disabled`, which drops the
