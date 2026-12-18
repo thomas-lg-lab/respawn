@@ -34,8 +34,8 @@ builder.Logging.AddSimpleConsole(console =>
 builder.WebHost.ConfigureKestrel(kestrel =>
 {
     kestrel.AddServerHeader = false;
-    // No route takes more than a few hundred bytes, nor does a provider post back more than a few
-    // kilobytes after a sign-in: a larger body is refused before it is read, rather than after.
+    // No route takes more than a few hundred bytes, so a larger body is refused before it is read
+    // rather than after. A provider's and Steam's answers come back in the address, not in a body.
     kestrel.Limits.MaxRequestBodySize = 64 * 1024;
 });
 

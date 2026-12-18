@@ -1011,9 +1011,11 @@ public sealed class AccountsTests
         Assert.Equal(
             [HttpStatusCode.Unauthorized, HttpStatusCode.Unauthorized, HttpStatusCode.TooManyRequests],
             await LoginCodesAsync(browser, [null, null, null]));
+        // Asked a moment into the window, so that the time left in it differs from the whole window.
+        await Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
         using var refused = await browser.LoginAsync("x@example.org", TestApp.Password);
         Assert.Equal((HttpStatusCode.TooManyRequests, "too_many_requests"), await refused.RefusalAsync());
-        Assert.InRange(refused.Headers.RetryAfter?.Delta ?? TimeSpan.Zero, TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(1));
+        Assert.InRange(refused.Headers.RetryAfter?.Delta ?? TimeSpan.Zero, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(58));
     }
 
     [Fact]
