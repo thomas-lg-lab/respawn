@@ -32,7 +32,7 @@ import {
   TextField,
 } from '@respawn/ui';
 import { formatCount } from '@app/format/format';
-import { DisplaySettings } from '@respawn/util';
+import { DisplaySettings } from '@app/settings/display-settings';
 import { SettingsChoices } from '@app/components/settings-choices/settings-choices';
 import { fieldErrorKey } from '@app/forms/field-error';
 import { LanguageSetting } from '@app/i18n/language';

@@ -7,7 +7,7 @@ import {
 } from '@angular/core';
 import { provideRouter, withInMemoryScrolling } from '@angular/router';
 import { provideTransloco } from '@jsverse/transloco';
-import { DisplaySettings } from '@respawn/util';
+import { DisplaySettings } from '@app/settings/display-settings';
 import { routes } from './app.routes';
 import { FALLBACK_LANGUAGE, LANGUAGES, LanguageSetting, initialLanguage } from './i18n/language';
 import { TranslationLoader } from './i18n/translation-loader';

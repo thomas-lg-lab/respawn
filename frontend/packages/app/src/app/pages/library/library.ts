@@ -16,7 +16,7 @@ import { TranslocoDirective } from '@jsverse/transloco';
 import { GameQueries, LibraryQueries, Waiting, readAt } from '@respawn/data';
 import { Banner, Button, Placeholder, Skeleton } from '@respawn/ui';
 import { QueryFailure } from '@app/components/query-failure/query-failure';
-import { readChoice, writeChoice } from '@respawn/util';
+import { readChoice, writeChoice } from '@app/settings/stored-choice';
 import { injectMutation, injectQuery } from '@tanstack/angular-query';
 import { withoutSaidOnce } from '@app/session/said-once';
 import { formatCount, saidCount } from '@app/format/format';

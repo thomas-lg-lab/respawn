@@ -1,9 +1,8 @@
 # Frontend
 
 Angular 22 (signals, zoneless and OnPush as the framework now defaults), Tailwind 4, Transloco for French and English, Vitest.
-Split into packages under `packages/`: `app` (the shell and its screens), `ui` (the design tokens and the base
-components), `util` (the display settings) and `data` (the API: its types, its client, and the queries of each
-feature).
+Split into packages under `packages/`: `app` (the shell, its screens and the display settings), `ui` (the design
+tokens and the base components) and `data` (the API: its types, its client, and the queries of each feature).
 
 [CONTRIBUTING.md](../CONTRIBUTING.md) has the checks and how to run them with Docker alone;
 [AGENTS.md](../AGENTS.md) has the rules.

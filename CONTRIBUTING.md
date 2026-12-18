@@ -232,6 +232,8 @@ in `Respawn.Host/Modules/`, and its assemblies and its schema to `ArchitectureTe
 empties every table of its schema before each test. A module's tests live in the module;
 what only they need (a fake of an outside service) stays there, not in `Respawn.Testing`. A port belongs to the module that uses it;
 an adapter that lives in its own project (a connector to an outside source) only references that module's core.
+A use case of a core is exposed through an interface of its `Ports/` (`IAccountService`, `IGameService`), even
+with a single implementation: the inbound adapters know the core by its ports only, never by its services.
 
 A connector is tested against recorded answers, never against its source: the answers are files under
 `Recorded/` in the module's tests, in the source's own shape and made anonymous (nobody's library, account
