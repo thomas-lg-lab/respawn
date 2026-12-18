@@ -8,10 +8,9 @@ const angular = require('angular-eslint');
  * Anything absent from a list is an error, so adding an edge is a deliberate edit here.
  */
 const MAY_IMPORT = {
-  util: [],
   data: [],
   ui: [],
-  app: ['ui', 'util', 'data'],
+  app: ['ui', 'data'],
 };
 
 /** Packages that hold screens: only these have a `pages/` to protect from their `components/`. */

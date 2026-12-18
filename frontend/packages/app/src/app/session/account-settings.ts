@@ -5,7 +5,7 @@ import {
   provideEnvironmentInitializer,
 } from '@angular/core';
 import { type Account, accountKeys } from '@respawn/data';
-import { CHARACTERS, DisplaySettings, THEMES } from '@respawn/util';
+import { CHARACTERS, DisplaySettings, THEMES } from '@app/settings/display-settings';
 import { QueryClient, hashKey } from '@tanstack/angular-query';
 import { LANGUAGES, type Language, LanguageSetting } from '@app/i18n/language';
 

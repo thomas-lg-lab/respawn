@@ -17,7 +17,7 @@ import {
   DisclosureTrigger,
   Overlay,
 } from '@respawn/ui';
-import type { Character, Theme } from '@respawn/util';
+import type { Character, Theme } from '@app/settings/display-settings';
 import { SettingsChoices } from '@app/components/settings-choices/settings-choices';
 import type { Language } from '@app/i18n/language';
 import { SLOT, aroundSlot } from '@app/i18n/slot';

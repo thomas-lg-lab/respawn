@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import type { RouterTestingHarness } from '@angular/router/testing';
 import { type Account, type AccountSettings, accountKeys } from '@respawn/data';
-import { DisplaySettings } from '@respawn/util';
+import { DisplaySettings } from '@app/settings/display-settings';
 import { QueryClient } from '@tanstack/angular-query';
 import { ACCOUNT, api, field, SIGN_IN_OPTIONS, type, visit } from '@app/testing/app-testing';
 // Loaded up front, as in the routes' spec: a navigation then finds the screens.
