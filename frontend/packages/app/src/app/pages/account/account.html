@@ -83,7 +83,7 @@
             {{ t(all.length ? 'account.linked.another' : 'account.linked.first') }}
           </a>
         } @else if (accounts.isError()) {
-          <rs-query-failure [error]="accounts.error()" (retry)="accounts.refetch()" />
+          <rs-query-failure [error]="accounts.error()" [retry]="accounts.refetch" />
         } @else {
           <rs-placeholder [label]="t('app.loading')">
             <rs-skeleton class="h-40" />
@@ -108,7 +108,7 @@
             (changed)="settingShare.mutate($event)"
           />
         } @else if (shares.isError()) {
-          <rs-query-failure [error]="shares.error()" (retry)="shares.refetch()" />
+          <rs-query-failure [error]="shares.error()" [retry]="shares.refetch" />
         } @else {
           <rs-placeholder [label]="t('app.loading')">
             <rs-skeleton class="h-48" />
@@ -134,7 +134,7 @@
               (changed)="settingRegistration.mutate($event)"
             />
           } @else if (offered.isError()) {
-            <rs-query-failure [error]="offered.error()" (retry)="offered.refetch()" />
+            <rs-query-failure [error]="offered.error()" [retry]="offered.refetch" />
           } @else {
             <rs-placeholder [label]="t('app.loading')">
               <rs-skeleton class="h-40" />
@@ -154,7 +154,7 @@
           } @else if (pendingInvitations.isError()) {
             <rs-query-failure
               [error]="pendingInvitations.error()"
-              (retry)="pendingInvitations.refetch()"
+              [retry]="pendingInvitations.refetch"
             />
           }
         </section>
@@ -204,7 +204,7 @@
       } @else if (timeZone.isError()) {
         <section class="flex flex-col gap-4" data-time-zone-section>
           <h2 class="type-card-title">{{ t('account.timeZone.title') }}</h2>
-          <rs-query-failure [error]="timeZone.error()" (retry)="timeZone.refetch()" />
+          <rs-query-failure [error]="timeZone.error()" [retry]="timeZone.refetch" />
         </section>
       }
 
@@ -222,7 +222,7 @@
         } @else if (offered.isError()) {
           <section class="flex flex-col gap-4" data-password-section>
             <h2 class="type-card-title">{{ t('account.password.title') }}</h2>
-            <rs-query-failure [error]="offered.error()" (retry)="offered.refetch()" />
+            <rs-query-failure [error]="offered.error()" [retry]="offered.refetch" />
           </section>
         }
       }

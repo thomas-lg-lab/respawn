@@ -6,8 +6,21 @@ public interface IUnitOfWork
     /// throws. Writes to the catalogue run one at a time until the transaction ends, so two libraries
     /// recorded together cannot both add the same game. The work may run again from the start when the
     /// connection is lost on the way: it must only touch the database. Called from inside another
-    /// run, the work joins that transaction.</summary>
+    /// run, the work joins that transaction, where Accounts' unit of work refuses it.</summary>
     Task<T> RunAsync<T>(Func<Task<T>> work, CancellationToken ct);
+}
+
+public static class UnitOfWork
+{
+    /// <summary><see cref="IUnitOfWork.RunAsync{T}"/> for work that gives nothing back.</summary>
+    public static Task RunAsync(this IUnitOfWork unitOfWork, Func<Task> work, CancellationToken ct) =>
+        unitOfWork.RunAsync(
+            async () =>
+            {
+                await work();
+                return true;
+            },
+            ct);
 }
 
 public interface ILinkedAccountStore

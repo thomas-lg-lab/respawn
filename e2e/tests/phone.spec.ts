@@ -2,8 +2,10 @@ import { expect, test } from '@playwright/test';
 import { inAdminBrowser, makeInvitation, readQrCode, shownLink } from '../support';
 
 /**
- * On a phone (the `phone` project: a narrow screen, touch only): each screen fits its width, the
- * navigation reaches them, and an invitation is made and its code shown to be scanned.
+ * On a phone (the `phone` project: a narrow screen, touch only): each screen fits its width (the
+ * instance has no source, so the library's screens are measured empty) and is drawn with nothing
+ * its content security policy blocks, the navigation reaches them, and an invitation is made and
+ * its code shown to be scanned.
  */
 
 const screens = [
@@ -17,8 +19,17 @@ const screens = [
   '/account/instance',
 ];
 
-test('each screen fits the width of a phone', async ({ browser }) => {
+test('each screen fits the width of a phone, with an empty library, and breaks no content security policy', async ({
+  browser,
+}) => {
   await inAdminBrowser(browser, async (page) => {
+    // The server's header is checked by the backend's tests; only a browser says what it blocked.
+    const blocked: string[] = [];
+    page.on('console', (message) => {
+      if (message.type() === 'error' && message.text().includes('Content Security Policy')) {
+        blocked.push(`${page.url()}: ${message.text()}`);
+      }
+    });
     for (const screen of screens) {
       await page.goto(screen);
       await expect(page.locator('main h1').first()).toBeVisible();
@@ -29,6 +40,7 @@ test('each screen fits the width of a phone', async ({ browser }) => {
       );
       expect(overflow, `${screen} is wider than the screen`).toBeLessThanOrEqual(0);
     }
+    expect(blocked).toEqual([]);
   });
 });
 

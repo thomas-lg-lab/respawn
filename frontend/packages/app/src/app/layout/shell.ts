@@ -15,7 +15,7 @@ import {
   providerSignInAddress,
 } from '@respawn/data';
 import { Banner, Logo, Tab } from '@respawn/ui';
-import { type Character, DisplaySettings, type Theme } from '@respawn/util';
+import { type Character, DisplaySettings, type Theme } from '@app/settings/display-settings';
 import { injectMutation, injectQuery } from '@tanstack/angular-query';
 import { AccountMenu, type LinkableProvider } from '@app/components/account-menu/account-menu';
 import { GameSearch } from '@app/components/game-search/game-search';

@@ -112,7 +112,7 @@ internal sealed class TestApp : WebApplicationFactory<Program>
 
     private static Dictionary<string, string?> Settings(Dictionary<string, string?>? overrides)
     {
-        var settings = new Dictionary<string, string?>
+        var settings = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
         {
             ["RESPAWN_DATABASE_URL"] = TestDatabase.Url,
             ["RESPAWN_COOKIE_SECURE"] = "false",
@@ -121,6 +121,14 @@ internal sealed class TestApp : WebApplicationFactory<Program>
             // No previous encryption key unless a test gives one: never one found on the machine.
             ["RESPAWN_ENCRYPTION_KEY_PREVIOUS_FILE"] = "",
         };
+        // The app reads the environment too: a RESPAWN_* left exported on the machine would reach every
+        // test (a real key, a real data directory). Masked, as in the CI; a test gives what it needs. The
+        // configuration ignores case, so `respawn_data_dir` is one of them too.
+        foreach (var name in Environment.GetEnvironmentVariables().Keys.Cast<string>().Where(variable => variable.StartsWith("RESPAWN_", StringComparison.OrdinalIgnoreCase)))
+        {
+            settings.TryAdd(name, null);
+        }
+
         foreach (var (key, value) in overrides ?? [])
         {
             settings[key] = value;

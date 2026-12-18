@@ -33,6 +33,7 @@ public sealed class OwnKeyController(ICredentialService credentials) : Controlle
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status422UnprocessableEntity)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status429TooManyRequests)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> Set(Guid id, OwnKeyRequest request, CancellationToken ct)
     {
@@ -49,6 +50,7 @@ public sealed class OwnKeyController(ICredentialService credentials) : Controlle
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status429TooManyRequests)]
     public async Task<IActionResult> Remove(Guid id, CancellationToken ct)
     {
         await credentials.RemoveAsync(Caller.Id(User), id, ct);

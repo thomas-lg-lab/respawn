@@ -17,9 +17,11 @@
     transition-property: background-color, color;
     transition-duration: var(--rs-duration-hover);
   }
-  :host(:hover) {
-    background-color: var(--rs-surface-2);
-    color: var(--rs-text);
+  @media (hover: hover) {
+    :host(:hover) {
+      background-color: var(--rs-surface-2);
+      color: var(--rs-text);
+    }
   }
   .icon {
     width: 1.125rem;

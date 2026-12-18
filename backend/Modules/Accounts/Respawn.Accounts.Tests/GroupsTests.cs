@@ -73,7 +73,7 @@ public sealed class GroupsTests
     }
 
     [Fact]
-    public async Task An_account_created_without_a_group_joins_at_the_next_upkeep_not_at_another_s_sign_in()
+    public async Task An_account_missing_from_the_group_joins_at_the_next_upkeep_not_at_a_sign_in()
     {
         // An instance still running the version before groups creates an account after the migration:
         // nothing put it in the default group.
@@ -95,13 +95,11 @@ public sealed class GroupsTests
             await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
-        // A sign-in restores its own account's membership only: it reads no other account's, and so
-        // stays short however many accounts there are.
         TestDatabase.Run("DELETE FROM accounts.group_memberships");
         Assert.Equal(HttpStatusCode.OK, await browser.LoginAsync("first@example.org", TestApp.Password).StatusAsync());
         var group = Assert.Single(await GroupsAsync(app));
         Assert.Equal(owner, group.OwnerId);
-        Assert.Equal([owner], await MembersAsync(app, group.Id));
+        Assert.Empty(await MembersAsync(app, group.Id));
 
         // The schedule's turn puts every account back in it.
         Assert.True(await UpkeepTests.UpkeepAsync(app));
@@ -135,31 +133,29 @@ public sealed class GroupsTests
     }
 
     [Fact]
-    public async Task Sign_ins_at_the_same_time_restore_one_default_group()
+    public async Task Repairs_at_the_same_time_restore_one_default_group()
     {
         await using var app = await TestApp.StartAsync();
         using var first = app.Browser();
         await first.RegisterAsync();
         TestDatabase.OpenRegistration();
-        string[] emails = ["first@example.org", .. Enumerable.Range(2, 5).Select(number => $"player{number}@example.org")];
-        foreach (var email in emails.Skip(1))
+        const int accounts = 6;
+        foreach (var number in Enumerable.Range(2, accounts - 1))
         {
             using var browser = app.Browser();
-            Assert.Equal(HttpStatusCode.Created, await browser.RegisterAsync(email, "Player").StatusAsync());
+            Assert.Equal(HttpStatusCode.Created, await browser.RegisterAsync($"player{number}@example.org", "Player").StatusAsync());
         }
 
         TestDatabase.Run("DELETE FROM accounts.groups");
 
-        // Each sign-in finds the group missing; the database lets one create it and the others wait.
-        var codes = await Task.WhenAll(emails.Select(async email =>
+        await Task.WhenAll(Enumerable.Range(0, accounts).Select(async _ =>
         {
-            using var browser = app.Browser();
-            return await browser.LoginAsync(email, TestApp.Password).StatusAsync();
+            await using var scope = app.Services.CreateAsyncScope();
+            await scope.ServiceProvider.GetRequiredService<IGroupDirectory>().EnsureEveryoneInDefaultGroupAsync("Everyone", TestContext.Current.CancellationToken);
         }));
 
-        Assert.All(codes, code => Assert.Equal(HttpStatusCode.OK, code));
         var group = Assert.Single(await GroupsAsync(app));
-        Assert.Equal(emails.Length, (await MembersAsync(app, group.Id)).Count);
+        Assert.Equal(accounts, (await MembersAsync(app, group.Id)).Count);
     }
 
     [Fact]

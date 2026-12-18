@@ -1,11 +1,18 @@
-import { Component, computed, input, output } from '@angular/core';
+import { Component, computed, input } from '@angular/core';
 import { TranslocoDirective } from '@jsverse/transloco';
-import { Button, Label, SegmentedBar } from '@respawn/ui';
-import { formatCount, formatShare, ordinalForm, saidCount, saidPlaytime } from '@app/format/format';
+import { Label, SegmentedBar } from '@respawn/ui';
+import { RetryButton } from '@app/components/retry-button/retry-button';
+import {
+  formatCount,
+  formatMonthOf,
+  formatShare,
+  ordinalForm,
+  saidCount,
+  saidPlaytime,
+} from '@app/format/format';
 import { GameLink } from '@app/games/game-link';
 import type { Origin } from '@app/games/game-page';
 import type { MonthDetail as Detail, MonthKey } from '../game-view';
-import { monthName } from './month-calendar';
 
 /** How many segments a game's bar has. */
 const SEGMENTS = 16;
@@ -18,7 +25,7 @@ const SEGMENTS = 16;
  */
 @Component({
   selector: 'rs-month-detail',
-  imports: [GameLink, TranslocoDirective, Button, Label, SegmentedBar],
+  imports: [GameLink, TranslocoDirective, Label, RetryButton, SegmentedBar],
   templateUrl: './month-detail.html',
 })
 export class MonthDetail {
@@ -34,10 +41,11 @@ export class MonthDetail {
   readonly language = input.required<string>();
   /** The screen this page leads back to. */
   readonly origin = input.required<Origin>();
-  readonly retry = output<void>();
+  /** Asks again; settles once the answer or the refusal is there. */
+  readonly retry = input.required<() => Promise<unknown>>();
 
   protected readonly segments = SEGMENTS;
-  protected readonly name = computed(() => monthName(this.month(), this.language()));
+  protected readonly name = computed(() => formatMonthOf(`${this.month()}-01`, this.language()));
   protected readonly time = computed(() =>
     saidPlaytime(this.detail()?.seconds || this.seconds(), this.language()),
   );

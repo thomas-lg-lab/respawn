@@ -22,6 +22,8 @@ jobs:
   # image as the Dockerfile, against a real PostgreSQL.
   checks:
     runs-on: ubuntu-latest
+    # A test that hangs fails the job here rather than holding a runner for six hours, and main's next run behind it.
+    timeout-minutes: 20
     permissions:
       contents: read
     container:
@@ -39,7 +41,7 @@ jobs:
           --health-timeout 2s
           --health-retries 30
     env:
-      # The base name of the databases the test projects create, one each (respawn_accounts_test, ...):
+      # The base name of the databases the tests create, one per test class (respawn_accounts_groups_test, ...):
       # they refuse a name that does not end in _test.
       RESPAWN_TEST_DATABASE_URL: postgresql://respawn:respawn@db:5432/respawn_test
       # Microsoft Testing Platform sends telemetry by default; the test runs send none.
@@ -82,6 +84,7 @@ jobs:
   # The front: formatting, lint, the generated API types, the production build and the tests.
   frontend:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
     defaults:

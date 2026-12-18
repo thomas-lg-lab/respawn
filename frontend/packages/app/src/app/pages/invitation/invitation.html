@@ -25,7 +25,7 @@
       <a rsButton shape="field" routerLink="/sign-in">{{ t('invitation.toSignIn') }}</a>
     }
     @case ('unavailable') {
-      <rs-query-failure [error]="unavailable()" (retry)="retry()" />
+      <rs-query-failure [error]="unavailable()" [retry]="retry" />
     }
     @case ('valid') {
       <p class="text-muted" data-invitation-valid>

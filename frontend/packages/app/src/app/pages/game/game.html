@@ -160,7 +160,7 @@
                           [gameName]="known.name"
                           [language]="currentLanguage()"
                           [origin]="origin()"
-                          (retry)="retryMonth()"
+                          [retry]="month.refetch"
                         />
                       }
                     </rs-month-calendar>
@@ -168,11 +168,7 @@
                   <!-- No month known: the history starts in 2022 and with the first sync, so an older
                      game has none to show, and nothing stands here. -->
                 } @else if (historyRefusal(); as refused) {
-                  <rs-query-failure
-                    data-months-refused
-                    [error]="refused"
-                    (retry)="retryHistory()"
-                  />
+                  <rs-query-failure data-months-refused [error]="refused" [retry]="retryHistory" />
                 } @else {
                   <rs-placeholder [label]="t('game.loading')">
                     <rs-skeleton class="h-60" />
@@ -226,7 +222,7 @@
     <!-- The game's name is the page's heading once it is read: until then, heard and not drawn. -->
     <h1 class="sr-only">{{ t('game.title') }}</h1>
     @if (game.isError()) {
-      <rs-query-failure data-game-refused [error]="game.error()" (retry)="game.refetch()" />
+      <rs-query-failure data-game-refused [error]="game.error()" [retry]="game.refetch" />
     } @else {
       <rs-placeholder class="flex flex-col gap-5" [label]="t('game.loading')">
         <rs-skeleton class="h-40 wide:h-61" />

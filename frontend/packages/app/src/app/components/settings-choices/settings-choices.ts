@@ -1,7 +1,7 @@
 import { Component, input, output } from '@angular/core';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { Banner, Pill, PillGroup } from '@respawn/ui';
-import { CHARACTERS, type Character, THEMES, type Theme } from '@respawn/util';
+import { CHARACTERS, type Character, THEMES, type Theme } from '@app/settings/display-settings';
 import { LANGUAGES, type Language } from '@app/i18n/language';
 
 /**

@@ -146,7 +146,7 @@
     },
     "sharing": {
       "title": "Partage",
-      "text": "Ce que les autres membres de l’instance peuvent voir de vous. Tout est privé tant que vous ne l’avez pas partagé.",
+      "text": "Ce que les autres membres de l’instance verront de vous. Tout est privé tant que vous ne l’avez pas partagé.",
       "withEveryone": "Partagé avec tout le monde sur cette instance.",
       "withGroup": "Partagé avec le groupe {{ name }}.",
       "members": "Aujourd’hui : {{ names }}.",

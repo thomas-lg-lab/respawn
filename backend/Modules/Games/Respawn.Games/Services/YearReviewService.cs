@@ -165,7 +165,6 @@ public sealed class YearReviewService(
                     snapshot.Id,
                     [.. months.Select(month => new MonthPlayed(entries[month.ExternalId], month.Month, month.Playtime, month.Sessions))],
                     ct);
-                return true;
             },
             ct);
     }
