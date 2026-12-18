@@ -20,6 +20,7 @@ public sealed class HostTests
     [InlineData("RESPAWN_PASSWORD_MIN_LENGTH", "-1")]
     [InlineData("RESPAWN_PASSWORD_MIN_LENGTH", "257")] // longer than a request may carry: no password could be chosen
     [InlineData("RESPAWN_LOCKOUT_THRESHOLD", "many")]
+    [InlineData("RESPAWN_LOCAL_SIGN_IN", "maybe")]
     [InlineData("RESPAWN_OIDC_PROVIDERS", "not json")]
     [InlineData("RESPAWN_OIDC_PROVIDERS", """[{"name": "test", "client_id": "respawn"}]""")]
     [InlineData("RESPAWN_OIDC_PROVIDERS", """[{"name": "test", "issuer": "http://issuer.example.org", "client_id": "respawn"}]""")]
@@ -55,6 +56,16 @@ public sealed class HostTests
 
         Assert.Equal(1, app.Logs.Count("a setting cannot be read, the app does not start"));
         Assert.Contains(name, app.Logs.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Local_sign_in_turned_off_with_no_provider_stops_the_start()
+    {
+        await using var app = TestApp.Create(new() { ["RESPAWN_LOCAL_SIGN_IN"] = "false" });
+
+        Assert.ThrowsAny<Exception>(() => app.CreateClient());
+
+        Assert.Equal(1, app.Logs.Count("local sign-in is off (RESPAWN_LOCAL_SIGN_IN) and no sign-in provider is configured (RESPAWN_OIDC_PROVIDERS): nobody could sign in, the app does not start"));
     }
 
     [Fact]

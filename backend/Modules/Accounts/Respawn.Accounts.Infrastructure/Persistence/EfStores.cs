@@ -128,6 +128,9 @@ internal sealed class EfGroupDirectory(AccountsDbContext db, TimeProvider clock)
             ct);
     }
 
+    public Task EnsureDefaultGroupAsync(string defaultGroupName, CancellationToken ct) =>
+        EnsureDefaultGroupAsync(defaultGroupName, clock.GetUtcNow(), ct);
+
     /// <summary>Creates the default group when it is missing while accounts exist, owned as the
     /// migration that created groups chose: the first administrator, else the oldest account. Reads no
     /// account when the group exists.</summary>

@@ -291,7 +291,7 @@ public sealed class DatabaseTests
         var logs = new LogCollector();
         using var loggers = new LoggerFactory([logs]);
         using var database = new Database(
-            new DatabaseOptions { UrlFile = file }, [new AccountsSchemaMigrator()], TimeProvider.System, loggers.CreateLogger<Database>());
+            new DatabaseOptions { UrlFile = file }, [new AccountsSchemaMigrator(app.Services)], TimeProvider.System, loggers.CreateLogger<Database>());
         var dataSource = database.Start() is { } attempt ? await attempt ?? database.DataSource() : database.DataSource();
         await File.WriteAllTextAsync(file, other, TestContext.Current.CancellationToken);
 
