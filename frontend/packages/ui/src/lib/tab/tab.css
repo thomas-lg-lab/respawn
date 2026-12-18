@@ -41,4 +41,8 @@
     --cursor: var(--rs-accent-text);
     color: var(--rs-text);
   }
+  /* Transparent, until forced colours take the cursor's fill away: then this edge draws it. */
+  :host([aria-current]:not([aria-current='false']))::before {
+    border: 1px solid transparent;
+  }
 }
