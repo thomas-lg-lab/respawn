@@ -117,9 +117,6 @@ internal sealed class AccountRefusalsAttribute : ExceptionFilterAttribute
 /// <summary>The session cookie: an opaque token, HttpOnly, whose SHA-256 names a row of the database.</summary>
 internal static class SessionCookie
 {
-    /// <summary>The cookie's name without its prefix: what it was over HTTPS too, before.</summary>
-    private const string Unprefixed = "respawn_session";
-
     /// <summary>The token the request carries, if any.</summary>
     public static string? Carried(HttpContext http) =>
         http.Request.Cookies[http.RequestServices.GetRequiredService<SessionCookieOptions>().Name];
@@ -149,30 +146,6 @@ internal static class SessionCookie
         catch (Exception ex) when (!http.RequestAborted.IsCancellationRequested)
         {
             logger.LogWarning("the session a sign-in replaced could not be closed: {Reason}", ex.Message);
-        }
-
-        await CloseUnprefixedAsync(http, accountService, cookie, logger);
-    }
-
-    /// <summary>Over HTTPS, closes the session a browser still carries under the name of before the
-    /// prefix, and takes that cookie away: it is no longer read, and would otherwise stay good in the
-    /// database until it expires. Asked at each sign-in and sign-out; nothing to do once every such
-    /// cookie has expired.</summary>
-    public static async Task CloseUnprefixedAsync(HttpContext http, IAccountService accountService, SessionCookieOptions cookie, ILogger logger)
-    {
-        if (cookie.Name == Unprefixed || http.Request.Cookies[Unprefixed] is not { Length: > 0 } carried)
-        {
-            return;
-        }
-
-        http.Response.Cookies.Delete(Unprefixed, new CookieOptions { Path = "/" });
-        try
-        {
-            await accountService.LogoutAsync(carried, http.RequestAborted);
-        }
-        catch (Exception ex) when (!http.RequestAborted.IsCancellationRequested)
-        {
-            logger.LogWarning("a session of before the cookie's prefix could not be closed: {Reason}", ex.Message);
         }
     }
 

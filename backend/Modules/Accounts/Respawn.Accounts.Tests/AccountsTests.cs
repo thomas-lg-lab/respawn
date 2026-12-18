@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Respawn.Accounts.Infrastructure.Identity;
 using Respawn.Accounts.Infrastructure.Persistence;
+using Respawn.Accounts.Infrastructure.Persistence.Migrations;
 using Respawn.Accounts.Tests.Support;
 using Respawn.Testing;
 using Sodium;
@@ -866,35 +867,26 @@ public sealed class AccountsTests
     }
 
     [Fact]
-    public async Task A_session_of_before_the_prefix_is_closed_at_the_next_sign_in_and_its_cookie_taken_away()
+    public async Task The_sessions_of_before_the_prefix_are_closed_by_their_migration_and_no_other()
     {
-        // The same database, read by the app as it was (the plain name) and as it is over HTTPS.
-        await using var before = await TestApp.StartAsync();
-        using var browser = before.Browser();
-        var old = (await browser.RegisterAsync()).Headers.GetValues("Set-Cookie").Single().Split(';')[0];
-        Assert.StartsWith("respawn_session=", old, StringComparison.Ordinal);
+        await using var app = await TestApp.StartAsync();
+        using var before = app.Browser();
+        Assert.Equal(HttpStatusCode.Created, await before.RegisterAsync().StatusAsync());
+        using var after = app.Browser();
+        Assert.Equal(HttpStatusCode.OK, await after.LoginAsync("first@example.org", TestApp.Password).StatusAsync());
 
-        await using var after = TestApp.Create(new() { ["RESPAWN_COOKIE_SECURE"] = "true" });
-        using var updated = after.Browser();
-        await after.ReadyAsync(updated);
-        using var signIn = new HttpRequestMessage(HttpMethod.Post, "/api/v1/auth/login")
-        {
-            Content = JsonContent.Create(new { email = "first@example.org", password = TestApp.Password }),
-        };
-        signIn.Headers.Add("Cookie", old);
-        var signedIn = await updated.SendAsync(signIn, TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.OK, signedIn.StatusCode);
+        await using var scope = app.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AccountsDbContext>();
+        var ct = TestContext.Current.CancellationToken;
+        var old = await db.Sessions.OrderBy(s => s.CreatedAt).Select(s => s.Id).FirstAsync(ct);
+        await db.Sessions.Where(s => s.Id == old)
+            .ExecuteUpdateAsync(set => set.SetProperty(s => s.CreatedAt, new DateTimeOffset(2026, 11, 27, 23, 59, 0, TimeSpan.Zero)), ct);
 
-        // The new session under the prefixed name, and the old cookie told to go.
-        var set = signedIn.Headers.GetValues("Set-Cookie").ToArray();
-        Assert.Contains(set, cookie => cookie.StartsWith("__Host-respawn_session=", StringComparison.Ordinal) && !cookie.StartsWith("__Host-respawn_session=;", StringComparison.Ordinal));
-        Assert.Contains(set, cookie => cookie.StartsWith("respawn_session=;", StringComparison.Ordinal));
+        await db.Database.ExecuteSqlRawAsync(_20261218132735_SessionsOfBeforeThePrefix.Sql, ct);
+        await db.Database.ExecuteSqlRawAsync(_20261218132735_SessionsOfBeforeThePrefix.Sql, ct);
 
-        // Its session is closed too: read under the plain name again, it opens nothing.
-        using var replay = before.Browser();
-        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/me");
-        request.Headers.Add("Cookie", old);
-        Assert.Equal(HttpStatusCode.Unauthorized, await replay.SendAsync(request, TestContext.Current.CancellationToken).StatusAsync());
+        Assert.Equal(HttpStatusCode.Unauthorized, (await before.GetAsync("/api/v1/me", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await after.GetAsync("/api/v1/me", ct)).StatusCode);
     }
 
     [Fact]

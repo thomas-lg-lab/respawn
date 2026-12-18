@@ -203,7 +203,6 @@ public sealed class AuthController(
     public async Task<IActionResult> Logout(CancellationToken ct)
     {
         await accounts.LogoutAsync(SessionCookie.Carried(HttpContext), ct);
-        await SessionCookie.CloseUnprefixedAsync(HttpContext, accounts, cookie, logger);
         SessionCookie.Clear(Response, cookie);
         return NoContent();
     }
