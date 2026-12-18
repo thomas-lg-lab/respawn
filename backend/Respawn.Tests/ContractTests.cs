@@ -566,9 +566,10 @@ public sealed class ContractTests
         var limited = app.Services.GetRequiredService<EndpointDataSource>().Endpoints
             .OfType<RouteEndpoint>()
             .Where(endpoint => endpoint.Metadata.GetMetadata<EnableRateLimitingAttribute>() is not null
+                && endpoint.Metadata.GetMetadata<DisableRateLimitingAttribute>() is null
                 && endpoint.Metadata.GetMetadata<NavigationAttribute>() is null)
             .SelectMany(endpoint => endpoint.Metadata.GetRequiredMetadata<IHttpMethodMetadata>().HttpMethods.Select(method =>
-                $"{method} /{Regex.Replace(endpoint.RoutePattern.RawText!.TrimStart('/'), @"\{(\w+)[^}]*\}", "{$1}")}"))
+                $"{method} /{Regex.Replace(endpoint.RoutePattern.RawText!.TrimStart('/'), @"\{\**(\w+)[^}]*\}", "{$1}")}"))
             .ToHashSet();
         Assert.Contains("POST /api/v1/auth/login", limited);
 
