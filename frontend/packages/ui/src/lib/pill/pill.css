@@ -91,14 +91,20 @@
     color: var(--rs-on-inverse);
   }
 
-  /* Forced colours paint every fill the same: the pressed one would be its neighbours' twin. */
+  /* Forced colours paint every fill the same and drop the shadows: a pressed pill would be its
+     neighbours' twin. Out of forced colours, a filled one keeps the app's focus colour, which
+     need not stand out from the system's ground: its ring takes a system colour too. */
   @media (forced-colors: active) {
     :host([data-variant='block'][aria-pressed='true']),
     :host([data-variant='segment'][aria-pressed='true']) {
       forced-color-adjust: none;
       border-color: Highlight;
+      outline-color: CanvasText;
       background-color: Highlight;
       color: HighlightText;
+    }
+    :host([data-variant='line'][aria-pressed='true']) {
+      border-bottom: 2px solid Highlight;
     }
   }
 }

@@ -16,7 +16,7 @@
          would grow over its neighbours. -->
       <button
         type="button"
-        class="absolute flex min-h-1 min-w-1 flex-col items-start justify-end gap-0.5 overflow-hidden border-r-2 border-b-2 border-transparent bg-clip-padding text-left transition-[scale,box-shadow] duration-hover ease-out hover:brightness-110 focus-visible:-outline-offset-4 focus-visible:outline-current aria-pressed:z-10 aria-pressed:scale-pop aria-pressed:shadow-raised recency-bg recency-text"
+        class="absolute flex min-h-1 min-w-1 flex-col items-start justify-end gap-0.5 overflow-hidden border-r-2 border-b-2 border-transparent bg-clip-padding text-left transition-[scale,box-shadow] duration-hover ease-out hover:brightness-110 focus-visible:-outline-offset-4 focus-visible:outline-current aria-pressed:z-10 aria-pressed:scale-pop aria-pressed:shadow-raised forced-colors:aria-pressed:border-2 forced-colors:aria-pressed:border-[color:Highlight] recency-bg recency-text"
         [class.px-3]="tile.named || tile.timed"
         [class.py-2]="tile.named || tile.timed"
         [style.left.%]="tile.x"
