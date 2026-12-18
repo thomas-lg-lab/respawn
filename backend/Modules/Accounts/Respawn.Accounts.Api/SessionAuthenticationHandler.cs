@@ -64,6 +64,6 @@ internal sealed class SessionAuthenticationHandler(
     private Task WriteAsync(ApiError error)
     {
         Response.StatusCode = error.Status;
-        return Response.WriteAsJsonAsync(new ErrorResponse(error), Context.RequestAborted);
+        return Response.WriteAsJsonAsync(ErrorResponse.Of(error), Context.RequestAborted);
     }
 }

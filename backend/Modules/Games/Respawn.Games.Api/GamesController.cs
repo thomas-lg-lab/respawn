@@ -160,6 +160,7 @@ public sealed class GamesController(ICoverService covers, IGameService games, IP
 
     [HttpPut("games/{id:guid}/set-aside")]
     [Authorize]
+    [Produces("application/json")]
     [EndpointSummary("Set a game aside from the next games")]
     [EndpointDescription(
         "For the signed-in account alone: the game is not proposed to play next for 30 days. Setting it aside "
@@ -177,6 +178,7 @@ public sealed class GamesController(ICoverService covers, IGameService games, IP
 
     [HttpDelete("games/{id:guid}/set-aside")]
     [Authorize]
+    [Produces("application/json")]
     [EndpointSummary("Take a game back from the side")]
     [EndpointDescription("It can be proposed again at once: an undo. Taking back a game not set aside changes nothing.")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]

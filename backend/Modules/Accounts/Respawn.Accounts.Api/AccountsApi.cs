@@ -76,7 +76,7 @@ public static class AccountsApi
     internal const string Administrator = "administrator";
 
     internal static ObjectResult Error(ApiError error) =>
-        new(new ErrorResponse(error)) { StatusCode = error.Status };
+        new(ErrorResponse.Of(error)) { StatusCode = error.Status };
 
     /// <summary>The refusal each account error a route answers. The refusals of a sign-in through a provider
     /// are not here: they are outcomes on the address the browser comes back to

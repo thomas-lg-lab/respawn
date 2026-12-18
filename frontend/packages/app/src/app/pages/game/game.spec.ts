@@ -114,7 +114,7 @@ const YEARS: LibraryYears = {
     ...[YEAR - 2, YEAR - 1].map((year) => ({
       year,
       seconds: 600 * HOUR,
-      source: 'review',
+      source: 'review' as const,
       first_day: `${year}-01-01`,
       last_day: `${year}-12-31`,
       whole: true,
