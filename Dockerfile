@@ -1,6 +1,6 @@
 # --- Stage 1: build the front ---
 # On the BUILD platform too: its output is files a browser reads, the same for every architecture.
-FROM --platform=$BUILDPLATFORM node:26.14.0-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389 AS front
+FROM --platform=$BUILDPLATFORM node:26.15.1-slim@sha256:733cc443cf6497f7bbaa3e522c0367f36a806b53713eae68cbc28bfbc5e8849b AS front
 WORKDIR /web
 
 # The dependencies first, in a layer of their own: npm ci installs exactly what the committed lock
