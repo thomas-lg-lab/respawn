@@ -22,6 +22,8 @@ jobs:
   # image as the Dockerfile, against a real PostgreSQL.
   checks:
     runs-on: ubuntu-latest
+    # A test that hangs fails the job here rather than holding a runner for six hours, and main's next run behind it.
+    timeout-minutes: 20
     permissions:
       contents: read
     container:
@@ -82,6 +84,7 @@ jobs:
   # The front: formatting, lint, the generated API types, the production build and the tests.
   frontend:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
     defaults:

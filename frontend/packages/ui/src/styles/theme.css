@@ -23,7 +23,6 @@
   --color-warn: var(--rs-warn);
   --color-warn-bg: var(--rs-warn-bg);
   --color-warn-line: var(--rs-warn-line);
-  --color-heart: var(--rs-heart);
   --color-scrim: var(--rs-scrim);
   --color-on-scrim: var(--rs-on-scrim);
   --color-recency-1: var(--rs-recency-1);
@@ -34,14 +33,6 @@
   --color-on-recency-3: var(--rs-on-recency-3);
   --color-recency-4: var(--rs-recency-4);
   --color-on-recency-4: var(--rs-on-recency-4);
-  --color-group-0: var(--rs-group-0);
-  --color-on-group-0: var(--rs-on-group-0);
-  --color-group-1: var(--rs-group-1);
-  --color-on-group-1: var(--rs-on-group-1);
-  --color-group-2: var(--rs-group-2);
-  --color-on-group-2: var(--rs-on-group-2);
-  --color-group-3: var(--rs-group-3);
-  --color-on-group-3: var(--rs-on-group-3);
 
   --font-sans: var(--rs-font-body);
   --font-body: var(--rs-font-body);
@@ -56,7 +47,6 @@
   --radius-row: var(--rs-radius-row);
   --radius-field: var(--rs-radius-field);
   --radius-thumb: var(--rs-radius-thumb);
-  --radius-line: var(--rs-radius-line);
   --radius-key: var(--rs-radius-key);
 
   /* Type styles are the `type-*` utilities below, which set the whole style at once. */
