@@ -94,7 +94,9 @@ services.AddOpenApi(openApi =>
         if (context.JsonPropertyInfo?.AttributeProvider?.GetCustomAttributes(typeof(AllowedValuesAttribute), inherit: true)
             is [AllowedValuesAttribute allowed, ..])
         {
-            schema.Enum = [.. allowed.Values.OfType<string>().Select(word => (JsonNode)JsonValue.Create(word))];
+            var words = allowed.Values.OfType<string>().Select(word => (JsonNode)JsonValue.Create(word));
+            // An enum without null would refuse the null that a field which may be null holds.
+            schema.Enum = [.. schema.Type?.HasFlag(JsonSchemaType.Null) == true ? words.Append(null!) : words];
         }
 
         return Task.CompletedTask;

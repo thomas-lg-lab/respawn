@@ -73,7 +73,9 @@
   uses only these routes. Errors are always `{"error": {"code", "message"}}`. Each refusal is an `ApiError` declared once, as a static
   field of the module or the host that answers it (`GamesErrors`, `AccountErrors`, `HostErrors`), never made where
   it is answered: `ErrorCodeTests` checks the README's table of codes against those fields, and sees nothing else.
-  `http_error`'s statuses (`HostErrors.HttpErrors`) are a list kept by hand of what the framework answers. A route asks for a session unless it is
+  `http_error`'s statuses (`HostErrors.HttpErrors`) are a list kept by hand of what the framework answers. A body
+  that does not parse, or a value of it that a rule refuses, is a 422 `invalid_request`; 400 is the framework's, for
+  a request it could not read (`invalid_key` and `unknown_time_zone`, older than the rule, stay 400 in v1). A route asks for a session unless it is
   marked `[AllowAnonymous]` and listed as open in `ContractTests`.
 - **Runtime rules.** The app starts and `/healthz` answers with no database and no secret; `/readyz` answers
   once the database is connected to and migrated, which runs in the background and never holds a request (one

@@ -42,7 +42,7 @@ public static class GamesApi
     }
 
     internal static ObjectResult Error(ApiError error) =>
-        new(new ErrorResponse(error)) { StatusCode = error.Status };
+        new(ErrorResponse.Of(error)) { StatusCode = error.Status };
 
     /// <summary>The refusal each error of the module answers.</summary>
     internal static ApiError Refusal(GamesError error) => error switch

@@ -28,7 +28,10 @@ public sealed record UserResponse(Guid Id, string? Email, string DisplayName, bo
 /// <param name="Language">fr or en.</param>
 /// <param name="Theme">system (the device's preference), dark or light.</param>
 /// <param name="Character">pixel or plain: what the labels look like.</param>
-public sealed record SettingsResponse(string Language, string Theme, string Character);
+public sealed record SettingsResponse(
+    [property: AllowedValues(SettingWords.French, SettingWords.English)] string Language,
+    [property: AllowedValues(SettingWords.System, SettingWords.Dark, SettingWords.Light)] string Theme,
+    [property: AllowedValues(SettingWords.Pixel, SettingWords.Plain)] string Character);
 
 /// <summary>Whether anyone may register.</summary>
 public sealed class RegistrationRequest
@@ -168,7 +171,8 @@ public sealed record SharesResponse(IReadOnlyList<ShareResponse> Scopes, ShareGr
 }
 
 /// <summary>One scope: <c>Shared</c> with the group since <c>Since</c>, or private (<c>Since</c> null).</summary>
-public sealed record ShareResponse(string Scope, bool Shared, DateTimeOffset? Since);
+public sealed record ShareResponse(
+    [property: AllowedValues(ShareWords.Library, ShareWords.Opinions, ShareWords.Activity)] string Scope, bool Shared, DateTimeOffset? Since);
 
 /// <summary>The group shared with. <c>IsDefault</c>: the one every account of the instance belongs to.
 /// <c>Members</c>: the other members' display names, in the order they joined; never their e-mail.</summary>
