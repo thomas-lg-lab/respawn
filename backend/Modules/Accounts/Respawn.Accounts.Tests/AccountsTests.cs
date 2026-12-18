@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Respawn.Accounts.Infrastructure.Identity;
 using Respawn.Accounts.Infrastructure.Persistence;
+using Respawn.Accounts.Infrastructure.Persistence.Migrations;
 using Respawn.Accounts.Tests.Support;
 using Respawn.Testing;
 using Sodium;
@@ -863,6 +864,29 @@ public sealed class AccountsTests
         Assert.StartsWith("__Host-respawn_session=;", cleared, StringComparison.Ordinal);
         Assert.Contains("; secure", cleared, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(HttpStatusCode.Unauthorized, await Me($"__Host-respawn_session={token}"));
+    }
+
+    [Fact]
+    public async Task The_sessions_of_before_the_prefix_are_closed_by_their_migration_and_no_other()
+    {
+        await using var app = await TestApp.StartAsync();
+        using var before = app.Browser();
+        Assert.Equal(HttpStatusCode.Created, await before.RegisterAsync().StatusAsync());
+        using var after = app.Browser();
+        Assert.Equal(HttpStatusCode.OK, await after.LoginAsync("first@example.org", TestApp.Password).StatusAsync());
+
+        await using var scope = app.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AccountsDbContext>();
+        var ct = TestContext.Current.CancellationToken;
+        var old = await db.Sessions.OrderBy(s => s.CreatedAt).Select(s => s.Id).FirstAsync(ct);
+        await db.Sessions.Where(s => s.Id == old)
+            .ExecuteUpdateAsync(set => set.SetProperty(s => s.CreatedAt, new DateTimeOffset(2026, 11, 27, 23, 59, 0, TimeSpan.Zero)), ct);
+
+        await db.Database.ExecuteSqlRawAsync(_20261218132735_SessionsOfBeforeThePrefix.Sql, ct);
+        await db.Database.ExecuteSqlRawAsync(_20261218132735_SessionsOfBeforeThePrefix.Sql, ct);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await before.GetAsync("/api/v1/me", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await after.GetAsync("/api/v1/me", ct)).StatusCode);
     }
 
     [Fact]
