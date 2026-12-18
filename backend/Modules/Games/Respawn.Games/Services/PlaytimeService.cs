@@ -35,11 +35,10 @@ public sealed class PlaytimeService(
                 var before = await library.FindTimeZoneAsync(ownerId, ct);
                 if (before == timeZone)
                 {
-                    return true;
+                    return;
                 }
 
                 await library.SetTimeZoneAsync(ownerId, timeZone, clock.GetUtcNow(), rewrite: (before ?? Utc) != timeZone, ct);
-                return true;
             },
             ct);
         return timeZone;

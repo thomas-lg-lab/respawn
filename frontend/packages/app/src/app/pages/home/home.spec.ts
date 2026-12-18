@@ -529,7 +529,7 @@ describe('Home', () => {
   });
 
   it('keeps the games on screen when the last reading failed, and says so', async () => {
-    const last = { ...succeeded(), outcome: 'failed', error: 'unavailable' };
+    const last: SyncRun = { ...succeeded(), outcome: 'failed', error: 'unavailable' };
     const { screen } = await open([linkedAccount({ last })]);
 
     expect(text(screen, '[data-sync-notice="failed"]')).toContain('Steam ne répond pas.');

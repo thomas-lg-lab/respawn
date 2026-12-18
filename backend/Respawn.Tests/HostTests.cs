@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
+using Npgsql;
 using Respawn.Host.Configuration;
 using Respawn.Host.Errors;
 using Respawn.Host.Modules;
@@ -19,6 +20,7 @@ public sealed class HostTests
     [InlineData("RESPAWN_PASSWORD_MIN_LENGTH", "-1")]
     [InlineData("RESPAWN_PASSWORD_MIN_LENGTH", "257")] // longer than a request may carry: no password could be chosen
     [InlineData("RESPAWN_LOCKOUT_THRESHOLD", "many")]
+    [InlineData("RESPAWN_LOCAL_SIGN_IN", "maybe")]
     [InlineData("RESPAWN_OIDC_PROVIDERS", "not json")]
     [InlineData("RESPAWN_OIDC_PROVIDERS", """[{"name": "test", "client_id": "respawn"}]""")]
     [InlineData("RESPAWN_OIDC_PROVIDERS", """[{"name": "test", "issuer": "http://issuer.example.org", "client_id": "respawn"}]""")]
@@ -54,6 +56,16 @@ public sealed class HostTests
 
         Assert.Equal(1, app.Logs.Count("a setting cannot be read, the app does not start"));
         Assert.Contains(name, app.Logs.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Local_sign_in_turned_off_with_no_provider_stops_the_start()
+    {
+        await using var app = TestApp.Create(new() { ["RESPAWN_LOCAL_SIGN_IN"] = "false" });
+
+        Assert.ThrowsAny<Exception>(() => app.CreateClient());
+
+        Assert.Equal(1, app.Logs.Count("local sign-in is off (RESPAWN_LOCAL_SIGN_IN) and no sign-in provider is configured (RESPAWN_OIDC_PROVIDERS): nobody could sign in, the app does not start"));
     }
 
     [Fact]
@@ -174,6 +186,29 @@ public sealed class HostTests
         Assert.Equal(StatusCodes.Status500InternalServerError, context.Response.StatusCode);
         Assert.Contains("unhandled error in no endpoint", logs.Text, StringComparison.Ordinal);
         Assert.DoesNotContain("forged", logs.Text, StringComparison.Ordinal);
+    }
+
+    // A query the database refused, even one worth retrying, is not a database that cannot be reached:
+    // told as one, a deadlock or a full disk would look like an outage, and leave no line to find it by.
+    [Theory]
+    [InlineData(PostgresErrorCodes.DeadlockDetected)]
+    [InlineData(PostgresErrorCodes.SerializationFailure)]
+    [InlineData(PostgresErrorCodes.LockNotAvailable)]
+    [InlineData(PostgresErrorCodes.DiskFull)]
+    [InlineData(PostgresErrorCodes.OutOfMemory)]
+    public async Task A_query_the_database_refused_is_an_error_of_the_app(string state)
+    {
+        using var logs = new LogCollector();
+        using var factory = new LoggerFactory([logs]);
+        var handler = new ApiExceptionHandler(factory.CreateLogger<ApiExceptionHandler>());
+        var context = new DefaultHttpContext();
+        context.Response.Body = new MemoryStream();
+
+        var refused = new PostgresException("refused", "ERROR", "ERROR", state);
+        Assert.True(await handler.TryHandleAsync(context, new InvalidOperationException("wrapped", refused), CancellationToken.None));
+
+        Assert.Equal(StatusCodes.Status500InternalServerError, context.Response.StatusCode);
+        Assert.Contains("unhandled error in no endpoint", logs.Text, StringComparison.Ordinal);
     }
 
     private static IConfiguration Configuration(string name, string value) =>

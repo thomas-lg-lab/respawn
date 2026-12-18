@@ -9,7 +9,7 @@ internal sealed class EfUnitOfWork(GamesDbContext db) : IUnitOfWork
 {
     /// <summary>The advisory lock every write to the catalogue takes; any number, as long as it is
     /// always this one and no other module's.</summary>
-    private const long CatalogueLock = 7306;
+    internal const long CatalogueLock = 7306;
 
     public Task<T> RunAsync<T>(Func<Task<T>> work, CancellationToken ct) =>
         // Inside another run already: its transaction, its lock, and its retries.
@@ -1407,24 +1407,17 @@ internal sealed class EfLibraryStore(GamesDbContext db) : ILibraryStore
     /// compile from the cost it estimates, and it estimates the readings of <see cref="GainsSince"/> many
     /// times too high (rows read through the primary key are priced as if they were scattered, when a
     /// snapshot's rows are written together): the statement would be compiled at each reading, which
-    /// takes about as long as running it. The setting is the transaction's own and ends with it.</summary>
-    private async Task<T> WithoutJitAsync<T>(Func<Task<T>> run, CancellationToken ct)
+    /// takes about as long as running it. The setting is the transaction's own and ends with it: the
+    /// statement runs inside the transaction its caller is in.</summary>
+    private async Task WithoutJitAsync(Func<Task> run, CancellationToken ct)
     {
-        if (db.Database.CurrentTransaction is not null)
+        if (db.Database.CurrentTransaction is null)
         {
-            await db.Database.ExecuteSqlRawAsync(JitOff, ct);
-            return await run();
+            throw new InvalidOperationException("the just-in-time compilation is turned off for a transaction, and none is under way");
         }
 
-        // In a delegate for the same reason as EfUnitOfWork: the context retries on a lost connection.
-        return await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
-        {
-            await using var transaction = await db.Database.BeginTransactionAsync(ct);
-            await db.Database.ExecuteSqlRawAsync(JitOff, ct);
-            var result = await run();
-            await transaction.CommitAsync(ct);
-            return result;
-        });
+        await db.Database.ExecuteSqlRawAsync(JitOff, ct);
+        await run();
     }
 
     private const string JitOff = "SET LOCAL jit = off";

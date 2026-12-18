@@ -16,15 +16,16 @@ public sealed class AccountOptions
 
     public int LockoutMinutes { get; init; } = 15;
 
+    /// <summary>Whether an account signs in and registers with an e-mail and a password. Off, a sign-in
+    /// provider is the only way in, and the start is refused without one.</summary>
+    public bool LocalSignIn { get; init; } = true;
+
     public IReadOnlyList<OidcProvider> OidcProviders { get; init; } = [];
 }
 
 /// <summary>Instance settings kept in the database, by their stored key: read at each request, so a
-/// change needs no restart. An administrator opens and closes registration; no route turns local
-/// sign-in off yet, which could leave an instance nobody can sign in to.</summary>
+/// change needs no restart. An administrator opens and closes registration.</summary>
 public static class InstanceFlags
 {
-    public const string LocalSignIn = "local_sign_in_enabled";
-
     public const string RegistrationOpen = "registration_open";
 }

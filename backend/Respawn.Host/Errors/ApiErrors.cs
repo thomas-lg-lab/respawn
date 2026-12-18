@@ -34,7 +34,7 @@ internal static class ApiErrors
     public static Task WriteAsync(HttpContext context, ApiError error)
     {
         context.Response.StatusCode = error.Status;
-        return context.Response.WriteAsJsonAsync(new ErrorResponse(error), context.RequestAborted);
+        return context.Response.WriteAsJsonAsync(ErrorResponse.Of(error), context.RequestAborted);
     }
 
     /// <summary>A request that does not have the shape the route expects.</summary>
@@ -46,7 +46,7 @@ internal static class ApiErrors
             .Distinct()
             .Order(StringComparer.Ordinal);
         var error = HostErrors.InvalidRequest.Saying($"Check these fields: {string.Join(", ", fields)}.");
-        return new ObjectResult(new ErrorResponse(error)) { StatusCode = error.Status };
+        return new ObjectResult(ErrorResponse.Of(error)) { StatusCode = error.Status };
     }
 }
 

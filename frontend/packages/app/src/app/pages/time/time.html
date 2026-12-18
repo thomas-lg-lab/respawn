@@ -133,7 +133,7 @@
     }
   } @else if (games.isError()) {
     <h1 class="type-page-title">{{ t('time.title') }}</h1>
-    <rs-query-failure [error]="games.error()" (retry)="games.refetch()" />
+    <rs-query-failure [error]="games.error()" [retry]="games.refetch" />
   } @else {
     <h1 class="type-page-title">{{ t('time.title') }}</h1>
     <rs-placeholder [label]="t('time.loading')">

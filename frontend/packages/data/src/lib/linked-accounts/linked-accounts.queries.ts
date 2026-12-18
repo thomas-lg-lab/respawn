@@ -101,7 +101,7 @@ export class LinkedAccountQueries {
    */
   async neverRead(): Promise<LinkedAccount | undefined> {
     const accounts = await this.client
-      .ensureQueryData(this.list())
+      .query({ ...this.list(), staleTime: 'static' })
       .then((answer) => answer.accounts)
       .catch((): LinkedAccount[] => []);
     return accounts.find((account) => !account.sync.last && !account.sync.running);

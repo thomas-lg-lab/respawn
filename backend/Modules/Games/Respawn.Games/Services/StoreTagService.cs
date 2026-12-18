@@ -88,7 +88,6 @@ public sealed class StoreTagService(
                             [.. some.Select(entry => new StoreEntryTags(entry.StoreEntryId, reading.Tags.GetValueOrDefault(entry.ExternalId)))],
                             now,
                             ct);
-                        return true;
                     },
                     ct);
                 namesKept = true;

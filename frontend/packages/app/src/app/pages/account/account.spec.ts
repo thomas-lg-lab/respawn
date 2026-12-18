@@ -6,6 +6,7 @@ import {
   type LinkedAccount,
   type Shares,
   type SignInOptions,
+  type SyncRun,
   timeZoneKeys,
 } from '@respawn/data';
 import { QueryClient } from '@tanstack/angular-query';
@@ -330,7 +331,7 @@ describe('Account', () => {
   });
 
   it('says why the last reading failed, and whose key Steam refused', async () => {
-    const last = { ...TEST_SYNC_RUN, outcome: 'failed', error: 'refused', own_key: true };
+    const last: SyncRun = { ...TEST_SYNC_RUN, outcome: 'failed', error: 'refused', own_key: true };
     const { screen } = await open(
       [linkedAccount({ last, last_succeeded_at: null }, { has_own_key: true })],
       '/account/linked',

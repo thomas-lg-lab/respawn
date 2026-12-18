@@ -1,12 +1,11 @@
 namespace Respawn.SharedKernel;
 
 /// <summary>The one error format of the API, whichever module answers: {"error": {"code", "message"}}.</summary>
+/// <remarks>One constructor only: with a second one, the API's description no longer marks <c>error</c> as
+/// required, and the front's types would say an error may come without it.</remarks>
 public sealed record ErrorResponse(ErrorBody Error)
 {
-    public ErrorResponse(ApiError error)
-        : this(new ErrorBody(error.Code, error.Message))
-    {
-    }
+    public static ErrorResponse Of(ApiError error) => new(new ErrorBody(error.Code, error.Message));
 }
 
 /// <summary>A stable code a client can act on, and an English message for logs and direct callers.</summary>

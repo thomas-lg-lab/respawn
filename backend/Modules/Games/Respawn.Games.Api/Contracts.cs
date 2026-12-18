@@ -245,7 +245,8 @@ public sealed record LibraryYearsResponse(IReadOnlyList<YearResponse> Years)
 /// <param name="FirstDay">The first day counted.</param>
 /// <param name="LastDay">The last day counted: the year's last, or today.</param>
 /// <param name="Whole">True when first_day and last_day are the year's first and last days.</param>
-public sealed record YearResponse(int Year, long Seconds, string Source, DateOnly FirstDay, DateOnly LastDay, bool Whole)
+public sealed record YearResponse(
+    int Year, long Seconds, [property: AllowedValues(YearWords.Review, YearWords.Readings)] string Source, DateOnly FirstDay, DateOnly LastDay, bool Whole)
 {
     public static YearResponse From(PlayedYear year) =>
         new(
@@ -721,7 +722,7 @@ public sealed record GameMonthsResponse(IReadOnlyList<GameMonthResponse> Months)
 /// <param name="Seconds">What was played of the game that month, added up over its entries; more than zero.</param>
 /// <param name="Source">review: the store's review of that year, exact to the month. readings: the growth
 /// of the game's totals between the daily readings of that month, in the account's time zone.</param>
-public sealed record GameMonthResponse(DateOnly Month, long Seconds, string Source);
+public sealed record GameMonthResponse(DateOnly Month, long Seconds, [property: AllowedValues(YearWords.Review, YearWords.Readings)] string Source);
 
 /// <summary>What was played in one month, game by game.</summary>
 /// <param name="Month">The first day of the month.</param>
@@ -731,7 +732,11 @@ public sealed record GameMonthResponse(DateOnly Month, long Seconds, string Sour
 /// <param name="LastDay">The last day counted; null with no source.</param>
 /// <param name="Games">The games played that month, the most played first; empty when nothing was.</param>
 public sealed record LibraryMonthResponse(
-    DateOnly Month, string? Source, DateOnly? FirstDay, DateOnly? LastDay, IReadOnlyList<MonthGameResponse> Games)
+    DateOnly Month,
+    [property: AllowedValues(YearWords.Review, YearWords.Readings)] string? Source,
+    DateOnly? FirstDay,
+    DateOnly? LastDay,
+    IReadOnlyList<MonthGameResponse> Games)
 {
     public static LibraryMonthResponse From(LibraryMonth month) =>
         new(
@@ -750,10 +755,13 @@ public sealed record MonthGameResponse(Guid GameId, string? Name, long Seconds);
 /// <summary>Where a time was counted from, as the API spells it.</summary>
 internal static class YearWords
 {
+    public const string Review = "review";
+    public const string Readings = "readings";
+
     public static string Of(YearSource source) => source switch
     {
-        YearSource.Review => "review",
-        YearSource.Readings => "readings",
+        YearSource.Review => Review,
+        YearSource.Readings => Readings,
         _ => throw new ArgumentOutOfRangeException(nameof(source), source, null),
     };
 }
@@ -775,11 +783,11 @@ internal static class YearWords
 public sealed record SyncRunResponse(
     Guid Id,
     Guid LinkedAccountId,
-    string Trigger,
+    [property: AllowedValues(SyncWords.Scheduled, SyncWords.Manual)] string Trigger,
     DateTimeOffset StartedAt,
     DateTimeOffset FinishedAt,
-    string Outcome,
-    string? Error,
+    [property: AllowedValues(SyncWords.Succeeded, SyncWords.NothingVisible, SyncWords.Failed)] string Outcome,
+    [property: AllowedValues(SyncWords.NotConfigured, SyncWords.Refused, SyncWords.Unavailable, SyncWords.Unreadable)] string? Error,
     bool OwnKey)
 {
     public static SyncRunResponse From(SyncRun run) =>
@@ -797,27 +805,37 @@ public sealed record SyncRunResponse(
 /// <summary>A sync, as the API spells it.</summary>
 internal static class SyncWords
 {
+    public const string Scheduled = "scheduled";
+    public const string Manual = "manual";
+    public const string Succeeded = "succeeded";
+    public const string NothingVisible = "nothing_visible";
+    public const string Failed = "failed";
+    public const string NotConfigured = "not_configured";
+    public const string Refused = "refused";
+    public const string Unavailable = "unavailable";
+    public const string Unreadable = "unreadable";
+
     public static string Of(SyncTrigger trigger) => trigger switch
     {
-        SyncTrigger.Scheduled => "scheduled",
-        SyncTrigger.Manual => "manual",
+        SyncTrigger.Scheduled => Scheduled,
+        SyncTrigger.Manual => Manual,
         _ => throw new ArgumentOutOfRangeException(nameof(trigger), trigger, null),
     };
 
     public static string Of(SyncOutcome outcome) => outcome switch
     {
-        SyncOutcome.Succeeded => "succeeded",
-        SyncOutcome.NothingVisible => "nothing_visible",
-        SyncOutcome.Failed => "failed",
+        SyncOutcome.Succeeded => Succeeded,
+        SyncOutcome.NothingVisible => NothingVisible,
+        SyncOutcome.Failed => Failed,
         _ => throw new ArgumentOutOfRangeException(nameof(outcome), outcome, null),
     };
 
     public static string Of(SourceError error) => error switch
     {
-        SourceError.NotConfigured => "not_configured",
-        SourceError.Refused => "refused",
-        SourceError.Unavailable => "unavailable",
-        SourceError.Unreadable => "unreadable",
+        SourceError.NotConfigured => NotConfigured,
+        SourceError.Refused => Refused,
+        SourceError.Unavailable => Unavailable,
+        SourceError.Unreadable => Unreadable,
         _ => throw new ArgumentOutOfRangeException(nameof(error), error, null),
     };
 }

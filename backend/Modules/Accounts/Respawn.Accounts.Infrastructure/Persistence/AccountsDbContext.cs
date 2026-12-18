@@ -4,6 +4,8 @@ using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 using Respawn.Accounts;
 using Respawn.SharedKernel;
@@ -158,8 +160,14 @@ public sealed class AccountsDbContext(DbContextOptions<AccountsDbContext> option
         $"{column} IN ({string.Join(", ", words.Select(word => $"'{word}'"))})";
 }
 
-internal sealed class AccountsSchemaMigrator : ISchemaMigrator
+/// <param name="services">Read once the migration runs, never when the migrator is built: the host builds it
+/// before <c>SettingsCheck</c> runs, and settings that cannot be read must fail there, named.</param>
+internal sealed class AccountsSchemaMigrator(IServiceProvider services) : ISchemaMigrator
 {
+    /// <summary>Where local sign-in was turned off by hand before <c>RESPAWN_LOCAL_SIGN_IN</c>: the row is no
+    /// longer read.</summary>
+    internal const string FormerLocalSignInFlag = "local_sign_in_enabled";
+
     public async Task MigrateAsync(DbDataSource dataSource, CancellationToken ct)
     {
         var options = new DbContextOptionsBuilder<AccountsDbContext>();
@@ -169,6 +177,16 @@ internal sealed class AccountsSchemaMigrator : ISchemaMigrator
         // then fail at every attempt. Stopping the app still stops it.
         context.Database.SetCommandTimeout(TimeSpan.Zero);
         await context.Database.MigrateAsync(ct);
+
+        // An instance that had turned local sign-in off in the database has it on again until the
+        // setting says otherwise: its operator must hear of it, since nothing else would show it.
+        if (services.GetRequiredService<AccountOptions>().LocalSignIn
+            && await context.Settings.AsNoTracking().AnyAsync(s => s.Key == FormerLocalSignInFlag && s.Value != "true", ct))
+        {
+            services.GetRequiredService<ILogger<AccountsSchemaMigrator>>().LogWarning(
+                "local sign-in is on, yet accounts.settings still turns it off ({Key}), a row no longer read: set RESPAWN_LOCAL_SIGN_IN=false to keep it off, then delete the row",
+                FormerLocalSignInFlag);
+        }
     }
 }
 

@@ -153,7 +153,9 @@ describe('syncErrorKey', () => {
   });
 
   it('gives the general sentence to a reason it does not know', () => {
-    expect(syncErrorKey(run({ outcome: 'failed', error: 'something_new' }))).toBe(
+    // A word the description does not list: an API newer than the front may send one.
+    const newer: string = 'something_new';
+    expect(syncErrorKey(run({ outcome: 'failed', error: newer as SyncRun['error'] }))).toBe(
       'sync.errors.unknown',
     );
     expect(syncErrorKey(null)).toBe('sync.errors.unknown');

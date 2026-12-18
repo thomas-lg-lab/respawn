@@ -7,7 +7,7 @@ import { sorted } from './game-list';
  */
 
 /** Lower case and without accents, so "pokemon" finds "Pokémon". */
-function plain(text: string): string {
+export function plain(text: string): string {
   return text
     .normalize('NFD')
     .replace(/\p{Diacritic}/gu, '')

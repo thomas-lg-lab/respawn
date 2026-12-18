@@ -2,7 +2,7 @@ import { Component, input, linkedSignal } from '@angular/core';
 
 /**
  * A hero banner: the one game a screen puts forward, on its wide artwork when `art` gives one,
- * darkened on the side of the words, and on a ground made from that game's hue while it loads
+ * darkened under the words, and on a ground made from that game's hue while it loads
  * or where there is none. The ground keeps its colour in both themes, so what stands on it is
  * always drawn as in the dark one. Its words are the screen's, projected; `letter` is a
  * decoration behind them where there is no artwork, kept away from screen readers.
