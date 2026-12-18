@@ -71,9 +71,6 @@ public sealed record NextGame(OwnedGame Game, NextGameKind Kind, double Score, N
 /// <param name="Kinds">The games proposed for these reasons.</param>
 public sealed record NextGamesFilter(IReadOnlySet<GameLength> Lengths, IReadOnlySet<NextGameKind> Kinds)
 {
-    /// <summary>Every proposal.</summary>
-    public static readonly NextGamesFilter All = new(new HashSet<GameLength>(), new HashSet<NextGameKind>());
-
     public bool Keeps(RankedGame ranked) =>
         (Lengths.Count == 0 || Lengths.Contains(GameLengths.Of(ranked.Game.NormallySeconds)))
         && (Kinds.Count == 0 || Kinds.Contains(ranked.Kind));

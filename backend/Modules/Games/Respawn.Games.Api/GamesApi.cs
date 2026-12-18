@@ -55,8 +55,6 @@ public static class GamesApi
         GamesError.InvalidCredential => GamesErrors.InvalidCredential,
         GamesError.CredentialsUnavailable => GamesErrors.CredentialsUnavailable,
         GamesError.UnknownGame => GamesErrors.UnknownGame,
-        GamesError.NoCover => GamesErrors.NoCover,
-        GamesError.NoHero => GamesErrors.NoHero,
         GamesError.NoSuchCover => GamesErrors.NoSuchCover,
         GamesError.NotInLibrary => GamesErrors.NotInLibrary,
         GamesError.NotPlayed => GamesErrors.NotPlayed,

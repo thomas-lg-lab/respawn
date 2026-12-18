@@ -314,7 +314,7 @@ public sealed class GamesController(ICoverService covers, IGameService games, IP
             return GamesApi.Error(GamesErrors.CoverUnavailable);
         }
 
-        return Image(answer, GamesError.NoCover);
+        return Image(answer, GamesErrors.NoCover);
     }
 
     [HttpGet("games/{id:guid}/hero")]
@@ -346,17 +346,17 @@ public sealed class GamesController(ICoverService covers, IGameService games, IP
             return GamesApi.Error(GamesErrors.HeroUnavailable);
         }
 
-        return Image(answer, GamesError.NoHero);
+        return Image(answer, GamesErrors.NoHero);
     }
 
     /// <summary>An image as a route sends it, or the refusal said when there is none, each with how
     /// long a browser keeps it.</summary>
-    private IActionResult Image(CoverAnswer answer, GamesError none)
+    private IActionResult Image(CoverAnswer answer, ApiError none)
     {
         if (answer.Cover is not { } cover)
         {
             Response.Headers.CacheControl = answer.Settled ? KeptAnHour : NotKept;
-            return GamesApi.Error(GamesApi.Refusal(none));
+            return GamesApi.Error(none);
         }
 
         Response.Headers.CacheControl = answer.Settled ? KeptAWeek : KeptAnHour;
