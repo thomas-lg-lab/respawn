@@ -292,15 +292,24 @@ public sealed class ArchitectureTests
     public void A_module_queries_no_other_module_s_tables()
     {
         // What each module maps is checked by A_module_keeps_its_tables_in_its_own_schema; this is what it writes by
-        // hand, raw SQL included. A table is a snake_case name behind its schema, which no C# member is:
-        // `accounts.users` is a query, `accounts.Count` a variable.
+        // hand, raw SQL included. A table is a snake_case or upper-case name behind its schema, which no C# member
+        // is: `accounts.users` and `ACCOUNTS.USERS` are queries, `accounts.Count` a variable. A name after a `.` or
+        // a `/`, or followed by one (`Respawn.Accounts`, `https://accounts.example.com`), is no table.
+        const string Quote = @"(?:""""|\\?"")?";
         var root = Checkout.Root();
         foreach (var module in Modules)
         {
             var others = string.Join('|', Modules.Where(other => other != module).Select(other => other.Schema));
-            var table = new System.Text.RegularExpressions.Regex($@"\b""?({others})""?\.""?[a-z_]+\b");
-            var sources = Directory.EnumerateFiles(Path.Combine(root, "backend", "Modules", module.Name["Respawn.".Length..]), "*.cs", SearchOption.AllDirectories)
-                .Where(file => !file.Split(Path.DirectorySeparatorChar).Any(part => part is "bin" or "obj" || part == module.Name + ".Tests"));
+            var table = new System.Text.RegularExpressions.Regex(
+                $@"(?<![\w./]){Quote}(?i:{others}){Quote}\.{Quote}(?:[a-z_][a-z0-9_]*|[A-Z_][A-Z0-9_]*)(?![\w.])");
+            var directory = Path.Combine(root, "backend", "Modules", module.Name["Respawn.".Length..]);
+            string[] sources =
+            [
+                .. Directory.EnumerateFiles(directory, "*.cs", SearchOption.AllDirectories)
+                    .Where(file => !Path.GetRelativePath(directory, file).Split(Path.DirectorySeparatorChar)
+                        .Any(part => part is "bin" or "obj" || part == module.Name + ".Tests")),
+            ];
+            Assert.NotEmpty(sources);
             Assert.All(sources, file =>
             {
                 var found = table.Match(File.ReadAllText(file));

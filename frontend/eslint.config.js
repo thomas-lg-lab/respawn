@@ -206,8 +206,10 @@ module.exports = tseslint.config(
         {
           // The dev server sends no content security policy: without this, such an attribute
           // breaks in the image only. `[style.x]` and `[style]` go through the CSSOM, which it allows.
+          // A handler attribute is looked for on native elements only: a component's input may be
+          // named `only` or `once`. HTML names have no case, the parser keeps it.
           selector:
-            "TextAttribute[name=/^(style|on[a-z]+)$/], BoundAttribute[name='style'][__originalType=1]",
+            'TextAttribute[name=/^style$/i], BoundAttribute[name=/^style$/i][__originalType=1], Element[name=/^[^-]+$/] > TextAttribute[name=/^on[a-z]+$/i]',
           message:
             'The content security policy refuses an inline style or script: bind [style.x], listen with (event).',
         },
