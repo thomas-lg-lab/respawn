@@ -54,7 +54,7 @@ import type { GivenKey } from './components/own-key-form';
 /** The sections of the screen, each a tab with an address of its own. */
 export type AccountSection = 'account' | 'linked' | 'sharing' | 'instance';
 
-/** Each tab: its section, its address, and the key of its name. */
+/** Each tab: its section and its address. */
 const SECTIONS: readonly { section: AccountSection; path: string }[] = [
   { section: 'account', path: '/account' },
   { section: 'linked', path: '/account/linked' },
@@ -80,9 +80,11 @@ const PASSWORD_REFUSALS: Readonly<Record<string, string | undefined>> = {
 type Asked = 'sync' | 'key' | 'unlink';
 
 /**
- * The account: who is signed in, and the store accounts linked to it, each with where its
- * sync stands, the key that reads it and the way to unlink it. This is where what a card
- * asks meets the API, and where what came of it is said, on the card it was asked from.
+ * The account: who is signed in, their name, time zone, password and other sessions; the store
+ * accounts linked to it, each with where its sync stands, the key that reads it and the way to
+ * unlink it; what is shared with the group; and for the administrator, registration and the
+ * invitations. This is where what a card asks meets the API, and where what came of it is
+ * said, on the card it was asked from.
  *
  * Linking Steam is a navigation that comes back to this screen, which says what came of it
  * and reads the new account's library at once, as the home does.

@@ -151,8 +151,8 @@ that starts empty. Its projects run in order, each after the one before (`e2e/pl
   signing in again, a provider linked to an existing account and then signed in with.
 
 Their tests go on from one another and need the instance empty at the start, so they are never retried.
-The steps they share are helpers in `e2e/support/`, one file per subject (browsers, accounts, invitations,
-the provider, the QR code), imported from `../support`. Playwright runs their TypeScript without checking
+The steps they share are helpers in `e2e/support/`, one file per subject (browsers, the people the tests make,
+accounts, invitations, the provider, the QR code), imported from `../support`. Playwright runs their TypeScript without checking
 its types: `npm run typecheck` does, with the front's strictness (`e2e/tsconfig.json`), before the tests.
 
 `e2e/compose.yml` starts the image as the CI's image test runs it (its own user, a read-only root filesystem,
@@ -194,7 +194,7 @@ and adapters around it.
 | --- | --- | --- |
 | `Respawn.Host` | composition only: `Program.cs`, the HTTP pipeline, one `Add<Module>()` per module, the front's files | everything, but no database driver; nothing references it but the tests |
 | `Respawn.Persistence` | the database connection: opened, and every module's schema migrated, in the background from the start; a rotated password followed | the shared kernel; no module |
-| `Respawn.SharedKernel` | what modules and the host agree on: the error format, the database contracts, and what a navigation may come back to (a path of the app, never another site) | nothing, not even a package |
+| `Respawn.SharedKernel` | what modules and the host agree on: the error format, the database contracts, what a navigation may come back to (a path of the app, never another site), and a query's closed list of words | nothing, not even a package |
 | `Modules/Accounts/Respawn.Accounts` | the core: use cases and the ports they need | nothing; no package |
 | `Modules/Accounts/Respawn.Accounts.Infrastructure` | outbound adapters: EF Core, ASP.NET Core Identity, sessions, and the module's contract implemented | its core, its contract, the shared kernel |
 | `Modules/Accounts/Respawn.Accounts.Contracts` | what another module may ask of Accounts: who shares what with a viewer (`IShares`) | nothing; no package |
