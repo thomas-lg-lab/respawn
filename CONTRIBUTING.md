@@ -4,6 +4,9 @@ The checks the CI runs, locally. They need Docker only: the tools run in the .NE
 against the database server of `docker-compose.yml`. With the .NET 11 SDK installed, the same `dotnet` commands
 run directly (the tests then reach the database on `localhost`, their default).
 
+A pull request comes from a branch of this repository. One from a fork cannot pass the required checks: its
+token is read-only, and `conventions / lint` and `image / build` send their findings to code scanning.
+
 ```bash
 docker compose up -d db
 # The network is named after the checkout's directory: <directory>_default.
@@ -142,7 +145,8 @@ that starts empty. Its projects run in order, each after the one before (`e2e/pl
   tabs, sharing, a used or taken back link, the home's question once someone joined;
 - `accounts`: signing in and out, registration opened and closed, the other sessions closed, the keyboard
   alone, the time zone, the theme and the language kept;
-- `phone`: on a phone's screen, each screen fits its width, the navigation, an invitation made;
+- `phone`: on a phone's screen, each screen fits its width (the library's screens empty: the instance has no
+  source) and is drawn with nothing its content security policy blocks, the navigation, an invitation made;
 - `providers`: signing in through a provider: refused with registration closed, let in by an invitation,
   signing in again, a provider linked to an existing account and then signed in with.
 
