@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { DisplaySettings } from '@respawn/util';
+import { DisplaySettings } from '@app/settings/display-settings';
 
 // The choices are in the browser before the script runs, as on a reload. `vi.hoisted` runs
 // ahead of the imports, and the script acts as soon as it is imported.

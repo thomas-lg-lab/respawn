@@ -3,8 +3,8 @@
 // for an instant before the app starts. A file of its own, since the content security
 // policy allows no inline script.
 //
-// It repeats what DisplaySettings does once the app runs (packages/util); a test there
-// holds the two to the same keys and values.
+// It repeats what DisplaySettings does once the app runs (app/settings/display-settings.ts);
+// theme-script.spec.ts holds the two to the same keys and values.
 (function () {
   var root = document.documentElement;
   try {
