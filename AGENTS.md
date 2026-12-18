@@ -94,7 +94,7 @@
   everywhere else" does; adding one (a provider linked) closes nothing.
 - **Warnings are errors** in a Release build, and `dotnet format --verify-no-changes` is a required check.
 - **Front.** `frontend/`, Angular 22 with signals and no Zone.js, Tailwind 4, Transloco, Vitest, in packages
-  under `packages/`: `app` (the shell, its screens in `pages/`), `ui` (the tokens and the base components),
+  under `packages/`: `app` (the shell, its screens in `pages/`, the display settings in `settings/`), `ui` (the tokens and the base components),
   `data` (the API: its types, its client, each feature's queries). A package imports another through its `@respawn/x` barrel only, and only
   the ones `eslint.config.js` lists for it; `@x/...` is a package's own inside.
 - **Angular as it is today.** Zoneless and OnPush are the defaults since Angular 21 and 22: neither is written
