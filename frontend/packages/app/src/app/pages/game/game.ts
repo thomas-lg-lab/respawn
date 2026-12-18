@@ -30,7 +30,7 @@ import { GameDurations } from './components/game-durations';
 import { GameHero } from './components/game-hero';
 import { GameSimilar } from './components/game-similar';
 import { LibraryNotice } from './components/library-notice';
-import { MonthCalendar, monthName } from './components/month-calendar';
+import { MonthCalendar } from './components/month-calendar';
 import { MonthDetail } from './components/month-detail';
 import { type MonthKey, calendar, monthDetail, secondsIn, yearAt } from './game-view';
 
@@ -243,7 +243,9 @@ export class Game {
         recent !== null && recentTotal
           ? { share: share(recent, recentTotal), whole: time(recentTotal)! }
           : null,
-      best: best ? { time: time(best.seconds)!, month: monthName(best.month, language) } : null,
+      best: best
+        ? { time: time(best.seconds)!, month: formatMonthOf(`${best.month}-01`, language) }
+        : null,
       last: last ? last.charAt(0).toLocaleUpperCase(language) + last.slice(1) : null,
     };
   });

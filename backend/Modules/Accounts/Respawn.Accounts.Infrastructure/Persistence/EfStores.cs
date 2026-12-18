@@ -11,60 +11,18 @@ internal sealed class EfUnitOfWork(AccountsDbContext db) : IUnitOfWork
     /// <summary>The advisory lock every registration takes; any number, as long as it is always this one.
     /// Also the first number of each attempt's own lock, in the space of the locks named by two numbers,
     /// which is apart from the one of the locks named by one.</summary>
-    private const int RegistrationLock = 7305;
-
-    /// <summary>The run whose transaction is under way, while there is one: what a run inside it joins.</summary>
-    private Run? _current;
+    internal const int RegistrationLock = 7305;
 
     public Task<T> RunAsync<T>(bool serialiseRegistrations, Func<Task<T>> work, CancellationToken ct)
     {
-        var transaction = db.Database.CurrentTransaction;
-        if (transaction is null)
+        // A transaction already under way has none of a run's retries, nor its check of a commit whose
+        // answer was lost: a run never joins one.
+        if (db.Database.CurrentTransaction is not null)
         {
-            return RunInTransactionAsync(serialiseRegistrations, work, ct);
+            throw new InvalidOperationException("a transaction is under way: a run does not join it");
         }
 
-        // Only a transaction a run opened is joined: one opened by hand has none of a run's retries, nor
-        // its check of a commit whose answer was lost.
-        if (_current is not { } outer || outer.Transaction != transaction)
-        {
-            throw new InvalidOperationException("a transaction no run opened is under way: a run does not join it");
-        }
-
-        return RunInsideAsync(outer, serialiseRegistrations, work);
-    }
-
-    /// <summary>A run inside another: its transaction and its retries. The registrations' lock is the
-    /// first one a run takes, so it is never waited for while holding another; a run inside one that did
-    /// not take it cannot take it now. Its work is rolled back with the outer run's: when it throws, the
-    /// outer run is no longer committed, even if it goes on.</summary>
-    private static async Task<T> RunInsideAsync<T>(Run outer, bool serialiseRegistrations, Func<Task<T>> work)
-    {
-        if (serialiseRegistrations && !outer.Serialised)
-        {
-            throw new InvalidOperationException(
-                "a run inside another asks for the registrations' lock, which the outer run did not take first");
-        }
-
-        try
-        {
-            return await work();
-        }
-        catch
-        {
-            outer.InnerFailed = true;
-            throw;
-        }
-    }
-
-    private sealed class Run(IDbContextTransaction transaction, bool serialised)
-    {
-        public IDbContextTransaction Transaction { get; } = transaction;
-
-        public bool Serialised { get; } = serialised;
-
-        /// <summary>Whether a run inside this one threw: then this one is rolled back, whatever it returns.</summary>
-        public bool InnerFailed { get; set; }
+        return RunInTransactionAsync(serialiseRegistrations, work, ct);
     }
 
     private Task<T> RunInTransactionAsync<T>(bool serialiseRegistrations, Func<Task<T>> work, CancellationToken ct)
@@ -99,24 +57,7 @@ internal sealed class EfUnitOfWork(AccountsDbContext db) : IUnitOfWork
                         FROM pg_advisory_xact_lock({RegistrationLock}, (pg_current_xact_id()::text::bigint % 2147483648)::int)
                         """)
                     .SingleAsync(token);
-                var current = new Run(transaction, serialiseRegistrations);
-                _current = current;
-                T result;
-                try
-                {
-                    result = await run();
-                }
-                finally
-                {
-                    _current = null;
-                }
-
-                if (current.InnerFailed)
-                {
-                    throw new InvalidOperationException(
-                        "a run inside this one threw and is rolled back with it, so this one is not committed");
-                }
-
+                var result = await run();
                 attempt = (id, result);
                 await transaction.CommitAsync(token);
                 return result;

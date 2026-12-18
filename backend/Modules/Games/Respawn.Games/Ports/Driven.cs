@@ -10,6 +10,19 @@ public interface IUnitOfWork
     Task<T> RunAsync<T>(Func<Task<T>> work, CancellationToken ct);
 }
 
+public static class UnitOfWork
+{
+    /// <summary><see cref="IUnitOfWork.RunAsync{T}"/> for work that gives nothing back.</summary>
+    public static Task RunAsync(this IUnitOfWork unitOfWork, Func<Task> work, CancellationToken ct) =>
+        unitOfWork.RunAsync(
+            async () =>
+            {
+                await work();
+                return true;
+            },
+            ct);
+}
+
 public interface ILinkedAccountStore
 {
     Task<LinkedAccount?> FindAsync(string source, string externalId, CancellationToken ct);

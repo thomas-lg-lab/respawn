@@ -96,7 +96,6 @@ public sealed class GameDataService(
                         }
 
                         await catalogue.SetGameDataAsync(games, matches, now, ct);
-                        return true;
                     },
                     ct);
                 matched += matches.Count(match => match.GameId is not null);

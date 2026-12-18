@@ -9,13 +9,12 @@ import {
 } from '@angular/core';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { followSize } from '@respawn/ui';
-import { saidPlaytime } from '@app/format/format';
+import { formatMonthOf, saidPlaytime } from '@app/format/format';
 import type { Calendar, CalendarCell, MonthKey } from '../game-view';
 
 const SHADES = [1, 2, 3, 4] as const;
 
 const shortMonths = new Map<string, string[]>();
-const longMonths = new Map<string, Intl.DateTimeFormat>();
 
 /** The twelve months' names, short, as the language writes them: "janv", "févr". */
 function monthNames(language: string): string[] {
@@ -28,16 +27,6 @@ function monthNames(language: string): string[] {
     shortMonths.set(language, names);
   }
   return names;
-}
-
-/** A month and its year, whole: "mars 2022". */
-export function monthName(month: MonthKey, language: string): string {
-  let format = longMonths.get(language);
-  if (!format) {
-    format = new Intl.DateTimeFormat(language, { month: 'long', year: 'numeric', timeZone: 'UTC' });
-    longMonths.set(language, format);
-  }
-  return format.format(new Date(`${month}-15T00:00:00Z`));
 }
 
 /**
@@ -95,6 +84,6 @@ export class MonthCalendar {
   }
 
   protected name(cell: CalendarCell): string {
-    return monthName(cell.month, this.language());
+    return formatMonthOf(`${cell.month}-01`, this.language());
   }
 }

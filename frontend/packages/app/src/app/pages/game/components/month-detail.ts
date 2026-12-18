@@ -2,11 +2,17 @@ import { Component, computed, input } from '@angular/core';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { Label, SegmentedBar } from '@respawn/ui';
 import { RetryButton } from '@app/components/retry-button/retry-button';
-import { formatCount, formatShare, ordinalForm, saidCount, saidPlaytime } from '@app/format/format';
+import {
+  formatCount,
+  formatMonthOf,
+  formatShare,
+  ordinalForm,
+  saidCount,
+  saidPlaytime,
+} from '@app/format/format';
 import { GameLink } from '@app/games/game-link';
 import type { Origin } from '@app/games/game-page';
 import type { MonthDetail as Detail, MonthKey } from '../game-view';
-import { monthName } from './month-calendar';
 
 /** How many segments a game's bar has. */
 const SEGMENTS = 16;
@@ -39,7 +45,7 @@ export class MonthDetail {
   readonly retry = input.required<() => Promise<unknown>>();
 
   protected readonly segments = SEGMENTS;
-  protected readonly name = computed(() => monthName(this.month(), this.language()));
+  protected readonly name = computed(() => formatMonthOf(`${this.month()}-01`, this.language()));
   protected readonly time = computed(() =>
     saidPlaytime(this.detail()?.seconds || this.seconds(), this.language()),
   );

@@ -55,6 +55,7 @@ import {
   withTags,
 } from '@app/games/game-list';
 import { letters, matching } from '@app/games/title-search';
+import { tagNames } from '@app/games/next-game';
 
 /** How many games a "show more" adds: a list of a thousand rows is not drawn at once. */
 const STEP = 100;
@@ -243,10 +244,7 @@ export class Library {
   );
 
   /** Each name of the stores' tags, by key, in each language the store gave. */
-  private readonly namesByKey = computed(
-    () =>
-      new Map((this.storeTagNames.data()?.tags ?? []).map((tag) => [tag.key, tag.names] as const)),
-  );
+  private readonly namesByKey = computed(() => tagNames(this.storeTagNames.data()));
   /**
    * What each menu offers, with how many games the other filters keep for each choice: the
    * genres and the themes the games listed bear, the picked ones first; the stores' tags,

@@ -55,7 +55,9 @@ export class TimeZoneQueries {
   async adoptBrowserZone(): Promise<void> {
     const zone = browserTimeZone();
     if (!zone || this.refused === zone) return;
-    const known = await this.client.ensureQueryData(this.zone()).catch(() => undefined);
+    const known = await this.client
+      .query({ ...this.zone(), staleTime: 'static' })
+      .catch(() => undefined);
     if (!known || known.time_zone !== null) return;
     await this.put(zone).then(
       (answer) => this.changed(answer),

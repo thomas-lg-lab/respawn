@@ -350,7 +350,6 @@ public sealed class LibraryService(
                 await library.SaveAsync(
                     [.. missing.Select(owned => owned with { Ownership = owned.Ownership with { UnlistedSince = now, RecentPlaytime = null } })],
                     ct);
-                return true;
             },
             ct);
 
@@ -367,7 +366,6 @@ public sealed class LibraryService(
                         }),
                     ],
                     ct);
-                return true;
             },
             ct);
 
@@ -386,7 +384,7 @@ public sealed class LibraryService(
                 // silenced ahead of time for an entry that is not back.
                 if (back.TrueForAll(owned => owned.Ownership.NoticeDismissedAt is not null))
                 {
-                    return true;
+                    return;
                 }
 
                 // The notice is the game's: every entry taken out, or one a store lists later
@@ -398,7 +396,6 @@ public sealed class LibraryService(
                             .Select(owned => owned with { Ownership = owned.Ownership with { NoticeDismissedAt = now } }),
                     ],
                     ct);
-                return true;
             },
             ct);
 

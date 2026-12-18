@@ -4,6 +4,7 @@ import { LucideChevronDown, LucideSearch } from '@lucide/angular';
 import { Button, Disclosure, DisclosurePanel, DisclosureTrigger, Overlay } from '@respawn/ui';
 import { saidCount } from '@app/format/format';
 import type { FilterDimension } from '@app/games/game-list';
+import { plain } from '@app/games/title-search';
 
 /** What a filter menu offers: one row per choice, with how many games it would keep. */
 export interface FilterChoice {
@@ -15,14 +16,6 @@ export interface FilterChoice {
   readonly label: string;
   readonly count: string;
   readonly picked: boolean;
-}
-
-/** Lower case and without accents, so "role" finds "Role-playing". */
-function plain(text: string): string {
-  return text
-    .normalize('NFD')
-    .replace(/\p{Diacritic}/gu, '')
-    .toLowerCase();
 }
 
 /**
@@ -41,10 +34,8 @@ const KINDS = {
   { said: string | null; rule: string; of: string | null }
 >;
 
-export type FilterKind = FilterDimension;
-
 /** The kinds of menu, in the order the toolbar shows them. */
-export const FILTER_KINDS: readonly FilterKind[] = [
+export const FILTER_KINDS: readonly FilterDimension[] = [
   'genres',
   'themes',
   'tags',
@@ -53,7 +44,7 @@ export const FILTER_KINDS: readonly FilterKind[] = [
 ];
 
 /** What each menu offers. */
-export type FilterChoices = Readonly<Record<FilterKind, readonly FilterChoice[]>>;
+export type FilterChoices = Readonly<Record<FilterDimension, readonly FilterChoice[]>>;
 
 /**
  * One dimension of the library's filters (the genres, the themes, the stores' tags, the lengths, the
@@ -77,7 +68,7 @@ export type FilterChoices = Readonly<Record<FilterKind, readonly FilterChoice[]>
   templateUrl: './filter-menu.html',
 })
 export class FilterMenu {
-  readonly kind = input.required<FilterKind>();
+  readonly kind = input.required<FilterDimension>();
   readonly choices = input.required<readonly FilterChoice[]>();
   /** How many games the list would show, as "See N games" says it. */
   readonly shown = input.required<{ one: boolean; none: boolean; count: string }>();
