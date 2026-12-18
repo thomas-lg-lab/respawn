@@ -190,12 +190,26 @@ module.exports = tseslint.config(
       'no-restricted-syntax': [
         'error',
         {
+          // Not `disabled`: it drops the focus to the page, and a button that waits keeps it.
+          selector: "Element[name='button'] > BoundAttribute[name='disabled']",
+          message:
+            'A button that waits is [attr.aria-disabled] with a guard in its handler, never disabled.',
+        },
+        {
           selector: `TextAttribute[name=${SPOKEN_ATTRIBUTES}][value=/\\S/]`,
           message: NO_TEXT_IN_ATTRIBUTE,
         },
         {
           selector: `BoundAttribute[name=${SPOKEN_ATTRIBUTES}] > ASTWithSource > LiteralPrimitive[value=/\\S/]`,
           message: NO_TEXT_IN_ATTRIBUTE,
+        },
+        {
+          // The dev server sends no content security policy: without this, such an attribute
+          // breaks in the image only. `[style.x]` and `[style]` go through the CSSOM, which it allows.
+          selector:
+            "TextAttribute[name=/^(style|on[a-z]+)$/], BoundAttribute[name='style'][__originalType=1]",
+          message:
+            'The content security policy refuses an inline style or script: bind [style.x], listen with (event).',
         },
       ],
     },

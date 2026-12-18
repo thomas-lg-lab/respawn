@@ -121,6 +121,13 @@ internal sealed class TestApp : WebApplicationFactory<Program>
             // No previous encryption key unless a test gives one: never one found on the machine.
             ["RESPAWN_ENCRYPTION_KEY_PREVIOUS_FILE"] = "",
         };
+        // The app reads the environment too: a RESPAWN_* left exported on the machine would reach every
+        // test (a real key, a real data directory). Masked, as in the CI; a test gives what it needs.
+        foreach (var name in Environment.GetEnvironmentVariables().Keys.Cast<string>().Where(variable => variable.StartsWith("RESPAWN_", StringComparison.Ordinal)))
+        {
+            settings.TryAdd(name, null);
+        }
+
         foreach (var (key, value) in overrides ?? [])
         {
             settings[key] = value;

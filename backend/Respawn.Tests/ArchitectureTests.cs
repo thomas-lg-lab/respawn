@@ -11,7 +11,7 @@ using Respawn.Testing;
 namespace Respawn.Tests;
 
 /// <summary>
-/// The dependency rules of the solution, read from the compiled assemblies.
+/// The dependency rules of the solution, read from the compiled assemblies, the project files and the sources.
 ///
 /// The app is split by responsibility: each module is hexagonal (a core with its ports, outbound
 /// adapters, an inbound adapter), modules only meet through the shared kernel, and the host is the one
@@ -159,19 +159,24 @@ public sealed class ArchitectureTests
     [Fact]
     public void The_projects_reference_each_other_as_the_rules_say()
     {
-        // The same rules on the references themselves, so that an unused one is caught too.
-        Assert.Empty(References(Kernel));
-        Assert.Equal(["Respawn.SharedKernel"], References(Persistence));
+        // The same rules on the project files, so that a reference nothing uses yet is caught too: an
+        // assembly keeps only the references its code uses.
+        Assert.Empty(ProjectReferences(Kernel));
+        Assert.Equal(["Respawn.SharedKernel"], ProjectReferences(Persistence));
         foreach (var module in Modules)
         {
             string[] contracts = [.. Modules.Where(other => other != module && other.Contract is not null).Select(other => other.Contract!.GetName().Name!)];
-            Assert.All(References(module.Core), reference => Assert.Contains(reference, contracts));
-            Assert.Equal([module.Name, "Respawn.SharedKernel"], References(module.Inbound));
+            Assert.All(ProjectReferences(module.Core), reference => Assert.Contains(reference, contracts));
+            Assert.Equal([module.Name, "Respawn.SharedKernel"], ProjectReferences(module.Inbound));
             // The module's own contract is implemented with the rest of what it keeps.
             Assert.Equal(
                 module.Contract is { } own ? [module.Name, own.GetName().Name!, "Respawn.SharedKernel"] : [module.Name, "Respawn.SharedKernel"],
-                References(module.Outbound));
-            Assert.All(module.Connectors, connector => Assert.Equal([module.Name], References(connector)));
+                ProjectReferences(module.Outbound));
+            Assert.All(module.Connectors, connector => Assert.Equal([module.Name], ProjectReferences(connector)));
+            if (module.Contract is { } contract)
+            {
+                Assert.Empty(ProjectReferences(contract));
+            }
         }
     }
 
@@ -283,6 +288,27 @@ public sealed class ArchitectureTests
             """));
     }
 
+    [Fact]
+    public void A_module_queries_no_other_module_s_tables()
+    {
+        // What each module maps is checked by A_module_keeps_its_tables_in_its_own_schema; this is what it writes by
+        // hand, raw SQL included. A table is a snake_case name behind its schema, which no C# member is:
+        // `accounts.users` is a query, `accounts.Count` a variable.
+        var root = Checkout.Root();
+        foreach (var module in Modules)
+        {
+            var others = string.Join('|', Modules.Where(other => other != module).Select(other => other.Schema));
+            var table = new System.Text.RegularExpressions.Regex($@"\b""?({others})""?\.""?[a-z_]+\b");
+            var sources = Directory.EnumerateFiles(Path.Combine(root, "backend", "Modules", module.Name["Respawn.".Length..]), "*.cs", SearchOption.AllDirectories)
+                .Where(file => !file.Split(Path.DirectorySeparatorChar).Any(part => part is "bin" or "obj" || part == module.Name + ".Tests"));
+            Assert.All(sources, file =>
+            {
+                var found = table.Match(File.ReadAllText(file));
+                Assert.False(found.Success, $"{Path.GetRelativePath(root, file)} names {found.Value}: a module asks another through its contract, never its tables");
+            });
+        }
+    }
+
     private static void Allowed(Assembly assembly, string[] forbidden)
     {
         var result = Types.InAssembly(assembly).ShouldNot().HaveDependencyOnAny(forbidden).GetResult();
@@ -314,6 +340,15 @@ public sealed class ArchitectureTests
         .. System.Xml.Linq.XDocument.Load(project).Descendants("ProjectReference")
             .Select(reference => Path.GetFileNameWithoutExtension(reference.Attribute("Include")!.Value.Replace('\\', '/'))),
     ];
+
+    /// <summary>The projects an assembly's project file references, by name, found through the solution.</summary>
+    private static string[] ProjectReferences(Assembly assembly)
+    {
+        var solution = File.ReadAllText(Path.Combine(Checkout.Root(), "Respawn.slnx"));
+        var path = System.Text.RegularExpressions.Regex.Match(solution, $@"Path=""([^""]*/{System.Text.RegularExpressions.Regex.Escape(assembly.GetName().Name!)}\.csproj)""");
+        Assert.True(path.Success, $"{assembly.GetName().Name} is not a project of the solution");
+        return [.. ProjectReferences(Path.Combine(Checkout.Root(), path.Groups[1].Value)).Order(StringComparer.Ordinal)];
+    }
 
     private static string[] References(Assembly assembly) =>
         [.. assembly.GetReferencedAssemblies()
