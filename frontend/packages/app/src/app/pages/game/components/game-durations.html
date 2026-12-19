@@ -21,9 +21,13 @@
         [attr.data-pace]="row.pace"
         [attr.data-state]="row.state.kind"
       >
-        <span class="type-caption font-medium opacity-85" data-pace-words>{{
-          t('game.durations.' + row.pace)
-        }}</span>
+        <!-- On a phone a tile is narrower than "Normalement": hyphenated where the browser can, broken
+             inside the tile where it cannot. -->
+        <span
+          class="type-caption font-medium break-words hyphens-auto opacity-85"
+          data-pace-words
+          >{{ t('game.durations.' + row.pace) }}</span
+        >
         <span class="type-figure whitespace-nowrap" data-pace-time>{{
           t(row.time.key, { count: row.time.count })
         }}</span>
