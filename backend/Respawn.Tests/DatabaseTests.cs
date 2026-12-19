@@ -281,6 +281,58 @@ public sealed class DatabaseTests
     }
 
     [Fact]
+    public async Task A_database_lost_once_ready_is_said_once_and_its_return_once()
+    {
+        // Every request during the loss is answered 503; the log says the loss and the return, a line
+        // each, and none of EF Core's lines, with their stacks, for each request that met the loss.
+        TestDatabase.Admin(
+            $"DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '{Role}') THEN CREATE ROLE \"{Role}\"; END IF; END $$",
+            $"ALTER ROLE \"{Role}\" LOGIN PASSWORD 'outage'");
+        try
+        {
+            TestDatabase.Fresh(Role, owner: Role);
+            var file = Path.Combine(TestFiles.Directory("secrets"), "database-url");
+            await File.WriteAllTextAsync(file, TestDatabase.UrlFor(Role, Role, "outage"), TestContext.Current.CancellationToken);
+            await using var app = TestApp.Offline(file);
+            using var client = app.Browser();
+            await app.ReadyAsync(client);
+
+            TestDatabase.Admin(
+                $"ALTER ROLE \"{Role}\" NOLOGIN",
+                $"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = '{Role}'");
+            // The connections drop a moment after they are told to: asked until the loss is met.
+            var until = DateTime.UtcNow + TimeSpan.FromSeconds(60);
+            var refusals = 0;
+            while (refusals < 3)
+            {
+                using var answer = await client.GetAsync("/api/v1/config", TestContext.Current.CancellationToken);
+                if (answer.StatusCode == HttpStatusCode.ServiceUnavailable)
+                {
+                    Assert.Equal((HttpStatusCode.ServiceUnavailable, "database_unavailable"), await answer.RefusalAsync());
+                    refusals++;
+                }
+
+                Assert.True(DateTime.UtcNow < until, "the loss was not met within a minute");
+            }
+
+            await app.Logs.WaitForAsync("database lost");
+            TestDatabase.Admin($"ALTER ROLE \"{Role}\" LOGIN");
+            await app.Logs.WaitForAsync("database back");
+            Assert.Equal(HttpStatusCode.OK, await client.GetAsync("/api/v1/config", TestContext.Current.CancellationToken).StatusAsync());
+
+            Assert.Equal(1, app.Logs.Count("Warning database lost"));
+            Assert.Equal(1, app.Logs.Count("database back"));
+            Assert.DoesNotContain("An error occurred using the connection", app.Logs.Text, StringComparison.Ordinal);
+            Assert.DoesNotContain("An exception occurred", app.Logs.Text, StringComparison.Ordinal);
+            Assert.DoesNotContain("unhandled error", app.Logs.Text, StringComparison.Ordinal);
+        }
+        finally
+        {
+            TestDatabase.Admin($"ALTER ROLE \"{Role}\" NOLOGIN PASSWORD NULL");
+        }
+    }
+
+    [Fact]
     public async Task Another_database_in_the_connection_string_is_not_followed()
     {
         // Only the password is taken on the fly: no request is served from a database that was not migrated.

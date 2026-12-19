@@ -119,8 +119,10 @@
                 class="ms-auto type-caption whitespace-nowrap text-muted tabular-nums"
                 data-time
               >
-                @if (row.time === 'never' || row.time === 'unknown') {
-                  {{ t(row.time === 'never' ? 'search.never' : 'app.unknown') }}
+                @if (row.time === 'unknown') {
+                  {{ t('app.unknown') }}
+                } @else if (row.time === 'never' || row.time === 'brief') {
+                  {{ t('search.' + row.time) }}
                 } @else {
                   {{ t(row.time.key, { count: row.time.count }) }}
                 }

@@ -27,13 +27,19 @@
     data-slider
   >
     <div class="flex w-max flex-col gap-1 wide:w-auto">
+      <!-- On a computer the months share the card's width: under 32rem a column no longer holds
+           "janv" or "sept", and the months are named by their letter. The row is the container
+           there only: on a phone it is as wide as its content, which a container could not be. -->
       <div
-        class="grid grid-cols-[4.5rem_repeat(12,2.125rem)] gap-1 text-center type-caption text-muted wide:grid-cols-[2.75rem_repeat(12,minmax(0,1fr))_3.5rem]"
+        class="grid grid-cols-[4.5rem_repeat(12,2.125rem)] gap-1 text-center type-caption text-muted wide:@container wide:grid-cols-[2.75rem_repeat(12,minmax(0,1fr))_3.5rem]"
         aria-hidden="true"
       >
         <span class="sticky left-0 z-1 self-stretch bg-surface wide:static"></span>
         @for (month of months(); track $index) {
-          <span class="truncate">{{ month }}</span>
+          <span class="truncate"
+            ><span class="wide:@max-[32rem]:hidden">{{ month.short }}</span
+            ><span class="hidden wide:@max-[32rem]:inline">{{ month.narrow }}</span></span
+          >
         }
         <span class="hidden wide:block"></span>
       </div>

@@ -55,7 +55,7 @@ internal static class ApiErrors
 /// gave up is neither: nobody is there to answer, and nothing went wrong. Nor is a request the server
 /// could not read (a body too large, too slow, or cut short): the client's mistake, answered with
 /// its own status, and not an error of the app to log.</summary>
-internal sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) : IExceptionHandler
+internal sealed class ApiExceptionHandler(IConnectionSource database, ILogger<ApiExceptionHandler> logger) : IExceptionHandler
 {
     /// <summary>How long a client waits before it asks again while the database's schemas are being
     /// migrated.</summary>
@@ -76,6 +76,12 @@ internal sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) :
 
         if (DatabaseFailures.MeanUnavailable(exception))
         {
+            // The database refused by the app itself already knows; one that failed in use may be lost.
+            if (!DatabaseUnavailableException.Among(exception))
+            {
+                database.Lost(exception);
+            }
+
             // The database's schemas are being migrated: it is most likely ready in a moment, and the
             // front asks again when it is told when.
             if (DatabaseUnavailableException.OnlyBusy(exception))

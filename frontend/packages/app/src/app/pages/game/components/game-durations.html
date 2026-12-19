@@ -22,7 +22,7 @@
         <span class="type-caption font-medium opacity-85" data-pace-words>{{
           t('game.durations.' + row.pace)
         }}</span>
-        <span class="type-figure" data-pace-time>{{
+        <span class="type-figure whitespace-nowrap" data-pace-time>{{
           t(row.time.key, { count: row.time.count })
         }}</span>
         @if (row.state.kind !== 'none') {

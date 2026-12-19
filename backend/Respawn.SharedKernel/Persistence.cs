@@ -17,6 +17,10 @@ public interface IConnectionSource
     /// <summary>Whether the database can be used and answers now, for a readiness check: throws as
     /// <see cref="DataSource"/> does, and also once the database that was ready no longer answers.</summary>
     Task CheckAsync(CancellationToken ct);
+
+    /// <summary>Tells that a use of the database that was ready failed for want of it (a connection refused
+    /// or lost): the loss is said once, then its return once, whatever the number of failures between.</summary>
+    void Lost(Exception failure);
 }
 
 /// <summary>No connection string yet, the database does not answer, or a schema could not be migrated:

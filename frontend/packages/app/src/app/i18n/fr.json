@@ -86,7 +86,7 @@
   },
   "errors": {
     "invalid_credentials": "E-mail ou mot de passe incorrect, ou compte verrouillé pour un moment.",
-    "too_many_requests": "Trop de tentatives. Réessayez dans quelques minutes.",
+    "too_many_requests": "Trop de tentatives. Réessayez plus tard.",
     "registration_closed": "Les inscriptions sont fermées sur cette instance.",
     "local_sign_in_disabled": "La connexion par compte local est désactivée sur cette instance.",
     "account_exists": "Un compte existe déjà avec cette adresse e-mail.",
@@ -279,7 +279,8 @@
     "unreadable": "Vos jeux n’ont pas pu être lus. Entrée cherche quand même dans la bibliothèque.",
     "seeOne": "Voir {{ count }} jeu dans la bibliothèque",
     "seeMany": "Voir les {{ count }} jeux dans la bibliothèque",
-    "never": "Jamais lancé"
+    "never": "Jamais lancé",
+    "brief": "Moins d’une minute"
   },
   "nav": {
     "label": "Navigation principale",
@@ -461,6 +462,7 @@
       "lastPlayed": "Dernière session"
     },
     "never": "Jamais lancé",
+    "brief": "Moins d’une minute",
     "missing": "N’est plus listé par Steam",
     "noMatch": "Aucun jeu ne correspond.",
     "shownOne": "{{ shown }} jeu affiché sur {{ total }}",

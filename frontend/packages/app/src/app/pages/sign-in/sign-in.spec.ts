@@ -110,7 +110,7 @@ describe('SignIn', () => {
     await server.refuse('/auth/login', 429, 'too_many_requests');
     await fixture.whenStable();
 
-    expect(alert(screen)).toBe('Trop de tentatives. Réessayez dans quelques minutes.');
+    expect(alert(screen)).toBe('Trop de tentatives. Réessayez plus tard.');
   });
 
   it('sends nothing while a field is missing, and says which', async () => {
@@ -162,6 +162,26 @@ describe('SignIn', () => {
 
     server.http.expectNone('/api/v1/auth/register');
     expect(screen.textContent).toContain('Il faut 16 caractères au minimum.');
+  });
+
+  it('creates no account whose name is only spaces, and says the name is needed', async () => {
+    const { fixture, server, screen } = await open({
+      registration_open: true,
+      first_account: true,
+    });
+
+    const name = field(screen, 'Nom affiché');
+    type(name, '   ');
+    type(field(screen, 'E-mail'), 'first@example.org');
+    type(field(screen, 'Mot de passe'), 'correct horse battery');
+    submit(screen);
+    await fixture.whenStable();
+
+    server.http.expectNone('/api/v1/auth/register');
+    expect(name.getAttribute('aria-invalid')).toBe('true');
+    expect(screen.querySelector(`#${name.getAttribute('aria-describedby')}`)?.textContent).toBe(
+      'Ce champ est à remplir.',
+    );
   });
 
   it('creates the account and opens the app', async () => {

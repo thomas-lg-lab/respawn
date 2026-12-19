@@ -1,13 +1,27 @@
-import { Component, computed, input, output, signal } from '@angular/core';
-import { FormField, FormRoot, form, maxLength } from '@angular/forms/signals';
+import {
+  Component,
+  ElementRef,
+  Injector,
+  computed,
+  inject,
+  input,
+  output,
+  signal,
+} from '@angular/core';
+import { FormField, FormRoot, form, maxLength, validate } from '@angular/forms/signals';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { Button, TextField } from '@respawn/ui';
 import { fieldErrorKey } from '@app/forms/field-error';
+import { focusOnceDrawn } from '@app/layout/screen-focus';
 
-/** A key the owner typed, and the way to say that it was kept: the form then lets go of it. */
+/**
+ * A key the owner typed, and the ways to say what came of it: kept, the form lets go of it;
+ * refused for what it is, the field says why, as the translation key `reason` puts it.
+ */
 export interface GivenKey {
   readonly key: string;
   readonly kept: () => void;
+  readonly refused: (reason: string) => void;
 }
 
 /**
@@ -35,9 +49,13 @@ export class OwnKeyForm {
   readonly given = output<GivenKey>();
   readonly removed = output<void>();
 
-  protected readonly fieldErrorKey = fieldErrorKey;
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly injector = inject(Injector);
 
   private readonly model = signal({ key: '' });
+
+  /** The key the API refused and why: the field is in error until another is typed. */
+  private readonly refusal = signal<{ readonly key: string; readonly reason: string } | null>(null);
 
   /**
    * The key as it would be sent. None is no mistake: the field is not one to fill, and
@@ -50,6 +68,9 @@ export class OwnKeyForm {
     this.model,
     (path) => {
       maxLength(path.key, 256);
+      validate(path.key, ({ value }) =>
+        this.refusal()?.key === value().trim() ? { kind: 'refused' } : null,
+      );
     },
     {
       submission: {
@@ -58,7 +79,12 @@ export class OwnKeyForm {
         action: () => {
           const key = this.typed();
           if (key && !this.pending()) {
-            this.given.emit({ key, kept: () => this.form().reset({ key: '' }) });
+            this.refusal.set(null);
+            this.given.emit({
+              key,
+              kept: () => this.form().reset({ key: '' }),
+              refused: (reason) => this.refuse(key, reason),
+            });
           }
           return Promise.resolve();
         },
@@ -66,6 +92,25 @@ export class OwnKeyForm {
       },
     },
   );
+
+  protected readonly errorKey = computed(() => {
+    const errors = this.form.key().errors();
+    return errors[0]?.kind === 'refused' ? this.refusal()!.reason : fieldErrorKey(errors);
+  });
+
+  /**
+   * Says on the field why the key was refused, and brings the focus there, where the reason is
+   * read with the field, unless the visitor moved it out of the form meanwhile.
+   */
+  private refuse(key: string, reason: string): void {
+    this.refusal.set({ key, reason });
+    focusOnceDrawn(this.injector, () => {
+      const { activeElement, body } = this.host.ownerDocument;
+      if (activeElement === body || this.host.contains(activeElement)) {
+        this.form.key().focusBoundControl();
+      }
+    });
+  }
 
   protected remove(): void {
     if (!this.pending()) this.removed.emit();

@@ -51,7 +51,9 @@ public static class DatabaseFailures
 ///
 /// A trouble that lasts is said once: an attempt that fails as the previous one did is said at debug
 /// level only, so a readiness probe that asks every few seconds does not fill the log; the database
-/// being ready says it is over. Stopping the app stops an attempt under way.
+/// being ready says it is over. A database lost once it was ready is said once too, when a request or a
+/// readiness check first finds it gone (<see cref="Lost"/>); it is then asked every few seconds, and
+/// said back once it answers. Stopping the app stops an attempt or a watch under way.
 ///
 /// The password may be rotated while the app runs: the connection string is read again for every new
 /// connection and its password is used. Another host, database or user is not followed, it needs a
@@ -91,6 +93,7 @@ internal sealed class Database(
     private string _failure = "the database is not available yet"; // why the last attempt failed
     private string? _said; // the trouble last said in the log, until the database is ready
     private bool _disposed; // an attempt that ends after the app stopped keeps nothing
+    private Task? _watch; // the database that was ready was lost, and is asked until it answers again
 
     DbDataSource IConnectionSource.DataSource() => DataSource();
 
@@ -179,11 +182,65 @@ internal sealed class Database(
 #pragma warning disable CA1031 // whatever stops "SELECT 1" from answering, the database is not ready
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
-            // Not said in the log: a probe asks every few seconds, and the answer says it.
+            // Said once, by Lost: a probe asks every few seconds.
+            Lost(ex);
             throw new DatabaseUnavailableException("the database does not answer", ex);
         }
 #pragma warning restore CA1031
     }
+
+    /// <summary>Says the loss and starts watching for the return, unless a watch is under way. Before the
+    /// database was first ready, the attempts say what goes wrong.</summary>
+    public void Lost(Exception failure)
+    {
+        lock (_gate)
+        {
+            if (_dataSource is not { } source || _watch is not null || _disposed)
+            {
+                return;
+            }
+
+            logger.LogWarning("database lost: {Reason}; said again once it answers", DriverReason(failure));
+            var stopping = _stopping.Token;
+            _watch = Task.Run(() => WatchAsync(source, stopping), CancellationToken.None);
+        }
+    }
+
+    /// <summary>Asks the database every few seconds until it answers, and says so.</summary>
+#pragma warning disable CA1031 // whatever stops "SELECT 1" from answering, the database is still gone
+    private async Task WatchAsync(NpgsqlDataSource source, CancellationToken stopping)
+    {
+        try
+        {
+            while (true)
+            {
+                await Task.Delay(Retry, clock, stopping);
+                try
+                {
+                    using var patience = CancellationTokenSource.CreateLinkedTokenSource(stopping);
+                    patience.CancelAfter(CheckPatience);
+                    await using var command = source.CreateCommand("SELECT 1");
+                    await command.ExecuteScalarAsync(patience.Token);
+                    logger.LogInformation("database back");
+                    return;
+                }
+                catch (Exception) when (!stopping.IsCancellationRequested)
+                {
+                }
+            }
+        }
+        catch (Exception) when (stopping.IsCancellationRequested)
+        {
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                _watch = null;
+            }
+        }
+    }
+#pragma warning restore CA1031
 
     /// <summary>One attempt: connects, then migrates every module's schema. The data source once it is
     /// ready; null when it failed, said in the log, and not tried again before the pause is over. Whatever
@@ -285,10 +342,12 @@ internal sealed class Database(
         (repeated ? again : first)();
     }
 
-    /// <summary>Stops the attempt under way, waits a moment for it to end, and lets the data source go.</summary>
+    /// <summary>Stops the attempt and the watch under way, waits a moment for them to end, and lets the data
+    /// source go.</summary>
     public void Dispose()
     {
         Task? attempt;
+        Task? watch;
         lock (_gate)
         {
             if (_disposed)
@@ -298,17 +357,18 @@ internal sealed class Database(
 
             _disposed = true;
             attempt = _attempt;
+            watch = _watch;
         }
 
         _stopping.Cancel();
-        var ended = attempt is null || WaitQuietly(attempt);
+        var ended = (attempt is null || WaitQuietly(attempt)) & (watch is null || WaitQuietly(watch));
         lock (_gate)
         {
             _dataSource?.Dispose();
             _dataSource = null;
         }
 
-        // An attempt that did not end in time still holds the token: it is let go with the app.
+        // An attempt or a watch that did not end in time still holds the token: it is let go with the app.
         if (ended)
         {
             _stopping.Dispose();
@@ -391,6 +451,21 @@ internal sealed class Database(
         var copy = new NpgsqlConnectionStringBuilder(builder.ConnectionString);
         copy.Remove("Password");
         return copy.ConnectionString;
+    }
+
+    /// <summary>What the driver said of a failure, the first exception of its own in the chain: what wraps
+    /// it (EF Core's) only says that something failed.</summary>
+    private static string DriverReason(Exception failure)
+    {
+        for (var current = failure; current is not null; current = current.InnerException)
+        {
+            if (current is NpgsqlException)
+            {
+                return FirstLine(current);
+            }
+        }
+
+        return FirstLine(failure);
     }
 
     private static string FirstLine(Exception exception)

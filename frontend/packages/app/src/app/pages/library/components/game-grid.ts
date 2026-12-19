@@ -2,8 +2,9 @@ import { Component, booleanAttribute, computed, input, output } from '@angular/c
 import { TranslocoDirective } from '@jsverse/transloco';
 import { type LibraryGame, type StatusValue, coverAddress } from '@respawn/data';
 import { Cover, Ribbon, Skeleton } from '@respawn/ui';
-import { type SaidPlaytime, saidPlaytime } from '@app/format/format';
+import type { SaidPlaytime } from '@app/format/format';
 import { GameLink } from '@app/games/game-link';
+import { playtimeCaption } from '@app/games/game-list';
 import { coverHue, isMissing } from '@app/games/game-traits';
 
 /** The blocks shown while the games load: whole rows of three, four or six. */
@@ -25,8 +26,8 @@ interface Tile {
   readonly hue: number;
   readonly cover: string;
   readonly missing: boolean;
-  /** Its playtime in all, `never` for a game never launched, `null` when no store said. */
-  readonly total: SaidPlaytime | 'never' | null;
+  /** Its playtime in all, as {@link playtimeCaption} says it. */
+  readonly total: SaidPlaytime | 'brief' | 'never' | null;
   /** The status the account gave it, if it is one a tile says. */
   readonly said: StatusValue | null;
   /** The account says it is a favourite: a heart on its cover. */
@@ -68,7 +69,6 @@ export class GameGrid {
 
   protected readonly tiles = computed(() =>
     this.games().map((game): Tile => {
-      const total = game.playtime_seconds;
       const status = game.status;
       return {
         id: game.game_id,
@@ -76,7 +76,7 @@ export class GameGrid {
         hue: coverHue(game.game_id),
         cover: coverAddress(game.game_id, game.cover_source),
         missing: isMissing(game),
-        total: total === null ? null : total === 0 ? 'never' : saidPlaytime(total, this.language()),
+        total: playtimeCaption(game, this.language()),
         said:
           status !== null && status.set_by === 'hand' && SAID.includes(status.value)
             ? status.value

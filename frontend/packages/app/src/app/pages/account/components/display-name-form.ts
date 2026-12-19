@@ -1,8 +1,9 @@
 import { Component, input, linkedSignal, output } from '@angular/core';
-import { FormField, FormRoot, form, maxLength, required } from '@angular/forms/signals';
+import { FormField, FormRoot, form } from '@angular/forms/signals';
 import { TranslocoDirective } from '@jsverse/transloco';
 import type { DisplayNameRequest } from '@respawn/data';
 import { Banner, Button, Card, TextField } from '@respawn/ui';
+import { displayNameRules } from '@app/forms/display-name';
 import { fieldErrorKey } from '@app/forms/field-error';
 import type { AccountNotice } from './linked-account';
 
@@ -40,12 +41,10 @@ export class DisplayNameForm {
         : { display_name: name },
   });
 
-  // The maximum length is the API's own limit; a longer value could only be refused.
   protected readonly form = form(
     this.model,
     (path) => {
-      required(path.display_name);
-      maxLength(path.display_name, 100);
+      displayNameRules(path.display_name);
     },
     {
       submission: {
