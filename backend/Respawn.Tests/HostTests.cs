@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Net;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
@@ -7,6 +8,7 @@ using Npgsql;
 using Respawn.Host.Configuration;
 using Respawn.Host.Errors;
 using Respawn.Host.Modules;
+using Respawn.SharedKernel;
 using Respawn.Testing;
 
 namespace Respawn.Tests;
@@ -56,6 +58,7 @@ public sealed class HostTests
 
         Assert.Equal(1, app.Logs.Count("a setting cannot be read, the app does not start"));
         Assert.Contains(name, app.Logs.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Exception", app.Logs.Text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -65,7 +68,10 @@ public sealed class HostTests
 
         Assert.ThrowsAny<Exception>(() => app.CreateClient());
 
-        Assert.Equal(1, app.Logs.Count("local sign-in is off (RESPAWN_LOCAL_SIGN_IN) and no sign-in provider is configured (RESPAWN_OIDC_PROVIDERS): nobody could sign in, the app does not start"));
+        Assert.Equal(1, app.Logs.Count("Critical local sign-in is off (RESPAWN_LOCAL_SIGN_IN) and no sign-in provider is configured (RESPAWN_OIDC_PROVIDERS): nobody could sign in, the app does not start"));
+        // The line says it all: no stack after it, nor a host that failed to start.
+        Assert.DoesNotContain("Exception", app.Logs.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Hosting failed", app.Logs.Text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -135,7 +141,7 @@ public sealed class HostTests
     {
         using var logs = new LogCollector();
         using var factory = new LoggerFactory([logs]);
-        var handler = new ApiExceptionHandler(factory.CreateLogger<ApiExceptionHandler>());
+        var handler = new ApiExceptionHandler(new NoDatabase(), factory.CreateLogger<ApiExceptionHandler>());
         using var gone = new CancellationTokenSource();
         await gone.CancelAsync();
         var context = new DefaultHttpContext { RequestAborted = gone.Token };
@@ -157,7 +163,7 @@ public sealed class HostTests
     {
         using var logs = new LogCollector();
         using var factory = new LoggerFactory([logs]);
-        var handler = new ApiExceptionHandler(factory.CreateLogger<ApiExceptionHandler>());
+        var handler = new ApiExceptionHandler(new NoDatabase(), factory.CreateLogger<ApiExceptionHandler>());
         var context = new DefaultHttpContext();
         context.Response.Body = new MemoryStream();
 
@@ -175,7 +181,7 @@ public sealed class HostTests
     {
         using var logs = new LogCollector();
         using var factory = new LoggerFactory([logs]);
-        var handler = new ApiExceptionHandler(factory.CreateLogger<ApiExceptionHandler>());
+        var handler = new ApiExceptionHandler(new NoDatabase(), factory.CreateLogger<ApiExceptionHandler>());
         var context = new DefaultHttpContext();
         context.Request.Method = "GET";
         context.Request.Path = "/api/v1/x" + (char)10 + "2026-01-01T00:00:00Z crit: a forged line";
@@ -200,7 +206,7 @@ public sealed class HostTests
     {
         using var logs = new LogCollector();
         using var factory = new LoggerFactory([logs]);
-        var handler = new ApiExceptionHandler(factory.CreateLogger<ApiExceptionHandler>());
+        var handler = new ApiExceptionHandler(new NoDatabase(), factory.CreateLogger<ApiExceptionHandler>());
         var context = new DefaultHttpContext();
         context.Response.Body = new MemoryStream();
 
@@ -233,5 +239,19 @@ public sealed class HostTests
     {
         var refusal = Assert.Throws<FormatException>(() => RespawnSettings.Address(setting));
         Assert.DoesNotContain("secret", refusal.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>A database the handler is given and never asks for: none of these failures is a loss.</summary>
+    private sealed class NoDatabase : IConnectionSource
+    {
+        public DbDataSource DataSource() => throw new InvalidOperationException("not asked");
+
+        public void Start()
+        {
+        }
+
+        public Task CheckAsync(CancellationToken ct) => throw new InvalidOperationException("not asked");
+
+        public void Lost(Exception failure) => throw new InvalidOperationException("not lost");
     }
 }

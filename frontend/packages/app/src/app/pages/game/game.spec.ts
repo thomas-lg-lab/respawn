@@ -1001,6 +1001,19 @@ describe('Game', () => {
     expect(screen.querySelector('[data-calendar]')).toBeNull();
   });
 
+  it('draws the figures of a game launched with no time counted, as the hero says it was played', async () => {
+    const brief = eldenRing({
+      playtime_seconds: 0,
+      recent_playtime_seconds: 0,
+      rank: null,
+      entries: [entry({ playtime_seconds: 0, recent_playtime_seconds: 0 })],
+    });
+    const { screen } = await open(brief, []);
+
+    expect(text(screen, '[data-status]')).not.toBe('Jamais lancé');
+    expect(screen.querySelector('[data-figures]')).not.toBeNull();
+  });
+
   it('draws two figures for a game last played before this year', async () => {
     const { screen } = await open(
       eldenRing({

@@ -86,6 +86,13 @@ describe('Library', () => {
     expect(row(screen, 'Pokémon').querySelector('[data-playtime]')).toBeNull();
   });
 
+  it('says a game launched with no time counted was played under a minute, as the launched filter counts it', async () => {
+    const { screen } = await open([game('Celeste'), game('Tunic', { last_played_at: ago(3) })]);
+
+    expect(text(row(screen, 'Tunic'), '[data-playtime]')).toBe('Moins d’une minute');
+    expect(text(row(screen, 'Celeste'), '[data-playtime]')).toBe('Jamais lancé');
+  });
+
   it('shows the cover the account chose for a game, by its own address', async () => {
     const games = library();
     games[0] = { ...games[0]!, cover_source: 'igdb' };

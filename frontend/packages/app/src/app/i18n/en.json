@@ -86,7 +86,7 @@
   },
   "errors": {
     "invalid_credentials": "Wrong e-mail or password, or the account is locked for a while.",
-    "too_many_requests": "Too many attempts. Try again in a few minutes.",
+    "too_many_requests": "Too many attempts. Try again later.",
     "registration_closed": "Registration is closed on this instance.",
     "local_sign_in_disabled": "Sign-in with a local account is disabled on this instance.",
     "account_exists": "An account already exists with this e-mail address.",
@@ -279,7 +279,8 @@
     "unreadable": "Your games could not be read. Enter still searches the library.",
     "seeOne": "See {{ count }} game in the library",
     "seeMany": "See the {{ count }} games in the library",
-    "never": "Never launched"
+    "never": "Never launched",
+    "brief": "Under a minute"
   },
   "nav": {
     "label": "Main navigation",
@@ -461,6 +462,7 @@
       "lastPlayed": "Last session"
     },
     "never": "Never launched",
+    "brief": "Under a minute",
     "missing": "No longer listed by Steam",
     "noMatch": "No game matches.",
     "shownOne": "{{ shown }} game shown out of {{ total }}",

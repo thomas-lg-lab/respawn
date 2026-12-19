@@ -18,7 +18,7 @@ import {
   ordinalForm,
   saidPlaytime,
 } from '@app/format/format';
-import { gameTags } from '@app/games/game-list';
+import { gameTags, launched } from '@app/games/game-list';
 import { igdbPage } from '@app/games/game-traits';
 import { ORIGINS, type Origin, gamePageOrigin } from '@app/games/game-page';
 import { LanguageSetting } from '@app/i18n/language';
@@ -297,7 +297,10 @@ export class Game {
   );
 
   /** A game never launched has no time to show: the page says so in their place. */
-  protected readonly neverLaunched = computed(() => this.game.data()?.playtime_seconds === 0);
+  protected readonly neverLaunched = computed(() => {
+    const game = this.game.data();
+    return !!game && !launched(game);
+  });
 
   /**
    * What was asked of the library for the game shown, and nothing of another: another game

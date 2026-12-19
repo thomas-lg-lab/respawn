@@ -154,8 +154,9 @@ internal sealed class SteamTagSource(SteamClient steam, TimeProvider clock) : IS
         }
     }
 
-    /// <summary>The tags an answer names, each with its name: those of a known shape alone. Without the NUL
-    /// characters JSON lets through: PostgreSQL refuses a text that has one, and the whole batch with it.</summary>
+    /// <summary>The tags an answer names, each with its name: those of a known shape alone, and of a name that
+    /// can be kept (<see cref="Text"/>): PostgreSQL refuses a NUL or half a surrogate pair, and the whole
+    /// batch with it.</summary>
     private static IEnumerable<(string Id, string Name)> Names(string body)
     {
         var names = new List<(string, string)>();
@@ -175,8 +176,7 @@ internal sealed class SteamTagSource(SteamClient steam, TimeProvider clock) : IS
                     && id.ValueKind == JsonValueKind.Number
                     && id.TryGetUInt32(out var number)
                     && tag.TryGetProperty("name", out var name)
-                    && name.ValueKind == JsonValueKind.String
-                    && name.GetString()?.Replace("\0", "", StringComparison.Ordinal).Trim() is { Length: > 0 and <= Limits.StoreTagName } text)
+                    && Text(name) is { Length: > 0 and <= Limits.StoreTagName } text)
                 {
                     names.Add((number.ToString(CultureInfo.InvariantCulture), text));
                 }
@@ -187,6 +187,26 @@ internal sealed class SteamTagSource(SteamClient steam, TimeProvider clock) : IS
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException or OverflowException)
         {
             throw new SourceException(SourceError.Unreadable, "Steam's answer could not be read", ex);
+        }
+    }
+
+    /// <summary>A name without its blanks around and the NUL characters JSON lets through; null for one that
+    /// is no text: half a surrogate pair, which JSON lets through too. Left out alone: a list refused whole
+    /// would leave every tag without a name.</summary>
+    private static string? Text(JsonElement name)
+    {
+        if (name.ValueKind != JsonValueKind.String)
+        {
+            return null;
+        }
+
+        try
+        {
+            return name.GetString()?.Replace("\0", "", StringComparison.Ordinal).Trim();
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
         }
     }
 

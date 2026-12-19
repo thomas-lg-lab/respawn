@@ -36,8 +36,10 @@ public static partial class DisplayNameRule
     private static bool IsRefused(char c) =>
         char.IsControl(c) || c is '\u2028' or '\u2029' or (>= '\u202A' and <= '\u202E') or (>= '\u2066' and <= '\u2069');
 
+    // The Hangul fillers are letters and the blank Braille pattern a symbol, yet each draws nothing.
     private static bool IsVisible(Rune rune) =>
-        Rune.GetUnicodeCategory(rune) is not (
+        rune.Value is not (0x115F or 0x1160 or 0x3164 or 0xFFA0 or 0x2800)
+        && Rune.GetUnicodeCategory(rune) is not (
             UnicodeCategory.Control or UnicodeCategory.Format or UnicodeCategory.SpaceSeparator
             or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator
             or UnicodeCategory.NonSpacingMark or UnicodeCategory.EnclosingMark or UnicodeCategory.OtherNotAssigned);

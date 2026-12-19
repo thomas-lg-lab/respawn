@@ -8,7 +8,10 @@ import { GameSearch } from './game-search';
 
 const HOUR = 3600;
 
-/** Six titles hold "ha"; one has an accent, one was never launched, one has no known playtime. */
+/**
+ * Six titles hold "ha"; one has an accent, one was never launched, one has no known playtime,
+ * one was launched with no time counted.
+ */
 function library(): LibraryGame[] {
   return [
     game('Half-Life', { playtime_seconds: 5 * HOUR }),
@@ -19,6 +22,7 @@ function library(): LibraryGame[] {
     game('Half-Life 2', { playtime_seconds: 14 * HOUR }),
     game('Pokémon', { playtime_seconds: null, recent_playtime_seconds: null }),
     game('Celeste', { playtime_seconds: 25 * 60 }),
+    game('Tunic', { last_played_at: '2026-12-15T20:00:00Z' }),
   ];
 }
 
@@ -106,7 +110,7 @@ describe('GameSearch', () => {
     expect(element.querySelector('[role="listbox"]')?.id).toBe(input.getAttribute('aria-controls'));
   });
 
-  it('finds a title whatever its accents, and says a playtime no store gave or a game never launched', async () => {
+  it('finds a title whatever its accents, and says a playtime no store gave, a game never launched or one launched with no time counted', async () => {
     const { element, search } = await create();
 
     await search('poke');
@@ -120,6 +124,8 @@ describe('GameSearch', () => {
 
     await search('cel');
     expect(said(element, '[data-suggestion] [data-time]')).toEqual(['25 min']);
+    await search('tun');
+    expect(said(element, '[data-suggestion] [data-time]')).toEqual(['Moins d’une minute']);
   });
 
   it('asks for what was typed on Enter, even one letter, and is free again', async () => {

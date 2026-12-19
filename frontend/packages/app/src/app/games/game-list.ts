@@ -1,5 +1,5 @@
 import type { LibraryGame, StatusValue } from '@respawn/data';
-import { compareTitles } from '@app/format/format';
+import { type SaidPlaytime, compareTitles, saidPlaytime } from '@app/format/format';
 
 /**
  * What the screens make of the games the browser holds: which ones a filter keeps, how many
@@ -20,8 +20,23 @@ export const SORTS = ['last_played', 'playtime', 'name'] as const;
 export type LibrarySort = (typeof SORTS)[number];
 
 /** A store said it was played, some time or a last session: the rule of the API's figures, which the home shows. */
-function launched(game: LibraryGame): boolean {
+export function launched(game: Pick<LibraryGame, 'playtime_seconds' | 'last_played_at'>): boolean {
   return (game.playtime_seconds ?? 0) > 0 || game.last_played_at !== null;
+}
+
+/**
+ * A game's playtime in all, as a caption under its title says it: `brief` for a game launched
+ * with no time counted yet, a session too short for its store to count, `never` for one never
+ * launched, `null` when no store said.
+ */
+export function playtimeCaption(
+  game: Pick<LibraryGame, 'playtime_seconds' | 'last_played_at'>,
+  language: string,
+): SaidPlaytime | 'brief' | 'never' | null {
+  const seconds = game.playtime_seconds;
+  if (seconds === null) return null;
+  if (seconds > 0) return saidPlaytime(seconds, language);
+  return launched(game) ? 'brief' : 'never';
 }
 
 /**

@@ -402,20 +402,28 @@ describe('Account', () => {
     expect(screen.querySelector('[data-key-give]')!.getAttribute('aria-disabled')).toBeNull();
   });
 
-  it('says that a key is not one of the store’s', async () => {
-    const { screen, server, told } = await open([linkedAccount()], '/account/linked');
+  it('says on its field that a key is not one of the store’s, until another is typed', async () => {
+    const { screen, server, told, harness } = await open([linkedAccount()], '/account/linked');
+    const key = field(screen, 'Votre clé d’API Web Steam');
 
-    type(field(screen, 'Votre clé d’API Web Steam'), 'not a key');
+    type(key, 'not a key');
+    screen.querySelector<HTMLButtonElement>('[data-key-give]')!.focus();
     screen.querySelector<HTMLFormElement>('[data-own-key]')!.requestSubmit();
     await server.refuse(KEY, 400, 'invalid_key');
     await told([linkedAccount()]);
 
-    expect(text(screen, '[data-notice]')).toBe(
+    expect(key.getAttribute('aria-invalid')).toBe('true');
+    expect(text(screen, `#${key.getAttribute('aria-describedby')}`)).toBe(
       'Ce n’est pas une clé d’API Web Steam : elle n’est faite que de lettres et de chiffres.',
     );
-    expect(screen.querySelector('[data-notice]')?.getAttribute('role')).toBe('alert');
+    await vi.waitFor(() => expect(document.activeElement).toBe(key));
+    expect(screen.querySelector('[data-notice]')).toBeNull();
     // Still there to correct: only a key that was kept leaves the field.
-    expect(field(screen, 'Votre clé d’API Web Steam').value).toBe('not a key');
+    expect(key.value).toBe('not a key');
+
+    type(key, 'A1B2');
+    await harness.fixture.whenStable();
+    expect(key.getAttribute('aria-invalid')).toBeNull();
   });
 
   it('asks the browser for no saved password in the key’s field', async () => {
@@ -824,7 +832,8 @@ describe('Account', () => {
     const { harness, server, screen } = await open([linkedAccount()]);
     const name = field(screen, 'Nom affiché');
     const form = screen.querySelector<HTMLFormElement>('[data-display-name-form]')!;
-    type(name, '   ');
+    // A Hangul filler: no space to the front, nothing to show to the API.
+    type(name, '\u3164');
     await harness.fixture.whenStable();
 
     const refusals = [
@@ -845,11 +854,11 @@ describe('Account', () => {
         'alert',
       );
     }
-    expect(name.value).toBe('   ');
+    expect(name.value).toBe('\u3164');
     expect(text(screen, '[data-identity] [data-account-name]')).toBe('First');
   });
 
-  it('sends no name missing or too long, and says which', async () => {
+  it('sends no name missing, made of spaces or too long, and says which', async () => {
     const { harness, server, screen } = await open([linkedAccount()]);
     const name = field(screen, 'Nom affiché');
     const form = screen.querySelector<HTMLFormElement>('[data-display-name-form]')!;
@@ -857,6 +866,11 @@ describe('Account', () => {
       screen.querySelector(`#${name.getAttribute('aria-describedby')}`)?.textContent;
 
     type(name, '');
+    form.requestSubmit();
+    await harness.fixture.whenStable();
+    expect(said()).toBe('Ce champ est à remplir.');
+
+    type(name, '   ');
     form.requestSubmit();
     await harness.fixture.whenStable();
     expect(said()).toBe('Ce champ est à remplir.');
@@ -904,8 +918,18 @@ describe('Account', () => {
     expect(button.getAttribute('aria-disabled')).toBeNull();
     expect(current.value).toBe('');
     expect(replacement.value).toBe('');
-    // Emptied, the fields are not marked as ones left empty.
+    // Emptied, the fields are not marked as ones left empty, even once the focus leaves them.
     expect(current.getAttribute('aria-invalid')).toBeNull();
+    replacement.dispatchEvent(new Event('blur'));
+    current.dispatchEvent(new Event('blur'));
+    await harness.fixture.whenStable();
+    expect(current.getAttribute('aria-invalid')).toBeNull();
+    expect(replacement.getAttribute('aria-invalid')).toBeNull();
+    // Sent empty, they say again what they need.
+    form.requestSubmit();
+    await harness.fixture.whenStable();
+    expect(current.getAttribute('aria-invalid')).toBe('true');
+    expect(replacement.getAttribute('aria-invalid')).toBe('true');
     await vi.waitFor(() =>
       expect(TestBed.inject(QueryClient).getMutationCache().getAll()).toEqual([]),
     );

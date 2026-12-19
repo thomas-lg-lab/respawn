@@ -42,9 +42,9 @@ builder.WebHost.ConfigureKestrel(kestrel =>
 var services = builder.Services;
 
 // Settings are built from the configuration once the host is, so a test host can supply its own, and
-// all of them before the app listens: one that cannot be read stops the start (SettingsCheck).
+// all of them before the app starts: one that cannot be read stops the start (SettingsCheck).
 services.AddSingleton(provider => RespawnSettings.Http(provider.GetRequiredService<IConfiguration>()));
-services.AddHostedService<SettingsCheck>();
+services.AddSingleton<SettingsCheck>();
 services.TryAddSingleton(TimeProvider.System);
 
 // The one database, connected to and every module migrated in the background from the start, which
@@ -159,6 +159,15 @@ services.AddOptions<ForwardedHeadersOptions>().Configure<HttpSettings>((forwarde
 
 var app = builder.Build();
 
+// A setting that cannot be read, settings that let nobody sign in, or a data directory that cannot be
+// written: SettingsCheck said which. A plain exit before anything starts, not a crash on top of it.
+if (!app.Services.GetRequiredService<SettingsCheck>().Passes())
+{
+    // Disposed, the console writes out the line that says why before the process ends.
+    await app.DisposeAsync();
+    return 1;
+}
+
 app.UseMiddleware<ProxyWarningMiddleware>();
 app.UseForwardedHeaders();
 app.UseMiddleware<PublicAddressMiddleware>((IReadOnlyList<string>)[GamesApi.SteamLinkPath, AccountsApi.ProviderSignInPath]);
@@ -195,15 +204,6 @@ app.MapOpenApi("/api/v1/openapi.json");
 // [AllowAnonymous], so a route written without a word about who may call it is not public.
 app.MapControllers().RequireAuthorization();
 
-try
-{
-    app.Run();
-}
-catch (StartRefusedException)
-{
-    // A setting that cannot be read, or a data directory that cannot be written: SettingsCheck said
-    // which. A plain exit, not a crash on top of it.
-    return 1;
-}
+app.Run();
 
 return 0;

@@ -212,6 +212,33 @@ public sealed class SteamTests
         Assert.Empty(steam.Requests);
     }
 
+    [Fact]
+    public async Task A_malformed_key_is_said_so_at_the_start_and_never_sent()
+    {
+        const string Malformed = "ABCDEF0123456789-ABCDEF0123456789";
+        var steam = new FakeSteam();
+        await using var app = await steam.StartAppAsync(new() { ["RESPAWN_STEAM_API_KEY"] = Malformed });
+
+        var refusal = await Assert.ThrowsAsync<SourceException>(() => Source(app).ReadLibraryAsync(SteamId, null, TestContext.Current.CancellationToken));
+
+        Assert.Equal(SourceError.NotConfigured, refusal.Error);
+        Assert.Empty(steam.Requests);
+        Assert.Equal(1, app.Logs.Count("Warning the Steam Web API key (RESPAWN_STEAM_API_KEY, or its file) is malformed"));
+        Assert.DoesNotContain(Malformed, app.Logs.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_key_or_none_says_nothing_of_the_key_at_the_start()
+    {
+        var steam = new FakeSteam();
+        var nowhere = Path.Combine(Path.GetTempPath(), $"respawn-no-steam-key-{Guid.NewGuid():N}");
+        await using var keyed = await steam.StartAppAsync();
+        await using var keyless = await steam.StartAppAsync(new() { ["RESPAWN_STEAM_API_KEY"] = null, ["RESPAWN_STEAM_API_KEY_FILE"] = nowhere });
+
+        Assert.Equal(0, keyed.Logs.Count("Steam Web API key"));
+        Assert.Equal(0, keyless.Logs.Count("Steam Web API key"));
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("   ")]

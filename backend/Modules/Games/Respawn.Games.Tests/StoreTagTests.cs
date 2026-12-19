@@ -325,6 +325,26 @@ public sealed class StoreTagTests
         Assert.All(await db.StoreEntries.AsNoTracking().ToListAsync(cancellationToken: TestContext.Current.CancellationToken), entry => Assert.NotNull(entry.TagsAskedAt));
     }
 
+    [Fact]
+    public async Task Half_a_surrogate_pair_in_a_tag_name_leaves_that_name_out_and_keeps_the_others()
+    {
+        var (steam, clock) = (new FakeSteam(), new TestClock());
+        steam.StoreAnswerFor = (_, address) => address.AbsolutePath.Contains("GetTagList", StringComparison.Ordinal)
+            ? (HttpStatusCode.OK, FakeSteam.Recorded("tag-names-english-half-surrogate.json"))
+            : Answer(address, null);
+        await using var app = await StartAsync(steam, clock);
+        await AddGamesAsync(app, AppIds);
+
+        await TagsAsync(app);
+
+        await using var scope = app.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
+        var names = await db.StoreTagNames.AsNoTracking().ToDictionaryAsync(name => name.TagId, name => name.Name, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(["1663", "1685", "19", "3839", "3942", "4182"], names.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal("Action", names["19"]);
+        Assert.All(await db.StoreEntries.AsNoTracking().ToListAsync(cancellationToken: TestContext.Current.CancellationToken), entry => Assert.NotNull(entry.TagsAskedAt));
+    }
+
     /// <summary>Steam's store answering the questions of the tags as recorded.</summary>
     private static FakeSteam Store() => new() { StoreAnswerFor = (_, address) => Answer(address, null) };
 
