@@ -9,7 +9,7 @@
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/thomas-lg-lab/respawn/badge)](https://scorecard.dev/viewer/?uri=github.com/thomas-lg-lab/respawn)
 [![License: AGPL-3.0-or-later](https://img.shields.io/badge/license-AGPL--3.0--or--later-blue)](LICENSE)
 [![.NET 11](https://img.shields.io/badge/.NET-11-512BD4)](global.json)
-[![PostgreSQL 18](https://img.shields.io/badge/PostgreSQL-18-4169E1)](docker-compose.yml)
+[![PostgreSQL 19](https://img.shields.io/badge/PostgreSQL-19-4169E1)](docker-compose.yml)
 [![Angular 22](https://img.shields.io/badge/Angular-22-DD0031)](frontend/package.json)
 [![Tailwind CSS 4](https://img.shields.io/badge/Tailwind%20CSS-4-06B6D4)](frontend/package.json)
 [![Conventional Commits](https://img.shields.io/badge/Conventional%20Commits-1.0.0-FE5196)](https://www.conventionalcommits.org)
@@ -140,7 +140,7 @@ What the app expects from where it runs:
 | | |
 | --- | --- |
 | HTTP | port 8080, moved only with `ASPNETCORE_HTTP_PORTS`, the port the `HEALTHCHECK` asks (moved any other way, with `ASPNETCORE_URLS` or `--urls` for one, the probe still asks 8080 and the container shows unhealthy); `GET /healthz` answers `{"status": "ok"}` with no database and no secret, and the image's `HEALTHCHECK` asks it every 30 seconds (`docker ps` shows `healthy`); point a cluster's liveness probe at it. `GET /readyz` answers `{"status": "ready"}` once the database is connected to and its schemas migrated, and as long as it then answers a query within two seconds; 503 `database_unavailable` otherwise: point a readiness probe at it when another replica can take the traffic. With a single replica, keep its readiness on `/healthz`: a readiness on `/readyz` would take the whole app, the front included, out of the service while the database is migrated or away, instead of letting the app answer the 503 the front waits on |
-| Database | PostgreSQL (tested on 18); the app creates and migrates its own schemas as it starts, in the background |
+| Database | PostgreSQL (tested on 19); the app creates and migrates its own schemas as it starts, in the background |
 | Filesystem | read-only root filesystem; nothing is written outside `/tmp` and, when `RESPAWN_DATA_DIR` is set, that directory (the covers; `/data` in the image, owned by its user) |
 | User | any non-root user (the image runs as 10001) |
 | Logs | stdout |
