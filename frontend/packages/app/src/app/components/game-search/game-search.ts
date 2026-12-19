@@ -37,7 +37,7 @@ interface Suggestion {
   readonly cut: FoundTitle;
   readonly hue: number;
   readonly cover: string;
-  /** `never` for a game no store says was played, `unknown` when no store said. */
+  /** As {@link playtimeCaption} says it, `unknown` when no store said. */
   readonly time: SaidPlaytime | 'brief' | 'never' | 'unknown';
 }
 

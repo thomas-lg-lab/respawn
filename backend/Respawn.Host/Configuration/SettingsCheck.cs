@@ -12,8 +12,8 @@ namespace Respawn.Host.Configuration;
 /// a line that names it and nothing more. Left to the first request that needs it, a typo would start an
 /// app that answers 500 on every sign-in, or not start it at all, depending on the setting.
 ///
-/// Only what is written is checked. What is absent has a default, and no secret is read here: the app
-/// still starts with no database and no key.
+/// Only what is written is checked. What is absent has a default, and a secret is read only to say
+/// whether it can be one, never quoted: the app still starts with no database and no key.
 /// </summary>
 internal sealed class SettingsCheck(IServiceProvider services, ILogger<SettingsCheck> logger)
 {
