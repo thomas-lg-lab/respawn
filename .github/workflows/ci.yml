@@ -30,7 +30,7 @@ jobs:
       image: mcr.microsoft.com/dotnet/sdk:11.0@sha256:6a14ece77c00a311b43289dd63ba7ae5aec70242374648fb9c32e629a1434f7d
     services:
       db:
-        image: postgres:18-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
+        image: postgres:19-bookworm@sha256:4a7c215292cef3a2bfa4c9340285d8009d0cb99a4781729a7733ef229b509be7
         env:
           POSTGRES_USER: respawn
           POSTGRES_PASSWORD: respawn
