@@ -1,5 +1,13 @@
 import { Component, input, output, signal } from '@angular/core';
-import { FormField, FormRoot, form, maxLength, minLength, required } from '@angular/forms/signals';
+import {
+  type FieldTree,
+  FormField,
+  FormRoot,
+  form,
+  maxLength,
+  minLength,
+  required,
+} from '@angular/forms/signals';
 import { TranslocoDirective } from '@jsverse/transloco';
 import type { PasswordRequest } from '@respawn/data';
 import { Banner, Button, Card, TextField } from '@respawn/ui';
@@ -30,7 +38,16 @@ export class PasswordForm {
   readonly notice = input<AccountNotice | null>(null);
   readonly submitted = output<NewPassword>();
 
-  protected readonly fieldErrorKey = fieldErrorKey;
+  /**
+   * The fields were emptied once a change was taken. The focus is still in one of them, and
+   * leaving it marks it touched: it would then say a password is needed, though nothing is
+   * asked any more. Until a field is typed in again or the form is sent, none is said wrong.
+   */
+  private readonly emptied = signal(false);
+
+  protected errorKey(field: FieldTree<string>): string | null {
+    return this.emptied() && !field().dirty() ? null : fieldErrorKey(field().errors());
+  }
 
   private readonly model = signal<PasswordRequest>({ current_password: '', new_password: '' });
 
@@ -52,12 +69,18 @@ export class PasswordForm {
           if (!this.pending()) {
             this.submitted.emit({
               passwords: this.model(),
-              changed: () => this.form().reset({ current_password: '', new_password: '' }),
+              changed: () => {
+                this.emptied.set(true);
+                this.form().reset({ current_password: '', new_password: '' });
+              },
             });
           }
           return Promise.resolve();
         },
-        onInvalid: (field) => field().errorSummary()[0]?.fieldTree().focusBoundControl(),
+        onInvalid: (field) => {
+          this.emptied.set(false);
+          field().errorSummary()[0]?.fieldTree().focusBoundControl();
+        },
       },
     },
   );

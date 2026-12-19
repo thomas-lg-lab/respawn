@@ -14,17 +14,25 @@ import type { Calendar, CalendarCell, MonthKey } from '../game-view';
 
 const SHADES = [1, 2, 3, 4] as const;
 
-const shortMonths = new Map<string, string[]>();
+/** A month's name as the calendar heads it: short, or a letter where the columns are narrow. */
+interface MonthName {
+  readonly short: string;
+  readonly narrow: string;
+}
 
-/** The twelve months' names, short, as the language writes them: "janv", "févr". */
-function monthNames(language: string): string[] {
-  let names = shortMonths.get(language);
+const monthNamesOf = new Map<string, MonthName[]>();
+
+/** The twelve months' names as the language writes them: "janv" and "J", "févr" and "F". */
+function monthNames(language: string): MonthName[] {
+  let names = monthNamesOf.get(language);
   if (!names) {
-    const format = new Intl.DateTimeFormat(language, { month: 'short', timeZone: 'UTC' });
-    names = Array.from({ length: 12 }, (_, index) =>
-      format.format(Date.UTC(2026, index, 15)).replace(/\.$/, ''),
-    );
-    shortMonths.set(language, names);
+    const short = new Intl.DateTimeFormat(language, { month: 'short', timeZone: 'UTC' });
+    const narrow = new Intl.DateTimeFormat(language, { month: 'narrow', timeZone: 'UTC' });
+    names = Array.from({ length: 12 }, (_, index) => ({
+      short: short.format(Date.UTC(2026, index, 15)).replace(/\.$/, ''),
+      narrow: narrow.format(Date.UTC(2026, index, 15)),
+    }));
+    monthNamesOf.set(language, names);
   }
   return names;
 }

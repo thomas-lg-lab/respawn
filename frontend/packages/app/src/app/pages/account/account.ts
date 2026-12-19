@@ -76,6 +76,9 @@ const PASSWORD_REFUSALS: Readonly<Record<string, string | undefined>> = {
   no_password: 'account.password.none',
 };
 
+/** The refusals of a key that are about the key typed: they are said on its field. */
+const KEY_REFUSALS: ReadonlySet<string> = new Set(['invalid_key', 'invalid_request']);
+
 /** What a card may be waiting for: a reading, its key kept or taken away, its unlinking. */
 type Asked = 'sync' | 'key' | 'unlink';
 
@@ -379,6 +382,13 @@ export class Account {
         done: () => {
           given.kept();
           this.say(accountId, { tone: 'status', key: 'account.key.kept' });
+        },
+        refusal: (failure) => {
+          if (failure instanceof ApiFailure && KEY_REFUSALS.has(failure.code)) {
+            given.refused(failureKey(failure));
+            return null;
+          }
+          return failureKey(failure);
         },
       },
     );

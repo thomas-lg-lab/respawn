@@ -17,6 +17,7 @@ connector makes of such an answer, not that the source still answers this way.
 | `steam/store-tags.json` | `IStoreBrowseService/GetItems/v1` with `include_tag_count`, which takes no key (not documented by Valve: the store's own pages ask it) | the tags players gave the four games above, the heaviest first, with made-up weights: Portal 2 with five (one, 5923, absent from the names below), Half-Life 2 with four, Portal known to the store with none, the fourth unknown to it (`success` 15) |
 | `steam/store-tags-none.json` | the same | an answer about none of the games asked: an empty `response`, without `store_items` |
 | `steam/tag-names-english.json` | `IStoreService/GetTagList/v1` with `language=english`, which takes no key | the names of seven of those tags, as the store writes them in English; the store's real list holds some four hundred |
+| `steam/tag-names-english-half-surrogate.json` | the same | the same seven names, Puzzle's with half a surrogate pair in it (`\ud800`): JSON lets it through, and it is no text |
 | `steam/cover.jpg`, `steam/cover.png` | a file of Steam's image host | not Steam's artwork: a grey JPEG of 8 x 8 pixels and a PNG of 2 x 3, written byte by byte; what matters is that they are images of each kind |
 | `igdb/token.json` | Twitch's `POST oauth2/token`, `grant_type=client_credentials` | a token for the instance, `expires_in` about 58 days; made up, nobody's |
 | `igdb/token-wrong-secret.json` | the same | the 403 Twitch gives for a client id it knows with the wrong secret |

@@ -1,5 +1,5 @@
 <form class="flex flex-col gap-3" data-own-key [formRoot]="form" *transloco="let t">
-  @let keyError = fieldErrorKey(form.key().errors());
+  @let keyError = errorKey();
   <rs-text-field
     type="password"
     autocomplete="new-password"

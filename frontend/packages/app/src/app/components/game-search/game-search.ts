@@ -14,7 +14,8 @@ import { TranslocoDirective } from '@jsverse/transloco';
 import { LucideSearch, LucideX } from '@lucide/angular';
 import { type LibraryGame, coverAddress } from '@respawn/data';
 import { Button, Cover, SearchField } from '@respawn/ui';
-import { type SaidPlaytime, saidCount, saidPlaytime } from '@app/format/format';
+import { type SaidPlaytime, saidCount } from '@app/format/format';
+import { playtimeCaption } from '@app/games/game-list';
 import { coverHue } from '@app/games/game-traits';
 import { type FoundTitle, foundIn, letters, suggested } from '@app/games/title-search';
 
@@ -36,8 +37,8 @@ interface Suggestion {
   readonly cut: FoundTitle;
   readonly hue: number;
   readonly cover: string;
-  /** `never` for a game no store says was played, `unknown` when no store said. */
-  readonly time: SaidPlaytime | 'never' | 'unknown';
+  /** As {@link playtimeCaption} says it, `unknown` when no store said. */
+  readonly time: SaidPlaytime | 'brief' | 'never' | 'unknown';
 }
 
 /**
@@ -105,12 +106,7 @@ export class GameSearch {
         cut: foundIn(title, this.asked()) ?? { before: title, found: '', after: '' },
         hue: coverHue(game.game_id),
         cover: coverAddress(game.game_id, game.cover_source),
-        time:
-          game.playtime_seconds === null
-            ? 'unknown'
-            : game.playtime_seconds > 0
-              ? saidPlaytime(game.playtime_seconds, this.language())
-              : 'never',
+        time: playtimeCaption(game, this.language()) ?? 'unknown',
       };
     }),
   );

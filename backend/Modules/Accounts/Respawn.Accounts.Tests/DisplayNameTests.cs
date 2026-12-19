@@ -115,6 +115,11 @@ public sealed class DisplayNameTests
         "Nul\0l",
         "\u200b",
         "\u202eAda",
+        "\u3164",
+        "\u115f",
+        "\u1160",
+        "\uffa0",
+        "\u2800",
         new string('a', 101),
     ];
 

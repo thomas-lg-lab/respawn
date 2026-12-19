@@ -126,7 +126,7 @@ export class GameHero {
     if (game.removed) return { kind: 'removed' };
     if (isMissing(game)) return { kind: 'missing' };
     if (!game.entries.length) return { kind: 'notOwned' };
-    if (game.playtime_seconds === 0) return { kind: 'never' };
+    if (game.playtime_seconds === 0 && !game.last_played_at) return { kind: 'never' };
     if (!game.last_played_at) return { kind: 'unknown' };
     return {
       kind: 'last',

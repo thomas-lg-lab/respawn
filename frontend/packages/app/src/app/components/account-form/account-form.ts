@@ -11,6 +11,7 @@ import {
 import { TranslocoDirective } from '@jsverse/transloco';
 import type { RegisterRequest } from '@respawn/data';
 import { Button, TextField } from '@respawn/ui';
+import { displayNameRules } from '@app/forms/display-name';
 import { fieldErrorKey } from '@app/forms/field-error';
 
 /**
@@ -39,8 +40,7 @@ export class AccountForm {
   protected readonly form = form(
     this.model,
     (path) => {
-      required(path.display_name);
-      maxLength(path.display_name, 100);
+      displayNameRules(path.display_name);
       required(path.email);
       email(path.email);
       maxLength(path.email, 320);

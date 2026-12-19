@@ -175,6 +175,29 @@ public sealed class GameDataTests
         Assert.Equal(0, app.Logs.Count("game data:"));
     }
 
+    [Theory]
+    [InlineData("ab12-cd34", "ef56gh78ij90")]
+    [InlineData("ab12cd34", "ef56-gh78ij90")]
+    public async Task A_malformed_client_id_or_secret_is_said_so_at_the_start_and_never_sent(string clientId, string clientSecret)
+    {
+        var igdb = new FakeIgdb();
+        await using var app = await StartAsync(igdb, new TestClock(), new()
+        {
+            ["RESPAWN_IGDB_CLIENT_ID"] = clientId,
+            ["RESPAWN_IGDB_CLIENT_SECRET"] = clientSecret,
+        });
+        await AddGamesAsync(app, AppIds);
+
+        Assert.Equal(0, await TurnAsync(app));
+
+        Assert.Empty(igdb.Requests);
+        Assert.Empty(igdb.TokenRequests);
+        Assert.Equal(1, app.Logs.Count("Warning the IGDB client id or secret (RESPAWN_IGDB_CLIENT_ID, RESPAWN_IGDB_CLIENT_SECRET, or their files) is malformed"));
+        Assert.Equal(0, app.Logs.Count("no IGDB client id and secret"));
+        Assert.DoesNotContain(clientId, app.Logs.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain(clientSecret, app.Logs.Text, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Igdb_that_stops_answering_keeps_nothing_of_the_batch_is_said_once_and_asked_again_an_hour_later()
     {
