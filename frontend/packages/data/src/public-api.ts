@@ -13,6 +13,7 @@ export * from './lib/invitations/invitations.queries';
 export * from './lib/library/library.queries';
 export * from './lib/linked-accounts/linked-accounts.queries';
 export * from './lib/linked-accounts/steam-link';
+export * from './lib/members/members.queries';
 export * from './lib/models/models';
 export * from './lib/next-games/next-games.queries';
 export * from './lib/requests';

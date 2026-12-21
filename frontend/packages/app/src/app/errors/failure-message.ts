@@ -29,6 +29,7 @@ export const KNOWN_FAILURES = [
   'not_played',
   'unknown_time_zone',
   'unknown_scope',
+  'unknown_member',
   'invitation_unknown',
   'invitation_used',
   'invitation_expired',

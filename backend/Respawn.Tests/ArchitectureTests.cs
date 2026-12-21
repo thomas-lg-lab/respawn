@@ -184,13 +184,14 @@ public sealed class ArchitectureTests
     public void A_core_and_the_shared_kernel_bring_no_package()
     {
         // Not a list of what is refused, which a new library would not be on: nothing but the
-        // runtime's own assemblies.
+        // runtime's own assemblies, and the contracts of the modules, themselves held to this rule.
+        var contracts = Modules.Where(module => module.Contract is not null).Select(module => module.Contract!.GetName().Name!).ToHashSet();
         foreach (var assembly in Modules.Select(module => module.Core).Concat(Modules.Where(module => module.Contract is not null).Select(module => module.Contract!)).Append(Kernel))
         {
             Assert.All(
                 assembly.GetReferencedAssemblies().Select(reference => reference.Name!),
                 name => Assert.True(
-                    File.Exists(Path.Combine(Path.GetDirectoryName(typeof(object).Assembly.Location)!, name + ".dll")),
+                    contracts.Contains(name) || File.Exists(Path.Combine(Path.GetDirectoryName(typeof(object).Assembly.Location)!, name + ".dll")),
                     $"{assembly.GetName().Name} references {name}: a core and the shared kernel bring no package"));
         }
     }

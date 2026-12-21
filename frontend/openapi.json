@@ -3402,6 +3402,134 @@
         }
       }
     },
+    "/api/v1/members": {
+      "get": {
+        "tags": [
+          "Members"
+        ],
+        "summary": "The members who share something with the signed-in account",
+        "description": "Every account that shares at least one part of what it plays (library, opinions, activity) with a group the signed-in account is in, in the order of their display names, with what each shares. The signed-in account is never listed; an account that shares nothing is not either.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MembersResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/members/{id}/library": {
+      "get": {
+        "tags": [
+          "Members"
+        ],
+        "summary": "The library a member shares with the signed-in account",
+        "description": "The games of a member who shares their library, one item per game, read in parts with offset and limit. Each holds the time played; the status set by hand, the favourite and the endless mark only when the member shares their opinions; the last session, the recent time and the status from play only when they share their activity. What a part not shared holds is null. An account that does not share its library with the signed-in account, or does not exist, answers 404 unknown_member alike.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The member, by their account id.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "The order: name (A to Z) or playtime (the most played first). What an order cannot place comes last.",
+            "schema": {
+              "pattern": "^(name|playtime)$",
+              "type": "string",
+              "default": "name"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "How many games to skip, in that order.",
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 0,
+              "type": "integer",
+              "format": "int32",
+              "default": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "The most games to answer with.",
+            "schema": {
+              "maximum": 500,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberLibraryResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/linked-accounts/{id}/key": {
       "put": {
         "tags": [
@@ -4718,6 +4846,187 @@
           }
         }
       },
+      "MemberGameResponse": {
+        "required": [
+          "game_id",
+          "name",
+          "stores",
+          "playtime_seconds",
+          "recent_playtime_seconds",
+          "last_played_at",
+          "genres",
+          "themes",
+          "normally_seconds",
+          "store_tags",
+          "status",
+          "endless_since",
+          "favourite_since"
+        ],
+        "type": "object",
+        "properties": {
+          "game_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "stores": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "playtime_seconds": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "recent_playtime_seconds": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "last_played_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "genres": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "themes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "normally_seconds": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "store_tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "status": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GameStatusResponse"
+              }
+            ]
+          },
+          "endless_since": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "favourite_since": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "MemberLibraryResponse": {
+        "required": [
+          "member",
+          "total",
+          "offset",
+          "limit",
+          "games"
+        ],
+        "type": "object",
+        "properties": {
+          "member": {
+            "$ref": "#/components/schemas/MemberResponse"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "offset": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "limit": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "games": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MemberGameResponse"
+            }
+          }
+        }
+      },
+      "MemberResponse": {
+        "required": [
+          "account_id",
+          "display_name",
+          "library",
+          "opinions",
+          "activity"
+        ],
+        "type": "object",
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "library": {
+            "type": "boolean"
+          },
+          "opinions": {
+            "type": "boolean"
+          },
+          "activity": {
+            "type": "boolean"
+          }
+        }
+      },
+      "MembersResponse": {
+        "required": [
+          "members"
+        ],
+        "type": "object",
+        "properties": {
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MemberResponse"
+            }
+          }
+        }
+      },
       "MonthGameResponse": {
         "required": [
           "game_id",
@@ -5667,6 +5976,9 @@
     },
     {
       "name": "Me"
+    },
+    {
+      "name": "Members"
     },
     {
       "name": "Shares"

@@ -21,6 +21,8 @@ internal static class GamesModule
         // What is read back: one game as its owner sees it, and the time played.
         services.AddScoped<IGameService, GameService>();
         services.AddScoped<IPlaytimeService, PlaytimeService>();
+        // What the other members share, as Accounts says who shares what.
+        services.AddScoped<IMemberService, MemberService>();
         services.AddScoped<ISyncService, SyncService>();
         services.AddScoped<ICredentialService, CredentialService>();
         // The covers, and where the stores say they are: asked apart from the sync.

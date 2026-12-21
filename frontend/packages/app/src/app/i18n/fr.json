@@ -113,7 +113,8 @@
     "unknown": "Quelque chose s’est mal passé. Réessayez dans un instant.",
     "invitation_unknown": "Cette invitation n’existe pas, ou elle a été retirée.",
     "invitation_used": "Cette invitation a déjà servi.",
-    "invitation_expired": "Cette invitation a expiré."
+    "invitation_expired": "Cette invitation a expiré.",
+    "unknown_member": "Ce membre ne partage pas sa bibliothèque avec vous."
   },
   "account": {
     "menu": "Compte et réglages",
@@ -170,7 +171,7 @@
         "nothing": "Rien n’est partagé",
         "played": "Joué {{ ago }}"
       },
-      "later": "Jamais partagés : vos prochains jeux, vos clés et comptes liés, votre adresse e-mail. Les écrans qui montrent aux membres ce que vous partagez arrivent dans une prochaine version ; vos choix sont gardés dès maintenant."
+      "later": "Jamais partagés : vos prochains jeux, vos clés et comptes liés, votre adresse e-mail. Les autres membres voient ce que vous partagez dans Membres."
     },
     "instance": {
       "title": "Cette instance",
@@ -287,7 +288,8 @@
     "home": "Accueil",
     "library": "Bibliothèque",
     "time": "Temps",
-    "next": "Prochain jeu"
+    "next": "Prochain jeu",
+    "members": "Membres"
   },
   "steamLink": {
     "linked": "Votre compte Steam est lié.",
@@ -513,6 +515,32 @@
         "known": "Durée connue"
       },
       "favourites": "Coups de cœur"
+    }
+  },
+  "members": {
+    "title": "Membres",
+    "text": "Ce que les autres membres de l’instance partagent avec vous.",
+    "empty": "Personne ne partage encore rien avec vous. Ce qu’un membre partage s’affiche ici.",
+    "loading": "Chargement des membres",
+    "noLibrary": "Ne partage pas sa bibliothèque : rien à ouvrir pour l’instant.",
+    "parts": {
+      "library": "Bibliothèque",
+      "opinions": "Avis",
+      "activity": "Activité"
+    }
+  },
+  "member": {
+    "title": "Un membre",
+    "games": "Ses jeux",
+    "countOne": "{{ count }} jeu",
+    "countMany": "{{ count }} jeux",
+    "empty": "Aucun jeu dans cette bibliothèque pour l’instant.",
+    "loading": "Chargement de la bibliothèque",
+    "favourite": "Favori",
+    "played": "Joué {{ ago }}",
+    "unknown": {
+      "title": "Rien à voir ici",
+      "text": "Ce membre ne partage pas sa bibliothèque avec vous, ou plus."
     }
   },
   "time": {

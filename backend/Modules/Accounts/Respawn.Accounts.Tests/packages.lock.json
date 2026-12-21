@@ -596,7 +596,10 @@
         }
       },
       "respawn.games": {
-        "type": "Project"
+        "type": "Project",
+        "dependencies": {
+          "Respawn.Accounts.Contracts": "[1.0.0, )"
+        }
       },
       "respawn.games.api": {
         "type": "Project",

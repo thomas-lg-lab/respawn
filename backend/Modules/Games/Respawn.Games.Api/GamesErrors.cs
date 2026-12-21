@@ -25,6 +25,7 @@ internal static class GamesErrors
     public static readonly ApiError NotBack = new(409, "not_back", "No store lists this game again.");
     /// <summary>400, where a value refused is a 422 (AGENTS.md): answered so since v1, which a change of status would break.</summary>
     public static readonly ApiError UnknownTimeZone = new(400, "unknown_time_zone", "This is not a time zone this instance knows.");
+    public static readonly ApiError UnknownMember = new(404, "unknown_member", "No member shares a library with you by that id.");
     public static readonly ApiError CoverUnavailable = new(503, "cover_unavailable", "The cover cannot be fetched for now.");
     public static readonly ApiError HeroUnavailable = new(503, "hero_unavailable", "The wide image cannot be fetched for now.");
 }

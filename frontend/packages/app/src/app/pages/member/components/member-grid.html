@@ -1,0 +1,45 @@
+<ul
+  class="grid grid-cols-3 gap-x-3 gap-y-5 wide:grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] wide:gap-x-4"
+  *transloco="let t"
+  [attr.aria-label]="t('member.games')"
+>
+  @for (tile of tiles(); track tile.id) {
+    <li class="flex min-w-0 flex-col gap-2" [attr.data-game]="tile.id">
+      <div class="relative">
+        <rs-cover
+          class="w-full shadow-raised"
+          aria-hidden="true"
+          [hue]="tile.hue"
+          [src]="tile.cover"
+        />
+        @if (tile.favourite) {
+          <rs-ribbon filled />
+        }
+      </div>
+      <span class="flex min-w-0 flex-col gap-0.5">
+        <span
+          class="line-clamp-2 font-medium wrap-anywhere"
+          data-name
+          [class.text-muted]="tile.name === null"
+          >{{ tile.name ?? t('game.unnamed') }}</span
+        >
+        @if (tile.favourite) {
+          <span class="sr-only" data-favourite>{{ t('member.favourite') }}</span>
+        }
+        @if (tile.total; as total) {
+          <span class="type-caption text-muted tabular-nums" data-playtime>{{
+            t(total.key, { count: total.count })
+          }}</span>
+        }
+        @if (tile.status; as status) {
+          <span class="type-caption font-medium" data-status>{{
+            t('game.standing.values.' + status)
+          }}</span>
+        }
+        @if (tile.played; as ago) {
+          <span class="type-caption text-muted" data-played>{{ t('member.played', { ago }) }}</span>
+        }
+      </span>
+    </li>
+  }
+</ul>

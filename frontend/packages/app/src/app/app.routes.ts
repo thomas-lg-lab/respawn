@@ -45,6 +45,17 @@ export const routes: Routes = [
         loadComponent: () => import('./pages/time/time').then((m) => m.Time),
       },
       {
+        path: 'members',
+        title: 'members.title',
+        loadComponent: () => import('./pages/members/members').then((m) => m.Members),
+      },
+      {
+        // A member's library: reached from the members, under their tab.
+        path: 'members/:id',
+        title: 'member.title',
+        loadComponent: () => import('./pages/member/member').then((m) => m.Member),
+      },
+      {
         // The games that may be finished, one at a time: reached from the home, never from a tab.
         path: 'maybe-finished',
         title: 'deck.title',

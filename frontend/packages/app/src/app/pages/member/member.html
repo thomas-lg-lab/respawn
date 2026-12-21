@@ -1,0 +1,41 @@
+<div class="flex flex-col gap-5" *transloco="let t">
+  <a rsBackLink data-back routerLink="/members">{{ t('nav.members') }}</a>
+
+  @if (shelf.data(); as known) {
+    <div class="flex flex-col gap-0.5">
+      <h1 class="type-page-title wrap-anywhere">{{ known.member.display_name }}</h1>
+      <p class="text-muted tabular-nums" data-count>
+        {{
+          t(known.games.length === 1 ? 'member.countOne' : 'member.countMany', { count: count() })
+        }}
+      </p>
+    </div>
+
+    @if (known.games.length === 0) {
+      <p class="text-muted" data-empty>{{ t('member.empty') }}</p>
+    } @else {
+      <label class="flex items-center gap-1 self-end type-control text-muted">
+        {{ t('library.sort.label') }}
+        <select rsSelect quiet data-sort (change)="pickSort($event)">
+          @for (choice of sorts; track choice) {
+            <option [value]="choice" [selected]="sort() === choice">
+              {{ t('library.sort.' + choice) }}
+            </option>
+          }
+        </select>
+      </label>
+      <rs-member-grid [games]="shown()" [language]="currentLanguage()" [now]="now()" />
+    }
+  } @else if (unknown()) {
+    <h1 class="type-page-title">{{ t('member.unknown.title') }}</h1>
+    <p class="max-w-prose text-muted" data-unknown>{{ t('member.unknown.text') }}</p>
+  } @else if (shelf.isError()) {
+    <h1 class="sr-only">{{ t('member.title') }}</h1>
+    <rs-query-failure [error]="shelf.error()" [retry]="shelf.refetch" />
+  } @else {
+    <h1 class="sr-only">{{ t('member.title') }}</h1>
+    <rs-placeholder [label]="t('member.loading')">
+      <rs-skeleton class="h-125" />
+    </rs-placeholder>
+  }
+</div>

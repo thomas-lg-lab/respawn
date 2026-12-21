@@ -5,4 +5,9 @@
        store, and nothing is served from here. The connectors read their sources over HTTP the same way
        (SourceHttp), with the .NET base library alone. -->
 
+  <ItemGroup>
+    <!-- Who shares what with whom, asked of Accounts through the contract it made for the other modules. -->
+    <ProjectReference Include="..\..\Accounts\Respawn.Accounts.Contracts\Respawn.Accounts.Contracts.csproj" />
+  </ItemGroup>
+
 </Project>
