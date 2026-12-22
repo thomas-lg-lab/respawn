@@ -91,15 +91,17 @@ and where your time went.
   provider; the language (French or English), the theme and the character of the labels kept on the
   account; the account screen with its linked Steam accounts, a reading on request, your own key and
   unlinking.
+- **Sharing with the group**, each part chosen apart and private until shared: your library and its time,
+  your opinions (statuses, favourites, the games that never end), your activity (when you played). The
+  Members tab lists who shares with you, and a member's library shows only the parts they share.
 - **A versioned public API** under `/api/v1` with its OpenAPI description, which the front uses and nothing
   else.
 - On a phone as on a desktop, in light or dark.
 
 **Roadmap**, in order:
 
-1. **Next**: **sharing with a group**.
-2. **Searching your own backlog** by what you feel like playing, and **tokens for the public API.**
-3. **More stores.**
+1. **Next**: **searching your own backlog** by what you feel like playing, and **tokens for the public API.**
+2. **More stores.**
 
 What changed: the notes of each [release](https://github.com/thomas-lg-lab/respawn/releases) say what it brought,
 and the [commits on `main`](https://github.com/thomas-lg-lab/respawn/commits/main), one per pull request, what
