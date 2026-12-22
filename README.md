@@ -100,7 +100,7 @@ and where your time went.
 
 **Roadmap**, in order:
 
-1. **Next**: **searching your own backlog** by what you feel like playing, and **tokens for the public API.**
+1. **Next**: **tokens for the public API.**
 2. **More stores.**
 
 What changed: the notes of each [release](https://github.com/thomas-lg-lab/respawn/releases) say what it brought,
