@@ -113,7 +113,8 @@
     "unknown": "Something went wrong. Try again in a moment.",
     "invitation_unknown": "This invitation does not exist, or it was taken back.",
     "invitation_used": "This invitation has already been used.",
-    "invitation_expired": "This invitation has expired."
+    "invitation_expired": "This invitation has expired.",
+    "unknown_member": "This member does not share their library with you."
   },
   "account": {
     "menu": "Account and settings",
@@ -170,7 +171,7 @@
         "nothing": "Nothing is shared",
         "played": "Played {{ ago }}"
       },
-      "later": "Never shared: your next games, your keys and linked accounts, your e-mail address. The screens that show members what you share come in a later version; your choices are kept from now on."
+      "later": "Never shared: your next games, your keys and linked accounts, your e-mail address. The other members see what you share under Members."
     },
     "instance": {
       "title": "This instance",
@@ -287,7 +288,8 @@
     "home": "Home",
     "library": "Library",
     "time": "Time",
-    "next": "Next game"
+    "next": "Next game",
+    "members": "Members"
   },
   "steamLink": {
     "linked": "Your Steam account is linked.",
@@ -513,6 +515,32 @@
         "known": "Known length"
       },
       "favourites": "Favourites"
+    }
+  },
+  "members": {
+    "title": "Members",
+    "text": "What the other members of the instance share with you.",
+    "empty": "Nobody shares anything with you yet. What a member shares shows here.",
+    "loading": "Loading the members",
+    "noLibrary": "Does not share their library: nothing to open yet.",
+    "parts": {
+      "library": "Library",
+      "opinions": "Opinions",
+      "activity": "Activity"
+    }
+  },
+  "member": {
+    "title": "A member",
+    "games": "Their games",
+    "countOne": "{{ count }} game",
+    "countMany": "{{ count }} games",
+    "empty": "No game in this library yet.",
+    "loading": "Loading the library",
+    "favourite": "Favourite",
+    "played": "Played {{ ago }}",
+    "unknown": {
+      "title": "Nothing to see here",
+      "text": "This member does not share their library with you, or no longer does."
     }
   },
   "time": {

@@ -13,6 +13,7 @@ const screens = [
   '/library',
   '/time',
   '/next-games',
+  '/members',
   '/account',
   '/account/linked',
   '/account/sharing',
@@ -51,6 +52,7 @@ test('the navigation reaches each screen', async ({ browser }) => {
     for (const [name, path] of [
       ['Library', '/library'],
       ['Time', '/time'],
+      ['Members', '/members'],
       ['Home', '/'],
     ] as const) {
       await navigation.getByRole('link', { name }).click();

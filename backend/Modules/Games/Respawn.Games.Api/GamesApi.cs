@@ -62,6 +62,7 @@ public static class GamesApi
         GamesError.NotRemoved => GamesErrors.NotRemoved,
         GamesError.NotBack => GamesErrors.NotBack,
         GamesError.UnknownTimeZone => GamesErrors.UnknownTimeZone,
+        GamesError.UnknownMember => GamesErrors.UnknownMember,
         _ => throw new ArgumentOutOfRangeException(nameof(error), error, null),
     };
 }

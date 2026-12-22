@@ -40,6 +40,7 @@ const TABS = (
     { screen: 'home', label: 'nav.home' },
     { screen: 'library', label: 'nav.library' },
     { screen: 'time', label: 'nav.time' },
+    { screen: 'members', label: 'nav.members' },
   ] as const
 ).map((tab) => ({ ...tab, path: ORIGINS[tab.screen] }));
 
@@ -51,6 +52,9 @@ const UNDER_HOME = /^\/(?:maybe-finished|next-games)(?:[;?#]|$)/;
 
 /** The screens a game's page leads back to that have no tab: they stand under the home's. */
 const UNDER_HOME_ORIGINS: readonly Origin[] = ['next'];
+
+/** A member's library, which stands under the members' tab. */
+const UNDER_MEMBERS = /^\/members\/[^/?#;]+/;
 
 /**
  * The frame of the signed-in screens: the header, with the tabs, the search and the account
@@ -143,6 +147,7 @@ export class Shell {
    */
   protected readonly currentTab = computed((): Partial<Record<Origin, 'page' | 'true'>> => {
     if (UNDER_HOME.test(this.address())) return { home: 'true' };
+    if (UNDER_MEMBERS.test(this.address())) return { members: 'true' };
     const screen = originOf(this.address());
     if (screen) return { [screen]: 'page' };
     const game = this.gameOrigin();

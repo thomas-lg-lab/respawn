@@ -259,8 +259,14 @@
           "System.Composition.Runtime": "10.0.1"
         }
       },
-      "respawn.games": {
+      "respawn.accounts.contracts": {
         "type": "Project"
+      },
+      "respawn.games": {
+        "type": "Project",
+        "dependencies": {
+          "Respawn.Accounts.Contracts": "[1.0.0, )"
+        }
       },
       "respawn.sharedkernel": {
         "type": "Project"

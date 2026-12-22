@@ -217,3 +217,15 @@ export type InvitationCheck = Schemas['InvitationCheckResponse'];
 
 /** What can be shared, each on its own: the games and their time, the opinions, when they were played. */
 export type ShareScope = 'library' | 'opinions' | 'activity';
+
+/** A member who shares something with the account, and which parts (`GET /api/v1/members`). */
+export type Member = Schemas['MemberResponse'];
+
+/** The members who share something with the account, in the order of their display names. */
+export type Members = Schemas['MembersResponse'];
+
+/** A page of a member's library, with whose it is (`GET /api/v1/members/{id}/library`). */
+export type MemberLibrary = Schemas['MemberLibraryResponse'];
+
+/** A game of a member's library: what a part they do not share holds is `null`. */
+export type MemberGame = Schemas['MemberGameResponse'];

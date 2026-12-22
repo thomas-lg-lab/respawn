@@ -3595,6 +3595,130 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The members who share something with the signed-in account
+         * @description Every account that shares at least one part of what it plays (library, opinions, activity) with a group the signed-in account is in, in the order of their display names, with what each shares. The signed-in account is never listed; an account that shares nothing is not either.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MembersResponse"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/members/{id}/library": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The library a member shares with the signed-in account
+         * @description The games of a member who shares their library, one item per game, read in parts with offset and limit. Each holds the time played; the status set by hand, the favourite and the endless mark only when the member shares their opinions; the last session, the recent time and the status from play only when they share their activity. What a part not shared holds is null. An account that does not share its library with the signed-in account, or does not exist, answers 404 unknown_member alike.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description The order: name (A to Z) or playtime (the most played first). What an order cannot place comes last. */
+                    sort?: string;
+                    /** @description How many games to skip, in that order. */
+                    offset?: number;
+                    /** @description The most games to answer with. */
+                    limit?: number;
+                };
+                header?: never;
+                path: {
+                    /** @description The member, by their account id. */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MemberLibraryResponse"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unprocessable Entity */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/linked-accounts/{id}/key": {
         parameters: {
             query?: never;
@@ -4084,6 +4208,49 @@ export interface components {
         };
         MaybeFinishedResponse: {
             games: components["schemas"]["LibraryGameResponse"][];
+        };
+        MemberGameResponse: {
+            /** Format: uuid */
+            game_id: string;
+            name: null | string;
+            stores: string[];
+            /** Format: int64 */
+            playtime_seconds: null | number;
+            /** Format: int64 */
+            recent_playtime_seconds: null | number;
+            /** Format: date-time */
+            last_played_at: null | string;
+            genres: string[];
+            themes: string[];
+            /** Format: int32 */
+            normally_seconds: null | number;
+            store_tags: string[];
+            status: null | components["schemas"]["GameStatusResponse"];
+            /** Format: date-time */
+            endless_since: null | string;
+            /** Format: date-time */
+            favourite_since: null | string;
+        };
+        MemberLibraryResponse: {
+            member: components["schemas"]["MemberResponse"];
+            /** Format: int32 */
+            total: number;
+            /** Format: int32 */
+            offset: number;
+            /** Format: int32 */
+            limit: number;
+            games: components["schemas"]["MemberGameResponse"][];
+        };
+        MemberResponse: {
+            /** Format: uuid */
+            account_id: string;
+            display_name: string;
+            library: boolean;
+            opinions: boolean;
+            activity: boolean;
+        };
+        MembersResponse: {
+            members: components["schemas"]["MemberResponse"][];
         };
         MonthGameResponse: {
             /** Format: uuid */

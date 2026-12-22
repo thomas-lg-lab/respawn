@@ -106,6 +106,23 @@ test('the guest sees three tabs, no Instance tab, and shares their library', asy
   await expect(library).toHaveAttribute('aria-checked', 'true');
 });
 
+test('the administrator sees the guest under Members, and the library they share', async () => {
+  await adminPage.goto('/');
+  await adminPage
+    .getByRole('navigation', { name: 'Main navigation' })
+    .getByRole('link', { name: 'Members' })
+    .click();
+  await expect(adminPage).toHaveURL('/members');
+  const guestRow = adminPage.locator('[data-member]', { hasText: 'Guest' });
+  await expect(guestRow.locator('[data-shares]')).toHaveText(['Library']);
+
+  await guestRow.getByRole('link', { name: 'Guest' }).click();
+  await expect(adminPage.getByRole('heading', { level: 1, name: 'Guest' })).toBeVisible();
+  await expect(adminPage).toHaveTitle(/Guest/);
+  // The instance reads no store: the library the guest shares has no game.
+  await expect(adminPage.locator('[data-empty]')).toHaveText('No game in this library yet.');
+});
+
 test('a used link says it was used, an unknown one that it does not exist', async ({ browser }) => {
   await inNewBrowser(browser, async (page) => {
     const dead = page.locator('[data-invitation-dead]');

@@ -844,3 +844,69 @@ internal static class Seconds
 {
     public static long? Of(TimeSpan? time) => time is { } said ? (long)said.TotalSeconds : null;
 }
+
+/// <param name="Members">The members, in the order of their display names.</param>
+public sealed record MembersResponse(IReadOnlyList<MemberResponse> Members);
+
+/// <summary>An account that shares something with the signed-in account, known by its id and its display
+/// name, never by its e-mail.</summary>
+/// <param name="Library">It shares its games and the time played on each.</param>
+/// <param name="Opinions">It shares the statuses it set by hand, its favourites and the games with no end.</param>
+/// <param name="Activity">It shares when it played: the last session, the recent time, the status from play.</param>
+public sealed record MemberResponse(Guid AccountId, string DisplayName, bool Library, bool Opinions, bool Activity)
+{
+    public static MemberResponse From(Member member) =>
+        new(member.AccountId, member.DisplayName, member.Library, member.Opinions, member.Activity);
+}
+
+/// <param name="Member">Whose library it is, and what they share.</param>
+/// <param name="Total">How many games the library holds in all.</param>
+public sealed record MemberLibraryResponse(MemberResponse Member, int Total, int Offset, int Limit, IReadOnlyList<MemberGameResponse> Games);
+
+/// <summary>A game of a member's library, as the signed-in account may see it: what a part the member does
+/// not share holds is null.</summary>
+/// <param name="GameId">The game, whatever the store: its cover is that of the cover route.</param>
+/// <param name="Name">The game's name; null while no source has named it.</param>
+/// <param name="Stores">The stores the member owns it through (steam), each once.</param>
+/// <param name="PlaytimeSeconds">The total played; null when no store ever said.</param>
+/// <param name="RecentPlaytimeSeconds">What was played lately, as in the library; null without the activity.</param>
+/// <param name="LastPlayedAt">The last session; null without the activity, or when no store says.</param>
+/// <param name="Genres">The game's genres, as IGDB names them (English).</param>
+/// <param name="Themes">The game's themes, likewise.</param>
+/// <param name="NormallySeconds">How long players say it takes at a normal pace; null while IGDB says none.</param>
+/// <param name="StoreTags">The tags its stores' players gave it, as keys, the heaviest first.</param>
+/// <param name="Status">Set by hand, with the opinions; from play, with the activity and while none is set
+/// by hand that the member shares. Null otherwise.</param>
+/// <param name="EndlessSince">When the member said the game has no end; null without the opinions.</param>
+/// <param name="FavouriteSince">When the member made it a favourite; null without the opinions.</param>
+public sealed record MemberGameResponse(
+    Guid GameId,
+    string? Name,
+    IReadOnlyList<string> Stores,
+    long? PlaytimeSeconds,
+    long? RecentPlaytimeSeconds,
+    DateTimeOffset? LastPlayedAt,
+    IReadOnlyList<string> Genres,
+    IReadOnlyList<string> Themes,
+    int? NormallySeconds,
+    IReadOnlyList<string> StoreTags,
+    GameStatusResponse? Status,
+    DateTimeOffset? EndlessSince,
+    DateTimeOffset? FavouriteSince)
+{
+    public static MemberGameResponse From(OwnedGame game) =>
+        new(
+            game.GameId,
+            game.Name,
+            [.. game.Entries.Select(entry => entry.Source).Distinct()],
+            Seconds.Of(game.Playtime),
+            Seconds.Of(game.RecentPlaytime),
+            game.LastPlayedAt,
+            game.Genres ?? [],
+            game.Themes ?? [],
+            game.NormallySeconds,
+            game.StoreTags ?? [],
+            GameStatusResponse.From(game.Standing?.Status),
+            game.Standing?.EndlessSince,
+            game.Standing?.FavouriteSince);
+}

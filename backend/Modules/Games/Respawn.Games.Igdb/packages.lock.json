@@ -55,8 +55,14 @@
           "Microsoft.Extensions.Configuration.Binder": "11.0.1"
         }
       },
-      "respawn.games": {
+      "respawn.accounts.contracts": {
         "type": "Project"
+      },
+      "respawn.games": {
+        "type": "Project",
+        "dependencies": {
+          "Respawn.Accounts.Contracts": "[1.0.0, )"
+        }
       }
     }
   }
