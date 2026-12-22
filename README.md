@@ -100,8 +100,7 @@ and where your time went.
 
 **Roadmap**, in order:
 
-1. **Next**: **tokens for the public API.**
-2. **More stores.**
+1. **Next**: **more stores.**
 
 What changed: the notes of each [release](https://github.com/thomas-lg-lab/respawn/releases) say what it brought,
 and the [commits on `main`](https://github.com/thomas-lg-lab/respawn/commits/main), one per pull request, what
