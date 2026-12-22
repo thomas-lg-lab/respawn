@@ -170,6 +170,15 @@ export type NextGame = Schemas['NextGameResponse'];
 export type NextGameKind = NextGame['kind'];
 
 /**
+ * A wish as the API understood it: the words it understood, each with the features it asks for
+ * or a length, and the words it did not know.
+ */
+export type Wish = Schemas['WishResponse'];
+
+/** Words of a wish understood: the features any of which answers them, or a length. */
+export type WishTerm = Schemas['WishTermResponse'];
+
+/**
  * What weighs most in a proposal: a feature of the game (a store's tag by key, or a genre or
  * a theme by its English name) and its share of the score.
  */

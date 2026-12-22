@@ -73,10 +73,15 @@ public interface ILibraryService
     /// is the whole list's: a filter leaves out games, never ranks again, so the first ones kept need not each
     /// lead with another feature (<see cref="NextGames.Spread"/>). A game set aside less than
     /// <see cref="NextGames.SetAsideFor"/> ago is left out, and counted whatever the filter when it would be
-    /// proposed otherwise (<see cref="NextGamesRanking.SetAside"/>).</summary>
-    /// <exception cref="ArgumentOutOfRangeException">A negative offset, or a limit outside 1 to
-    /// <see cref="Limits.NextGamesPage"/>.</exception>
-    Task<NextGamesPage> GetNextGamesAsync(Guid ownerId, NextGamesFilter filter, int offset, int limit, CancellationToken ct);
+    /// proposed otherwise (<see cref="NextGamesRanking.SetAside"/>). With a wish, the candidates that answer it
+    /// instead, in their own order (<see cref="NextGamesRanking.Answering"/>), of the lengths it says as well as the
+    /// filter's, with the wish as it was understood.</summary>
+    /// <param name="wish">What the owner feels like playing, in their words (<see cref="Wishes.Read"/>); null, or
+    /// nothing but spaces, for none.</param>
+    /// <exception cref="ArgumentOutOfRangeException">A negative offset, a limit outside 1 to
+    /// <see cref="Limits.NextGamesPage"/>, or a wish longer than <see cref="Wishes.MostCharacters"/>.</exception>
+    Task<NextGamesPage> GetNextGamesAsync(
+        Guid ownerId, NextGamesFilter filter, string? wish, int offset, int limit, CancellationToken ct);
 
     /// <summary>The games of an owner's library set aside less than <see cref="NextGames.SetAsideFor"/> ago
     /// that would be proposed otherwise (<see cref="NextGamesRanking.SetAside"/>), the last set aside first, each as the

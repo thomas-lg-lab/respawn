@@ -6,6 +6,8 @@ import {
   type ReasonFeature,
   type SetAsideGame,
   type StoreTags,
+  type Wish,
+  type WishTerm,
   coverAddress,
 } from '@respawn/data';
 import { type SaidPlaytime, formatDate, formatShare, saidPlaytime } from '@app/format/format';
@@ -116,14 +118,48 @@ export function tagNames(
   return new Map((tags?.tags ?? []).map((tag) => [tag.key, tag.names]));
 }
 
-/** Whether a proposal names a store's tag, whose name must then be read. */
-export function namesStoreTags(games: readonly NextGame[]): boolean {
-  return games.some((next) => next.reason.features.some((each) => each.kind === 'store_tag'));
+/** Whether a proposal or the wish names a store's tag, whose name must then be read. */
+export function namesStoreTags(games: readonly NextGame[], wish?: Wish | null): boolean {
+  return (
+    games.some((next) => next.reason.features.some((each) => each.kind === 'store_tag')) ||
+    !!wish?.understood.some((term) => term.features.some((each) => each.kind === 'store_tag'))
+  );
+}
+
+/** Words of a wish understood, as the records page says them back. */
+export interface WishTermView {
+  readonly words: string;
+  /** What the library calls what they ask for; none for a length, or for what the library has none of. */
+  readonly names: readonly string[];
+  /** The length they ask for. */
+  readonly length: WishTerm['length'];
+}
+
+/** A wish as the records page says it back: what was understood, and the words that were not. */
+export interface WishView {
+  readonly understood: readonly WishTermView[];
+  readonly unknown: readonly string[];
+}
+
+/** A wish ready to be said back, the tags it names named in `language`. */
+export function wishView(
+  wish: Wish,
+  names: ReadonlyMap<string, Readonly<Record<string, string>>>,
+  language: string,
+): WishView {
+  return {
+    understood: wish.understood.map((term) => ({
+      words: term.words,
+      names: [...new Set(term.features.map((each) => featureName(each, names, language)))],
+      length: term.length ?? null,
+    })),
+    unknown: wish.unknown,
+  };
 }
 
 /** A feature's name: a store's tag by its store's name, a genre or a theme by its own. */
 function featureName(
-  feature: ReasonFeature,
+  feature: Pick<ReasonFeature, 'kind' | 'key'>,
   names: ReadonlyMap<string, Readonly<Record<string, string>>>,
   language: string,
 ): string {

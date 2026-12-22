@@ -16,6 +16,7 @@ import {
   LibraryQueries,
   type NextGame,
   NextGameQueries,
+  type NextGamesFilter,
   type NextGames as Told,
 } from '@respawn/data';
 import { BackLink, Banner, Button, Pill, PillGroup, Placeholder, Skeleton } from '@respawn/ui';
@@ -32,6 +33,7 @@ import {
   tagNames,
   timeChoice,
   timeFilter,
+  wishView,
 } from '@app/games/next-game';
 import { LanguageSetting } from '@app/i18n/language';
 import { injectAccountZone } from '@app/format/account-zone';
@@ -39,6 +41,7 @@ import { focusScreen } from '@app/layout/screen-focus';
 import { AsideRow } from './components/aside-row';
 import { ProposalRow } from './components/proposal-row';
 import { SetAsideList } from './components/set-aside-list';
+import { WishField } from './components/wish-field';
 
 /** How many proposals the page shows at first, and how many more each "Show more" adds. */
 const PAGE = 10;
@@ -53,6 +56,9 @@ function hasMore(told: Told, limit: number): boolean {
 
 /** The word of the address that keeps the time chip. */
 const TIME_WORD = 'time';
+
+/** The word of the address that keeps what one feels like playing. */
+const WISH_WORD = 'q';
 
 /**
  * A line of the table: a proposal, or a game set aside on this visit, left in its place with the
@@ -90,6 +96,7 @@ interface Placed {
     AsideRow,
     ProposalRow,
     SetAsideList,
+    WishField,
   ],
   templateUrl: './next-games.html',
 })
@@ -112,20 +119,39 @@ export class NextGames {
     { initialValue: timeChoice(this.route.snapshot.queryParamMap.get(TIME_WORD)) },
   );
 
+  /** What one feels like playing, as the address says it: kept there too. */
+  protected readonly wish = toSignal(
+    this.route.queryParamMap.pipe(map((words) => words.get(WISH_WORD)?.trim() ?? '')),
+    { initialValue: this.route.snapshot.queryParamMap.get(WISH_WORD)?.trim() ?? '' },
+  );
+
+  /** What the API is asked for: the time chip's games, or those that answer the wish among them. */
+  private readonly filter = computed<NextGamesFilter>(() => ({
+    ...timeFilter(this.time()),
+    ...(this.wish() ? { wish: this.wish() } : {}),
+  }));
+
   /** How many proposals are asked for: a page, and one more for each "Show more". */
-  private readonly limit = linkedSignal({ source: this.time, computation: () => PAGE });
+  private readonly limit = linkedSignal({ source: this.filter, computation: () => PAGE });
 
   /** The proposals; while more are asked for, the ones shown stay. */
   protected readonly nextGames = injectQuery(() => ({
-    ...this.queries.nextGames('records', timeFilter(this.time()), this.limit()),
+    ...this.queries.nextGames('records', this.filter(), this.limit()),
     placeholderData: keepPreviousData,
   }));
 
-  /** The names of the stores' tags, asked once a proposal says one of them. */
+  /** The names of the stores' tags, asked once a proposal or the wish says one of them. */
   private readonly storeTags = injectQuery(() => ({
     ...this.library.storeTags(),
-    enabled: namesStoreTags(this.nextGames.data()?.games ?? []),
+    enabled: namesStoreTags(this.nextGames.data()?.games ?? [], this.nextGames.data()?.wish),
   }));
+
+  /** What was understood of the wish, once the answer to this one is read. */
+  protected readonly understood = computed(() => {
+    const said = this.nextGames.data()?.wish;
+    if (!said || !this.wish() || this.nextGames.isPlaceholderData()) return null;
+    return wishView(said, tagNames(this.storeTags.data()), this.language.current());
+  });
 
   /** The games set aside, at the foot of the page. */
   protected readonly setAside = injectQuery(() => this.queries.setAside());
@@ -170,7 +196,7 @@ export class NextGames {
   protected readonly told = computed(
     () =>
       this.nextGames.data() !== undefined &&
-      (!namesStoreTags(this.nextGames.data()?.games ?? []) ||
+      (!namesStoreTags(this.nextGames.data()?.games ?? [], this.nextGames.data()?.wish) ||
         this.storeTags.data() !== undefined ||
         this.storeTags.isFetchedAfterMount()),
   );
@@ -206,11 +232,11 @@ export class NextGames {
   });
 
   /**
-   * The line open, by game: the first one at first and for each chip, `null` for none. A game
-   * set aside opens the next one.
+   * The line open, by game: the first one at first and for each chip or wish, `null` for none. A
+   * game set aside opens the next one.
    */
-  protected readonly opened = linkedSignal<TimeChoice, string | null | undefined>({
-    source: this.time,
+  protected readonly opened = linkedSignal<NextGamesFilter, string | null | undefined>({
+    source: this.filter,
     computation: () => undefined,
   });
   protected readonly openId = computed(() => {
@@ -228,13 +254,14 @@ export class NextGames {
 
   /**
    * What the page says when the table is empty: nothing played long enough yet, nothing for this
-   * time, or every game set aside. Nothing while more are proposed than were read: "Show more"
-   * brings them.
+   * time, nothing that answers the wish, or every game set aside. Nothing while more are proposed
+   * than were read: "Show more" brings them.
    */
-  protected readonly emptyKind = computed<'first' | 'none' | 'aside' | null>(() => {
+  protected readonly emptyKind = computed<'first' | 'none' | 'aside' | 'wish' | null>(() => {
     if (this.lines().some((line) => line.kind === 'game')) return null;
     const told = this.nextGames.data();
     if (!told || this.more()) return null;
+    if (this.wish()) return 'wish';
     if (this.setAsideHere().ids.size || told.set_aside) {
       return this.time() === 'all' ? 'aside' : 'none';
     }
@@ -242,11 +269,22 @@ export class NextGames {
   });
 
   protected pickTime(choice: TimeChoice): void {
+    this.choose({ [TIME_WORD]: choice === 'all' ? null : choice });
+  }
+
+  /** A wish sent: the games that answer it; an empty one brings the proposals back. */
+  protected ask(wish: string): void {
+    if (wish === this.wish()) return;
+    this.choose({ [WISH_WORD]: wish || null });
+  }
+
+  /** Another table is asked for: the places of the games set aside here are forgotten. */
+  private choose(words: Record<string, string | null>): void {
     this.trouble.set(null);
     this.setAsideHere.update(({ ids }) => ({ ids, placed: new Map() }));
     void this.router.navigate([], {
       relativeTo: this.route,
-      queryParams: { [TIME_WORD]: choice === 'all' ? null : choice },
+      queryParams: words,
       queryParamsHandling: 'merge',
       replaceUrl: true,
     });
@@ -259,18 +297,18 @@ export class NextGames {
    */
   protected async showMore(): Promise<void> {
     if (this.readingMore() || this.takingBack() || this.nextGames.isFetching()) return;
-    const time = this.time();
+    const filter = this.filter();
     const shown = this.gameLines().length;
     const limit = this.limit() + PAGE;
     this.readingMore.set(true);
     try {
-      await this.queries.read('records', timeFilter(time), limit);
+      await this.queries.read('records', filter, limit);
     } catch {
       // The table's own read, with the larger page, says it.
     } finally {
       this.readingMore.set(false);
     }
-    if (this.destroyRef.destroyed || this.time() !== time) return;
+    if (this.destroyRef.destroyed || this.filter() !== filter) return;
     this.limit.set(limit);
     afterNextRender(
       () => {
@@ -301,14 +339,15 @@ export class NextGames {
     // The game and its place as the key was pressed: the table may be read again meanwhile.
     const pressed = this.placeOf(id);
     if (!pressed) return;
-    const time = this.time();
+    const filter = this.filter();
     this.trouble.set(null);
     this.settingAside.mutate(
       { id, aside: true },
       {
         onSuccess: () => {
-          // Another chip was picked meanwhile: the game leaves its table, which has no place for it.
-          if (this.time() !== time) {
+          // Another chip or wish was picked meanwhile: the game leaves its table, which has no place
+          // for it.
+          if (this.filter() !== filter) {
             this.setAsideHere.update(({ ids, placed }) => ({ ids: new Set(ids).add(id), placed }));
             return;
           }
@@ -382,7 +421,7 @@ export class NextGames {
       this.trouble.set('unread');
     };
     if (!holds(this.nextGames.data()) || this.nextGames.isFetching()) {
-      const time = this.time();
+      const filter = this.filter();
       const answer = await this.nextGames.refetch();
       if (answer.isError) {
         unread();
@@ -393,15 +432,15 @@ export class NextGames {
       while (!this.destroyRef.destroyed && told && !holds(told) && hasMore(told, limit)) {
         limit += PAGE;
         try {
-          told = await this.queries.read('records', timeFilter(time), limit);
+          told = await this.queries.read('records', filter, limit);
         } catch {
           unread();
           return;
         }
       }
-      // Another chip was picked meanwhile: its table has no line for this game, and the game is
-      // back among the proposals of every chip.
-      if (this.time() !== time) {
+      // Another chip or wish was picked meanwhile: its table has no line for this game, and the
+      // game is back among the proposals of every chip.
+      if (this.filter() !== filter) {
         this.takingBack.set(false);
         this.forget(id);
         return;

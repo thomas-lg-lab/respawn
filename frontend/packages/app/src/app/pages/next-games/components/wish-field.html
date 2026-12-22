@@ -1,0 +1,41 @@
+<form role="search" class="flex flex-col gap-2.5" (submit)="send($event)" *transloco="let t">
+  <div class="flex items-center gap-2">
+    <rs-search-field
+      class="min-w-0 flex-1"
+      data-wish
+      [label]="t('next.wish.label')"
+      [placeholder]="t('next.wish.placeholder')"
+      [(value)]="typed"
+    />
+    <button rsButton variant="key" shape="field" type="submit">{{ t('next.wish.send') }}</button>
+  </div>
+
+  @if (understood(); as said) {
+    <div class="flex flex-col gap-1 text-muted" data-understood aria-live="polite">
+      @if (said.understood.length) {
+        <p>{{ t('next.wish.understood') }}</p>
+        <ul class="flex flex-wrap gap-x-4 gap-y-1">
+          @for (term of said.understood; track term.words) {
+            <li class="text-text" [attr.data-term]="term.words">
+              @if (term.length) {
+                {{
+                  t('next.wish.term', {
+                    words: term.words,
+                    said: t('next.wish.length.' + term.length),
+                  })
+                }}
+              } @else if (term.names.length) {
+                {{ t('next.wish.term', { words: term.words, said: term.names.join(', ') }) }}
+              } @else {
+                {{ t('next.wish.term', { words: term.words, said: t('next.wish.none') }) }}
+              }
+            </li>
+          }
+        </ul>
+      }
+      @if (said.unknown.length) {
+        <p data-unknown>{{ t('next.wish.unknown', { words: said.unknown.join(', ') }) }}</p>
+      }
+    </div>
+  }
+</form>

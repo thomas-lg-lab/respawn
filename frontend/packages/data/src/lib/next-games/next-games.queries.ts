@@ -4,10 +4,14 @@ import { Api } from '../api/api';
 import { libraryKeys, untilNextSync } from '../library/library.queries';
 import type { GameLength, NextGameKind, NextGames, SetAside } from '../models/models';
 
-/** What the next games are kept by: none of a kind keeps every one. */
+/**
+ * What the next games are kept by: none of a kind keeps every one. With a wish, in the owner's
+ * words, the games that answer it instead, in their own order.
+ */
 export interface NextGamesFilter {
   readonly lengths?: readonly GameLength[];
   readonly kinds?: readonly NextGameKind[];
+  readonly wish?: string;
 }
 
 /**
@@ -23,7 +27,11 @@ export const nextGamesKeys = {
     [
       ...libraryKeys.nextGames,
       reader,
-      { lengths: [...(filter.lengths ?? [])], kinds: [...(filter.kinds ?? [])] },
+      {
+        lengths: [...(filter.lengths ?? [])],
+        kinds: [...(filter.kinds ?? [])],
+        wish: filter.wish?.trim() ?? '',
+      },
       limit,
     ] as const,
   setAside: libraryKeys.setAside,
@@ -34,6 +42,8 @@ function partAddress(filter: NextGamesFilter, limit: number): string {
   const words = new URLSearchParams({ offset: '0', limit: String(limit) });
   for (const length of filter.lengths ?? []) words.append('length', length);
   for (const kind of filter.kinds ?? []) words.append('kind', kind);
+  const wish = filter.wish?.trim();
+  if (wish) words.set('q', wish);
   return `/library/next-games?${words.toString()}`;
 }
 
