@@ -1,6 +1,7 @@
 import { Location } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 import {
+  type ApiToken,
   type Invitation,
   type LibraryGame,
   type LinkedAccount,
@@ -32,6 +33,7 @@ const KEY = `${LINKED}/key`;
 const SYNC = `${LINKED}/sync`;
 const LAST_PLAYED = '/library?sort=last_played&offset=0&limit=12';
 const INVITATIONS = '/instance/invitations';
+const TOKENS = '/me/tokens';
 const NONE_PLAYED = { total: 0, offset: 0, limit: 12, games: [] };
 
 describe('Account', () => {
@@ -42,6 +44,7 @@ describe('Account', () => {
     offered: SignInOptions = SIGN_IN_OPTIONS,
     played: LibraryGame[] = [],
     pending: Invitation[] = [],
+    tokens: ApiToken[] = [],
   ) {
     const { harness, server, arrived } = await start(path);
     await server.answer('/me', ACCOUNT);
@@ -51,6 +54,8 @@ describe('Account', () => {
     // ACCOUNT is the administrator: its screen also asks what the instance offers.
     await server.answer('/config', offered);
     await server.answer(INVITATIONS, pending);
+    // Its tokens are asked once their tab is open.
+    if (path === '/account/tokens') await server.answer(TOKENS, { tokens });
     // And the games played last, for one of them drawn beside the shares.
     await server.answer(LAST_PLAYED, { ...NONE_PLAYED, total: played.length, games: played });
     await harness.fixture.whenStable();
@@ -86,6 +91,7 @@ describe('Account', () => {
       'Compte',
       'Bibliothèques',
       'Partage',
+      'Jetons d’API',
       'Instance',
     ]);
     expect(tabs[0]!.getAttribute('aria-current')).toBe('page');
@@ -159,6 +165,86 @@ describe('Account', () => {
       'Ce partage n’existe pas. Rechargez la page.',
     );
     expect(switchOf('library').getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('makes a token of the public API, shows its secret once, and revokes one', async () => {
+    const older: ApiToken = {
+      id: 'tok-0',
+      name: 'Home server',
+      hint: 'rsp_…a1b2',
+      created_at: '2026-12-01T10:00:00Z',
+      expires_at: null,
+      last_used_at: null,
+    };
+    const { screen, server, harness } = await open(
+      [linkedAccount()],
+      '/account/tokens',
+      SIGN_IN_OPTIONS,
+      [],
+      [],
+      [older],
+    );
+    expect(text(screen, '[data-tokens-section] h2')).toBe('Jetons de l’API publique');
+    expect(text(screen, '[data-token="tok-0"] [data-token-name]')).toBe('Home server');
+    expect(text(screen, '[data-token="tok-0"] [data-token-about]')).toContain('sans fin');
+    expect(text(screen, '[data-token="tok-0"] [data-token-about]')).toContain('Jamais utilisé');
+
+    click(screen, '[data-token-make]');
+    await harness.fixture.whenStable();
+    server.http.expectNone(`/api/v1${TOKENS}`);
+
+    type(field(screen, 'Nom'), '  Script  ');
+    const lifetime = screen.querySelector<HTMLSelectElement>('[data-token-lifetime]')!;
+    lifetime.value = '30';
+    lifetime.dispatchEvent(new Event('change'));
+    click(screen, '[data-token-make]');
+    const made = await server.request(TOKENS);
+    expect(made.request.method).toBe('POST');
+    expect(made.request.body).toEqual({ name: 'Script', expires_in_days: 30 });
+    const token = {
+      id: 'tok-1',
+      name: 'Script',
+      hint: 'rsp_…k3Xz',
+      created_at: '2026-12-09T10:00:00Z',
+      expires_at: '2027-01-08T10:00:00Z',
+      last_used_at: null,
+    };
+    made.flush({ token, secret: 'rsp_the-secret-k3Xz' }, { status: 201, statusText: '' });
+    await server.answer(TOKENS, { tokens: [token, older] });
+    await harness.fixture.whenStable();
+
+    const secret = screen.querySelector<HTMLElement>('[data-token-secret]')!;
+    expect(secret.textContent.trim()).toBe('rsp_the-secret-k3Xz');
+    await vi.waitFor(() => expect(document.activeElement).toBe(secret));
+
+    click(screen, '[data-token="tok-0"] [data-token-revoke]');
+    const revoked = await server.request(`${TOKENS}/tok-0`);
+    expect(revoked.request.method).toBe('DELETE');
+    revoked.flush(null, { status: 204, statusText: '' });
+    await server.answer(TOKENS, { tokens: [token] });
+    await harness.fixture.whenStable();
+    expect(screen.querySelector('[data-token="tok-0"]')).toBeNull();
+    await vi.waitFor(() => expect(document.activeElement).toBe(field(screen, 'Nom')));
+
+    click(screen, '[data-token="tok-1"] [data-token-revoke]');
+    const revokedMade = await server.request(`${TOKENS}/tok-1`);
+    revokedMade.flush(null, { status: 204, statusText: '' });
+    await server.answer(TOKENS, { tokens: [] });
+    await harness.fixture.whenStable();
+    expect(screen.querySelector('[data-token-secret]')).toBeNull();
+    expect(screen.querySelector('[data-no-tokens]')).not.toBeNull();
+  });
+
+  it('says why a token was not made', async () => {
+    const { screen, server, harness } = await open([linkedAccount()], '/account/tokens');
+    type(field(screen, 'Nom'), 'One more');
+    click(screen, '[data-token-make]');
+    await server.refuse(TOKENS, 409, 'too_many_tokens');
+    await harness.fixture.whenStable();
+    expect(text(screen, '[data-tokens-failure]')).toBe(
+      'Ce compte a déjà 20 jetons : révoquez-en un d’abord.',
+    );
+    expect(screen.querySelector('[data-token-secret]')).toBeNull();
   });
 
   it('makes an invitation, shows its link and its code once, and takes one back', async () => {
@@ -912,7 +998,7 @@ describe('Account', () => {
     await harness.fixture.whenStable();
 
     expect(text(screen, '[data-password-notice]')).toBe(
-      'Votre mot de passe est changé, et vos autres sessions sont fermées.',
+      'Votre mot de passe est changé, vos autres sessions sont fermées et vos jetons d’API révoqués.',
     );
     expect(screen.querySelector('[data-password-notice]')?.getAttribute('role')).toBe('status');
     expect(button.getAttribute('aria-disabled')).toBeNull();
@@ -1229,7 +1315,7 @@ describe('Account', () => {
     expect(TestBed.inject(Location).path()).toBe('/account');
     expect(screen.querySelector('[data-instance]')).toBeNull();
     expect(screen.querySelector('[data-account-tab="instance"]')).toBeNull();
-    expect(screen.querySelectorAll('[data-account-tab]').length).toBe(3);
+    expect(screen.querySelectorAll('[data-account-tab]').length).toBe(4);
   });
 
   it('says that the accounts could not be told, and asks again on request', async () => {

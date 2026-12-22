@@ -170,6 +170,15 @@ export type NextGame = Schemas['NextGameResponse'];
 export type NextGameKind = NextGame['kind'];
 
 /**
+ * A wish as the API understood it: the words it understood, each with the features it asks for
+ * or a length, and the words it did not know.
+ */
+export type Wish = Schemas['WishResponse'];
+
+/** Words of a wish understood: the features any of which answers them, or a length. */
+export type WishTerm = Schemas['WishTermResponse'];
+
+/**
  * What weighs most in a proposal: a feature of the game (a store's tag by key, or a genre or
  * a theme by its English name) and its share of the score.
  */
@@ -214,6 +223,21 @@ export type NewInvitation = Schemas['NewInvitationResponse'];
 
 /** A valid invitation: until when it lets someone in. */
 export type InvitationCheck = Schemas['InvitationCheckResponse'];
+
+/**
+ * A token of the public API, as its owner sees it: its name, how it ends (`hint`), when it was
+ * made, when it expires (`null` for never) and when it was last used; never its secret.
+ */
+export type ApiToken = Schemas['ApiTokenResponse'];
+
+/** The account's tokens that still work, the last made first. */
+export type ApiTokens = Schemas['ApiTokensResponse'];
+
+/** A token just made, with its secret: the only time it is told. */
+export type NewApiToken = Schemas['NewApiTokenResponse'];
+
+/** A token to make: its name, and how many days it lasts (30, 90, 365, or `null` for no end). */
+export type ApiTokenRequest = Schemas['ApiTokenRequest'];
 
 /** What can be shared, each on its own: the games and their time, the opinions, when they were played. */
 export type ShareScope = 'library' | 'opinions' | 'activity';

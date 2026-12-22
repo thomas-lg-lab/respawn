@@ -1007,7 +1007,7 @@ export interface paths {
         post?: never;
         /**
          * Sign out everywhere else
-         * @description Closes every session of the signed-in account but the one making the request, which stays open: every other browser is signed out at its next request. The answer says how many were closed.
+         * @description Closes every session of the signed-in account but the one making the request, which stays open: every other browser is signed out at its next request. Every API token of the account is revoked too. The answer says how many sessions were closed.
          */
         delete: {
             parameters: {
@@ -1062,7 +1062,7 @@ export interface paths {
         get?: never;
         /**
          * Change the password of the signed-in account
-         * @description The current password is proven as at a sign-in: 401 invalid_credentials when it is wrong or the account is locked for a while, and a wrong one counts toward that lock. The new one then replaces it, and every other session of the account is closed; the one making the request stays open. 409 no_password: the account signs in through a provider only. 422 weak_password: the new one is shorter than the instance asks. Counted with the sign-in routes' attempts. Still allowed while the instance has local sign-in turned off.
+         * @description The current password is proven as at a sign-in: 401 invalid_credentials when it is wrong or the account is locked for a while, and a wrong one counts toward that lock. The new one then replaces it, and every other session of the account is closed and every API token revoked; the one making the request stays open. 409 no_password: the account signs in through a provider only. 422 weak_password: the new one is shorter than the instance asks. Counted with the sign-in routes' attempts. Still allowed while the instance has local sign-in turned off.
          */
         put: {
             parameters: {
@@ -1137,6 +1137,196 @@ export interface paths {
         };
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The signed-in account's tokens of the public API
+         * @description The tokens that still work, the last made first, each with its name, how it ends, when it was made, when it expires and when it was last used; never their secrets. An expired token is not listed. A session only: a token is answered 403 read_only_token here.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiTokensResponse"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Make a token of the public API
+         * @description A token reads for the signed-in account: sent as Authorization: Bearer, it is answered on the routes that only read (GET), never as an administrator; any other route answers it 403 read_only_token. It lasts expires_in_days (30, 90 or 365), or until revoked when absent or null. The answer holds its secret, told this once: the instance keeps only its hash. 409 too_many_tokens: the account has 20 already. 422 invalid_request: the name has nothing to see, is too long or holds a control character, or the lifetime is not one of those offered.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ApiTokenRequest"];
+                    "text/json": components["schemas"]["ApiTokenRequest"];
+                    "application/*+json": components["schemas"]["ApiTokenRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NewApiTokenResponse"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unprocessable Entity */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/tokens/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke a token of the public API
+         * @description The token stops working at once: its next request is answered 401. 404 unknown_token: the account has no token of that id, never made, revoked already, or expired.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": unknown;
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;
@@ -2643,7 +2833,7 @@ export interface paths {
         };
         /**
          * The games proposed to the signed-in account to play next
-         * @description The games of the library it has not played through, the closest to its taste first, each as in the library with why it is proposed. The taste is worked out at each request from what it played (the hours, on a logarithm), finished, dropped and loved, over the tags of the stores' players and IGDB's genres and themes. Proposed: a game never launched, one set to play by hand, and one paused (or played with no last session its store dates) before its normal duration. Left out: a game being played, finished or dropped by hand, said to have no end, no longer listed by any store, or set aside in the last 30 days. The first six each lead with another feature, so they do not all look alike. Read it in parts with offset and limit. length and kind keep some of them, in the same order: the order is the whole list's, so the first six kept may lead with the same feature, and total counts what is kept. set_aside counts the games set aside that would be proposed otherwise, whatever the filter.
+         * @description The games of the library it has not played through, the closest to its taste first, each as in the library with why it is proposed. The taste is worked out at each request from what it played (the hours, on a logarithm), finished, dropped and loved, over the tags of the stores' players and IGDB's genres and themes. Proposed: a game never launched, one set to play by hand, and one paused (or played with no last session its store dates) before its normal duration. Left out: a game being played, finished or dropped by hand, said to have no end, no longer listed by any store, or set aside in the last 30 days. The first six each lead with another feature, so they do not all look alike. Read it in parts with offset and limit. length and kind keep some of them, in the same order: the order is the whole list's, so the first six kept may lead with the same feature, and total counts what is kept. set_aside counts the games set aside that would be proposed otherwise, whatever the filter. With q, what the account feels like playing in its own words (French or English: "something short and cosy", "un souls-like en coop"), the candidates that answer it instead: the words are matched against the names of the library's tags, genres and themes and a closed list of everyday words for them and for a length; a game is kept by how many of the things asked for it is made of, and ordered by that, then by the taste. A game the taste would not propose may be found, and none is spread. The lengths said keep the games of those lengths, as length does. wish says what was understood, and the words that were not.
          */
         get: {
             parameters: {
@@ -2656,6 +2846,8 @@ export interface paths {
                     length?: ("short" | "medium" | "long" | "unknown")[];
                     /** @description Only the games proposed for these reasons, repeated for several: never, to_play or paused. Every kind when absent. */
                     kind?: ("never" | "to_play" | "paused")[];
+                    /** @description What the account feels like playing, in its own words, 200 characters at most. None when absent or blank. */
+                    q?: string;
                 };
                 header?: never;
                 path?: never;
@@ -3947,6 +4139,26 @@ export interface components {
             label: string;
             linked: boolean;
         };
+        ApiTokenRequest: {
+            name: string;
+            /** Format: int32 */
+            expires_in_days?: null | number;
+        };
+        ApiTokenResponse: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            hint: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            expires_at: null | string;
+            /** Format: date-time */
+            last_used_at: null | string;
+        };
+        ApiTokensResponse: {
+            tokens: components["schemas"]["ApiTokenResponse"][];
+        };
         AskToShareResponse: {
             new_member: string;
         };
@@ -4259,6 +4471,10 @@ export interface components {
             /** Format: int64 */
             seconds: number;
         };
+        NewApiTokenResponse: {
+            token: components["schemas"]["ApiTokenResponse"];
+            secret: string;
+        };
         NewInvitationResponse: {
             /** Format: uuid */
             id: string;
@@ -4290,6 +4506,7 @@ export interface components {
             /** Format: int32 */
             set_aside: number;
             games: components["schemas"]["NextGameResponse"][];
+            wish?: null | components["schemas"]["WishResponse"];
         };
         NotFinishedRequest: {
             /** Format: int64 */
@@ -4478,6 +4695,21 @@ export interface components {
             is_admin: boolean;
             settings: null | components["schemas"]["SettingsResponse"];
             has_password: boolean;
+        };
+        WishFeatureResponse: {
+            /** @enum {string} */
+            kind: "store_tag" | "genre" | "theme";
+            key: string;
+        };
+        WishResponse: {
+            understood: components["schemas"]["WishTermResponse"][];
+            unknown: string[];
+        };
+        WishTermResponse: {
+            words: string;
+            features: components["schemas"]["WishFeatureResponse"][];
+            /** @enum {null|string} */
+            length: "short" | "medium" | "long" | null;
         };
         YearResponse: {
             /** Format: int32 */

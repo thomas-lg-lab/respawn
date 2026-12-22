@@ -12,6 +12,7 @@ public sealed partial class AccountService(
     IGroupDirectory groups,
     IInstanceSettings settings,
     ISessionStore sessions,
+    IApiTokenStore apiTokens,
     IInvitationStore invitations,
     AccountOptions options,
     TimeProvider clock) : IAccountService
@@ -120,6 +121,7 @@ public sealed partial class AccountService(
             async verified =>
             {
                 await users.SetPasswordAsync(verified.Id, hashed, ct);
+                await apiTokens.DeleteAllAsync(verified.Id, ct);
                 return await sessions.CloseOthersAsync(verified.Id, sessionToken, ct);
             },
             ct);
@@ -286,8 +288,11 @@ public sealed partial class AccountService(
         }
     }
 
-    public Task<int> SignOutElsewhereAsync(Account account, string sessionToken, CancellationToken ct) =>
-        sessions.CloseOthersAsync(account.Id, sessionToken, ct);
+    public async Task<int> SignOutElsewhereAsync(Account account, string sessionToken, CancellationToken ct)
+    {
+        await apiTokens.DeleteAllAsync(account.Id, ct);
+        return await sessions.CloseOthersAsync(account.Id, sessionToken, ct);
+    }
 
     private async Task<Account> CreateFromProviderAsync(OidcProvider provider, ExternalIdentity identity, bool invited, CancellationToken ct)
     {

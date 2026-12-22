@@ -249,7 +249,8 @@ public sealed class NextGameRuleTests
     public void A_game_set_aside_is_counted_only_while_it_would_be_proposed_otherwise()
     {
         // Fresh shares a with the played game: proposed if it were not set aside, so it waits. Paused is made of
-        // p, which only it gave the taste: it would not be proposed, so it waits for nothing. Done is finished.
+        // p, which only it gave the taste: the taste would not propose it, but a wish for p would, so it waits
+        // too. Done is finished: it waits for nothing.
         var played = Game(TimeSpan.FromHours(10), name: "Played", standing: Hand(GameStatus.Finished));
         var fresh = Game(name: "Fresh");
         var paused = Game(TimeSpan.FromHours(20), normally: 360_000, standing: Hand(GameStatus.Paused), name: "Paused");
@@ -262,7 +263,7 @@ public sealed class NextGameRuleTests
             new HashSet<Guid> { fresh.GameId, paused.GameId, done.GameId });
 
         Assert.Empty(ranking.Games);
-        Assert.Equal([fresh.GameId], ranking.SetAside.Select(game => game.GameId));
+        Assert.Equal([fresh.GameId, paused.GameId], ranking.SetAside.Select(game => game.GameId));
     }
 
     [Fact]

@@ -18,6 +18,9 @@ internal static class AccountErrors
     public static readonly ApiError InvitationExpired = new(410, "invitation_expired", "This invitation has expired.");
     public static readonly ApiError UnknownScope = new(404, "unknown_scope", "There is no such thing to share: library, opinions or activity.");
     public static readonly ApiError InvalidEmail = new(422, "invalid_email", "Enter a valid e-mail address.");
+    public static readonly ApiError ReadOnlyToken = new(403, "read_only_token", "An API token only reads: this needs a session.");
+    public static readonly ApiError UnknownToken = new(404, "unknown_token", "There is no such API token, or it was revoked.");
+    public static readonly ApiError TooManyTokens = new(409, "too_many_tokens", "This account has as many API tokens as it may: revoke one first.");
 
     /// <summary>Never sent as declared: always said with the length the instance asks for
     /// (<see cref="AccountsApi.Refusal"/>).</summary>

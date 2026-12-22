@@ -114,6 +114,8 @@
     "invitation_unknown": "This invitation does not exist, or it was taken back.",
     "invitation_used": "This invitation has already been used.",
     "invitation_expired": "This invitation has expired.",
+    "unknown_token": "This token no longer exists: it was revoked or has expired.",
+    "too_many_tokens": "This account already has 20 tokens: revoke one first.",
     "unknown_member": "This member does not share their library with you."
   },
   "account": {
@@ -136,6 +138,7 @@
       "account": "Account",
       "linked": "Libraries",
       "sharing": "Sharing",
+      "tokens": "API tokens",
       "instance": "Instance"
     },
     "linked": {
@@ -198,13 +201,13 @@
       "current": "Current password",
       "new": "New password",
       "change": "Change the password",
-      "changed": "Your password is changed, and your other sessions are closed.",
+      "changed": "Your password is changed, your other sessions are closed and your API tokens revoked.",
       "wrong": "Wrong current password, or the account is locked for a while.",
       "none": "This account has no password: it signs in through a provider."
     },
     "sessions": {
       "title": "Sessions",
-      "text": "Signed in on a browser or a device you no longer use, or lent? Sign them all out: this one stays signed in.",
+      "text": "Signed in on a browser or a device you no longer use, or lent? Sign them all out, and revoke your API tokens: this one stays signed in.",
       "signOut": "Sign out everywhere else",
       "closedNone": "No other session was open.",
       "closedOne": "1 other session closed.",
@@ -234,6 +237,30 @@
       "once": "This link is shown only once: send it or have the code scanned now. Valid until {{ date }}.",
       "pending": "Made on {{ made }}, valid until {{ ends }}",
       "revoke": "Take back"
+    },
+    "tokens": {
+      "title": "Public API tokens",
+      "text": "A token lets a script or another app read your library, your history and your statistics through the public API, sent as Authorization: Bearer. It reads only: it changes nothing, and never acts as an administrator.",
+      "name": "Name",
+      "lifetime": "Valid for",
+      "lifetimes": {
+        "30": "30 days",
+        "90": "90 days",
+        "365": "1 year",
+        "never": "No end"
+      },
+      "make": "Make a token",
+      "secret": "Your new token",
+      "copy": "Copy the token",
+      "copied": "Token copied.",
+      "not-copied": "The browser could not copy: select the token.",
+      "once": "This token is shown only once: keep it somewhere safe now. Whoever has it can read what your account sees.",
+      "expires": "made on {{ made }}, valid until {{ ends }}.",
+      "lasts": "made on {{ made }}, no end.",
+      "used": "Last used {{ at }}.",
+      "unused": "Never used.",
+      "revoke": "Revoke",
+      "none": "No token yet."
     },
     "sources": {
       "steam": "Steam"
@@ -831,12 +858,27 @@
       "asideHere": "You have set everything aside for now. These games may be proposed again in 30 days, or right away below.",
       "unread": "The next proposals could not be read.",
       "noneTitle": "No record",
-      "none": "No game to propose for that much time."
+      "none": "No game to propose for that much time.",
+      "wish": "No game left to play in your library answers that. Try other words, or another length."
     },
     "setAside": {
       "title": "Set aside",
       "until": "May come back on {{ date }}",
       "back": "Put back"
+    },
+    "wish": {
+      "label": "What do you feel like playing?",
+      "placeholder": "Something short and cosy, a souls-like in co-op…",
+      "send": "Search",
+      "understood": "Understood:",
+      "term": "{{ words }} ({{ said }})",
+      "none": "nothing in your library",
+      "unknown": "Not understood, left out: {{ words }}",
+      "length": {
+        "short": "an evening or a few",
+        "medium": "a few weeks",
+        "long": "a long game"
+      }
     }
   },
   "notFound": {

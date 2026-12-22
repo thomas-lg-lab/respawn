@@ -64,13 +64,23 @@ public static class AccountsApi
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IPostConfigureOptions<OpenIdConnectOptions>, OpenIdConnectPostConfigureOptions>());
 
         services.AddAuthorizationBuilder()
-            .SetDefaultPolicy(new AuthorizationPolicyBuilder(SessionAuthenticationHandler.SchemeName).RequireAuthenticatedUser().Build())
-            .AddPolicy(Administrator, policy => policy.AddAuthenticationSchemes(SessionAuthenticationHandler.SchemeName).RequireRole(Administrator));
+            .SetDefaultPolicy(new AuthorizationPolicyBuilder(SessionAuthenticationHandler.SchemeName)
+                .RequireAuthenticatedUser()
+                .RequireAssertion(ReadsOnly)
+                .Build())
+            .AddPolicy(Administrator, policy => policy.AddAuthenticationSchemes(SessionAuthenticationHandler.SchemeName)
+                .RequireRole(Administrator)
+                .RequireAssertion(ReadsOnly));
 
         // What reads every session or every account runs on a schedule, never inside a sign-in.
         services.AddHostedService<AccountsUpkeep>();
         return services;
     }
+
+    /// <summary>A token of the public API is let in on the routes that only read (<see cref="SessionAuthenticationHandler"/>).
+    /// The resource of a route's authorization is its request.</summary>
+    private static bool ReadsOnly(AuthorizationHandlerContext context) =>
+        context.Resource is HttpContext http && SessionAuthenticationHandler.ReadsOnly(http, context.User);
 
     /// <summary>The role of an administrator, and the policy a route asks for it with.</summary>
     internal const string Administrator = "administrator";
@@ -94,6 +104,8 @@ public static class AccountsApi
         AccountError.InvitationUnknown => AccountErrors.InvitationUnknown,
         AccountError.InvitationUsed => AccountErrors.InvitationUsed,
         AccountError.InvitationExpired => AccountErrors.InvitationExpired,
+        AccountError.UnknownToken => AccountErrors.UnknownToken,
+        AccountError.TooManyTokens => AccountErrors.TooManyTokens,
         _ => throw new ArgumentOutOfRangeException(nameof(error), error, null),
     };
 }

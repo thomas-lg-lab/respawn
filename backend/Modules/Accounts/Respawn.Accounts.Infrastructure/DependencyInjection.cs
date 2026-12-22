@@ -50,6 +50,7 @@ public static class DependencyInjection
         services.AddScoped<IInvitationStore, EfInvitationStore>();
         services.AddScoped<IInstanceSettings, EfInstanceSettings>();
         services.AddScoped<ISessionStore, EfSessionStore>();
+        services.AddScoped<IApiTokenStore, EfApiTokenStore>();
 
         return services;
     }

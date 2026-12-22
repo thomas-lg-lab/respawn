@@ -191,3 +191,30 @@ public interface ISessionStore
     /// taken for a signed-in one, deleted or not: this only keeps the table small.</summary>
     Task<int> CloseExpiredAsync(CancellationToken ct);
 }
+
+/// <summary>Where the public API's tokens are kept, their secrets hashed.</summary>
+public interface IApiTokenStore
+{
+    /// <summary>Keeps a new token and tells its secret, which is only ever stored hashed.</summary>
+    Task<NewApiToken> CreateAsync(Guid accountId, string name, DateTimeOffset createdAt, DateTimeOffset? expiresAt, CancellationToken ct);
+
+    /// <summary>How many tokens the account has, the expired ones not yet deleted included.</summary>
+    Task<int> CountAsync(Guid accountId, CancellationToken ct);
+
+    /// <summary>The account's tokens that have not expired at <paramref name="now"/>, the last made first.</summary>
+    Task<IReadOnlyList<ApiToken>> ListAsync(Guid accountId, DateTimeOffset now, CancellationToken ct);
+
+    /// <summary>Deletes a token of the account; false when it has none of that id.</summary>
+    Task<bool> DeleteAsync(Guid accountId, Guid tokenId, CancellationToken ct);
+
+    /// <summary>The account of the token whose secret this is, when it has not expired at <paramref name="now"/>,
+    /// noting that it was used then (<see cref="ApiTokenRules.UseRecordedEvery"/>).</summary>
+    Task<Account?> FindAccountAsync(string secret, DateTimeOffset now, CancellationToken ct);
+
+    /// <summary>Deletes the tokens expired at <paramref name="now"/>, and says how many.</summary>
+    Task<int> DeleteExpiredAsync(DateTimeOffset now, CancellationToken ct);
+
+    /// <summary>Deletes every token of the account: what a change of password and a "sign out everywhere else"
+    /// do with its sessions.</summary>
+    Task DeleteAllAsync(Guid accountId, CancellationToken ct);
+}

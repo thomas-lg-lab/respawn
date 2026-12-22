@@ -25,6 +25,8 @@ import {
   STEAM_LINK_OUTCOME,
   SharingQueries,
   TimeZoneQueries,
+  TokenQueries,
+  type ApiTokenRequest,
   Waiting,
   answeredAt,
   awaitsSync,
@@ -46,19 +48,21 @@ import { DisplayNameForm, type NewDisplayName } from './components/display-name-
 import { OtherSessions } from './components/other-sessions';
 import { type NewPassword, PasswordForm } from './components/password-form';
 import { Invitations, type MadeInvitation } from './components/invitations';
+import { ApiTokens, type MadeToken } from './components/api-tokens';
 import { Registration } from './components/registration';
 import { Sharing } from './components/sharing';
 import { TimeZonePicker } from './components/time-zone';
 import type { GivenKey } from './components/own-key-form';
 
 /** The sections of the screen, each a tab with an address of its own. */
-export type AccountSection = 'account' | 'linked' | 'sharing' | 'instance';
+export type AccountSection = 'account' | 'linked' | 'sharing' | 'tokens' | 'instance';
 
 /** Each tab: its section and its address. */
 const SECTIONS: readonly { section: AccountSection; path: string }[] = [
   { section: 'account', path: '/account' },
   { section: 'linked', path: '/account/linked' },
   { section: 'sharing', path: '/account/sharing' },
+  { section: 'tokens', path: '/account/tokens' },
   { section: 'instance', path: '/account/instance' },
 ];
 
@@ -107,6 +111,7 @@ type Asked = 'sync' | 'key' | 'unlink';
     Placeholder,
     QueryFailure,
     Skeleton,
+    ApiTokens,
     DisplayNameForm,
     Invitations,
     LinkedAccount,
@@ -190,6 +195,24 @@ export class Account {
   protected readonly preview = computed(() => previewGame(this.games.data() ?? []));
   /** "How long ago" is counted from when the screen was opened. */
   protected readonly now = Date.now();
+
+  private readonly tokenQueries = inject(TokenQueries);
+  /** The account's tokens of the public API, asked once their tab is open. */
+  protected readonly apiTokens = injectQuery(() => ({
+    ...this.tokenQueries.tokens(),
+    enabled: this.section() === 'tokens',
+  }));
+  private readonly makingToken = injectMutation(() => this.tokenQueries.create());
+  private readonly revokingToken = injectMutation(() => this.tokenQueries.revoke());
+  /** The tokens being revoked: two may be at once. */
+  protected readonly revokingTokens = signal<ReadonlySet<string>>(new Set());
+  protected readonly tokenMaking = computed(() => this.makingToken.isPending());
+  /** The one just made, with its secret: told once, kept nowhere else. */
+  protected readonly madeToken = computed<MadeToken | null>(() => {
+    const made = this.makingToken.data();
+    return made ? { id: made.token.id, secret: made.secret } : null;
+  });
+  protected readonly tokenFailure = signal<string | null>(null);
 
   private readonly syncing = injectMutation(() => this.linked.syncNow());
   private readonly unlinking = injectMutation(() => this.linked.unlink());
@@ -293,6 +316,51 @@ export class Account {
       this.invitationFailure.set(failureKey(failure));
     } finally {
       this.revokingInvitations.update((ids) => {
+        const left = new Set(ids);
+        left.delete(id);
+        return left;
+      });
+    }
+  }
+
+  /** Makes a token; the focus goes to its secret, which took the place of nothing. */
+  protected makeToken(body: ApiTokenRequest): void {
+    this.tokenFailure.set(null);
+    this.makingToken.mutate(body, {
+      onSuccess: () =>
+        afterNextRender(
+          () => this.host.querySelector<HTMLElement>('[data-token-secret]')?.focus(),
+          { injector: this.injector },
+        ),
+      onError: (failure) => this.tokenFailure.set(failureKey(failure)),
+    });
+  }
+
+  /**
+   * Revokes a token, the one just made too; its button leaves with it, and hands the focus to
+   * the field of the name. Each is followed by its own promise, as for the invitations.
+   */
+  protected async revokeToken(id: string): Promise<void> {
+    this.tokenFailure.set(null);
+    this.revokingTokens.update((ids) => new Set(ids).add(id));
+    try {
+      await this.revokingToken.mutateAsync(id);
+      if (this.makingToken.data()?.token.id === id) this.makingToken.reset();
+      afterNextRender(
+        () => this.host.querySelector<HTMLElement>('[data-token-form] input')?.focus(),
+        { injector: this.injector },
+      );
+    } catch (failure) {
+      if (
+        failure instanceof ApiFailure &&
+        failure.code === 'unknown_token' &&
+        this.makingToken.data()?.token.id === id
+      ) {
+        this.makingToken.reset();
+      }
+      this.tokenFailure.set(failureKey(failure));
+    } finally {
+      this.revokingTokens.update((ids) => {
         const left = new Set(ids);
         left.delete(id);
         return left;

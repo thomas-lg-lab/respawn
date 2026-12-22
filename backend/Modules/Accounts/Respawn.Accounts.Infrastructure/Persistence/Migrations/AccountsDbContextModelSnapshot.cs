@@ -16,7 +16,7 @@ partial class AccountsDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261218132735_SessionsOfBeforeThePrefix";
+    public override string LastMigrationId => "20261222102243_ApiTokens";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -109,6 +109,60 @@ partial class AccountsDbContextModelSnapshot : ModelSnapshot
                     .HasName("pk_user_tokens");
 
                 b.ToTable("user_tokens", "accounts");
+            });
+
+        modelBuilder.Entity("Respawn.Accounts.Infrastructure.Persistence.ApiTokenRow", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<DateTimeOffset?>("ExpiresAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("expires_at");
+
+                b.Property<string>("Hint")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)")
+                    .HasColumnName("hint");
+
+                b.Property<DateTimeOffset?>("LastUsedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("last_used_at");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)")
+                    .HasColumnName("name");
+
+                b.Property<string>("TokenHash")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("token_hash");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.HasKey("Id")
+                    .HasName("pk_api_tokens");
+
+                b.HasIndex("TokenHash")
+                    .IsUnique()
+                    .HasDatabaseName("ix_api_tokens_token_hash");
+
+                b.HasIndex("UserId")
+                    .HasDatabaseName("ix_api_tokens_user_id");
+
+                b.ToTable("api_tokens", "accounts");
             });
 
         modelBuilder.Entity("Respawn.Accounts.Infrastructure.Persistence.AppUser", b =>
@@ -464,6 +518,16 @@ partial class AccountsDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_user_tokens_users_user_id");
+            });
+
+        modelBuilder.Entity("Respawn.Accounts.Infrastructure.Persistence.ApiTokenRow", b =>
+            {
+                b.HasOne("Respawn.Accounts.Infrastructure.Persistence.AppUser", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_api_tokens_users_user_id");
             });
 
         modelBuilder.Entity("Respawn.Accounts.Infrastructure.Persistence.GroupMembership", b =>

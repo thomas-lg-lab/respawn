@@ -80,12 +80,13 @@ test('the link is for someone else when signed in, and lets a guest in when sign
   await expect(guestPage).toHaveURL('/');
 });
 
-test('the guest sees three tabs, no Instance tab, and shares their library', async () => {
+test('the guest sees four tabs, no Instance tab, and shares their library', async () => {
   await guestPage.goto('/account');
   await expect(guestPage.locator('[data-account-tab]')).toHaveText([
     'Account',
     'Libraries',
     'Sharing',
+    'API tokens',
   ]);
   await expect(guestPage.locator('[data-account-tab="instance"]')).toHaveCount(0);
 
