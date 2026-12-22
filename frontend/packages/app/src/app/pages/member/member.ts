@@ -51,6 +51,10 @@ export class Member {
   protected readonly shelf = injectQuery(() => this.queries.library(this.id()));
   protected readonly now = readAt(this.shelf);
 
+  /**
+   * Wins over the games read before: a refetch that is refused keeps the last data, and a member
+   * who no longer shares their library must not stay on screen.
+   */
   protected readonly unknown = computed(() => {
     const error = this.shelf.error();
     return error instanceof ApiFailure && error.code === 'unknown_member';
@@ -73,7 +77,7 @@ export class Member {
     // The document is named as the page heads itself: after the member once they are read.
     inject(ScreenTitle).named(
       computed(() => {
-        const member = this.shelf.data()?.member;
+        const member = this.unknown() ? undefined : this.shelf.data()?.member;
         return member ? { name: member.display_name } : null;
       }),
     );

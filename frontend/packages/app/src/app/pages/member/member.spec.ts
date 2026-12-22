@@ -1,4 +1,6 @@
-import type { Member, MemberGame } from '@respawn/data';
+import { TestBed } from '@angular/core/testing';
+import { QueryClient } from '@tanstack/angular-query';
+import { type Member, type MemberGame, memberKeys } from '@respawn/data';
 import { TEST_ACCOUNT, TEST_LINKED_ACCOUNT } from '@respawn/data/testing';
 import { start, text } from '@app/testing/app-testing';
 import { told } from '@app/testing/linked-accounts';
@@ -104,6 +106,21 @@ describe('Member', () => {
       'Ce membre ne partage pas sa bibliothèque avec vous, ou plus.',
     );
     expect(screen.querySelector('rs-query-failure')).toBeNull();
+    server.http.verify();
+  });
+
+  it('stops showing the games once the member no longer shares them', async () => {
+    const { harness, server, screen } = await open((server) =>
+      server.answer(PAGE, { member: SAM, total: 2, offset: 0, limit: 500, games: GAMES }),
+    );
+
+    void TestBed.inject(QueryClient).refetchQueries({ queryKey: memberKeys.library('sam') });
+    await server.refuse(PAGE, 404, 'unknown_member');
+    await harness.fixture.whenStable();
+
+    expect(text(screen, 'h1')).toBe('Rien à voir ici');
+    expect(screen.querySelector('[data-game]')).toBeNull();
+    expect(document.title).toMatch(/^Un membre/);
     server.http.verify();
   });
 
