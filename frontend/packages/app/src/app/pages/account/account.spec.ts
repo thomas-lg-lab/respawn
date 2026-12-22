@@ -998,7 +998,7 @@ describe('Account', () => {
     await harness.fixture.whenStable();
 
     expect(text(screen, '[data-password-notice]')).toBe(
-      'Votre mot de passe est changé, et vos autres sessions sont fermées.',
+      'Votre mot de passe est changé, vos autres sessions sont fermées et vos jetons d’API révoqués.',
     );
     expect(screen.querySelector('[data-password-notice]')?.getAttribute('role')).toBe('status');
     expect(button.getAttribute('aria-disabled')).toBeNull();

@@ -213,4 +213,8 @@ public interface IApiTokenStore
 
     /// <summary>Deletes the tokens expired at <paramref name="now"/>, and says how many.</summary>
     Task<int> DeleteExpiredAsync(DateTimeOffset now, CancellationToken ct);
+
+    /// <summary>Deletes every token of the account: what a change of password and a "sign out everywhere else"
+    /// do with its sessions.</summary>
+    Task DeleteAllAsync(Guid accountId, CancellationToken ct);
 }

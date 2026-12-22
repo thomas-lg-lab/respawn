@@ -196,6 +196,31 @@ public sealed class ApiTokenTests
     }
 
     [Fact]
+    public async Task A_new_password_or_signing_out_everywhere_else_revokes_every_token()
+    {
+        await using var app = await TestApp.StartAsync();
+        using var owner = app.Browser();
+        await owner.RegisterAsync();
+
+        var beforePassword = await MakeAsync(owner, "Before the password");
+        var change = new { current_password = TestApp.Password, new_password = "another horse battery" };
+        Assert.Equal(HttpStatusCode.NoContent, await owner.PutAsJsonAsync("/api/v1/me/password", change, TestContext.Current.CancellationToken).StatusAsync());
+        using (var script = Script(app, beforePassword))
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, await script.GetAsync("/api/v1/me", TestContext.Current.CancellationToken).StatusAsync());
+        }
+
+        var beforeSignOut = await MakeAsync(owner, "Before signing out elsewhere");
+        Assert.Equal(HttpStatusCode.OK, await owner.DeleteAsync("/api/v1/me/other-sessions", TestContext.Current.CancellationToken).StatusAsync());
+        using (var script = Script(app, beforeSignOut))
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, await script.GetAsync("/api/v1/me", TestContext.Current.CancellationToken).StatusAsync());
+        }
+
+        Assert.Empty(Names(await owner.GetAsync(Tokens, TestContext.Current.CancellationToken).JsonAsync()));
+    }
+
+    [Fact]
     public async Task The_routes_are_described()
     {
         await using var app = await TestApp.StartAsync();

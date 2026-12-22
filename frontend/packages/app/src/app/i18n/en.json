@@ -201,13 +201,13 @@
       "current": "Current password",
       "new": "New password",
       "change": "Change the password",
-      "changed": "Your password is changed, and your other sessions are closed.",
+      "changed": "Your password is changed, your other sessions are closed and your API tokens revoked.",
       "wrong": "Wrong current password, or the account is locked for a while.",
       "none": "This account has no password: it signs in through a provider."
     },
     "sessions": {
       "title": "Sessions",
-      "text": "Signed in on a browser or a device you no longer use, or lent? Sign them all out: this one stays signed in.",
+      "text": "Signed in on a browser or a device you no longer use, or lent? Sign them all out, and revoke your API tokens: this one stays signed in.",
       "signOut": "Sign out everywhere else",
       "closedNone": "No other session was open.",
       "closedOne": "1 other session closed.",

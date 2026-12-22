@@ -435,6 +435,9 @@ internal sealed class EfApiTokenStore(AccountsDbContext db) : IApiTokenStore
     public Task<int> DeleteExpiredAsync(DateTimeOffset now, CancellationToken ct) =>
         db.ApiTokens.Where(t => t.ExpiresAt != null && t.ExpiresAt <= now).ExecuteDeleteAsync(ct);
 
+    public Task DeleteAllAsync(Guid accountId, CancellationToken ct) =>
+        db.ApiTokens.Where(t => t.UserId == accountId).ExecuteDeleteAsync(ct);
+
     private static ApiToken ToToken(ApiTokenRow row) =>
         new(row.Id, row.Name, row.Hint, row.CreatedAt, row.ExpiresAt, row.LastUsedAt);
 }

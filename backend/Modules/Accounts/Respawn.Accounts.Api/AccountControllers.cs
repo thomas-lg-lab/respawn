@@ -434,7 +434,8 @@ public sealed class MeController(IAccountService accounts) : ControllerBase
     [EndpointSummary("Sign out everywhere else")]
     [EndpointDescription(
         "Closes every session of the signed-in account but the one making the request, which stays open: "
-        + "every other browser is signed out at its next request. The answer says how many were closed.")]
+        + "every other browser is signed out at its next request. Every API token of the account is revoked too. "
+        + "The answer says how many sessions were closed.")]
     [ProducesResponseType<SessionsClosedResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status403Forbidden)]
@@ -450,7 +451,8 @@ public sealed class MeController(IAccountService accounts) : ControllerBase
     [EndpointDescription(
         "The current password is proven as at a sign-in: 401 invalid_credentials when it is wrong or the account "
         + "is locked for a while, and a wrong one counts toward that lock. The new one then replaces it, and every "
-        + "other session of the account is closed; the one making the request stays open. 409 no_password: the "
+        + "other session of the account is closed and every API token revoked; the one making the request stays "
+        + "open. 409 no_password: the "
         + "account signs in through a provider only. 422 weak_password: the new one is shorter than the instance asks. "
         + "Counted with the sign-in routes' attempts. Still allowed while the instance has local sign-in turned off.")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
