@@ -831,12 +831,27 @@
       "asideHere": "You have set everything aside for now. These games may be proposed again in 30 days, or right away below.",
       "unread": "The next proposals could not be read.",
       "noneTitle": "No record",
-      "none": "No game to propose for that much time."
+      "none": "No game to propose for that much time.",
+      "wish": "No game left to play in your library answers that. Try other words, or another length."
     },
     "setAside": {
       "title": "Set aside",
       "until": "May come back on {{ date }}",
       "back": "Put back"
+    },
+    "wish": {
+      "label": "What do you feel like playing?",
+      "placeholder": "Something short and cosy, a souls-like in co-op…",
+      "send": "Search",
+      "understood": "Understood:",
+      "term": "{{ words }} ({{ said }})",
+      "none": "nothing in your library",
+      "unknown": "Not understood, left out: {{ words }}",
+      "length": {
+        "short": "an evening or a few",
+        "medium": "a few weeks",
+        "long": "a long game"
+      }
     }
   },
   "notFound": {

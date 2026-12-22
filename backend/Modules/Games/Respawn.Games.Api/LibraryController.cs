@@ -71,7 +71,13 @@ public sealed class LibraryController(ILibraryService library, IPlaytimeService 
         + "feature, so they do not all look alike. Read it in parts with offset and limit. length and kind keep "
         + "some of them, in the same order: the order is the whole list's, so the first six kept may lead with "
         + "the same feature, and total counts what is kept. set_aside counts the games set aside that would be "
-        + "proposed otherwise, whatever the filter.")]
+        + "proposed otherwise, whatever the filter. With q, what the account feels like playing in its own words "
+        + "(French or English: \"something short and cosy\", \"un souls-like en coop\"), the candidates that answer "
+        + "it instead: the words are matched against the names of the library's tags, genres and themes and a "
+        + "closed list of everyday words for them and for a length; a game is kept by how many of the things asked "
+        + "for it is made of, and ordered by that, then by the taste. A game the taste would not propose may be "
+        + "found, and none is spread. The lengths said keep the games of those lengths, as length does. wish says "
+        + "what was understood, and the words that were not.")]
     [ProducesResponseType<NextGamesResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status422UnprocessableEntity)]
@@ -86,13 +92,22 @@ public sealed class LibraryController(ILibraryService library, IPlaytimeService 
         [FromQuery(Name = "kind"), EachOf(NextGameWords.Never, NextGameWords.ToPlay, NextGameWords.Paused)]
         [Description("Only the games proposed for these reasons, repeated for several: never, to_play or paused. Every kind when absent.")]
         string[]? kind = null,
+        [FromQuery(Name = "q"), StringLength(Wishes.MostCharacters)]
+        [Description("What the account feels like playing, in its own words, 200 characters at most. None when absent or blank.")]
+        string? q = null,
         CancellationToken ct = default)
     {
         var filter = new NextGamesFilter(
             (length ?? []).Select(NextGameWords.ParseLength).ToHashSet(),
             (kind ?? []).Select(NextGameWords.ParseKind).ToHashSet());
-        var page = await library.GetNextGamesAsync(Caller.Id(User), filter, offset, limit, ct);
-        return new NextGamesResponse(page.Total, offset, limit, page.SetAside, [.. page.Games.Select(NextGameResponse.From)]);
+        var page = await library.GetNextGamesAsync(Caller.Id(User), filter, q, offset, limit, ct);
+        return new NextGamesResponse(
+            page.Total,
+            offset,
+            limit,
+            page.SetAside,
+            [.. page.Games.Select(NextGameResponse.From)],
+            page.Wish is { } wish ? WishResponse.From(wish) : null);
     }
 
     [HttpGet("library/set-aside")]

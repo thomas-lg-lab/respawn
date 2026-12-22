@@ -178,14 +178,30 @@ public sealed class LibraryService(
         return new LibraryPage(games.Count, await DescribedAsync(page, ct));
     }
 
-    public async Task<NextGamesPage> GetNextGamesAsync(Guid ownerId, NextGamesFilter filter, int offset, int limit, CancellationToken ct)
+    public async Task<NextGamesPage> GetNextGamesAsync(
+        Guid ownerId, NextGamesFilter filter, string? wish, int offset, int limit, CancellationToken ct)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(offset);
         ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(limit, Limits.NextGamesPage);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(wish?.Length ?? 0, Wishes.MostCharacters);
 
-        var (ranking, facts, tags) = await NextGamesAsync(ownerId, null, ct);
-        List<RankedGame> kept = [.. ranking.Games.Where(filter.Keeps)];
+        var (ranking, facts, tags, names) = await NextGamesAsync(ownerId, null, ct);
+        Wish? read = string.IsNullOrWhiteSpace(wish)
+            ? null
+            : Wishes.Read(
+                wish,
+                LibraryTagNames(names, tags),
+                facts.Values.SelectMany(traits => traits.Genres),
+                facts.Values.SelectMany(traits => traits.Themes));
+        List<RankedGame> kept = read is null
+            ? [.. ranking.Games.Where(filter.Keeps)]
+            :
+            [
+                .. ranking.Answering(read)
+                    .Where(filter.Keeps)
+                    .Where(ranked => read.Lengths.Count == 0 || read.Lengths.Contains(GameLengths.Of(ranked.Game.NormallySeconds))),
+            ];
 
         // Why each is proposed, and the tags it shows, worked out for the games of this page alone. The games
         // set aside are counted whatever the filter.
@@ -195,16 +211,17 @@ public sealed class LibraryService(
             [
                 .. kept.Skip(offset).Take(limit)
                     .Select(ranked => ranking.Reasoned(ranked) with { Game = Described(ranked.Game, facts, tags.Shown) }),
-            ]);
+            ],
+            read);
     }
 
     public async Task<IReadOnlyList<SetAsideGame>> GetSetAsideAsync(Guid ownerId, CancellationToken ct)
     {
         // Listed like they are counted: a game set aside that would no longer be proposed anyway (finished,
-        // dropped, said to have no end since, or sharing nothing with the rest of the taste) waits for nothing.
+        // dropped, said to have no end since, or made of nothing a wish may ask for) waits for nothing.
         var marks = (await library.ListSetAsideAsync(ownerId, clock.GetUtcNow() - NextGames.SetAsideFor, ct))
             .ToDictionary(mark => mark.GameId, mark => mark.At);
-        var (ranking, facts, tags) = await NextGamesAsync(ownerId, marks.Keys, ct);
+        var (ranking, facts, tags, _) = await NextGamesAsync(ownerId, marks.Keys, ct);
         return
         [
             .. ranking.SetAside
@@ -215,10 +232,18 @@ public sealed class LibraryService(
         ];
     }
 
+    /// <summary>The names of the tags the library's games carry, as <see cref="NextGames.Rank"/> knows a tag and a
+    /// genre or theme of the same name: a tag of the instance no game of the library carries is none.</summary>
+    private static Dictionary<string, string> LibraryTagNames(IReadOnlyDictionary<string, string> names, GameStoreTags tags)
+    {
+        var carried = tags.Weighted.Values.SelectMany(game => game).Select(tag => tag.Key).ToHashSet(StringComparer.Ordinal);
+        return names.Where(name => carried.Contains(name.Key)).ToDictionary(name => name.Key, name => name.Value, StringComparer.Ordinal);
+    }
+
     /// <summary>An owner's next games (<see cref="NextGames.Rank"/>), with what the games of a page are described
     /// by. The taste is the whole library's: everything it is made of is read for every game.</summary>
     /// <param name="marked">The games set aside, when already read; null to read them.</param>
-    private async Task<(NextGamesRanking Ranking, IReadOnlyDictionary<Guid, GameTraits> Facts, GameStoreTags Tags)> NextGamesAsync(
+    private async Task<(NextGamesRanking Ranking, IReadOnlyDictionary<Guid, GameTraits> Facts, GameStoreTags Tags, IReadOnlyDictionary<string, string> Names)> NextGamesAsync(
         Guid ownerId, IEnumerable<Guid>? marked, CancellationToken ct)
     {
         var games = await GamesAsync(ownerId, ct);
@@ -241,7 +266,7 @@ public sealed class LibraryService(
 
         var inLibrary = ids.ToHashSet();
         marked ??= (await library.ListSetAsideAsync(ownerId, clock.GetUtcNow() - NextGames.SetAsideFor, ct)).Select(mark => mark.GameId);
-        return (NextGames.Rank(owned, tags.Weighted, names, marked.Where(inLibrary.Contains).ToHashSet()), facts, tags);
+        return (NextGames.Rank(owned, tags.Weighted, names, marked.Where(inLibrary.Contains).ToHashSet()), facts, tags, names);
     }
 
     /// <summary>No game's tags: for games described for a reckoning, not to be shown.</summary>
