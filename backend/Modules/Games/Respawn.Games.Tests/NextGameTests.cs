@@ -412,6 +412,60 @@ public sealed class NextGameTests
     }
 
     [Fact]
+    public async Task A_wish_finds_the_candidates_that_answer_it_even_those_the_taste_would_not_propose()
+    {
+        Game[] library =
+        [
+            new("Rogue Played Through", 900, LongAgo, [(Roguelike, 100)], NormallyHours: 5),
+            new("Horror Short", 0, null, [(Horror, 100)], NormallyHours: 4),
+            new("Horror Rogue Long", 0, null, [(Horror, 100), (Roguelike, 100)], NormallyHours: 40),
+            new("Horror Played Through", 900, LongAgo, [(Horror, 100)], NormallyHours: 5),
+            new("Rogue New", 0, null, [(Roguelike, 100)], NormallyHours: 8),
+            new("Farm New", 0, null, [(Farming, 100)]),
+        ];
+        await using var app = await StartAsync(library);
+        using var browser = app.Browser();
+        await ReadAsync(app, browser, library);
+        var proposed = await NextAsync(browser);
+        Assert.Equal(JsonValueKind.Null, proposed.GetProperty("wish").ValueKind);
+
+        // Horror is played through too, so both are the taste: the game that has both answers as well and is closer.
+        var answer = await NextAsync(browser, "?q=" + Uri.EscapeDataString("Un truc d'horreur, Zorglub"));
+        Assert.Equal(["Horror Rogue Long", "Horror Short"], Proposals(answer).Select(Name));
+        Assert.Equal(2, answer.GetProperty("total").GetInt32());
+        var first = Proposals(answer)[0];
+        Assert.Equal(("store_tag", "steam:" + Horror), Feature(Assert.Single(first.GetProperty("reason").GetProperty("features").EnumerateArray())));
+        Assert.Equal("never", first.GetProperty("kind").GetString());
+
+        var wish = answer.GetProperty("wish");
+        var term = Assert.Single(wish.GetProperty("understood").EnumerateArray());
+        Assert.Equal("horreur", term.GetProperty("words").GetString());
+        Assert.Equal(("store_tag", "steam:" + Horror), Feature(Assert.Single(term.GetProperty("features").EnumerateArray())));
+        Assert.Equal(JsonValueKind.Null, term.GetProperty("length").ValueKind);
+        Assert.Equal(["Zorglub"], Words(wish.GetProperty("unknown")));
+
+        // A length said keeps the games of that length, as the filter does, and both keep.
+        Assert.Equal(["Horror Short"], Proposals(await NextAsync(browser, "?q=horror%20court")).Select(Name));
+        Assert.Empty(Proposals(await NextAsync(browser, "?q=horror%20court&length=long")));
+        var shortOnly = await NextAsync(browser, "?q=short");
+        Assert.Equal(["Horror Short", "Rogue New"], Proposals(shortOnly).Select(Name).Order(StringComparer.Ordinal));
+        Assert.Equal("short", shortOnly.GetProperty("wish").GetProperty("understood")[0].GetProperty("length").GetString());
+
+        // Nothing the library has is answered by nothing; a blank wish is none.
+        var racing = await NextAsync(browser, "?q=course");
+        Assert.Empty(Proposals(racing));
+        Assert.Empty(racing.GetProperty("wish").GetProperty("understood")[0].GetProperty("features").EnumerateArray());
+        var blank = await NextAsync(browser, "?q=%20%20");
+        Assert.Equal(JsonValueKind.Null, blank.GetProperty("wish").ValueKind);
+        Assert.Equal(Proposals(proposed).Select(Name), Proposals(blank).Select(Name));
+
+        Assert.Equal(
+            HttpStatusCode.UnprocessableEntity,
+            await browser.GetAsync("/api/v1/library/next-games?q=" + new string('a', 201), TestContext.Current.CancellationToken).StatusAsync());
+        Assert.Equal(HttpStatusCode.OK, await browser.GetAsync("/api/v1/library/next-games?q=" + new string('a', 200), TestContext.Current.CancellationToken).StatusAsync());
+    }
+
+    [Fact]
     public async Task The_routes_are_described()
     {
         await using var app = await StartAsync();
@@ -423,7 +477,8 @@ public sealed class NextGameTests
         Assert.Equal(["200", "401"], api.Statuses("/api/v1/library/set-aside"));
         var parameters = api.Operation("/api/v1/library/next-games").GetProperty("parameters")
             .EnumerateArray().ToDictionary(parameter => parameter.GetProperty("name").GetString() ?? "");
-        Assert.Equal(["offset", "limit", "length", "kind"], parameters.Keys);
+        Assert.Equal(["offset", "limit", "length", "kind", "q"], parameters.Keys);
+        Assert.Equal(200, parameters["q"].GetProperty("schema").GetProperty("maxLength").GetInt32());
         Assert.Equal("array", parameters["length"].GetProperty("schema").GetProperty("type").GetString());
         Assert.Equal("array", parameters["kind"].GetProperty("schema").GetProperty("type").GetString());
         string[] Words(string parameter) =>
@@ -431,7 +486,10 @@ public sealed class NextGameTests
         Assert.Equal(["short", "medium", "long", "unknown"], Words("length"));
         Assert.Equal(["never", "to_play", "paused"], Words("kind"));
 
-        Assert.Equal(["total", "offset", "limit", "set_aside", "games"], api.Fields("NextGamesResponse"));
+        Assert.Equal(["total", "offset", "limit", "set_aside", "games", "wish"], api.Fields("NextGamesResponse"));
+        Assert.Equal(["understood", "unknown"], api.Fields("WishResponse"));
+        Assert.Equal(["words", "features", "length"], api.Fields("WishTermResponse"));
+        Assert.Equal(["kind", "key"], api.Fields("WishFeatureResponse"));
         Assert.Equal(["game", "kind", "score", "reason"], api.Fields("NextGameResponse"));
         Assert.Equal(["features", "like"], api.Fields("NextGameReasonResponse"));
         Assert.Equal(["kind", "key", "share"], api.Fields("ReasonFeatureResponse"));

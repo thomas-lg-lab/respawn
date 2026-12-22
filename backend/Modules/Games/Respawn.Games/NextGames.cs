@@ -91,6 +91,8 @@ public sealed class NextGamesRanking
     private readonly IReadOnlyDictionary<Guid, double> _affinities;
     private readonly IReadOnlyDictionary<Guid, OwnedGame> _byId;
     private readonly IReadOnlyList<Guid> _liked;
+    private readonly IReadOnlyList<(OwnedGame Game, NextGameKind Kind)> _candidates;
+    private readonly IReadOnlyDictionary<Guid, Dictionary<TasteFeature, double>> _strengths;
 
     internal NextGamesRanking(
         IReadOnlyList<RankedGame> games,
@@ -99,7 +101,9 @@ public sealed class NextGamesRanking
         IReadOnlyDictionary<Guid, double> lengths,
         IReadOnlyDictionary<Guid, double> affinities,
         IReadOnlyDictionary<Guid, OwnedGame> byId,
-        IReadOnlyList<Guid> liked)
+        IReadOnlyList<Guid> liked,
+        IReadOnlyList<(OwnedGame Game, NextGameKind Kind)> candidates,
+        IReadOnlyDictionary<Guid, Dictionary<TasteFeature, double>> strengths)
     {
         Games = games;
         SetAside = setAside;
@@ -108,30 +112,28 @@ public sealed class NextGamesRanking
         _affinities = affinities;
         _byId = byId;
         _liked = liked;
+        _candidates = candidates;
+        _strengths = strengths;
     }
-
-    /// <summary>No candidate: a library that says nothing of a taste.</summary>
-    internal static NextGamesRanking Empty { get; } = new(
-        [],
-        [],
-        new Dictionary<Guid, Dictionary<TasteFeature, double>>(),
-        new Dictionary<Guid, double>(),
-        new Dictionary<Guid, double>(),
-        new Dictionary<Guid, OwnedGame>(),
-        []);
 
     /// <summary>The candidates, the best first.</summary>
     public IReadOnlyList<RankedGame> Games { get; }
 
-    /// <summary>The games set aside that would be among <see cref="Games"/> otherwise: what the count of the
-    /// games set aside and their list hold, so that neither shows a game that would not be proposed anyway.</summary>
+    /// <summary>The games set aside that would be candidates otherwise, made of something a wish may ask for (among
+    /// <see cref="Games"/>, or found by <see cref="Answering"/>): what the count of the games set aside and their
+    /// list hold, so that neither shows a game that would not be proposed anyway.</summary>
     public IReadOnlyList<OwnedGame> SetAside { get; }
 
     /// <summary>One of <see cref="Games"/> with why it is proposed: its features, and the played games closest
     /// to it that weigh most in the taste.</summary>
     public NextGame Reasoned(RankedGame ranked)
     {
-        var vector = _vectors[ranked.Game.GameId];
+        // A game a wish found may say nothing of the taste: nothing played is close to it.
+        if (!_vectors.TryGetValue(ranked.Game.GameId, out var vector))
+        {
+            return new NextGame(ranked.Game, ranked.Kind, ranked.Score, new NextGameReason(ranked.Features, []));
+        }
+
         var length = _lengths[ranked.Game.GameId];
         var like = _liked
             .Where(id => id != ranked.Game.GameId)
@@ -143,6 +145,47 @@ public sealed class NextGamesRanking
             .Select(other => new LikeGame(other.id, _byId[other.id].Name, _byId[other.id].Playtime))
             .ToList();
         return new NextGame(ranked.Game, ranked.Kind, ranked.Score, new NextGameReason(ranked.Features, like));
+    }
+
+    /// <summary>
+    /// The candidates that answer a wish (<see cref="Wishes.Match"/>), the best first: by how well they answer,
+    /// and the taste (<see cref="Games"/>' score, none for a game the taste shares nothing with) weighed by
+    /// <see cref="Wishes.TasteWeight"/>. Every candidate is looked at, not only those the taste proposes: a wish
+    /// may ask for what was never played. A wish that asks for a length alone keeps <see cref="Games"/> as they
+    /// are; its lengths are the caller's to keep. The reason's features are what answered the wish.
+    /// </summary>
+    public IReadOnlyList<RankedGame> Answering(Wish wish)
+    {
+        if (wish.Asked.Count == 0)
+        {
+            return Games;
+        }
+
+        var tastes = Games.ToDictionary(ranked => ranked.Game.GameId, ranked => ranked.Score);
+        var answering = new List<RankedGame>();
+        foreach (var (game, kind) in _candidates)
+        {
+            if (!_strengths.TryGetValue(game.GameId, out var strengths))
+            {
+                continue;
+            }
+
+            var match = Wishes.Match(strengths, wish, out var answers);
+            if (match <= 0)
+            {
+                continue;
+            }
+
+            var score = match + (Wishes.TasteWeight * tastes.GetValueOrDefault(game.GameId));
+            answering.Add(new RankedGame(game, kind, score, answers));
+        }
+
+        answering.Sort((a, b) =>
+        {
+            var order = b.Score.CompareTo(a.Score);
+            return order != 0 ? order : OwnedGames.ByName(a.Game, b.Game);
+        });
+        return answering;
     }
 }
 
@@ -159,7 +202,8 @@ public sealed record SetAsideGame(OwnedGame Game, DateTimeOffset At, DateTimeOff
 /// <param name="SetAside">How many games of the library are set aside today (<see cref="NextGames.SetAsideFor"/>)
 /// that would be proposed otherwise, whatever the filter.</param>
 /// <param name="Games">The part asked for.</param>
-public sealed record NextGamesPage(int Total, int SetAside, IReadOnlyList<NextGame> Games);
+/// <param name="Wish">The wish the games answer, as it was understood; null when none was made.</param>
+public sealed record NextGamesPage(int Total, int SetAside, IReadOnlyList<NextGame> Games, Wish? Wish = null);
 
 /// <summary>
 /// The next game, stage 1: a taste worked out from what an owner played and said, and the games of their library
@@ -289,7 +333,7 @@ public static class NextGames
         IReadOnlyDictionary<string, string> tagNames,
         IReadOnlySet<Guid> setAside)
     {
-        var vectors = Vectors(games, tags, tagNames);
+        var (strengths, vectors) = Vectors(games, tags, tagNames);
 
         // Each length worked out once: the taste, the scores and the reasons all divide by them.
         var lengths = vectors.ToDictionary(game => game.Key, game => Length(game.Value));
@@ -298,30 +342,43 @@ public static class NextGames
             game => game.GameId,
             game => Affinity(game, candidate: KindOf(game, setAside: false) is not null));
         var taste = Taste(vectors, lengths, affinities);
-        if (taste.Count == 0)
-        {
-            return NextGamesRanking.Empty;
-        }
 
         // The games a reason may give: played enough to say something, in the order of the library.
         var liked = affinities.Where(game => game.Value > LikeAffinity && vectors.ContainsKey(game.Key)).Select(game => game.Key).ToList();
+        List<(OwnedGame, NextGameKind)> candidates =
+        [
+            .. games.Select(game => (game, Kind: KindOf(game, setAside.Contains(game.GameId))))
+                .Where(item => item.Kind is not null)
+                .Select(item => (item.game, item.Kind!.Value)),
+        ];
 
-        // The games set aside are scored like the others, to know which would be proposed otherwise, then left out
-        // before the first proposals are spread.
-        var scored = Scored(games, vectors, lengths, affinities, taste);
+        // The games set aside are scored like the others, then left out before the first proposals are spread. A
+        // library that says nothing of a taste proposes none, and a wish may still find its games.
+        List<(RankedGame Next, TasteFeature Lead)> scored = taste.Count == 0 ? [] : Scored(games, vectors, lengths, affinities, taste);
+
+        // A game set aside waits while it would be proposed otherwise, by the taste or by a wish: a wish finds any
+        // candidate made of something, the taste's or not, so one set aside from a wish's answers can be put back.
         return new NextGamesRanking(
             SpreadOut([.. scored.Where(item => !setAside.Contains(item.Next.Game.GameId))]),
-            [.. scored.Select(item => item.Next.Game).Where(game => setAside.Contains(game.GameId))],
+            [
+                .. games.Where(game =>
+                    setAside.Contains(game.GameId)
+                    && strengths.ContainsKey(game.GameId)
+                    && KindOf(game, setAside: false) is not null),
+            ],
             vectors,
             lengths,
             affinities,
             games.ToDictionary(game => game.GameId),
-            liked);
+            liked,
+            candidates,
+            strengths);
     }
 
-    /// <summary>Each game made of its features, each weighed by how rare it is in the library. A game with no
-    /// feature is left out, and so is one whose features every game has.</summary>
-    private static Dictionary<Guid, Dictionary<TasteFeature, double>> Vectors(
+    /// <summary>Each game's features as strong as they are, and each made of them weighed by how rare it is in
+    /// the library. A game with no feature is left out of both, and one whose features every game has out of the
+    /// second.</summary>
+    private static (Dictionary<Guid, Dictionary<TasteFeature, double>> Strengths, Dictionary<Guid, Dictionary<TasteFeature, double>> Vectors) Vectors(
         IReadOnlyList<OwnedGame> games,
         IReadOnlyDictionary<Guid, IReadOnlyList<WeightedStoreTag>> tags,
         IReadOnlyDictionary<string, string> tagNames)
@@ -351,10 +408,10 @@ public static class NextGames
 
         var rarity = counts.ToDictionary(count => count.Key, count => Math.Log((double)features.Count / count.Value));
         // A game whose features every game has says nothing: it has no length to be made of length one by.
-        return features
+        return (features, features
             .Select(game => (game.Key, Vector: game.Value.ToDictionary(feature => feature.Key, feature => feature.Value * rarity[feature.Key])))
             .Where(game => Length(game.Vector) > 0)
-            .ToDictionary(game => game.Key, game => game.Vector);
+            .ToDictionary(game => game.Key, game => game.Vector));
     }
 
     /// <summary>The taste: each game played made of length one, weighed by what it says. Empty when the

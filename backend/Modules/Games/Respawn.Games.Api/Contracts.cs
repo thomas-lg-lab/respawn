@@ -471,7 +471,41 @@ public sealed record NotFinishedResponse(long PlaytimeSeconds, DateTimeOffset At
 /// <param name="Limit">The most proposals this answer could hold.</param>
 /// <param name="SetAside">How many games of the library are set aside today, left out of the proposals.</param>
 /// <param name="Games">The proposals, the best first.</param>
-public sealed record NextGamesResponse(int Total, int Offset, int Limit, int SetAside, IReadOnlyList<NextGameResponse> Games);
+/// <param name="Wish">What <c>q</c> was understood as; null without one.</param>
+public sealed record NextGamesResponse(
+    int Total, int Offset, int Limit, int SetAside, IReadOnlyList<NextGameResponse> Games, WishResponse? Wish = null);
+
+/// <param name="Understood">The words understood, in the order they were written, each said once.</param>
+/// <param name="Unknown">The words neither the library nor the everyday words know, as they were written: they
+/// keep no game out.</param>
+public sealed record WishResponse(IReadOnlyList<WishTermResponse> Understood, IReadOnlyList<string> Unknown)
+{
+    public static WishResponse From(Wish wish) =>
+        new([.. wish.Understood.Select(WishTermResponse.From)], wish.Unknown);
+}
+
+/// <param name="Words">The words, as they were written.</param>
+/// <param name="Features">What they ask a game to be made of, any of them: a tag by its key, or a genre or a theme
+/// by its name, as in a reason. Empty when they say a length alone, or ask for what no game of the library is made
+/// of: no game answers them then.</param>
+/// <param name="Length">The length they ask for (short, medium or long); null when they say none.</param>
+public sealed record WishTermResponse(
+    string Words,
+    IReadOnlyList<WishFeatureResponse> Features,
+    [property: AllowedValues(NextGameWords.Short, NextGameWords.Medium, NextGameWords.Long, null)] string? Length)
+{
+    public static WishTermResponse From(WishTerm term) =>
+        new(
+            term.Words,
+            [.. term.Features.Select(feature => new WishFeatureResponse(NextGameWords.Of(feature.Kind), feature.Key))],
+            term.Length is { } length ? NextGameWords.Of(length) : null);
+}
+
+/// <param name="Kind">store_tag, genre or theme, as in a reason.</param>
+/// <param name="Key">The tag's key, or the genre's or theme's name.</param>
+public sealed record WishFeatureResponse(
+    [property: AllowedValues(NextGameWords.StoreTag, NextGameWords.Genre, NextGameWords.Theme)] string Kind,
+    string Key);
 
 /// <param name="Game">The game, as in the library.</param>
 /// <param name="Kind">never: never launched. to_play: set to play by hand. paused: paused, or played with no last
@@ -572,6 +606,15 @@ public static class NextGameWords
         Medium => GameLength.Medium,
         Long => GameLength.Long,
         Unknown => GameLength.Unknown,
+        _ => throw new ArgumentOutOfRangeException(nameof(length), length, null),
+    };
+
+    public static string Of(GameLength length) => length switch
+    {
+        GameLength.Short => Short,
+        GameLength.Medium => Medium,
+        GameLength.Long => Long,
+        GameLength.Unknown => Unknown,
         _ => throw new ArgumentOutOfRangeException(nameof(length), length, null),
     };
 

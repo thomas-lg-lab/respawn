@@ -132,6 +132,69 @@ describe('Next games', () => {
     expect(names(screen)).toEqual(['Hades']);
   });
 
+  /** Types a wish in the field and sends it. */
+  function wishFor(screen: HTMLElement, words: string) {
+    const field = screen.querySelector<HTMLInputElement>('[data-wish] input')!;
+    field.value = words;
+    field.dispatchEvent(new Event('input'));
+    screen.querySelector<HTMLButtonElement>('form[role="search"] button[type="submit"]')!.click();
+  }
+
+  it('finds the games one feels like playing, keeps the wish in the address and says what it understood', async () => {
+    const { harness, server, screen } = await open();
+
+    wishFor(screen, '  souls court zorglub ');
+    await server.answer(part('&q=souls+court+zorglub'), {
+      ...proposals([proposal('Hollow Knight')]),
+      wish: {
+        understood: [
+          { words: 'souls', features: [{ kind: 'store_tag', key: 'steam:29482' }], length: null },
+          { words: 'court', features: [], length: 'short' },
+        ],
+        unknown: ['zorglub'],
+      },
+    });
+    await harness.fixture.whenStable();
+
+    expect(names(screen)).toEqual(['Hollow Knight']);
+    expect(TestBed.inject(Location).path()).toBe('/next-games?q=souls%20court%20zorglub');
+    expect(text(screen, '[data-term="souls"]')).toBe('souls (De type Souls)');
+    expect(text(screen, '[data-term="court"]')).toBe('court (une soirée ou quelques-unes)');
+    expect(text(screen, '[data-unknown]')).toBe('Pas compris, laissé de côté : zorglub');
+  });
+
+  it('says when nothing answers the wish, and brings the proposals back once it is emptied', async () => {
+    const { harness, server, screen } = await open(
+      {
+        ...proposals([]),
+        wish: { understood: [{ words: 'course', features: [], length: null }], unknown: [] },
+      },
+      NONE_ASIDE,
+      { path: '/next-games?q=course', address: part('&q=course') },
+    );
+    expect(screen.querySelector<HTMLInputElement>('[data-wish] input')!.value).toBe('course');
+    expect(text(screen, '[data-term="course"]')).toBe('course (rien dans votre bibliothèque)');
+    expect(text(screen, '[data-empty="wish"]')).toContain('Aucun jeu à jouer');
+
+    wishFor(screen, '');
+    await server.answer(part(), three());
+    await server.answer('/store-tags', { tags: PROPOSAL_TAGS });
+    await harness.fixture.whenStable();
+
+    expect(names(screen)).toEqual(['Hollow Knight', 'Hades', 'Tunic']);
+    expect(TestBed.inject(Location).path()).toBe('/next-games');
+    expect(screen.querySelector('[data-understood]')).toBeNull();
+  });
+
+  it('asks for no more of a wish than the API reads, and lets no more be typed', async () => {
+    const { screen } = await open(
+      { ...proposals([]), wish: { understood: [], unknown: ['a'.repeat(200)] } },
+      NONE_ASIDE,
+      { path: `/next-games?q=${'a'.repeat(250)}`, address: part(`&q=${'a'.repeat(200)}`) },
+    );
+    expect(screen.querySelector<HTMLInputElement>('[data-wish] input')!.maxLength).toBe(200);
+  });
+
   it('opens on the time the address says', async () => {
     const { screen } = await open(proposals([proposal('Inside')]), NONE_ASIDE, {
       path: '/next-games?time=short',

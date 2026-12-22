@@ -831,12 +831,27 @@
       "asideHere": "Vous avez tout mis de côté pour l’instant. Ces jeux pourront être proposés à nouveau dans 30 jours, ou dès maintenant ci-dessous.",
       "unread": "Les propositions suivantes n’ont pas pu être lues.",
       "noneTitle": "Aucun record",
-      "none": "Aucun jeu à proposer pour ce temps-là."
+      "none": "Aucun jeu à proposer pour ce temps-là.",
+      "wish": "Aucun jeu à jouer de votre bibliothèque ne répond à ça. Essayez d’autres mots, ou une autre durée."
     },
     "setAside": {
       "title": "Mis de côté",
       "until": "Peut revenir le {{ date }}",
       "back": "Remettre"
+    },
+    "wish": {
+      "label": "À quoi avez-vous envie de jouer ?",
+      "placeholder": "Un truc court et cosy, un souls-like en coop…",
+      "send": "Chercher",
+      "understood": "Compris :",
+      "term": "{{ words }} ({{ said }})",
+      "none": "rien dans votre bibliothèque",
+      "unknown": "Pas compris, laissé de côté : {{ words }}",
+      "length": {
+        "short": "une soirée ou quelques-unes",
+        "medium": "quelques semaines",
+        "long": "un long jeu"
+      }
     }
   },
   "notFound": {

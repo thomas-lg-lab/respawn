@@ -2643,7 +2643,7 @@ export interface paths {
         };
         /**
          * The games proposed to the signed-in account to play next
-         * @description The games of the library it has not played through, the closest to its taste first, each as in the library with why it is proposed. The taste is worked out at each request from what it played (the hours, on a logarithm), finished, dropped and loved, over the tags of the stores' players and IGDB's genres and themes. Proposed: a game never launched, one set to play by hand, and one paused (or played with no last session its store dates) before its normal duration. Left out: a game being played, finished or dropped by hand, said to have no end, no longer listed by any store, or set aside in the last 30 days. The first six each lead with another feature, so they do not all look alike. Read it in parts with offset and limit. length and kind keep some of them, in the same order: the order is the whole list's, so the first six kept may lead with the same feature, and total counts what is kept. set_aside counts the games set aside that would be proposed otherwise, whatever the filter.
+         * @description The games of the library it has not played through, the closest to its taste first, each as in the library with why it is proposed. The taste is worked out at each request from what it played (the hours, on a logarithm), finished, dropped and loved, over the tags of the stores' players and IGDB's genres and themes. Proposed: a game never launched, one set to play by hand, and one paused (or played with no last session its store dates) before its normal duration. Left out: a game being played, finished or dropped by hand, said to have no end, no longer listed by any store, or set aside in the last 30 days. The first six each lead with another feature, so they do not all look alike. Read it in parts with offset and limit. length and kind keep some of them, in the same order: the order is the whole list's, so the first six kept may lead with the same feature, and total counts what is kept. set_aside counts the games set aside that would be proposed otherwise, whatever the filter. With q, what the account feels like playing in its own words (French or English: "something short and cosy", "un souls-like en coop"), the candidates that answer it instead: the words are matched against the names of the library's tags, genres and themes and a closed list of everyday words for them and for a length; a game is kept by how many of the things asked for it is made of, and ordered by that, then by the taste. A game the taste would not propose may be found, and none is spread. The lengths said keep the games of those lengths, as length does. wish says what was understood, and the words that were not.
          */
         get: {
             parameters: {
@@ -2656,6 +2656,8 @@ export interface paths {
                     length?: ("short" | "medium" | "long" | "unknown")[];
                     /** @description Only the games proposed for these reasons, repeated for several: never, to_play or paused. Every kind when absent. */
                     kind?: ("never" | "to_play" | "paused")[];
+                    /** @description What the account feels like playing, in its own words, 200 characters at most. None when absent or blank. */
+                    q?: string;
                 };
                 header?: never;
                 path?: never;
@@ -4290,6 +4292,7 @@ export interface components {
             /** Format: int32 */
             set_aside: number;
             games: components["schemas"]["NextGameResponse"][];
+            wish?: null | components["schemas"]["WishResponse"];
         };
         NotFinishedRequest: {
             /** Format: int64 */
@@ -4478,6 +4481,21 @@ export interface components {
             is_admin: boolean;
             settings: null | components["schemas"]["SettingsResponse"];
             has_password: boolean;
+        };
+        WishFeatureResponse: {
+            /** @enum {string} */
+            kind: "store_tag" | "genre" | "theme";
+            key: string;
+        };
+        WishResponse: {
+            understood: components["schemas"]["WishTermResponse"][];
+            unknown: string[];
+        };
+        WishTermResponse: {
+            words: string;
+            features: components["schemas"]["WishFeatureResponse"][];
+            /** @enum {null|string} */
+            length: "short" | "medium" | "long" | null;
         };
         YearResponse: {
             /** Format: int32 */
