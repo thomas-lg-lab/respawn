@@ -33,6 +33,7 @@ import {
   tagNames,
   timeChoice,
   timeFilter,
+  wishSent,
   wishView,
 } from '@app/games/next-game';
 import { LanguageSetting } from '@app/i18n/language';
@@ -119,10 +120,13 @@ export class NextGames {
     { initialValue: timeChoice(this.route.snapshot.queryParamMap.get(TIME_WORD)) },
   );
 
-  /** What one feels like playing, as the address says it: kept there too. */
+  /**
+   * What one feels like playing, as the address says it: kept there too. An address typed by hand
+   * may hold more than the API reads, which it would refuse.
+   */
   protected readonly wish = toSignal(
-    this.route.queryParamMap.pipe(map((words) => words.get(WISH_WORD)?.trim() ?? '')),
-    { initialValue: this.route.snapshot.queryParamMap.get(WISH_WORD)?.trim() ?? '' },
+    this.route.queryParamMap.pipe(map((words) => wishSent(words.get(WISH_WORD)))),
+    { initialValue: wishSent(this.route.snapshot.queryParamMap.get(WISH_WORD)) },
   );
 
   /** What the API is asked for: the time chip's games, or those that answer the wish among them. */

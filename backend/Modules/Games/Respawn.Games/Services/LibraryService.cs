@@ -191,7 +191,7 @@ public sealed class LibraryService(
             ? null
             : Wishes.Read(
                 wish,
-                names,
+                LibraryTagNames(names, tags),
                 facts.Values.SelectMany(traits => traits.Genres),
                 facts.Values.SelectMany(traits => traits.Themes));
         List<RankedGame> kept = read is null
@@ -218,7 +218,7 @@ public sealed class LibraryService(
     public async Task<IReadOnlyList<SetAsideGame>> GetSetAsideAsync(Guid ownerId, CancellationToken ct)
     {
         // Listed like they are counted: a game set aside that would no longer be proposed anyway (finished,
-        // dropped, said to have no end since, or sharing nothing with the rest of the taste) waits for nothing.
+        // dropped, said to have no end since, or made of nothing a wish may ask for) waits for nothing.
         var marks = (await library.ListSetAsideAsync(ownerId, clock.GetUtcNow() - NextGames.SetAsideFor, ct))
             .ToDictionary(mark => mark.GameId, mark => mark.At);
         var (ranking, facts, tags, _) = await NextGamesAsync(ownerId, marks.Keys, ct);
@@ -230,6 +230,14 @@ public sealed class LibraryService(
                 .OrderByDescending(aside => aside.At)
                 .ThenBy(aside => aside.Game, Comparer<OwnedGame>.Create(OwnedGames.ByName)),
         ];
+    }
+
+    /// <summary>The names of the tags the library's games carry, as <see cref="NextGames.Rank"/> knows a tag and a
+    /// genre or theme of the same name: a tag of the instance no game of the library carries is none.</summary>
+    private static Dictionary<string, string> LibraryTagNames(IReadOnlyDictionary<string, string> names, GameStoreTags tags)
+    {
+        var carried = tags.Weighted.Values.SelectMany(game => game).Select(tag => tag.Key).ToHashSet(StringComparer.Ordinal);
+        return names.Where(name => carried.Contains(name.Key)).ToDictionary(name => name.Key, name => name.Value, StringComparer.Ordinal);
     }
 
     /// <summary>An owner's next games (<see cref="NextGames.Rank"/>), with what the games of a page are described

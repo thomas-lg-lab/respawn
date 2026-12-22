@@ -13,6 +13,7 @@
   [attr.aria-expanded]="popup() ? expanded() : null"
   [attr.aria-activedescendant]="active() ?? null"
   [placeholder]="placeholder()"
+  [attr.maxlength]="maxLength() ?? null"
   [value]="value()"
   (input)="value.set(control.value)"
 />

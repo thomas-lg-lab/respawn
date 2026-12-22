@@ -126,6 +126,14 @@ export function namesStoreTags(games: readonly NextGame[], wish?: Wish | null): 
   );
 }
 
+/** The longest wish the API reads, in characters. */
+export const WISH_MOST = 200;
+
+/** A wish as it is sent: trimmed, and cut to what the API reads. */
+export function wishSent(words: string | null | undefined): string {
+  return (words ?? '').trim().slice(0, WISH_MOST).trim();
+}
+
 /** Words of a wish understood, as the records page says them back. */
 export interface WishTermView {
   readonly words: string;

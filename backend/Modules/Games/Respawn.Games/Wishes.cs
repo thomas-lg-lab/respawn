@@ -121,21 +121,26 @@ public static class Wishes
 
         var names = Names(tagNames, genres, themes);
         var vocabulary = new Dictionary<string, (List<TasteFeature> Features, GameLength? Length)>(StringComparer.Ordinal);
-        foreach (var (name, feature) in names)
+        foreach (var (name, features) in names)
         {
-            vocabulary[name] = ([feature], null);
+            vocabulary[name] = (features, null);
         }
 
-        // The everyday words come after the library's names: "short" is a length, not Steam's tag of that name.
+        // The everyday words come after the library's names: "short" is a length, not Steam's tag of that name. A
+        // word that is also a name of the library keeps that name's features beside its own: "combat" is Steam's
+        // tag too.
         foreach (var (words, said, length) in Everyday)
         {
             List<TasteFeature> features =
             [
-                .. said.Select(Key).Where(names.ContainsKey).Select(key => names[key]).Distinct(),
+                .. said.Select(Key).Where(names.ContainsKey).SelectMany(key => names[key]).Distinct(),
             ];
             foreach (var word in words)
             {
-                vocabulary[Key(word)] = (features, length);
+                var key = Key(word);
+                vocabulary[key] = length is null && names.TryGetValue(key, out var own)
+                    ? ([.. features.Union(own)], null)
+                    : (features, length);
             }
         }
 
@@ -193,7 +198,9 @@ public static class Wishes
             return 1;
         }
 
-        var found = new List<(TasteFeature Feature, double Strength)>();
+        // A feature that answers several terms counts for each: a game tagged "Turn-Based Strategy" answers both
+        // "strategy" and "turn based" in full.
+        var found = new Dictionary<TasteFeature, double>();
         foreach (var term in wish.Asked)
         {
             var best = term.Features
@@ -202,36 +209,53 @@ public static class Wishes
                 .OrderByDescending(each => each.Strength)
                 .ThenBy(each => each.Feature.Key, StringComparer.Ordinal)
                 .FirstOrDefault();
-            if (best.Strength > 0 && found.All(each => each.Feature != best.Feature))
+            if (best.Strength > 0)
             {
-                found.Add(best);
+                found[best.Feature] = found.GetValueOrDefault(best.Feature) + best.Strength;
             }
         }
 
-        var total = found.Sum(each => each.Strength);
+        var total = found.Values.Sum();
         answers =
         [
             .. found
-                .OrderByDescending(each => each.Strength)
-                .ThenBy(each => each.Feature.Key, StringComparer.Ordinal)
+                .OrderByDescending(each => each.Value)
+                .ThenBy(each => each.Key.Key, StringComparer.Ordinal)
                 .Take(NextGames.ReasonFeatures)
-                .Select(each => new ReasonFeature(each.Feature, each.Strength / total)),
+                .Select(each => new ReasonFeature(each.Key, each.Value / total)),
         ];
         return total / wish.Asked.Count;
     }
 
     /// <summary>The library's names, each under every key it may be written with: "Role-playing (RPG)" as itself,
-    /// "role playing" and "rpg"; "Hack and slash/Beat 'em up" as each side too. A tag comes before a genre or a
-    /// theme of the same key.</summary>
-    private static Dictionary<string, TasteFeature> Names(
+    /// "role playing" and "rpg"; "Hack and slash/Beat 'em up" as each side too. A key written by several names
+    /// asks for each of them. A genre or a theme is a tag only when named like it, as in
+    /// <see cref="NextGames.Rank"/>.</summary>
+    private static Dictionary<string, List<TasteFeature>> Names(
         IReadOnlyDictionary<string, string> tagNames, IEnumerable<string> genres, IEnumerable<string> themes)
     {
-        var names = new Dictionary<string, TasteFeature>(StringComparer.Ordinal);
+        var names = new Dictionary<string, List<TasteFeature>>(StringComparer.Ordinal);
+        void Name(string written, TasteFeature feature)
+        {
+            if (!names.TryGetValue(written, out var features))
+            {
+                names[written] = features = [];
+            }
+
+            if (!features.Contains(feature))
+            {
+                features.Add(feature);
+            }
+        }
+
+        var tags = new Dictionary<string, TasteFeature>(StringComparer.OrdinalIgnoreCase);
         foreach (var (key, name) in tagNames.OrderBy(tag => tag.Key, StringComparer.Ordinal))
         {
+            var tag = new TasteFeature(TasteFeatureKind.StoreTag, key);
+            tags.TryAdd(name.Trim(), tag);
             foreach (var written in Variants(name))
             {
-                names.TryAdd(written, new TasteFeature(TasteFeatureKind.StoreTag, key));
+                Name(written, tag);
             }
         }
 
@@ -239,11 +263,10 @@ public static class Wishes
         {
             foreach (var word in words.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
             {
-                // Named like a tag, it is that tag: the same feature as in the taste.
-                var feature = names.TryGetValue(Key(word), out var tag) ? tag : new TasteFeature(kind, word);
+                var feature = tags.TryGetValue(word.Trim(), out var tag) ? tag : new TasteFeature(kind, word);
                 foreach (var written in Variants(word))
                 {
-                    names.TryAdd(written, feature);
+                    Name(written, feature);
                 }
             }
         }
@@ -272,17 +295,19 @@ public static class Wishes
         }
     }
 
-    /// <summary>Terms that ask for the same thing, said twice or in two ways, are one.</summary>
+    /// <summary>Terms that ask for the same thing, said twice or in two ways, are one; so are the same words said
+    /// twice, even of nothing the library has.</summary>
     private static List<WishTerm> Merged(List<WishTerm> terms)
     {
         var merged = new List<WishTerm>();
         foreach (var term in terms)
         {
             var same = merged.FindIndex(each =>
-                each.Length == term.Length
+                string.Equals(Key(each.Words), Key(term.Words), StringComparison.Ordinal)
+                || (each.Length == term.Length
                 && each.Features.Count == term.Features.Count
                 && each.Features.All(term.Features.Contains)
-                && (term.Features.Count > 0 || term.Length is not null));
+                    && (term.Features.Count > 0 || term.Length is not null)));
             if (same < 0)
             {
                 merged.Add(term);

@@ -5,6 +5,7 @@
       data-wish
       [label]="t('next.wish.label')"
       [placeholder]="t('next.wish.placeholder')"
+      [maxLength]="most"
       [(value)]="typed"
     />
     <button rsButton variant="key" shape="field" type="submit">{{ t('next.wish.send') }}</button>

@@ -95,6 +95,36 @@ public sealed class WishRuleTests
     }
 
     [Fact]
+    public void The_same_words_said_twice_are_one_term_even_of_nothing_the_library_has()
+    {
+        var wish = Read("horror course course");
+        Assert.Equal(["horror", "course"], wish.Understood.Select(term => term.Words));
+        Assert.Equal(2, wish.Asked.Count);
+    }
+
+    [Fact]
+    public void A_genre_named_close_to_a_tag_but_not_like_it_stays_a_genre_beside_the_tag()
+    {
+        var tags = new Dictionary<string, string> { ["steam:9"] = "Sports", ["steam:10"] = "Turn-Based Strategy" };
+        string[] genres = ["Sport", "Turn-based strategy (TBS)"];
+
+        Assert.Equal(
+            [Tag("steam:9"), new TasteFeature(TasteFeatureKind.Genre, "Sport")],
+            Assert.Single(Wishes.Read("sport", tags, genres, []).Understood).Features);
+        Assert.Equal(
+            [Tag("steam:10"), new TasteFeature(TasteFeatureKind.Genre, "Turn-based strategy (TBS)")],
+            Assert.Single(Wishes.Read("turn based strategy", tags, genres, []).Understood).Features);
+    }
+
+    [Fact]
+    public void An_everyday_word_that_is_also_a_tag_of_the_library_keeps_that_tag()
+    {
+        var tags = new Dictionary<string, string> { ["steam:11"] = "Combat", ["steam:12"] = "Fighting" };
+        var combat = Assert.Single(Wishes.Read("combat", tags, [], []).Understood);
+        Assert.Equal([Tag("steam:12"), Tag("steam:11")], combat.Features);
+    }
+
+    [Fact]
     public void A_wish_longer_than_its_limit_is_refused()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => Read(new string('a', Wishes.MostCharacters + 1)));
@@ -114,6 +144,13 @@ public sealed class WishRuleTests
         Assert.Equal(0.7, Wishes.Match(strengths, wish, out answers), 12);
         Assert.Equal([Tag("steam:1"), Tag("steam:5")], answers.Select(answer => answer.Feature));
         Assert.Equal(1, answers.Sum(answer => answer.Share), 12);
+
+        // A feature that answers two terms answers both in full.
+        var tactics = new Dictionary<string, string> { ["steam:10"] = "Turn-Based Strategy", ["steam:13"] = "Strategy" };
+        var strategy = Wishes.Read("strategie tour par tour", tactics, [], []);
+        Assert.Equal(2, strategy.Asked.Count);
+        Assert.Equal(1, Wishes.Match(new Dictionary<TasteFeature, double> { [Tag("steam:10")] = 1 }, strategy, out answers), 12);
+        Assert.Equal(1, Assert.Single(answers).Share, 12);
 
         // A wish of a length alone is answered by every game, and one of nothing the library has by none.
         Assert.Equal(1, Wishes.Match(strengths, Read("court"), out answers));
@@ -156,6 +193,11 @@ public sealed class WishRuleTests
         // Its reason says what answered and the games played close to it, as a proposal's does.
         var reasoned = ranking.Reasoned(coop[0]);
         Assert.Equal(played.GameId, Assert.Single(reasoned.Reason.Like).GameId);
+
+        // Set aside, a game only a wish finds waits like the taste's, to be put back.
+        var setAside = NextGames.Rank(games, tags, TagNames, new HashSet<Guid> { aside.GameId, horror.GameId });
+        Assert.Equal(new HashSet<Guid> { horror.GameId, aside.GameId }, setAside.SetAside.Select(game => game.GameId).ToHashSet());
+        Assert.Empty(setAside.Answering(Read("horreur")));
 
         // A length alone keeps the proposals as they are.
         Assert.Equal(ranking.Games, ranking.Answering(Read("court")));

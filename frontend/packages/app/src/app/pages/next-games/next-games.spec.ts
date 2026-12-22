@@ -186,6 +186,15 @@ describe('Next games', () => {
     expect(screen.querySelector('[data-understood]')).toBeNull();
   });
 
+  it('asks for no more of a wish than the API reads, and lets no more be typed', async () => {
+    const { screen } = await open(
+      { ...proposals([]), wish: { understood: [], unknown: ['a'.repeat(200)] } },
+      NONE_ASIDE,
+      { path: `/next-games?q=${'a'.repeat(250)}`, address: part(`&q=${'a'.repeat(200)}`) },
+    );
+    expect(screen.querySelector<HTMLInputElement>('[data-wish] input')!.maxLength).toBe(200);
+  });
+
   it('opens on the time the address says', async () => {
     const { screen } = await open(proposals([proposal('Inside')]), NONE_ASIDE, {
       path: '/next-games?time=short',

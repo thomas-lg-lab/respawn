@@ -21,6 +21,8 @@ export class SearchField {
   readonly label = input.required<string>();
   readonly placeholder = input('');
   readonly value = model('');
+  /** The most characters that can be typed; no limit when absent. */
+  readonly maxLength = input<number>();
 
   /** The id of the list of suggestions, when the field has one. */
   readonly popup = input<string>();

@@ -119,8 +119,9 @@ public sealed class NextGamesRanking
     /// <summary>The candidates, the best first.</summary>
     public IReadOnlyList<RankedGame> Games { get; }
 
-    /// <summary>The games set aside that would be among <see cref="Games"/> otherwise: what the count of the
-    /// games set aside and their list hold, so that neither shows a game that would not be proposed anyway.</summary>
+    /// <summary>The games set aside that would be candidates otherwise, made of something a wish may ask for (among
+    /// <see cref="Games"/>, or found by <see cref="Answering"/>): what the count of the games set aside and their
+    /// list hold, so that neither shows a game that would not be proposed anyway.</summary>
     public IReadOnlyList<OwnedGame> SetAside { get; }
 
     /// <summary>One of <see cref="Games"/> with why it is proposed: its features, and the played games closest
@@ -351,13 +352,20 @@ public static class NextGames
                 .Select(item => (item.game, item.Kind!.Value)),
         ];
 
-        // The games set aside are scored like the others, to know which would be proposed otherwise, then left out
-        // before the first proposals are spread. A library that says nothing of a taste proposes none, and a wish
-        // may still find its games.
+        // The games set aside are scored like the others, then left out before the first proposals are spread. A
+        // library that says nothing of a taste proposes none, and a wish may still find its games.
         List<(RankedGame Next, TasteFeature Lead)> scored = taste.Count == 0 ? [] : Scored(games, vectors, lengths, affinities, taste);
+
+        // A game set aside waits while it would be proposed otherwise, by the taste or by a wish: a wish finds any
+        // candidate made of something, the taste's or not, so one set aside from a wish's answers can be put back.
         return new NextGamesRanking(
             SpreadOut([.. scored.Where(item => !setAside.Contains(item.Next.Game.GameId))]),
-            [.. scored.Select(item => item.Next.Game).Where(game => setAside.Contains(game.GameId))],
+            [
+                .. games.Where(game =>
+                    setAside.Contains(game.GameId)
+                    && strengths.ContainsKey(game.GameId)
+                    && KindOf(game, setAside: false) is not null),
+            ],
             vectors,
             lengths,
             affinities,

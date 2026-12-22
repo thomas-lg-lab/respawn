@@ -1,7 +1,7 @@
 import { Component, input, linkedSignal, output } from '@angular/core';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { Button, SearchField } from '@respawn/ui';
-import type { WishView } from '@app/games/next-game';
+import { WISH_MOST, type WishView, wishSent } from '@app/games/next-game';
 
 /**
  * What one feels like playing, in one's own words, sent with Enter or its button; under it, what
@@ -22,9 +22,10 @@ export class WishField {
   readonly asked = output<string>();
 
   protected readonly typed = linkedSignal(() => this.wish());
+  protected readonly most = WISH_MOST;
 
   protected send(event: Event): void {
     event.preventDefault();
-    this.asked.emit(this.typed().trim());
+    this.asked.emit(wishSent(this.typed()));
   }
 }
