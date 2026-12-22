@@ -8,7 +8,9 @@
       [maxLength]="most"
       [(value)]="typed"
     />
-    <button rsButton variant="key" shape="field" type="submit">{{ t('next.wish.send') }}</button>
+    <button rsButton variant="key" shape="field" class="w-auto" type="submit">
+      {{ t('next.wish.send') }}
+    </button>
   </div>
 
   @if (understood(); as said) {
