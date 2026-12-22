@@ -33,6 +33,8 @@ export const KNOWN_FAILURES = [
   'invitation_unknown',
   'invitation_used',
   'invitation_expired',
+  'unknown_token',
+  'too_many_tokens',
   NETWORK_ERROR,
 ] as const;
 

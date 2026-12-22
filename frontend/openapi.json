@@ -885,7 +885,7 @@
           "Me"
         ],
         "summary": "Sign out everywhere else",
-        "description": "Closes every session of the signed-in account but the one making the request, which stays open: every other browser is signed out at its next request. The answer says how many were closed.",
+        "description": "Closes every session of the signed-in account but the one making the request, which stays open: every other browser is signed out at its next request. Every API token of the account is revoked too. The answer says how many sessions were closed.",
         "responses": {
           "200": {
             "description": "OK",
@@ -926,7 +926,7 @@
           "Me"
         ],
         "summary": "Change the password of the signed-in account",
-        "description": "The current password is proven as at a sign-in: 401 invalid_credentials when it is wrong or the account is locked for a while, and a wrong one counts toward that lock. The new one then replaces it, and every other session of the account is closed; the one making the request stays open. 409 no_password: the account signs in through a provider only. 422 weak_password: the new one is shorter than the instance asks. Counted with the sign-in routes' attempts. Still allowed while the instance has local sign-in turned off.",
+        "description": "The current password is proven as at a sign-in: 401 invalid_credentials when it is wrong or the account is locked for a while, and a wrong one counts toward that lock. The new one then replaces it, and every other session of the account is closed and every API token revoked; the one making the request stays open. 409 no_password: the account signs in through a provider only. 422 weak_password: the new one is shorter than the instance asks. Counted with the sign-in routes' attempts. Still allowed while the instance has local sign-in turned off.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -996,6 +996,184 @@
           },
           "429": {
             "description": "Too Many Requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/tokens": {
+      "get": {
+        "tags": [
+          "ApiTokens"
+        ],
+        "summary": "The signed-in account's tokens of the public API",
+        "description": "The tokens that still work, the last made first, each with its name, how it ends, when it was made, when it expires and when it was last used; never their secrets. An expired token is not listed. A session only: a token is answered 403 read_only_token here.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTokensResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "ApiTokens"
+        ],
+        "summary": "Make a token of the public API",
+        "description": "A token reads for the signed-in account: sent as Authorization: Bearer, it is answered on the routes that only read (GET), never as an administrator; any other route answers it 403 read_only_token. It lasts expires_in_days (30, 90 or 365), or until revoked when absent or null. The answer holds its secret, told this once: the instance keeps only its hash. 409 too_many_tokens: the account has 20 already. 422 invalid_request: the name has nothing to see, is too long or holds a control character, or the lifetime is not one of those offered.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiTokenRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiTokenRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiTokenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewApiTokenResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/tokens/{id}": {
+      "delete": {
+        "tags": [
+          "ApiTokens"
+        ],
+        "summary": "Revoke a token of the public API",
+        "description": "The token stops working at once: its next request is answered 401. 404 unknown_token: the account has no token of that id, never made, revoked already, or expired.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content",
+            "content": {
+              "application/json": { }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
             "content": {
               "application/json": {
                 "schema": {
@@ -3777,6 +3955,81 @@
           }
         }
       },
+      "ApiTokenRequest": {
+        "required": [
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "maxLength": 100,
+            "minLength": 0,
+            "type": "string"
+          },
+          "expires_in_days": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "ApiTokenResponse": {
+        "required": [
+          "id",
+          "name",
+          "hint",
+          "created_at",
+          "expires_at",
+          "last_used_at"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "hint": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "last_used_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "ApiTokensResponse": {
+        "required": [
+          "tokens"
+        ],
+        "type": "object",
+        "properties": {
+          "tokens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiTokenResponse"
+            }
+          }
+        }
+      },
       "AskToShareResponse": {
         "required": [
           "new_member"
@@ -5061,6 +5314,21 @@
           }
         }
       },
+      "NewApiTokenResponse": {
+        "required": [
+          "token",
+          "secret"
+        ],
+        "type": "object",
+        "properties": {
+          "token": {
+            "$ref": "#/components/schemas/ApiTokenResponse"
+          },
+          "secret": {
+            "type": "string"
+          }
+        }
+      },
       "NewInvitationResponse": {
         "required": [
           "id",
@@ -6045,6 +6313,9 @@
     }
   },
   "tags": [
+    {
+      "name": "ApiTokens"
+    },
     {
       "name": "Auth"
     },

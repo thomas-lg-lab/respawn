@@ -30,6 +30,12 @@ public enum AccountError
 
     /// <summary>The invitation's time is over.</summary>
     InvitationExpired,
+
+    /// <summary>The account has no API token of this id: never made, revoked, or expired and deleted.</summary>
+    UnknownToken,
+
+    /// <summary>The account has as many API tokens as it may (<see cref="ApiTokenRules.MostPerAccount"/>).</summary>
+    TooManyTokens,
 }
 
 public sealed class AccountException(AccountError error) : Exception(error.ToString())

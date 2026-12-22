@@ -8,8 +8,8 @@ namespace Respawn.Accounts.Api;
 
 /// <summary>
 /// What the module does on a schedule rather than at each sign-in (<see cref="IAccountService.KeepUpAsync"/>):
-/// every period, the expired sessions and the ended invitations are deleted and every account is put back
-/// in the default group.
+/// every period, the expired sessions, the expired API tokens (<see cref="IApiTokenService.DeleteExpiredAsync"/>)
+/// and the ended invitations are deleted and every account is put back in the default group.
 /// Until a turn ends (the first one after the start, or the next one after a turn that failed or was
 /// skipped), they come soon rather than a period apart. The app runs as one replica.
 ///
@@ -61,7 +61,8 @@ internal sealed class AccountsUpkeep(IServiceScopeFactory scopes, TimeProvider c
         {
             await using var scope = scopes.CreateAsyncScope();
             var closed = await scope.ServiceProvider.GetRequiredService<IAccountService>().KeepUpAsync(ct);
-            logger.LogDebug("accounts upkeep: {Closed} expired sessions deleted", closed);
+            var expired = await scope.ServiceProvider.GetRequiredService<IApiTokenService>().DeleteExpiredAsync(ct);
+            logger.LogDebug("accounts upkeep: {Closed} expired sessions and {Expired} expired API tokens deleted", closed, expired);
             if (_lastFailure is not null)
             {
                 logger.LogInformation("accounts upkeep: back");

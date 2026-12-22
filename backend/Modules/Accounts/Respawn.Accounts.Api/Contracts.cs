@@ -71,6 +71,47 @@ public sealed record AccountProviderResponse(string Name, string Label, bool Lin
 /// <summary>What "sign out everywhere else" did: how many sessions of the account it closed, this one apart.</summary>
 public sealed record SessionsClosedResponse(int Closed);
 
+/// <param name="Id">What revokes it.</param>
+/// <param name="Name">What its owner called it.</param>
+/// <param name="Hint">How it ends (<c>rsp_…k3Xz</c>), to tell it from the others; never the secret.</param>
+/// <param name="CreatedAt">When it was made.</param>
+/// <param name="ExpiresAt">When it stops working; null for never.</param>
+/// <param name="LastUsedAt">When it was last used, to the minute; null while never.</param>
+public sealed record ApiTokenResponse(
+    Guid Id, string Name, string Hint, DateTimeOffset CreatedAt, DateTimeOffset? ExpiresAt, DateTimeOffset? LastUsedAt)
+{
+    public static ApiTokenResponse From(ApiToken token) =>
+        new(token.Id, token.Name, token.Hint, token.CreatedAt, token.ExpiresAt, token.LastUsedAt);
+}
+
+/// <param name="Tokens">The account's tokens that still work, the last made first.</param>
+public sealed record ApiTokensResponse(IReadOnlyList<ApiTokenResponse> Tokens);
+
+/// <param name="Token">The token, as the list gives it.</param>
+/// <param name="Secret">What a client sends in <c>Authorization: Bearer</c>. Told this once: the instance keeps
+/// only its hash.</param>
+public sealed record NewApiTokenResponse(ApiTokenResponse Token, string Secret);
+
+/// <summary>A token of the public API to make.</summary>
+public sealed class ApiTokenRequest : IValidatableObject
+{
+    /// <summary>What to call it, to know it again: kept without the spaces around it.</summary>
+    [Required, AccountName]
+    public string Name { get; init; } = "";
+
+    /// <summary>How long it lasts, in days: 30, 90 or 365; null, or absent, for no end.</summary>
+    public int? ExpiresInDays { get; init; }
+
+    // Not [AllowedValues]: the API's description would keep its null alone, and say no number is allowed.
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        if (!ApiTokenRules.Lifetimes.Contains(ExpiresInDays))
+        {
+            yield return new ValidationResult("A token lasts 30, 90 or 365 days, or has no end.", [nameof(ExpiresInDays)]);
+        }
+    }
+}
+
 /// <summary>What the sign-in page may offer. <c>FirstAccount</c>: no account exists yet, so the one created
 /// now becomes the administrator. <c>PasswordMinLength</c>: the one rule a new local password must meet.</summary>
 public sealed record ConfigResponse(

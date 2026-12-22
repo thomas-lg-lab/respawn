@@ -114,6 +114,8 @@
     "invitation_unknown": "Cette invitation n’existe pas, ou elle a été retirée.",
     "invitation_used": "Cette invitation a déjà servi.",
     "invitation_expired": "Cette invitation a expiré.",
+    "unknown_token": "Ce jeton n’existe plus : il a été révoqué ou a expiré.",
+    "too_many_tokens": "Ce compte a déjà 20 jetons : révoquez-en un d’abord.",
     "unknown_member": "Ce membre ne partage pas sa bibliothèque avec vous."
   },
   "account": {
@@ -136,6 +138,7 @@
       "account": "Compte",
       "linked": "Bibliothèques",
       "sharing": "Partage",
+      "tokens": "Jetons d’API",
       "instance": "Instance"
     },
     "linked": {
@@ -198,13 +201,13 @@
       "current": "Mot de passe actuel",
       "new": "Nouveau mot de passe",
       "change": "Changer le mot de passe",
-      "changed": "Votre mot de passe est changé, et vos autres sessions sont fermées.",
+      "changed": "Votre mot de passe est changé, vos autres sessions sont fermées et vos jetons d’API révoqués.",
       "wrong": "Mot de passe actuel incorrect, ou compte verrouillé pour un moment.",
       "none": "Ce compte n’a pas de mot de passe : il se connecte par un fournisseur de connexion."
     },
     "sessions": {
       "title": "Sessions",
-      "text": "Connecté sur un navigateur ou un appareil que vous n’utilisez plus, ou prêté ? Déconnectez-les tous : celui-ci reste connecté.",
+      "text": "Connecté sur un navigateur ou un appareil que vous n’utilisez plus, ou prêté ? Déconnectez-les tous, et révoquez vos jetons d’API : celui-ci reste connecté.",
       "signOut": "Se déconnecter partout ailleurs",
       "closedNone": "Aucune autre session n’était ouverte.",
       "closedOne": "1 autre session fermée.",
@@ -234,6 +237,30 @@
       "once": "Ce lien n’est montré qu’une fois : envoyez-le ou faites scanner le code maintenant. Valable jusqu’au {{ date }}.",
       "pending": "Créée le {{ made }}, valable jusqu’au {{ ends }}",
       "revoke": "Retirer"
+    },
+    "tokens": {
+      "title": "Jetons de l’API publique",
+      "text": "Un jeton permet à un script ou à une autre application de lire votre bibliothèque, votre historique et vos statistiques par l’API publique, envoyé en Authorization : Bearer. Il ne fait que lire : il ne change rien, et n’agit jamais en administrateur.",
+      "name": "Nom",
+      "lifetime": "Valable",
+      "lifetimes": {
+        "30": "30 jours",
+        "90": "90 jours",
+        "365": "1 an",
+        "never": "Sans fin"
+      },
+      "make": "Créer un jeton",
+      "secret": "Votre nouveau jeton",
+      "copy": "Copier le jeton",
+      "copied": "Jeton copié.",
+      "not-copied": "Le navigateur n’a pas pu copier : sélectionnez le jeton.",
+      "once": "Ce jeton n’est affiché qu’une fois : gardez-le en lieu sûr maintenant. Qui le détient peut lire ce que voit votre compte.",
+      "expires": "créé le {{ made }}, valable jusqu’au {{ ends }}.",
+      "lasts": "créé le {{ made }}, sans fin.",
+      "used": "Dernière utilisation {{ at }}.",
+      "unused": "Jamais utilisé.",
+      "revoke": "Révoquer",
+      "none": "Aucun jeton pour l’instant."
     },
     "sources": {
       "steam": "Steam"

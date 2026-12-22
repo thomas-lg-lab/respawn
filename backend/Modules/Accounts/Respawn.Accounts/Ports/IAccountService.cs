@@ -63,12 +63,12 @@ public interface IAccountService
     Task LogoutAsync(string? sessionToken, CancellationToken ct);
 
     /// <summary>Closes every other session of <paramref name="account"/>, the one <paramref name="sessionToken"/>
-    /// signed in, which stays open; says how many were closed.</summary>
+    /// signed in, which stays open, and revokes its API tokens; says how many sessions were closed.</summary>
     Task<int> SignOutElsewhereAsync(Account account, string sessionToken, CancellationToken ct);
 
     /// <summary>Replaces the local password of <paramref name="account"/>, once <paramref name="currentPassword"/>
     /// is proven as at a sign-in: a wrong one is counted toward the lock, and a locked account is refused.
-    /// Closes every other session of the account in the same transaction; the one
+    /// Closes every other session of the account and revokes its API tokens in the same transaction; the one
     /// <paramref name="sessionToken"/> signed in stays open.</summary>
     /// <exception cref="AccountException"><see cref="AccountError.WeakPassword"/>,
     /// <see cref="AccountError.NoPassword"/>, or <see cref="AccountError.InvalidCredentials"/>.</exception>

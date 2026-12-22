@@ -116,6 +116,29 @@
         }
       </section>
     }
+    @case ('tokens') {
+      <section class="flex flex-col gap-4" data-tokens-section>
+        <h2 class="type-card-title">{{ t('account.tokens.title') }}</h2>
+        @if (apiTokens.data(); as listed) {
+          <rs-api-tokens
+            [tokens]="listed.tokens"
+            [made]="madeToken()"
+            [language]="currentLanguage()"
+            [making]="tokenMaking()"
+            [revoking]="revokingTokens()"
+            [failure]="tokenFailure()"
+            (make)="makeToken($event)"
+            (revoke)="revokeToken($event)"
+          />
+        } @else if (apiTokens.isError()) {
+          <rs-query-failure [error]="apiTokens.error()" [retry]="apiTokens.refetch" />
+        } @else {
+          <rs-placeholder [label]="t('app.loading')">
+            <rs-skeleton class="h-40" />
+          </rs-placeholder>
+        }
+      </section>
+    }
     @case ('instance') {
       <!-- The instance, for its administrator: nobody else is told what it offers here. -->
       @if (me.data()?.is_admin) {

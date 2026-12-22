@@ -10,6 +10,7 @@ export * from './lib/api/api';
 export * from './lib/games/game-cover';
 export * from './lib/games/game.queries';
 export * from './lib/invitations/invitations.queries';
+export * from './lib/tokens/tokens.queries';
 export * from './lib/library/library.queries';
 export * from './lib/linked-accounts/linked-accounts.queries';
 export * from './lib/linked-accounts/steam-link';
