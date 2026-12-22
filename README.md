@@ -96,7 +96,8 @@ and where your time went.
   account; the account screen with its linked Steam accounts, a reading on request, your own key and
   unlinking.
 - **A versioned public API** under `/api/v1` with its OpenAPI description, which the front uses and nothing
-  else.
+  else; a script or another app reads it with a token of its account, made on the account screen, which reads
+  and never writes.
 - On a phone as on a desktop, in light or dark.
 
 **Roadmap**, in order:
@@ -324,6 +325,16 @@ Bodies are JSON, with names in `snake_case`.
 browser. The page is open, like the description it reads; it loads nothing from another origin, and it is not
 part of the API.
 
+A script or another app reads with a **token** instead of a session: made on the account screen (or with
+`POST /api/v1/me/tokens`), it is sent as `Authorization: Bearer rsp_...` and reads for its account on every route
+that only reads (`GET`), never as an administrator. Any other route answers it 403 `read_only_token`, and so do the
+routes of the tokens themselves and those that start linking a Steam account. Its secret is shown once and kept
+hashed; it lasts 30 days, 90, a year or until revoked, as chosen when it is made.
+
+```bash
+curl -H "Authorization: Bearer rsp_..." https://respawn.example.org/api/v1/library/stats
+```
+
 | Route | Does |
 | --- | --- |
 | `GET /api/v1/config` | What the sign-in page may offer: local sign-in, open registration, whether the account created now is the first one, the minimum length of a password, the providers |
@@ -347,6 +358,9 @@ part of the API.
 | `DELETE /api/v1/me/shares/{scope}` | Makes the scope private again (nothing to do when it was). Answers as `GET` |
 | `POST /api/v1/me/shares/prompt` | Answers "not now" to sharing the library: asked again only for someone who joins after. Answers as `GET` |
 | `DELETE /api/v1/me/other-sessions` | Signs out everywhere else: closes every session of the signed-in account but this one, and answers how many (`{"closed": 2}`) |
+| `GET /api/v1/me/tokens` | The account's tokens of the public API that still work, the last made first: each `id`, `name`, `hint` (how it ends, `rsp_…k3Xz`), `created_at`, `expires_at` (null for never) and `last_used_at` (to the minute; null while never). Never a secret, and never an expired token. A session only |
+| `POST /api/v1/me/tokens` | Makes a token (`{"name": "...", "expires_in_days": 30}`: 30, 90 or 365, null or absent for no end); `201` with the token as listed and its `secret`, told this once. `409` with `too_many_tokens` past 20; `422` with `invalid_request` for a name as a display name refuses it, or another lifetime. A session only |
+| `DELETE /api/v1/me/tokens/{id}` | Revokes a token: its next request is answered 401. `204`; `404` with `unknown_token` for none of the account's. A session only |
 | `PUT /api/v1/me/password` | Changes the password of the signed-in account (`{"current_password": "...", "new_password": "..."}`) and closes its other sessions; this one stays open. The current one is proven as at a sign-in: `401` with `invalid_credentials` when it is wrong or the account is locked, and a wrong one counts toward the lock. `409` with `no_password` for an account that signs in through a provider only, `422` with `weak_password` for a new one that is too short. Counted with the sign-in routes' attempts. Still allowed while the instance has local sign-in turned off |
 | `GET /api/v1/linked-accounts` | The store accounts linked to the signed-in account, the earliest link first: whether a key of the user's own was given (`has_own_key`, never the key), and where its sync stands (`sync`: `running`, the `last` sync that ended, and `last_succeeded_at`, when a sync last recorded a library); when the API answered, on its clock (`answered_at`); and `awaiting_details`, a marker of what the other schedules add to the library list: how many questions to IGDB and to the store's tags about the account's games are still unanswered, which goes down as they are first answered and need not reach zero (no IGDB token, no IGDB). The front asks again every few minutes and reloads the library when a sync ended or this number changed |
 | `GET /api/v1/linked-accounts/steam/link` | Links a Steam account. A navigation from the app's pages, not a call: the browser is sent to Steam, then comes back on `return_to` (a path of the app, the home by default) with the outcome in the `steam_link` parameter: `linked`, `linked_elsewhere`, `failed` or `unavailable`. Unlike a provider sign-in it can answer an error: `401` when nobody is signed in, `403` with `cross_site_request` when started from another site's page |
@@ -399,10 +413,10 @@ Errors always have the same shape, whatever answered:
 | --- | --- |
 | 400 | `invalid_key`, `unknown_time_zone`, `http_error` |
 | 401 | `not_signed_in`, `invalid_credentials` |
-| 403 | `registration_closed`, `local_sign_in_disabled`, `cross_site_request`, `forbidden` |
-| 404 | `invitation_unknown`, `unknown_scope`, `unknown_linked_account`, `unknown_game`, `no_cover`, `no_hero`, `not_in_library`, `not_removed`, `unknown_member`, `http_error` |
+| 403 | `registration_closed`, `local_sign_in_disabled`, `cross_site_request`, `forbidden`, `read_only_token` |
+| 404 | `invitation_unknown`, `unknown_scope`, `unknown_linked_account`, `unknown_game`, `no_cover`, `no_hero`, `not_in_library`, `not_removed`, `unknown_member`, `unknown_token`, `http_error` |
 | 405, 408 | `http_error` |
-| 409 | `account_exists`, `no_password`, `invitation_used`, `linked_to_another_account`, `sync_in_progress`, `not_played`, `still_listed`, `not_back`, `no_such_cover` |
+| 409 | `account_exists`, `no_password`, `invitation_used`, `linked_to_another_account`, `sync_in_progress`, `not_played`, `still_listed`, `not_back`, `no_such_cover`, `too_many_tokens` |
 | 410 | `invitation_expired` |
 | 412, 413, 415, 416 | `http_error` |
 | 422 | `invalid_request`, `invalid_email`, `weak_password` |

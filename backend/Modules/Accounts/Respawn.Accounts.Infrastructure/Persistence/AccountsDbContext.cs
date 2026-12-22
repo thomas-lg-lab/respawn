@@ -26,6 +26,8 @@ public sealed class AccountsDbContext(DbContextOptions<AccountsDbContext> option
 
     public DbSet<Session> Sessions => Set<Session>();
 
+    public DbSet<ApiTokenRow> ApiTokens => Set<ApiTokenRow>();
+
     public DbSet<InvitationRow> Invitations => Set<InvitationRow>();
 
     public DbSet<Setting> Settings => Set<Setting>();
@@ -132,6 +134,17 @@ public sealed class AccountsDbContext(DbContextOptions<AccountsDbContext> option
             session.Property(s => s.TokenHash).HasMaxLength(64);
             session.HasIndex(s => s.TokenHash).IsUnique();
             session.HasOne<AppUser>().WithMany().HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<ApiTokenRow>(token =>
+        {
+            token.ToTable("api_tokens");
+            token.Property(t => t.Name).HasMaxLength(ApiTokenRules.NameMaxLength);
+            token.Property(t => t.TokenHash).HasMaxLength(64);
+            token.Property(t => t.Hint).HasMaxLength(16);
+            token.HasIndex(t => t.TokenHash).IsUnique();
+            token.HasIndex(t => t.UserId);
+            token.HasOne<AppUser>().WithMany().HasForeignKey(t => t.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<InvitationRow>(invitation =>

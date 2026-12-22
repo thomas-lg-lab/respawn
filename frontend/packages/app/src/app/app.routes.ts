@@ -84,6 +84,7 @@ export const routes: Routes = [
           { path: '', children: [], data: { section: 'account' } },
           { path: 'linked', children: [], data: { section: 'linked' } },
           { path: 'sharing', children: [], data: { section: 'sharing' } },
+          { path: 'tokens', children: [], data: { section: 'tokens' } },
           {
             path: 'instance',
             canActivate: [administratorOnly],

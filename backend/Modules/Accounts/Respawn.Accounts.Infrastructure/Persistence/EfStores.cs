@@ -359,3 +359,82 @@ internal sealed class EfSessionStore(AccountsDbContext db, TimeProvider clock) :
             .ExecuteDeleteAsync(ct);
     }
 }
+
+internal sealed class EfApiTokenStore(AccountsDbContext db) : IApiTokenStore
+{
+    public async Task<NewApiToken> CreateAsync(
+        Guid accountId, string name, DateTimeOffset createdAt, DateTimeOffset? expiresAt, CancellationToken ct)
+    {
+        var (random, _) = Tokens.New();
+        var secret = ApiTokenRules.Prefix + random;
+        var row = new ApiTokenRow
+        {
+            Id = Guid.CreateVersion7(),
+            UserId = accountId,
+            Name = name,
+            TokenHash = Tokens.Digest(secret),
+            Hint = ApiTokenRules.HintOf(secret),
+            CreatedAt = createdAt,
+            ExpiresAt = expiresAt,
+        };
+        db.ApiTokens.Add(row);
+        await db.SaveChangesAsync(ct);
+        return new NewApiToken(ToToken(row), secret);
+    }
+
+    public Task<int> CountAsync(Guid accountId, CancellationToken ct) =>
+        db.ApiTokens.CountAsync(t => t.UserId == accountId, ct);
+
+    public async Task<IReadOnlyList<ApiToken>> ListAsync(Guid accountId, DateTimeOffset now, CancellationToken ct) =>
+        [.. (await db.ApiTokens.AsNoTracking()
+            .Where(t => t.UserId == accountId && (t.ExpiresAt == null || t.ExpiresAt > now))
+            .OrderByDescending(t => t.CreatedAt)
+            .ThenByDescending(t => t.Id)
+            .ToListAsync(ct)).Select(ToToken)];
+
+    public async Task<bool> DeleteAsync(Guid accountId, Guid tokenId, CancellationToken ct) =>
+        await db.ApiTokens.Where(t => t.UserId == accountId && t.Id == tokenId).ExecuteDeleteAsync(ct) > 0;
+
+    public async Task<Account?> FindAccountAsync(string secret, DateTimeOffset now, CancellationToken ct)
+    {
+        var hash = Tokens.Digest(secret);
+        // As for a session: only the columns an account is made of, on a lookup every request of the token makes.
+        var found = await (
+            from token in db.ApiTokens
+            where token.TokenHash == hash && (token.ExpiresAt == null || token.ExpiresAt > now)
+            join account in db.Users on token.UserId equals account.Id
+            select new
+            {
+                token.Id,
+                token.LastUsedAt,
+                User = new AppUser
+                {
+                    Id = account.Id,
+                    Email = account.Email,
+                    DisplayName = account.DisplayName,
+                    IsAdmin = account.IsAdmin,
+                    InterfaceLanguage = account.InterfaceLanguage,
+                    InterfaceTheme = account.InterfaceTheme,
+                    InterfaceCharacter = account.InterfaceCharacter,
+                },
+                HasPassword = account.PasswordHash != null,
+            }).FirstOrDefaultAsync(ct);
+        if (found is null)
+        {
+            return null;
+        }
+
+        if (found.LastUsedAt is not { } last || now - last >= ApiTokenRules.UseRecordedEvery)
+        {
+            await db.ApiTokens.Where(t => t.Id == found.Id).ExecuteUpdateAsync(set => set.SetProperty(t => t.LastUsedAt, now), ct);
+        }
+
+        return found.User.ToAccount() with { HasPassword = found.HasPassword };
+    }
+
+    public Task<int> DeleteExpiredAsync(DateTimeOffset now, CancellationToken ct) =>
+        db.ApiTokens.Where(t => t.ExpiresAt != null && t.ExpiresAt <= now).ExecuteDeleteAsync(ct);
+
+    private static ApiToken ToToken(ApiTokenRow row) =>
+        new(row.Id, row.Name, row.Hint, row.CreatedAt, row.ExpiresAt, row.LastUsedAt);
+}

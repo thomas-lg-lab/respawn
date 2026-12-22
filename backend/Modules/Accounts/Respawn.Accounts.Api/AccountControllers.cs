@@ -474,6 +474,66 @@ public sealed class MeController(IAccountService accounts) : ControllerBase
 }
 
 [ApiController]
+[Route("api/v1/me/tokens")]
+[Produces("application/json")]
+[AccountRefusals]
+[SessionOnly]
+public sealed class ApiTokensController(IApiTokenService tokens) : ControllerBase
+{
+    [HttpGet]
+    [Authorize]
+    [EndpointSummary("The signed-in account's tokens of the public API")]
+    [EndpointDescription(
+        "The tokens that still work, the last made first, each with its name, how it ends, when it was made, when "
+        + "it expires and when it was last used; never their secrets. An expired token is not listed. A session "
+        + "only: a token is answered 403 read_only_token here.")]
+    [ProducesResponseType<ApiTokensResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status403Forbidden)]
+    public async Task<ApiTokensResponse> List(CancellationToken ct) =>
+        new([.. (await tokens.ListAsync(SignedIn, ct)).Select(ApiTokenResponse.From)]);
+
+    [HttpPost]
+    [Authorize]
+    [EndpointSummary("Make a token of the public API")]
+    [EndpointDescription(
+        "A token reads for the signed-in account: sent as Authorization: Bearer, it is answered on the routes that "
+        + "only read (GET), never as an administrator; any other route answers it 403 read_only_token. It lasts "
+        + "expires_in_days (30, 90 or 365), or until revoked when absent or null. The answer holds its secret, "
+        + "told this once: the instance keeps only its hash. 409 too_many_tokens: the account has 20 already. 422 "
+        + "invalid_request: the name has nothing to see, is too long or holds a control character, or the "
+        + "lifetime is not one of those offered.")]
+    [ProducesResponseType<NewApiTokenResponse>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<ActionResult<NewApiTokenResponse>> Create(ApiTokenRequest body, CancellationToken ct)
+    {
+        var made = await tokens.CreateAsync(SignedIn, body.Name, body.ExpiresInDays, ct);
+        return StatusCode(StatusCodes.Status201Created, new NewApiTokenResponse(ApiTokenResponse.From(made.Token), made.Secret));
+    }
+
+    [HttpDelete("{id:guid}")]
+    [Authorize]
+    [EndpointSummary("Revoke a token of the public API")]
+    [EndpointDescription(
+        "The token stops working at once: its next request is answered 401. 404 unknown_token: the account has no "
+        + "token of that id, never made, revoked already, or expired.")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Revoke(Guid id, CancellationToken ct)
+    {
+        await tokens.RevokeAsync(SignedIn, id, ct);
+        return NoContent();
+    }
+
+    private Account SignedIn => HttpContext.Features.GetRequiredFeature<Account>();
+}
+
+[ApiController]
 [Route("api/v1/me/shares")]
 [Produces("application/json")]
 public sealed class SharesController(ISharingService sharing) : ControllerBase

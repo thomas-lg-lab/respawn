@@ -106,6 +106,26 @@ public sealed class Session
     public DateTimeOffset ExpiresAt { get; set; }
 }
 
+/// <summary>A token of the public API. Only the SHA-256 of its secret is stored.</summary>
+public sealed class ApiTokenRow
+{
+    public Guid Id { get; set; }
+
+    public Guid UserId { get; set; }
+
+    public string Name { get; set; } = "";
+
+    public string TokenHash { get; set; } = "";
+
+    public string Hint { get; set; } = "";
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    public DateTimeOffset? ExpiresAt { get; set; }
+
+    public DateTimeOffset? LastUsedAt { get; set; }
+}
+
 /// <summary>An instance setting an administrator changes at run time.</summary>
 public sealed class Setting
 {

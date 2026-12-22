@@ -90,6 +90,7 @@ public sealed class LinkedAccountsController(ILibraryService library, ISyncServi
     /// through. Not part of the contract: nothing but Steam's redirect comes here.</summary>
     [HttpGet("steam/link/callback")]
     [Authorize]
+    [SessionOnly]
     [EnableRateLimiting(GamesApi.SteamReturnRateLimit)]
     [Navigation(SteamLink.OutcomeParameter)]
     [ApiExplorerSettings(IgnoreApi = true)]
@@ -97,6 +98,7 @@ public sealed class LinkedAccountsController(ILibraryService library, ISyncServi
 
     [HttpGet("steam/link")]
     [Authorize]
+    [SessionOnly]
     [EndpointSummary("Link a Steam account: sends the browser to Steam")]
     [EndpointDescription(
         "A navigation from the app's own pages, not a call: the browser is sent to Steam (\"Sign in through "
