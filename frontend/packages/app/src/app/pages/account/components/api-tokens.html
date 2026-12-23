@@ -1,35 +1,37 @@
 <rs-card class="flex flex-col gap-4" data-api-tokens *transloco="let t">
   <p class="max-w-[44em] text-muted">{{ t('account.tokens.text') }}</p>
 
-  <form class="flex flex-col gap-3 wide:flex-row wide:items-end" data-token-form [formRoot]="form">
+  <form class="flex flex-col gap-3" data-token-form [formRoot]="form">
     @let nameError = fieldErrorKey(form.name().errors());
     <rs-text-field
-      class="min-w-0 flex-1"
       autocomplete="off"
       [formField]="form.name"
       [label]="t('account.tokens.name')"
       [error]="nameError && t(nameError)"
     />
-    <label class="flex flex-col gap-1.5 type-control">
-      {{ t('account.tokens.lifetime') }}
-      <select rsSelect data-token-lifetime (change)="pickLifetime($event)">
-        @for (choice of lifetimes; track choice) {
-          <option [value]="choice" [selected]="lifetime() === choice">
-            {{ t('account.tokens.lifetimes.' + choice) }}
-          </option>
-        }
-      </select>
-    </label>
-    <button
-      rsButton
-      type="submit"
-      shape="field"
-      data-token-make
-      [variant]="made() ? 'outlined' : 'primary'"
-      [attr.aria-disabled]="making() || null"
-    >
-      {{ t('account.tokens.make') }}
-    </button>
+    <div class="flex flex-wrap items-end gap-3">
+      <label class="flex flex-col gap-1.5 type-control">
+        {{ t('account.tokens.lifetime') }}
+        <select rsSelect class="h-button" data-token-lifetime (change)="pickLifetime($event)">
+          @for (choice of lifetimes; track choice) {
+            <option [value]="choice" [selected]="lifetime() === choice">
+              {{ t('account.tokens.lifetimes.' + choice) }}
+            </option>
+          }
+        </select>
+      </label>
+      <button
+        rsButton
+        class="w-auto"
+        type="submit"
+        shape="field"
+        data-token-make
+        [variant]="made() ? 'outlined' : 'primary'"
+        [attr.aria-disabled]="making() || null"
+      >
+        {{ t('account.tokens.make') }}
+      </button>
+    </div>
   </form>
 
   @if (made(); as token) {
