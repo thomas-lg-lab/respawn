@@ -419,7 +419,7 @@
       "title": "Playtime per year",
       "reviewed": "{{ years }}: from Steam’s Year in Review, month by month.",
       "since": "{{ years }}: counted day by day, at each sync.",
-      "pending": "{{ years }}: counted in part only, shown once the whole year is known."
+      "pending": "{{ years }}: counted in part only, so left out of the chart."
     },
     "activity": {
       "title": "Activity",
