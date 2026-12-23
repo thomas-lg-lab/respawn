@@ -419,7 +419,7 @@
       "title": "Temps de jeu par année",
       "reviewed": "{{ years }} : d’après la rétrospective Steam, mois par mois.",
       "since": "{{ years }} : compté jour par jour, à chaque synchronisation.",
-      "pending": "{{ years }} : compté en partie seulement, montré une fois l’année entière connue."
+      "pending": "{{ years }} : compté en partie seulement, donc laissé hors du graphique."
     },
     "activity": {
       "title": "Activité",

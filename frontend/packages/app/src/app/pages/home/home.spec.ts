@@ -1639,7 +1639,7 @@ describe('Home', () => {
         '2025 : d’après la rétrospective Steam, mois par mois.',
       );
       expect(text(screen, '[data-years-pending]')).toBe(
-        '2026 : compté en partie seulement, montré une fois l’année entière connue.',
+        '2026 : compté en partie seulement, donc laissé hors du graphique.',
       );
       expect(screen.querySelector('[data-years-since]')).toBeNull();
     });
@@ -1679,7 +1679,7 @@ describe('Home', () => {
         '2023 : compté jour par jour, à chaque synchronisation.',
       );
       expect(text(screen, '[data-years-pending]')).toBe(
-        '2026 : compté en partie seulement, montré une fois l’année entière connue.',
+        '2026 : compté en partie seulement, donc laissé hors du graphique.',
       );
     });
 
@@ -2004,7 +2004,7 @@ describe('Home', () => {
         '2025: from Steam’s Year in Review, month by month.',
       );
       expect(text(screen, '[data-years-pending]')).toBe(
-        '2026: counted in part only, shown once the whole year is known.',
+        '2026: counted in part only, so left out of the chart.',
       );
       expect(text(screen, '[data-activity] h2')).toBe('Activity');
       expect(all(screen, '[data-activity] h3')[0]).toBe('Saturday, November 21');
