@@ -1,6 +1,5 @@
 namespace Respawn.Tests.Support;
 
-/// <summary>The checkout the tests run in.</summary>
 internal static class Checkout
 {
     /// <summary>The folder that holds the solution, and the README beside it.</summary>

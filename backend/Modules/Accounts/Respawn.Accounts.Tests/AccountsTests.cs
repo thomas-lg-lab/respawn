@@ -434,8 +434,6 @@ public sealed class AccountsTests
         await owner.RegisterAsync();
         using var browser = app.Browser();
 
-        // Two failures, under the threshold of three, then the right password: the count starts over,
-        // so two more do not lock.
         for (var round = 0; round < 2; round++)
         {
             await browser.LoginAsync("first@example.org", "wrong password");
@@ -443,7 +441,6 @@ public sealed class AccountsTests
             Assert.Equal(HttpStatusCode.OK, await browser.LoginAsync("first@example.org", TestApp.Password).StatusAsync());
         }
 
-        // Three in a row lock, for a quarter of an hour and no longer.
         for (var attempt = 0; attempt < 3; attempt++)
         {
             await browser.LoginAsync("first@example.org", "wrong password");

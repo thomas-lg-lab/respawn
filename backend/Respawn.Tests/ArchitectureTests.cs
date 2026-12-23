@@ -204,6 +204,8 @@ public sealed class ArchitectureTests
             Assert.Single(module.Outbound.GetTypes(), IsDatabaseContext);
             Assert.DoesNotContain(module.Assemblies.Except([module.Outbound]).SelectMany(assembly => assembly.GetTypes()), IsDatabaseContext);
         }
+
+        Assert.DoesNotContain(new[] { Kernel, Persistence, Composition }.SelectMany(assembly => assembly.GetTypes()), IsDatabaseContext);
     }
 
     [Fact]
@@ -214,9 +216,8 @@ public sealed class ArchitectureTests
         Assembly[] known = [.. Modules.SelectMany(module => module.Assemblies), Kernel, Persistence, Composition];
         var names = known.Select(assembly => assembly.GetName().Name!).ToArray();
 
-        var solution = File.ReadAllText(Path.Combine(Checkout.Root(), "Respawn.slnx"));
-        var projects = System.Text.RegularExpressions.Regex.Matches(solution, @"Path=""[^""]*?([^/""]+)\.csproj""")
-            .Select(match => match.Groups[1].Value)
+        var projects = SolutionProjects()
+            .Select(project => project.Name)
             .Where(name => !name.EndsWith(".Tests", StringComparison.Ordinal) && name != "Respawn.Testing")
             .ToArray();
 
@@ -354,10 +355,23 @@ public sealed class ArchitectureTests
     /// <summary>The projects an assembly's project file references, by name, found through the solution.</summary>
     private static string[] ProjectReferences(Assembly assembly)
     {
-        var solution = File.ReadAllText(Path.Combine(Checkout.Root(), "Respawn.slnx"));
-        var path = System.Text.RegularExpressions.Regex.Match(solution, $@"Path=""([^""]*/{System.Text.RegularExpressions.Regex.Escape(assembly.GetName().Name!)}\.csproj)""");
-        Assert.True(path.Success, $"{assembly.GetName().Name} is not a project of the solution");
-        return [.. ProjectReferences(Path.Combine(Checkout.Root(), path.Groups[1].Value)).Order(StringComparer.Ordinal)];
+        var name = assembly.GetName().Name!;
+        var project = SolutionProjects().SingleOrDefault(project => project.Name == name);
+        Assert.True(project.Path is not null, $"{name} is not a project of the solution");
+        return [.. ProjectReferences(project.Path).Order(StringComparer.Ordinal)];
+    }
+
+    /// <summary>The checks find a project from its assembly's name: a project that names its assembly
+    /// otherwise is refused here rather than missed.</summary>
+    private static (string Name, string Path)[] SolutionProjects()
+    {
+        var root = Checkout.Root();
+        var projects = System.Xml.Linq.XDocument.Load(Path.Combine(root, "Respawn.slnx")).Descendants("Project")
+            .Select(project => Path.Combine(root, project.Attribute("Path")!.Value.Replace('\\', '/')))
+            .Select(path => (Name: Path.GetFileNameWithoutExtension(path), Path: path))
+            .ToArray();
+        Assert.All(projects, project => Assert.Empty(System.Xml.Linq.XDocument.Load(project.Path).Descendants("AssemblyName")));
+        return projects;
     }
 
     private static string[] References(Assembly assembly) =>
