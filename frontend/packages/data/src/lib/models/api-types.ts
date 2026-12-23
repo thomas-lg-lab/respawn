@@ -4139,11 +4139,16 @@ export interface paths {
         };
         /**
          * The games the signed-in account wishes for
-         * @description The games of the wishlists of the account's linked stores, read once a day: one item per game, however many wishlists hold it. The games ranked by hand first, by rank, then the others, the last wished first. A wishlist the store does not show answers no game, as an empty one does.
+         * @description The games of the wishlists of the account's linked stores, read once a day: one item per game, however many wishlists hold it. The games ranked by hand first, by rank, then the others, the last wished first. A wishlist the store does not show answers no game, as an empty one does. Read it in parts with offset and limit; total says how many games there are in all.
          */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description How many games to skip, in the wishlist's order. */
+                    offset?: number;
+                    /** @description The most games to answer with. */
+                    limit?: number;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -4161,6 +4166,15 @@ export interface paths {
                 };
                 /** @description Unauthorized */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unprocessable Entity */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -4759,6 +4773,12 @@ export interface components {
             key: string;
         };
         WishlistResponse: {
+            /** Format: int32 */
+            total: number;
+            /** Format: int32 */
+            offset: number;
+            /** Format: int32 */
+            limit: number;
             games: components["schemas"]["WishedGameResponse"][];
             /** Format: date-time */
             read_at: null | string;

@@ -38,6 +38,12 @@ public sealed record WishedGame(Guid GameId, string? Name, int Priority, DateTim
 /// <param name="ReadAt">When a wishlist of the owner was last read; null while none was.</param>
 public sealed record OwnerWishlist(IReadOnlyList<WishedGame> Games, DateTimeOffset? ReadAt);
 
+/// <summary>A part of an owner's wishlist, in its order.</summary>
+/// <param name="Total">How many games the owner wishes for, whatever part of them this page holds.</param>
+/// <param name="Games">The games of this page.</param>
+/// <param name="ReadAt">When a wishlist of the owner was last read; null while none was.</param>
+public sealed record WishlistPage(int Total, IReadOnlyList<WishedGame> Games, DateTimeOffset? ReadAt);
+
 /// <summary>How the reading of one linked account's wishlist ended.</summary>
 /// <param name="Wished">How many games the wishlist holds; null when it could not be read.</param>
 /// <param name="Error">Why the store could not be read, when it could not.</param>

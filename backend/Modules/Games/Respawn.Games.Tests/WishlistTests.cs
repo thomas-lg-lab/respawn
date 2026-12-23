@@ -166,6 +166,48 @@ public sealed class WishlistTests
     }
 
     [Fact]
+    public async Task A_wishlist_whose_names_the_store_does_not_give_is_kept_without_them()
+    {
+        var steam = Steam();
+        steam.StoreAnswerFor = (rank, _) => rank == 1 ? (HttpStatusCode.TooManyRequests, "") : null;
+        await using var app = await StartAsync(steam, new TestClock { Now = Now });
+        using var browser = app.Browser();
+        await LinkAsync(app, browser);
+
+        Assert.Equal(1, await TurnAsync<WishlistScheduler>(app));
+
+        var wishlist = await browser.GetAsync("/api/v1/wishlist", TestContext.Current.CancellationToken).JsonAsync();
+        Assert.Equal(3, wishlist.GetProperty("total").GetInt32());
+        Assert.All(wishlist.GetProperty("games").EnumerateArray(), game => Assert.Equal(JsonValueKind.Null, game.GetProperty("name").ValueKind));
+        Assert.Equal(Now, wishlist.GetProperty("read_at").GetDateTimeOffset());
+    }
+
+    [Fact]
+    public async Task The_route_answers_the_wishlist_in_parts()
+    {
+        var steam = Steam();
+        await using var app = await StartAsync(steam, new TestClock { Now = Now });
+        using var browser = app.Browser();
+        await LinkAsync(app, browser);
+        Assert.Equal(1, await TurnAsync<WishlistScheduler>(app));
+
+        var page = await browser.GetAsync("/api/v1/wishlist?offset=1&limit=1", TestContext.Current.CancellationToken).JsonAsync();
+        Assert.Equal((3, 1, 1), (page.GetProperty("total").GetInt32(), page.GetProperty("offset").GetInt32(), page.GetProperty("limit").GetInt32()));
+        var games = await GamesAsync(app);
+        Assert.Equal(games["70"], Assert.Single(page.GetProperty("games").EnumerateArray()).GetProperty("id").GetGuid());
+
+        var whole = await browser.GetAsync("/api/v1/wishlist", TestContext.Current.CancellationToken).JsonAsync();
+        Assert.Equal(100, whole.GetProperty("limit").GetInt32());
+
+        foreach (var asked in new[] { "offset=-1", "limit=0", $"limit={Limits.WishlistPage + 1}" })
+        {
+            Assert.Equal(
+                HttpStatusCode.UnprocessableEntity,
+                await browser.GetAsync($"/api/v1/wishlist?{asked}", TestContext.Current.CancellationToken).StatusAsync());
+        }
+    }
+
+    [Fact]
     public async Task A_game_known_with_no_name_takes_the_stores_and_one_named_keeps_its_own()
     {
         var steam = Steam();

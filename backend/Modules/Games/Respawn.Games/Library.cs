@@ -345,6 +345,9 @@ public static class Limits
     /// <summary>The most next games a page holds.</summary>
     public const int NextGamesPage = 100;
 
+    /// <summary>The most wished games one request for a wishlist is answered with.</summary>
+    public const int WishlistPage = 500;
+
     /// <summary>A short word a game database gives: a slug, an image's id, a genre or a theme.</summary>
     public const int GameDataWord = 200;
 

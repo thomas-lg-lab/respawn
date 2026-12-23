@@ -404,7 +404,8 @@ public interface IWishlistSource
     string Source { get; }
 
     /// <summary>Reads the wishlist of one account, with the names of its games. A wishlist the store does
-    /// not show is a reading that lists nothing, not a failure.</summary>
+    /// not show is a reading that lists nothing, not a failure; names the store could not give are left
+    /// out, not a failure either.</summary>
     /// <param name="externalId">The account, as the store names it.</param>
     /// <param name="credential">The owner's own access, when they gave one; the store is asked without
     /// the instance's otherwise.</param>

@@ -4,7 +4,7 @@ namespace Respawn.Games.Ports;
 /// the sync: whatever happens here, the sync goes on.</summary>
 public interface IWishlistService
 {
-    /// <summary>The linked accounts whose wishlist is still to read today (UTC), the earliest link first:
+    /// <summary>The linked accounts whose wishlist is still to read today (the sync's day, from <see cref="SyncSchedule.DayStartsAt"/> UTC), the earliest link first:
     /// those a connector can read, not read since the day began, and not tried less than
     /// <see cref="WishlistSchedule.RetryAfter"/> ago in this process.</summary>
     Task<IReadOnlyList<Guid>> GetDueAsync(CancellationToken ct);
@@ -15,7 +15,9 @@ public interface IWishlistService
     /// tried less than <see cref="WishlistSchedule.RetryAfter"/> ago.</summary>
     Task<WishlistImport?> ReadAsync(Guid linkedAccountId, CancellationToken ct);
 
-    /// <summary>What an owner wishes for, through all their linked accounts: the games they ranked first, by
-    /// rank, then the others, the last wished first.</summary>
-    Task<OwnerWishlist> GetAsync(Guid ownerId, CancellationToken ct);
+    /// <summary>A part of what an owner wishes for, through all their linked accounts: the games they ranked
+    /// first, by rank, then the others, the last wished first.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">A negative offset, or a limit under 1 or over
+    /// <see cref="Limits.WishlistPage"/>.</exception>
+    Task<WishlistPage> GetAsync(Guid ownerId, int offset, int limit, CancellationToken ct);
 }

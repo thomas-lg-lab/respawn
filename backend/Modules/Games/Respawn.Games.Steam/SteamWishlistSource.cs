@@ -89,7 +89,8 @@ internal sealed class SteamWishlistSource(SteamClient steam, TimeProvider clock)
     }
 
     /// <summary>The names the store gives the games, asked by batches, with the answers they came in. A
-    /// game the store does not know, or names with nothing, is left out.</summary>
+    /// game the store does not know, names with nothing, or that a batch the store did not answer or
+    /// answered unreadably holds, is left out.</summary>
     private async Task<(Dictionary<string, string> Names, List<SourceAnswer> Answers)> NamesAsync(string[] ids, CancellationToken ct)
     {
         var names = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -101,11 +102,20 @@ internal sealed class SteamWishlistSource(SteamClient steam, TimeProvider clock)
                 .Append("],\"context\":{\"language\":\"english\",\"country_code\":\"US\"}}")
                 .ToString();
             var takenAt = clock.GetUtcNow();
-            var body = await steam.GetOpenAsync("IStoreBrowseService/GetItems/v1/?input_json=" + Uri.EscapeDataString(asked), ct);
-            answers.Add(new SourceAnswer(NamesKind, takenAt, body));
-            foreach (var (id, name) in Names(body))
+
+            // A name is a convenience: the wishlist Steam answered is kept without it rather than lost,
+            // and the next day's reading asks for it again.
+            try
             {
-                names[id] = name;
+                var body = await steam.GetOpenAsync("IStoreBrowseService/GetItems/v1/?input_json=" + Uri.EscapeDataString(asked), ct);
+                answers.Add(new SourceAnswer(NamesKind, takenAt, body));
+                foreach (var (id, name) in Names(body))
+                {
+                    names[id] = name;
+                }
+            }
+            catch (SourceException)
+            {
             }
         }
 

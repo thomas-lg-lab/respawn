@@ -955,12 +955,15 @@ public sealed record MemberGameResponse(
 }
 
 /// <summary>What the account wishes for.</summary>
+/// <param name="Total">How many games the account wishes for, whatever part of them this answer holds.</param>
+/// <param name="Offset">How many games come before the first of this answer, in the wishlist's order.</param>
+/// <param name="Limit">The most games this answer could hold.</param>
 /// <param name="Games">The games wished.</param>
 /// <param name="ReadAt">When a wishlist of the account was last read; null while none was.</param>
-public sealed record WishlistResponse(IReadOnlyList<WishedGameResponse> Games, DateTimeOffset? ReadAt)
+public sealed record WishlistResponse(int Total, int Offset, int Limit, IReadOnlyList<WishedGameResponse> Games, DateTimeOffset? ReadAt)
 {
-    public static WishlistResponse From(OwnerWishlist wishlist) =>
-        new([.. wishlist.Games.Select(WishedGameResponse.From)], wishlist.ReadAt);
+    public static WishlistResponse From(WishlistPage page, int offset, int limit) =>
+        new(page.Total, offset, limit, [.. page.Games.Select(WishedGameResponse.From)], page.ReadAt);
 }
 
 /// <param name="Id">The game.</param>

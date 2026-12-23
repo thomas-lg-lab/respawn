@@ -83,22 +83,27 @@ public sealed class WishlistService(
         }
     }
 
-    public async Task<OwnerWishlist> GetAsync(Guid ownerId, CancellationToken ct)
+    public async Task<WishlistPage> GetAsync(Guid ownerId, int offset, int limit, CancellationToken ct)
     {
-        var wishlist = await wishlists.ListAsync(ownerId, ct);
+        ArgumentOutOfRangeException.ThrowIfNegative(offset);
+        ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(limit, Limits.WishlistPage);
 
-        return wishlist with
-        {
-            Games =
-            [
-                .. wishlist.Games
-                    .OrderBy(game => game.Priority == 0)
-                    .ThenBy(game => game.Priority)
-                    .ThenByDescending(game => game.AddedAt)
-                    .ThenBy(game => game.Name, StringComparer.CurrentCultureIgnoreCase)
-                    .ThenBy(game => game.GameId),
-            ],
-        };
+        // The whole wishlist is read and put in order here, as a library is: a few thousand rows at most,
+        // and the order is then the same on every database, whatever its collation.
+        var wishlist = await wishlists.ListAsync(ownerId, ct);
+        WishedGame[] page =
+        [
+            .. wishlist.Games
+                .OrderBy(game => game.Priority == 0)
+                .ThenBy(game => game.Priority)
+                .ThenByDescending(game => game.AddedAt)
+                .ThenBy(game => game.Name, StringComparer.CurrentCultureIgnoreCase)
+                .ThenBy(game => game.GameId)
+                .Skip(offset)
+                .Take(limit),
+        ];
+        return new WishlistPage(wishlist.Games.Count, page, wishlist.ReadAt);
     }
 
     private Task RecordAsync(LinkedAccount account, WishlistReading reading, IReadOnlyList<WishedItem> items, CancellationToken ct) =>
