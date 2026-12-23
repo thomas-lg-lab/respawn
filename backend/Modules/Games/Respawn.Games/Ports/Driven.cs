@@ -102,12 +102,12 @@ public interface ICatalogue
     /// Null when the catalogue has no such game.</summary>
     Task<IReadOnlyList<CoverEntry>?> FindCoverEntriesAsync(Guid gameId, CancellationToken ct);
 
-    /// <summary>The linked accounts that own at least one store entry whose store was never asked
+    /// <summary>The linked accounts that own or wish for at least one store entry whose store was never asked
     /// where its cover is, or was asked before <paramref name="askedBefore"/>, or was never asked where
     /// its wide image is, in no order.</summary>
     Task<IReadOnlyList<Guid>> ListAccountsWithCoverPathsDueAsync(DateTimeOffset askedBefore, CancellationToken ct);
 
-    /// <summary>The store entries a linked account owns whose store was never asked where their cover
+    /// <summary>The store entries a linked account owns or wishes for whose store was never asked where their cover
     /// is, or was asked before <paramref name="askedBefore"/>, or was never asked where their wide image
     /// is, in no order.</summary>
     Task<IReadOnlyList<CoverEntry>> ListCoverPathsDueAsync(Guid linkedAccountId, DateTimeOffset askedBefore, CancellationToken ct);
@@ -381,6 +381,37 @@ public interface IYearReviewStore
     /// Only one game when <paramref name="gameId"/> is given, and only the month
     /// <paramref name="month"/> is the first day of when it is: the other rows are not read.</summary>
     Task<IReadOnlyList<PlayedMonth>> ListPlayedAsync(Guid ownerId, Guid? gameId, DateOnly? month, CancellationToken ct);
+}
+
+public interface IWishlistStore
+{
+    /// <summary>When the wishlist of each linked account was last read; an account never read is left out.</summary>
+    Task<IReadOnlyDictionary<Guid, DateTimeOffset>> ListReadAtAsync(CancellationToken ct);
+
+    /// <summary>Keeps a reading of a linked account's wishlist: which snapshot it is, when it was read, and
+    /// the games it holds, which replace those of the reading before.</summary>
+    Task RecordAsync(Guid linkedAccountId, Guid snapshotId, DateTimeOffset readAt, IReadOnlyCollection<WishedEntry> wishes, CancellationToken ct);
+
+    /// <summary>What an owner wishes for, from every wishlist kept of their linked accounts: a game once,
+    /// however many accounts or store entries wish it.</summary>
+    Task<OwnerWishlist> ListAsync(Guid ownerId, CancellationToken ct);
+}
+
+/// <summary>A store's wishlist of an account, read by a connector.</summary>
+public interface IWishlistSource
+{
+    /// <summary>The store it reads, as linked accounts name it (<see cref="LinkedAccount.Source"/>).</summary>
+    string Source { get; }
+
+    /// <summary>Reads the wishlist of one account, with the names of its games. A wishlist the store does
+    /// not show is a reading that lists nothing, not a failure.</summary>
+    /// <param name="externalId">The account, as the store names it.</param>
+    /// <param name="credential">The owner's own access, when they gave one; the store is asked without
+    /// the instance's otherwise.</param>
+    /// <param name="ct">Gives up.</param>
+    /// <exception cref="SourceException">The store could not be read.</exception>
+    /// <exception cref="ArgumentException">Not an account id of this store.</exception>
+    Task<WishlistReading> ReadWishlistAsync(string externalId, string? credential, CancellationToken ct);
 }
 
 /// <summary>A store's review of a year of an account, read by a connector: what it played per month.</summary>

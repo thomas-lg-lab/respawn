@@ -38,7 +38,8 @@
   due and what a run becomes are the core's, `SyncService`; the timer that asks every few minutes is an
   inbound adapter, `SyncScheduler` in `.Api`; tests set the clock and run a turn by hand), and the import of a
   store's yearly reviews, apart from the sync and never needed by it (`YearReviewService`, and
-  `YearReviewScheduler` in `.Api`), and the covers (`CoverService`: given a data directory, an image is asked of a source the first time it
+  `YearReviewScheduler` in `.Api`), the reading of the stores' wishlists, once a day and apart from the sync too (`WishlistService`, and
+  `WishlistScheduler` in `.Api`: a wished game is a store entry of the catalogue, the wish kept apart from ownership), and the covers (`CoverService`: given a data directory, an image is asked of a source the first time it
   is asked for and kept as a file, `IImageStore` and its `FileImageStore`, named by kind, source and key, never
   by the game; without one, asked at each request and passed on; where a store says a cover is, a short
   text, is asked on a schedule of its own, `CoverScheduler` in `.Api`, never by the sync; the cover an

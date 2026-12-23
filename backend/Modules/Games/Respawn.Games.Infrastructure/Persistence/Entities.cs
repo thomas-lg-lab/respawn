@@ -298,6 +298,32 @@ public sealed class OwnershipRow
     public DateTimeOffset? NoticeDismissedAt { get; set; }
 }
 
+/// <summary>The last reading of a linked account's wishlist: when it was read, and its answer. Its games
+/// are in <see cref="WishRow"/>.</summary>
+public sealed class WishlistReadRow
+{
+    public Guid LinkedAccountId { get; set; }
+
+    public Guid SnapshotId { get; set; }
+
+    public DateTimeOffset ReadAt { get; set; }
+}
+
+/// <summary>A game a linked account's wishlist held at its last reading. Derived from that reading, and
+/// replaced with it.</summary>
+public sealed class WishRow
+{
+    public Guid LinkedAccountId { get; set; }
+
+    public Guid StoreEntryId { get; set; }
+
+    /// <summary>Its rank as the account ordered the wishlist, 0 when it never did.</summary>
+    public int Priority { get; set; }
+
+    /// <summary>When it was wished, when the store says.</summary>
+    public DateTimeOffset? AddedAt { get; set; }
+}
+
 /// <summary>A year a store reviewed for a linked account (Steam's Year in Review), kept: its months are
 /// in <see cref="MonthlyPlaytimeRow"/>, and its answer is the snapshot.</summary>
 public sealed class YearReviewRow

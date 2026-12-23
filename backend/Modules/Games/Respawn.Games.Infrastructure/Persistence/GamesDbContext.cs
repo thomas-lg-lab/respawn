@@ -31,6 +31,10 @@ public sealed class GamesDbContext(DbContextOptions<GamesDbContext> options) : D
 
     public DbSet<YearReviewRow> YearReviews => Set<YearReviewRow>();
 
+    public DbSet<WishlistReadRow> WishlistReads => Set<WishlistReadRow>();
+
+    public DbSet<WishRow> Wishes => Set<WishRow>();
+
     public DbSet<MonthlyPlaytimeRow> MonthlyPlaytime => Set<MonthlyPlaytimeRow>();
 
     public DbSet<ImageRow> Images => Set<ImageRow>();
@@ -195,6 +199,24 @@ public sealed class GamesDbContext(DbContextOptions<GamesDbContext> options) : D
             review.HasKey(r => new { r.LinkedAccountId, r.Year });
             review.HasOne<LinkedAccountRow>().WithMany().HasForeignKey(r => r.LinkedAccountId).OnDelete(DeleteBehavior.Restrict);
             review.HasOne<RawSnapshotRow>().WithMany().HasForeignKey(r => r.SnapshotId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<WishlistReadRow>(read =>
+        {
+            read.ToTable("wishlist_reads");
+            read.HasKey(r => r.LinkedAccountId);
+            read.HasIndex(r => r.SnapshotId);
+            read.HasOne<LinkedAccountRow>().WithMany().HasForeignKey(r => r.LinkedAccountId).OnDelete(DeleteBehavior.Restrict);
+            read.HasOne<RawSnapshotRow>().WithMany().HasForeignKey(r => r.SnapshotId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<WishRow>(wish =>
+        {
+            wish.ToTable("wishes", table => table.HasCheckConstraint("ck_wishes_priority", "priority >= 0"));
+            wish.HasKey(w => new { w.LinkedAccountId, w.StoreEntryId });
+            wish.HasIndex(w => w.StoreEntryId);
+            wish.HasOne<LinkedAccountRow>().WithMany().HasForeignKey(w => w.LinkedAccountId).OnDelete(DeleteBehavior.Restrict);
+            wish.HasOne<StoreEntryRow>().WithMany().HasForeignKey(w => w.StoreEntryId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<MonthlyPlaytimeRow>(month =>

@@ -3932,6 +3932,37 @@
           }
         }
       }
+    },
+    "/api/v1/wishlist": {
+      "get": {
+        "tags": [
+          "Wishlist"
+        ],
+        "summary": "The games the signed-in account wishes for",
+        "description": "The games of the wishlists of the account's linked stores, read once a day: one item per game, however many wishlists hold it. The games ranked by hand first, by rank, then the others, the last wished first. A wishlist the store does not show answers no game, as an empty one does.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WishlistResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -6199,6 +6230,38 @@
           }
         }
       },
+      "WishedGameResponse": {
+        "required": [
+          "id",
+          "name",
+          "priority",
+          "added_at"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "priority": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "added_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
       "WishFeatureResponse": {
         "required": [
           "kind",
@@ -6216,6 +6279,28 @@
           },
           "key": {
             "type": "string"
+          }
+        }
+      },
+      "WishlistResponse": {
+        "required": [
+          "games",
+          "read_at"
+        ],
+        "type": "object",
+        "properties": {
+          "games": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WishedGameResponse"
+            }
+          },
+          "read_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -6348,6 +6433,9 @@
     },
     {
       "name": "StoreTags"
+    },
+    {
+      "name": "Wishlist"
     }
   ]
 }

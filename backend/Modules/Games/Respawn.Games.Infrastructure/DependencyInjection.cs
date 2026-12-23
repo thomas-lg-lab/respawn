@@ -34,6 +34,7 @@ public static class DependencyInjection
         services.AddScoped<ICatalogue, EfCatalogue>();
         services.AddScoped<ILibraryStore, EfLibraryStore>();
         services.AddScoped<IYearReviewStore, EfYearReviewStore>();
+        services.AddScoped<IWishlistStore, EfWishlistStore>();
 
         return services;
     }

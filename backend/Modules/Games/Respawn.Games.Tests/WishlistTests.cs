@@ -1,0 +1,226 @@
+using System.Net;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Respawn.Games.Api;
+using Respawn.Games.Infrastructure.Persistence;
+using Respawn.Games.Ports;
+using Respawn.Games.Steam;
+using Respawn.Games.Tests.Support;
+using Respawn.Testing;
+using static Respawn.Games.Tests.Support.Fixtures;
+
+namespace Respawn.Games.Tests;
+
+/// <summary>The reading of the Steam wishlists, and what the wishlist route answers. Steam answers from
+/// memory, and the clock is the test's: a turn of the schedule is run by hand, as the app's timer would.</summary>
+public sealed class WishlistTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 12, 23, 6, 0, 0, TimeSpan.Zero);
+
+    [Fact]
+    public async Task The_connector_reads_a_recorded_wishlist_and_names_its_games_with_no_key()
+    {
+        var steam = Steam();
+        await using var app = await StartAsync(steam, new TestClock { Now = Now });
+
+        var reading = await Source(app).ReadWishlistAsync(SteamId, credential: null, TestContext.Current.CancellationToken);
+
+        Assert.Equal("wishlist", reading.Kind);
+        Assert.Equal(FakeSteam.Recorded("wishlist.json"), reading.Payload);
+        Assert.Equal(
+            [
+                ("620", "Portal 2", 1, DateTimeOffset.FromUnixTimeSeconds(1790000000)),
+                ("400", "Portal", 0, DateTimeOffset.FromUnixTimeSeconds(1795000000)),
+                ("70", (string?)null, 2, DateTimeOffset.FromUnixTimeSeconds(1780000000)),
+            ],
+            reading.Items.Select(item => (item.ExternalId, item.Name, item.Priority, item.AddedAt!.Value)).ToArray());
+        var names = Assert.Single(reading.NameAnswers);
+        Assert.Equal(("wishlist-names", FakeSteam.Recorded("wishlist-names.json")), (names.Kind, names.Payload));
+
+        // Both asked of the store's client, which never carries a key; the library's client is not used.
+        Assert.Equal(
+            ["/IWishlistService/GetWishlist/v1/", "/IStoreBrowseService/GetItems/v1/"],
+            steam.StoreRequests.Select(request => request.Address.AbsolutePath).ToArray());
+        Assert.Equal($"?steamid={SteamId}", steam.StoreRequests[0].Address.Query);
+        Assert.All(steam.StoreRequests, request => Assert.Null(request.Key));
+        Assert.Empty(steam.Requests);
+
+        // An owner's own key is sent when they gave one: the wishlist is asked with it.
+        var own = await Source(app).ReadWishlistAsync(SteamId, FakeSteam.Key, TestContext.Current.CancellationToken);
+        Assert.Equal(3, own.Items.Count);
+        var (address, key) = Assert.Single(steam.Requests);
+        Assert.Equal("/IWishlistService/GetWishlist/v1/", address.AbsolutePath);
+        Assert.Equal(FakeSteam.Key, key);
+
+        // An empty or private wishlist: no game, and no name asked.
+        steam.Wishlist = FakeSteam.Recorded("wishlist-none.json");
+        var before = steam.StoreRequests.Count;
+        var none = await Source(app).ReadWishlistAsync(SteamId, null, TestContext.Current.CancellationToken);
+        Assert.Empty(none.Items);
+        Assert.Empty(none.NameAnswers);
+        Assert.Equal(before + 1, steam.StoreRequests.Count);
+
+        // Not an answer of Steam's: unreadable. Not a SteamID: nothing is asked.
+        steam.Wishlist = "{\"nothing\":1}";
+        Assert.Equal(SourceError.Unreadable, (await Assert.ThrowsAsync<SourceException>(() => Source(app).ReadWishlistAsync(SteamId, null, TestContext.Current.CancellationToken))).Error);
+        before = steam.StoreRequests.Count;
+        await Assert.ThrowsAsync<ArgumentException>(() => Source(app).ReadWishlistAsync("not-a-steam-id", null, TestContext.Current.CancellationToken));
+        Assert.Equal(before, steam.StoreRequests.Count);
+    }
+
+    [Fact]
+    public async Task A_turn_keeps_the_wishlist_and_the_route_lists_the_ranked_games_first()
+    {
+        var steam = Steam();
+        var clock = new TestClock { Now = Now };
+        await using var app = await StartAsync(steam, clock);
+        using var browser = app.Browser();
+        var account = await LinkAsync(app, browser);
+
+        Assert.Equal(1, await TurnAsync<WishlistScheduler>(app));
+
+        var wishlist = await browser.GetAsync("/api/v1/wishlist", TestContext.Current.CancellationToken).JsonAsync();
+        Assert.Equal(
+            [("Portal 2", 1), (null, 2), ("Portal", 0)],
+            wishlist.GetProperty("games").EnumerateArray()
+                .Select(game => (game.GetProperty("name").GetString(), game.GetProperty("priority").GetInt32()))
+                .ToArray());
+        Assert.Equal(Now, wishlist.GetProperty("read_at").GetDateTimeOffset());
+        var games = await GamesAsync(app);
+        Assert.Equal(games["620"], wishlist.GetProperty("games")[0].GetProperty("id").GetGuid());
+
+        // The answer is the account's, kept for good; the names' are the instance's.
+        await using (var scope = app.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
+            var kept = await db.RawSnapshots.AsNoTracking().Where(s => s.Kind.StartsWith("wishlist")).ToListAsync(TestContext.Current.CancellationToken);
+            Assert.Equal(account, Assert.Single(kept, s => s.Kind == "wishlist").LinkedAccountId);
+            Assert.Null(Assert.Single(kept, s => s.Kind == "wishlist-names").LinkedAccountId);
+        }
+
+        // Wished games are asked where their covers are, as owned ones are.
+        await using (var scope = app.Services.CreateAsyncScope())
+        {
+            var due = await scope.ServiceProvider.GetRequiredService<ICatalogue>().ListCoverPathsDueAsync(account, Now, TestContext.Current.CancellationToken);
+            Assert.Equal(["400", "620", "70"], due.Select(entry => entry.ExternalId).Order(StringComparer.Ordinal).ToArray());
+        }
+    }
+
+    [Fact]
+    public async Task A_wishlist_is_read_once_a_day_and_a_reading_replaces_the_last()
+    {
+        var steam = Steam();
+        var clock = new TestClock { Now = Now };
+        await using var app = await StartAsync(steam, clock);
+        using var browser = app.Browser();
+        await LinkAsync(app, browser);
+
+        Assert.Equal(1, await TurnAsync<WishlistScheduler>(app));
+        var asked = steam.StoreRequests.Count;
+
+        // Read today already: not asked again before tomorrow.
+        clock.Now = Now.AddHours(17);
+        Assert.Equal(0, await TurnAsync<WishlistScheduler>(app));
+        Assert.Equal(asked, steam.StoreRequests.Count);
+
+        // Tomorrow, Portal 2 was bought: it left the wishlist.
+        clock.Now = Now.AddDays(1);
+        steam.Wishlist = "{\"response\":{\"items\":[{\"appid\":400,\"priority\":0,\"date_added\":1795000000},{\"appid\":70,\"priority\":1,\"date_added\":1780000000}]}}";
+        Assert.Equal(1, await TurnAsync<WishlistScheduler>(app));
+        Assert.Equal(["70", "400"], await WishedAsync(app, browser));
+
+        // Then empty, or made private: nothing is wished any more.
+        clock.Now = Now.AddDays(2);
+        steam.Wishlist = FakeSteam.Recorded("wishlist-none.json");
+        Assert.Equal(1, await TurnAsync<WishlistScheduler>(app));
+        var wishlist = await browser.GetAsync("/api/v1/wishlist", TestContext.Current.CancellationToken).JsonAsync();
+        Assert.Empty(wishlist.GetProperty("games").EnumerateArray());
+        Assert.Equal(Now.AddDays(2), wishlist.GetProperty("read_at").GetDateTimeOffset());
+    }
+
+    [Fact]
+    public async Task A_store_that_fails_is_asked_again_an_hour_later_and_nothing_is_kept()
+    {
+        var steam = Steam();
+        steam.StoreStatus = HttpStatusCode.ServiceUnavailable;
+        var clock = new TestClock { Now = Now };
+        await using var app = await StartAsync(steam, clock);
+        using var browser = app.Browser();
+        await LinkAsync(app, browser);
+
+        await TurnAsync<WishlistScheduler>(app);
+        var wishlist = await browser.GetAsync("/api/v1/wishlist", TestContext.Current.CancellationToken).JsonAsync();
+        Assert.Empty(wishlist.GetProperty("games").EnumerateArray());
+        Assert.Equal(JsonValueKind.Null, wishlist.GetProperty("read_at").ValueKind);
+        var asked = steam.StoreRequests.Count;
+
+        clock.Now = Now.AddMinutes(30);
+        await TurnAsync<WishlistScheduler>(app);
+        Assert.Equal(asked, steam.StoreRequests.Count);
+
+        steam.StoreStatus = HttpStatusCode.OK;
+        clock.Now = Now.AddHours(1);
+        Assert.Equal(1, await TurnAsync<WishlistScheduler>(app));
+        Assert.Equal(["620", "70", "400"], await WishedAsync(app, browser));
+    }
+
+    [Fact]
+    public async Task A_game_known_with_no_name_takes_the_stores_and_one_named_keeps_its_own()
+    {
+        var steam = Steam();
+        await using var app = await StartAsync(steam, new TestClock { Now = Now });
+        using var browser = app.Browser();
+        var account = await LinkAsync(app, browser);
+        await RecordAsync(app, account, Now.AddDays(-1), ("620", "Portal 2 (mine)", 60), ("400", null, 30));
+
+        Assert.Equal(1, await TurnAsync<WishlistScheduler>(app));
+
+        var names = await app.Services.CreateAsyncScope().ServiceProvider.GetRequiredService<ICatalogue>()
+            .FindNamesAsync([.. (await GamesAsync(app)).Values], TestContext.Current.CancellationToken);
+        var games = await GamesAsync(app);
+        Assert.Equal("Portal 2 (mine)", names[games["620"]]);
+        Assert.Equal("Portal", names[games["400"]]);
+        Assert.Null(names[games["70"]]);
+    }
+
+    [Fact]
+    public async Task Unlinking_an_account_takes_its_wishes_with_it_and_another_owner_sees_none()
+    {
+        var steam = Steam();
+        await using var app = await StartAsync(steam, new TestClock { Now = Now });
+        using var browser = app.Browser();
+        var account = await LinkAsync(app, browser);
+        Assert.Equal(1, await TurnAsync<WishlistScheduler>(app));
+
+        using var other = await OtherAccountAsync(app, withSameLibrary: false);
+        Assert.Empty((await other.GetAsync("/api/v1/wishlist", TestContext.Current.CancellationToken).JsonAsync()).GetProperty("games").EnumerateArray());
+
+        Assert.Equal(HttpStatusCode.NoContent, await browser.DeleteAsync($"/api/v1/linked-accounts/{account}", TestContext.Current.CancellationToken).StatusAsync());
+        var wishlist = await browser.GetAsync("/api/v1/wishlist", TestContext.Current.CancellationToken).JsonAsync();
+        Assert.Empty(wishlist.GetProperty("games").EnumerateArray());
+        Assert.Equal(JsonValueKind.Null, wishlist.GetProperty("read_at").ValueKind);
+
+        using var nobody = app.Browser();
+        Assert.Equal(HttpStatusCode.Unauthorized, await nobody.GetAsync("/api/v1/wishlist", TestContext.Current.CancellationToken).StatusAsync());
+    }
+
+    /// <summary>A fake Steam whose store answers the wishlist and its names from the recorded answers.</summary>
+    private static FakeSteam Steam() => new();
+
+    private static async Task<string[]> WishedAsync(TestApp app, HttpClient browser)
+    {
+        var games = (await GamesAsync(app)).ToDictionary(game => game.Value, game => game.Key);
+        return
+        [
+            .. (await browser.GetAsync("/api/v1/wishlist", TestContext.Current.CancellationToken).JsonAsync())
+                .GetProperty("games").EnumerateArray()
+                .Select(game => games[game.GetProperty("id").GetGuid()]),
+        ];
+    }
+
+    private static Task<TestApp> StartAsync(FakeSteam steam, TestClock clock) =>
+        steam.StartAppAsync(services: services => services.AddSingleton<TimeProvider>(clock));
+
+    private static IWishlistSource Source(TestApp app) => app.Services.GetRequiredService<IWishlistSource>();
+}

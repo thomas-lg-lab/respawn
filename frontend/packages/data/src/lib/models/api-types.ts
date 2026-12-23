@@ -4130,6 +4130,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/wishlist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The games the signed-in account wishes for
+         * @description The games of the wishlists of the account's linked stores, read once a day: one item per game, however many wishlists hold it. The games ranked by hand first, by rank, then the others, the last wished first. A wishlist the store does not show answers no game, as an empty one does.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WishlistResponse"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4696,10 +4744,24 @@ export interface components {
             settings: null | components["schemas"]["SettingsResponse"];
             has_password: boolean;
         };
+        WishedGameResponse: {
+            /** Format: uuid */
+            id: string;
+            name: null | string;
+            /** Format: int32 */
+            priority: number;
+            /** Format: date-time */
+            added_at: null | string;
+        };
         WishFeatureResponse: {
             /** @enum {string} */
             kind: "store_tag" | "genre" | "theme";
             key: string;
+        };
+        WishlistResponse: {
+            games: components["schemas"]["WishedGameResponse"][];
+            /** Format: date-time */
+            read_at: null | string;
         };
         WishResponse: {
             understood: components["schemas"]["WishTermResponse"][];
