@@ -17,14 +17,14 @@ partial class GamesDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261206182841_OwnerTimeZones";
+    public override string LastMigrationId => "20261223160032_Wishlists";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
 #pragma warning disable 612, 618
         modelBuilder
             .HasDefaultSchema("games")
-            .HasAnnotation("ProductVersion", "11.0.0")
+            .HasAnnotation("ProductVersion", "11.0.1")
             .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
         NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -188,7 +188,7 @@ partial class GamesDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("date")
                     .HasColumnName("released_on");
 
-                b.Property<List<long>>("Similar")
+                b.PrimitiveCollection<List<long>>("Similar")
                     .IsRequired()
                     .ValueGeneratedOnAdd()
                     .HasColumnType("bigint[]")
@@ -890,6 +890,59 @@ partial class GamesDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
+        modelBuilder.Entity("Respawn.Games.Infrastructure.Persistence.WishRow", b =>
+            {
+                b.Property<Guid>("LinkedAccountId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("linked_account_id");
+
+                b.Property<Guid>("StoreEntryId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("store_entry_id");
+
+                b.Property<DateTimeOffset?>("AddedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("added_at");
+
+                b.Property<int>("Priority")
+                    .HasColumnType("integer")
+                    .HasColumnName("priority");
+
+                b.HasKey("LinkedAccountId", "StoreEntryId")
+                    .HasName("pk_wishes");
+
+                b.HasIndex("StoreEntryId")
+                    .HasDatabaseName("ix_wishes_store_entry_id");
+
+                b.ToTable("wishes", "games", t =>
+                    {
+                        t.HasCheckConstraint("ck_wishes_priority", "priority >= 0");
+                    });
+            });
+
+        modelBuilder.Entity("Respawn.Games.Infrastructure.Persistence.WishlistReadRow", b =>
+            {
+                b.Property<Guid>("LinkedAccountId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("linked_account_id");
+
+                b.Property<DateTimeOffset>("ReadAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("read_at");
+
+                b.Property<Guid>("SnapshotId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("snapshot_id");
+
+                b.HasKey("LinkedAccountId")
+                    .HasName("pk_wishlist_reads");
+
+                b.HasIndex("SnapshotId")
+                    .HasDatabaseName("ix_wishlist_reads_snapshot_id");
+
+                b.ToTable("wishlist_reads", "games");
+            });
+
         modelBuilder.Entity("Respawn.Games.Infrastructure.Persistence.YearReviewRow", b =>
             {
                 b.Property<Guid>("LinkedAccountId")
@@ -1115,6 +1168,40 @@ partial class GamesDbContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("SnapshotId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .HasConstraintName("fk_sync_runs_raw_snapshots_snapshot_id");
+            });
+
+        modelBuilder.Entity("Respawn.Games.Infrastructure.Persistence.WishRow", b =>
+            {
+                b.HasOne("Respawn.Games.Infrastructure.Persistence.LinkedAccountRow", null)
+                    .WithMany()
+                    .HasForeignKey("LinkedAccountId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_wishes_linked_accounts_linked_account_id");
+
+                b.HasOne("Respawn.Games.Infrastructure.Persistence.StoreEntryRow", null)
+                    .WithMany()
+                    .HasForeignKey("StoreEntryId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_wishes_store_entries_store_entry_id");
+            });
+
+        modelBuilder.Entity("Respawn.Games.Infrastructure.Persistence.WishlistReadRow", b =>
+            {
+                b.HasOne("Respawn.Games.Infrastructure.Persistence.LinkedAccountRow", null)
+                    .WithMany()
+                    .HasForeignKey("LinkedAccountId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_wishlist_reads_linked_accounts_linked_account_id");
+
+                b.HasOne("Respawn.Games.Infrastructure.Persistence.RawSnapshotRow", null)
+                    .WithMany()
+                    .HasForeignKey("SnapshotId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_wishlist_reads_raw_snapshots_snapshot_id");
             });
 
         modelBuilder.Entity("Respawn.Games.Infrastructure.Persistence.YearReviewRow", b =>

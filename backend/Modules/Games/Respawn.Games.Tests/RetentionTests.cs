@@ -82,7 +82,7 @@ public sealed class RetentionTests
             new[]
             {
                 nameof(ObservationRow), nameof(PlaytimeGainRow), nameof(OwnershipRow),
-                nameof(SyncRunRow), nameof(YearReviewRow), nameof(MonthlyPlaytimeRow),
+                nameof(SyncRunRow), nameof(YearReviewRow), nameof(MonthlyPlaytimeRow), nameof(WishlistReadRow),
             }.Order(),
             pointing);
     }

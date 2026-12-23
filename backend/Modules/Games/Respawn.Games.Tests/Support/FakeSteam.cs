@@ -49,6 +49,20 @@ internal sealed class FakeSteam
     /// <summary>What Steam's store answers next, to the questions that take no key.</summary>
     public string StoreBody { get; set; } = Recorded("store-items.json");
 
+    /// <summary>What Steam answers for a wishlist, whichever client asks.</summary>
+    public string Wishlist { get; set; } = Recorded("wishlist.json");
+
+    /// <summary>What Steam's store answers when asked for names alone (no <c>data_request</c>): the
+    /// wishlist's games.</summary>
+    public string WishlistNames { get; set; } = Recorded("wishlist-names.json");
+
+    /// <summary>The answer of Steam's to a wishlist or to a question for names alone, when it is one.</summary>
+    private string? WishlistAnswer(Uri address) =>
+        address.AbsolutePath.Contains("/IWishlistService/", StringComparison.Ordinal) ? Wishlist
+        : address.AbsolutePath.Contains("/IStoreBrowseService/GetItems/", StringComparison.Ordinal)
+            && !Uri.UnescapeDataString(address.Query).Contains("data_request", StringComparison.Ordinal) ? WishlistNames
+        : null;
+
     public HttpStatusCode StoreStatus { get; set; } = HttpStatusCode.OK;
 
     /// <summary>When set, what the store answers a question with, by its rank among the questions
@@ -123,7 +137,7 @@ internal sealed class FakeSteam
                 throw new HttpRequestException("No such host is known.");
             }
 
-            var body = steam.BodyFor?.Invoke(request.RequestUri!) ?? steam.Body;
+            var body = steam.BodyFor?.Invoke(request.RequestUri!) ?? steam.WishlistAnswer(request.RequestUri!) ?? steam.Body;
             var content = new ByteArrayContent(steam.Bytes ?? Encoding.UTF8.GetBytes(body));
             content.Headers.TryAddWithoutValidation("Content-Type", steam.ContentType);
             return new HttpResponseMessage(steam.Status) { Content = content };
@@ -137,7 +151,8 @@ internal sealed class FakeSteam
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            var (status, body) = steam.StoreAnswerFor?.Invoke(steam.StoreRequests.Count, request.RequestUri!) ?? (steam.StoreStatus, steam.StoreBody);
+            var (status, body) = steam.StoreAnswerFor?.Invoke(steam.StoreRequests.Count, request.RequestUri!)
+                ?? (steam.StoreStatus, steam.WishlistAnswer(request.RequestUri!) ?? steam.StoreBody);
             steam.StoreRequests.Add((request.RequestUri!, KeyOf(request)));
             var content = new ByteArrayContent(Encoding.UTF8.GetBytes(body));
             content.Headers.TryAddWithoutValidation("Content-Type", "application/json; charset=UTF-8");

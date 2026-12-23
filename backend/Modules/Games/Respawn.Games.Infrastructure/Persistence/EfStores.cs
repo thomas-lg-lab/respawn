@@ -100,6 +100,8 @@ internal sealed class EfLinkedAccountStore(GamesDbContext db) : ILinkedAccountSt
         await db.SyncRuns.Where(r => r.LinkedAccountId == id).ExecuteDeleteAsync(ct);
         await db.MonthlyPlaytime.Where(m => m.LinkedAccountId == id).ExecuteDeleteAsync(ct);
         await db.YearReviews.Where(r => r.LinkedAccountId == id).ExecuteDeleteAsync(ct);
+        await db.Wishes.Where(w => w.LinkedAccountId == id).ExecuteDeleteAsync(ct);
+        await db.WishlistReads.Where(r => r.LinkedAccountId == id).ExecuteDeleteAsync(ct);
         await db.Ownerships.Where(o => o.LinkedAccountId == id).ExecuteDeleteAsync(ct);
         await db.PlaytimeGains.Where(g => g.LinkedAccountId == id).ExecuteDeleteAsync(ct);
         await db.Observations
@@ -154,6 +156,7 @@ internal sealed class EfSnapshotStore(GamesDbContext db) : ISnapshotStore
             && !db.Ownerships.Any(o => o.SnapshotId == s.Id)
             && !db.SyncRuns.Any(r => r.SnapshotId == s.Id)
             && !db.YearReviews.Any(r => r.SnapshotId == s.Id)
+            && !db.WishlistReads.Any(r => r.SnapshotId == s.Id)
             && !db.MonthlyPlaytime.Any(m => m.SnapshotId == s.Id));
 }
 
@@ -532,7 +535,7 @@ internal sealed class EfCatalogue(GamesDbContext db) : ICatalogue
     /// moment that moves cannot be the filter of a partial one, and the ownerships would still be read
     /// whole for the join. Accepted until libraries are far larger.</remarks>
     public async Task<IReadOnlyList<Guid>> ListAccountsWithCoverPathsDueAsync(DateTimeOffset askedBefore, CancellationToken ct) =>
-        await db.Ownerships.AsNoTracking()
+        await HeldEntries()
             .Join(db.StoreEntries.AsNoTracking(), o => o.StoreEntryId, e => e.Id, (o, e) => new { o.LinkedAccountId, e.CoverAskedAt, e.HeroAskedAt })
             .Where(row => row.CoverAskedAt == null || row.CoverAskedAt < askedBefore || row.HeroAskedAt == null)
             .Select(row => row.LinkedAccountId)
@@ -540,13 +543,27 @@ internal sealed class EfCatalogue(GamesDbContext db) : ICatalogue
             .ToListAsync(ct);
 
     public async Task<IReadOnlyList<CoverEntry>> ListCoverPathsDueAsync(Guid linkedAccountId, DateTimeOffset askedBefore, CancellationToken ct) =>
-        await db.Ownerships.AsNoTracking()
+        await HeldEntries()
             .Where(o => o.LinkedAccountId == linkedAccountId)
-            .Join(db.StoreEntries.AsNoTracking(), o => o.StoreEntryId, e => e.Id, (o, e) => e)
+            .Select(o => o.StoreEntryId)
+            .Distinct()
+            .Join(db.StoreEntries.AsNoTracking(), id => id, e => e.Id, (id, e) => e)
             .Where(e => e.CoverAskedAt == null || e.CoverAskedAt < askedBefore || e.HeroAskedAt == null)
             .OrderBy(e => e.Id)
             .Select(e => new CoverEntry(e.Id, e.Source, e.ExternalId, e.CoverPath, e.CoverAskedAt, e.HeroPath, e.HeroAskedAt))
             .ToListAsync(ct);
+
+    /// <summary>The store entries each linked account holds: those it owns, and those its wishlist holds.</summary>
+    private IQueryable<HeldEntry> HeldEntries() =>
+        db.Ownerships.AsNoTracking().Select(o => new HeldEntry { LinkedAccountId = o.LinkedAccountId, StoreEntryId = o.StoreEntryId })
+            .Union(db.Wishes.AsNoTracking().Select(w => new HeldEntry { LinkedAccountId = w.LinkedAccountId, StoreEntryId = w.StoreEntryId }));
+
+    private sealed class HeldEntry
+    {
+        public Guid LinkedAccountId { get; init; }
+
+        public Guid StoreEntryId { get; init; }
+    }
 
     public async Task SetCoverPathsAsync(IReadOnlyCollection<CoverPath> paths, DateTimeOffset at, CancellationToken ct)
     {
@@ -858,6 +875,52 @@ internal sealed class EfCatalogue(GamesDbContext db) : ICatalogue
             db.ChangeTracker.Clear();
             throw;
         }
+    }
+}
+
+internal sealed class EfWishlistStore(GamesDbContext db) : IWishlistStore
+{
+    public async Task<IReadOnlyDictionary<Guid, DateTimeOffset>> ListReadAtAsync(CancellationToken ct) =>
+        await db.WishlistReads.AsNoTracking().ToDictionaryAsync(r => r.LinkedAccountId, r => r.ReadAt, ct);
+
+    public async Task RecordAsync(Guid linkedAccountId, Guid snapshotId, DateTimeOffset readAt, IReadOnlyCollection<WishedEntry> wishes, CancellationToken ct)
+    {
+        await db.Wishes.Where(w => w.LinkedAccountId == linkedAccountId).ExecuteDeleteAsync(ct);
+        await db.WishlistReads.Where(r => r.LinkedAccountId == linkedAccountId).ExecuteDeleteAsync(ct);
+        db.WishlistReads.Add(new WishlistReadRow { LinkedAccountId = linkedAccountId, SnapshotId = snapshotId, ReadAt = readAt });
+        db.Wishes.AddRange(wishes.Select(wish => new WishRow
+        {
+            LinkedAccountId = linkedAccountId,
+            StoreEntryId = wish.StoreEntryId,
+            Priority = wish.Priority,
+            AddedAt = wish.AddedAt,
+        }));
+        await db.SaveChangesAsync(ct);
+    }
+
+    public async Task<OwnerWishlist> ListAsync(Guid ownerId, CancellationToken ct)
+    {
+        var accounts = db.LinkedAccounts.AsNoTracking().Where(a => a.OwnerId == ownerId).Select(a => a.Id);
+        var rows = await (
+                from wish in db.Wishes.AsNoTracking()
+                where accounts.Contains(wish.LinkedAccountId)
+                join entry in db.StoreEntries.AsNoTracking() on wish.StoreEntryId equals entry.Id
+                join game in db.Games.AsNoTracking() on entry.GameId equals game.Id
+                select new { game.Id, game.Name, wish.Priority, wish.AddedAt })
+            .ToListAsync(ct);
+        var readAt = await db.WishlistReads.AsNoTracking()
+            .Where(r => accounts.Contains(r.LinkedAccountId))
+            .MaxAsync(r => (DateTimeOffset?)r.ReadAt, ct);
+
+        WishedGame[] games =
+        [
+            .. rows.GroupBy(row => row.Id).Select(game => new WishedGame(
+                game.Key,
+                game.First().Name,
+                game.Where(row => row.Priority > 0).Select(row => row.Priority).DefaultIfEmpty(0).Min(),
+                game.Min(row => row.AddedAt))),
+        ];
+        return new OwnerWishlist(games, readAt);
     }
 }
 

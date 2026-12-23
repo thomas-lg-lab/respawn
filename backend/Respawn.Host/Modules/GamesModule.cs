@@ -36,9 +36,13 @@ internal static class GamesModule
         // The import of the stores' yearly reviews, apart from the sync.
         services.AddScoped<IYearReviewService, YearReviewService>();
         services.AddSingleton<YearInReviewGate>();
+        // The reading of the stores' wishlists, apart from the sync.
+        services.AddScoped<IWishlistService, WishlistService>();
+        services.AddSingleton<WishlistGate>();
         // What the gates of the linked accounts remember, forgotten when an account is unlinked.
         services.AddSingleton<IAccountGate>(provider => provider.GetRequiredService<SyncGate>());
         services.AddSingleton<IAccountGate>(provider => provider.GetRequiredService<YearInReviewGate>());
+        services.AddSingleton<IAccountGate>(provider => provider.GetRequiredService<WishlistGate>());
         services.AddSingleton<IAccountGate>(provider => provider.GetRequiredService<CoverGate>());
         // What the game database knows of the catalogue's games, asked apart from the sync.
         services.AddScoped<IGameDataService, GameDataService>();
