@@ -73,6 +73,7 @@ public static class Wishes
         (["survie", "survival"], ["Survival"], null),
         (["construction", "construire", "batir", "building"], ["Building", "Base Building", "City Builder"], null),
         (["gestion", "management"], ["Management", "Resource Management", "Business"], null),
+        (["factory", "factories", "usine", "usines", "automatisation", "chaine de production", "production line"], ["Automation"], null),
         (["simulation", "simu"], ["Simulation", "Simulator"], null),
         (["aventure", "adventure"], ["Adventure"], null),
         (["jeu de role", "role", "rpg"], ["RPG", "Role-playing (RPG)", "JRPG", "Action RPG"], null),

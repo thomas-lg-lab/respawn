@@ -19,6 +19,7 @@ public sealed class WishRuleTests
         ["steam:6"] = "Puzzle",
         ["steam:7"] = "Short",
         ["steam:8"] = "Open World",
+        ["steam:9"] = "Automation",
     };
 
     private static TasteFeature Tag(string key) => new(TasteFeatureKind.StoreTag, key);
@@ -46,6 +47,8 @@ public sealed class WishRuleTests
         Assert.Equal([Tag("steam:3")], Assert.Single(Read("cosy").Understood).Features);
         Assert.Equal([Tag("steam:5")], Assert.Single(Read("j'ai envie d'horreur").Understood).Features);
         Assert.Equal([Tag("steam:1"), Tag("steam:2")], Assert.Single(Read("à plusieurs").Understood).Features);
+        Assert.Equal([Tag("steam:9")], Assert.Single(Read("un jeu de factory").Understood).Features);
+        Assert.Equal([Tag("steam:9")], Assert.Single(Read("une usine").Understood).Features);
 
         // Understood, though the library has nothing of it: answered by no game.
         var racing = Assert.Single(Read("course").Understood);
