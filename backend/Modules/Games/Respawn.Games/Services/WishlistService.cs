@@ -11,6 +11,7 @@ public sealed class WishlistService(
     ISnapshotStore snapshots,
     ICatalogue catalogue,
     IWishlistStore wishlists,
+    ILibraryService library,
     IPriceStore prices,
     PriceOptions priceOptions,
     IEnumerable<IWishlistSource> sources,
@@ -85,31 +86,91 @@ public sealed class WishlistService(
         }
     }
 
-    public async Task<WishlistPage> GetAsync(Guid ownerId, int offset, int limit, CancellationToken ct)
+    public async Task<WishlistPage> GetAsync(Guid ownerId, WishlistSort sort, string? wish, int offset, int limit, CancellationToken ct)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(offset);
         ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(limit, Limits.WishlistPage);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(wish?.Length ?? 0, Wishes.MostCharacters);
 
-        // The whole wishlist is read and put in order here, as a library is: a few thousand rows at most,
-        // and the order is then the same on every database, whatever its collation.
+        // The whole wishlist is read, weighed and put in order here, as a library is: a few thousand rows at
+        // most, and the order is then the same on every database, whatever its collation.
         var wishlist = await wishlists.ListAsync(ownerId, ct);
-        WishedGame[] page =
-        [
-            .. wishlist.Games
-                .OrderBy(game => game.Priority == 0)
-                .ThenBy(game => game.Priority)
-                .ThenByDescending(game => game.AddedAt)
-                .ThenBy(game => game.Name, StringComparer.CurrentCultureIgnoreCase)
-                .ThenBy(game => game.GameId)
-                .Skip(offset)
-                .Take(limit),
-        ];
         var country = await PriceService.CountryOfAsync(prices, priceOptions, ownerId, ct);
-        var pagePrices = page.Length == 0
-            ? new Dictionary<Guid, GamePrice>()
-            : await prices.ListForGamesAsync([.. page.Select(game => game.GameId)], country.Country, ct);
-        return new WishlistPage(wishlist.Games.Count, page, wishlist.ReadAt, country, pagePrices);
+        if (wishlist.Games.Count == 0)
+        {
+            return new WishlistPage(0, [], wishlist.ReadAt, country, new Dictionary<Guid, GamePrice>(), new Dictionary<Guid, OutsideGame>(), null);
+        }
+
+        Guid[] ids = [.. wishlist.Games.Select(game => game.GameId)];
+        var allPrices = await prices.ListForGamesAsync(ids, country.Country, ct);
+        var traits = await catalogue.FindGameTraitsAsync(ids, ct);
+        var tags = (await catalogue.FindStoreTagsAndWeightsAsync(ids, ct)).Weighted;
+        var taste = await library.GetTasteAsync(ownerId, ct);
+
+        // A wish is read with the words of the library and of the wishlist: a wished game may be made of
+        // what was never played.
+        Wish? read = null;
+        if (!string.IsNullOrWhiteSpace(wish))
+        {
+            var carried = tags.Values.SelectMany(game => game).Select(tag => tag.Key).Concat(taste.LibraryTags).ToHashSet(StringComparer.Ordinal);
+            read = Wishes.Read(
+                wish,
+                taste.TagNames.Where(name => carried.Contains(name.Key)).ToDictionary(name => name.Key, name => name.Value, StringComparer.Ordinal),
+                taste.Genres.Concat(traits.Values.SelectMany(game => game.Genres)),
+                taste.Themes.Concat(traits.Values.SelectMany(game => game.Themes)));
+        }
+
+        var fits = wishlist.Games.ToDictionary(
+            game => game.GameId,
+            game =>
+            {
+                var said = traits.GetValueOrDefault(game.GameId);
+                return taste.Ranking.Outside(game.GameId, said?.Genres ?? [], said?.Themes ?? [], tags.GetValueOrDefault(game.GameId) ?? [], read);
+            });
+
+        IEnumerable<WishedGame> kept = wishlist.Games;
+        if (read is { Asked.Count: > 0 })
+        {
+            kept = kept.Where(game => fits[game.GameId].Answer is not null);
+        }
+
+        if (read is { Lengths.Count: > 0 })
+        {
+            kept = kept.Where(game => read.Lengths.Contains(GameLengths.Of(traits.GetValueOrDefault(game.GameId)?.NormallySeconds)));
+        }
+
+        var inOrder = kept
+            .OrderBy(game => game.Priority == 0)
+            .ThenBy(game => game.Priority)
+            .ThenByDescending(game => game.AddedAt)
+            .ThenBy(game => game.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(game => game.GameId)
+            .ToList();
+        double Taste(WishedGame game) => fits[game.GameId].Taste ?? double.NegativeInfinity;
+        List<WishedGame> ordered = read is { Asked.Count: > 0 }
+            ? [.. inOrder.OrderByDescending(game => fits[game.GameId].Answer)]
+            : sort switch
+            {
+                WishlistSort.Fit => [.. inOrder.OrderByDescending(Taste)],
+                WishlistSort.Discount =>
+                [
+                    .. inOrder
+                        .OrderByDescending(game => allPrices.GetValueOrDefault(game.GameId)?.Price?.DiscountPercent ?? -1)
+                        .ThenByDescending(Taste),
+                ],
+                _ => inOrder,
+            };
+
+        WishedGame[] page = [.. ordered.Skip(offset).Take(limit)];
+        return new WishlistPage(
+            ordered.Count,
+            page,
+            wishlist.ReadAt,
+            country,
+            page.Where(game => allPrices.ContainsKey(game.GameId)).ToDictionary(game => game.GameId, game => allPrices[game.GameId]),
+            page.ToDictionary(game => game.GameId, game => fits[game.GameId]),
+            read);
     }
 
     private Task RecordAsync(LinkedAccount account, WishlistReading reading, IReadOnlyList<WishedItem> items, CancellationToken ct) =>

@@ -84,7 +84,7 @@
 <!-- It stays at the foot of the window, clear of a phone's home indicator. A tab's cursor takes
      no room here: it stands before the words, which stay in the middle of their tab. -->
 <nav
-  class="sticky bottom-0 z-10 flex gap-1 border-t border-line bg-bg px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] wide:hidden"
+  class="sticky bottom-0 z-10 flex border-t border-line bg-bg px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] wide:hidden"
   data-tabs="bar"
   [attr.aria-label]="t('nav.label')"
   *transloco="let t"
@@ -92,7 +92,7 @@
   @for (tab of tabs; track tab.path) {
     <a
       rsTab
-      class="min-h-button flex-1 before:-ms-3.75"
+      class="min-h-button min-w-0 flex-auto px-0.5 before:-ms-3.75"
       [routerLink]="tab.path"
       [attr.aria-current]="currentTab()[tab.screen] ?? null"
       >{{ t(tab.label) }}</a

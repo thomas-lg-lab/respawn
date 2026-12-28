@@ -143,6 +143,33 @@ public sealed class PriceTests
     }
 
     [Fact]
+    public async Task A_game_s_prices_are_answered_in_the_account_s_country_the_earliest_first()
+    {
+        var steam = new FakeSteam();
+        await using var app = await StartAsync(steam, new TestClock { Now = Now }, country: "DE");
+        using var browser = app.Browser();
+        await LinkAsync(app, browser);
+        Assert.Equal(1, await TurnAsync<WishlistScheduler>(app));
+        Assert.Equal(1, await TurnAsync<PriceScheduler>(app));
+        var games = await GamesAsync(app);
+
+        var history = await browser.GetAsync($"/api/v1/games/{games["620"]}/prices", TestContext.Current.CancellationToken).JsonAsync();
+        Assert.Equal("DE", history.GetProperty("country").GetString());
+        var period = Assert.Single(history.GetProperty("periods").EnumerateArray());
+        Assert.Equal(("EUR", 204L, 819L, 75), (period.GetProperty("currency").GetString(), period.GetProperty("final_cents").GetInt64(), period.GetProperty("original_cents").GetInt64(), period.GetProperty("discount_percent").GetInt32()));
+        Assert.Equal(Now, period.GetProperty("started_at").GetDateTimeOffset());
+        Assert.Equal(Now, period.GetProperty("last_seen_at").GetDateTimeOffset());
+        Assert.Equal(JsonValueKind.Null, period.GetProperty("ended_at").ValueKind);
+
+        // A game never read with a price, and a game the catalogue does not know, have none.
+        foreach (var game in new[] { games["70"], Guid.NewGuid() })
+        {
+            var none = await browser.GetAsync($"/api/v1/games/{game}/prices", TestContext.Current.CancellationToken).JsonAsync();
+            Assert.Empty(none.GetProperty("periods").EnumerateArray());
+        }
+    }
+
+    [Fact]
     public async Task Only_changes_are_kept_and_the_end_of_a_discount_is_read_again_the_same_day()
     {
         var steam = new FakeSteam { Wishlist = OnlyPortal2 };

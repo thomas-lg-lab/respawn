@@ -15,10 +15,13 @@ public interface IWishlistService
     /// tried less than <see cref="WishlistSchedule.RetryAfter"/> ago.</summary>
     Task<WishlistImport?> ReadAsync(Guid linkedAccountId, CancellationToken ct);
 
-    /// <summary>A part of what an owner wishes for, through all their linked accounts: the games they ranked
-    /// first, by rank, then the others, the last wished first; with each game's price in the owner's country,
-    /// once it was read there.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">A negative offset, or a limit under 1 or over
-    /// <see cref="Limits.WishlistPage"/>.</exception>
-    Task<WishlistPage> GetAsync(Guid ownerId, int offset, int limit, CancellationToken ct);
+    /// <summary>A part of what an owner wishes for, through all their linked accounts, in the order asked for;
+    /// with each game's price in the owner's country, once it was read there, and how it weighs against the
+    /// taste of the owner's library. With a wish, the games that answer it instead, the best answer first, of
+    /// the lengths it says, as the next games answer one.</summary>
+    /// <param name="wish">What the owner feels like playing, in their words (<see cref="Wishes.Read"/>); null, or
+    /// nothing but spaces, for none.</param>
+    /// <exception cref="ArgumentOutOfRangeException">A negative offset, a limit under 1 or over
+    /// <see cref="Limits.WishlistPage"/>, or a wish longer than <see cref="Wishes.MostCharacters"/>.</exception>
+    Task<WishlistPage> GetAsync(Guid ownerId, WishlistSort sort, string? wish, int offset, int limit, CancellationToken ct);
 }

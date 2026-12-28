@@ -94,6 +94,12 @@ public sealed class PriceService(
 
     public Task<OwnerCountry> GetCountryAsync(Guid ownerId, CancellationToken ct) => CountryOfAsync(prices, options, ownerId, ct);
 
+    public async Task<PriceHistory> GetHistoryAsync(Guid ownerId, Guid gameId, CancellationToken ct)
+    {
+        var country = await CountryOfAsync(prices, options, ownerId, ct);
+        return new PriceHistory(country, await prices.ListHistoryAsync(gameId, country.Country, ct));
+    }
+
     public async Task<OwnerCountry> SetCountryAsync(Guid ownerId, string country, CancellationToken ct)
     {
         var code = StoreCountries.Normalize(country) ?? throw new GamesException(GamesError.UnknownCountry);

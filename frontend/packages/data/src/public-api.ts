@@ -21,3 +21,4 @@ export * from './lib/requests';
 export * from './lib/server-state';
 export * from './lib/sharing/sharing.queries';
 export * from './lib/time-zone/time-zone.queries';
+export * from './lib/wishlist/wishlist.queries';

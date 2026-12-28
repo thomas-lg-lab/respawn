@@ -60,6 +60,25 @@ public sealed record GamePrice(
     int? ReviewPercent,
     int? ReviewCount);
 
+/// <summary>A price a game had in a country, from the reading that found it first to the one that found it
+/// changed.</summary>
+/// <param name="Currency">ISO 4217.</param>
+/// <param name="Final">What it cost, in the currency's smallest unit.</param>
+/// <param name="Original">What it cost without a discount.</param>
+/// <param name="DiscountPercent">Its discount, 0 without one.</param>
+/// <param name="StartedAt">The reading that found it first.</param>
+/// <param name="LastSeenAt">The last reading that found it.</param>
+/// <param name="EndedAt">The reading that found it changed, or the game free or no longer sold; null while it
+/// holds.</param>
+public sealed record PricePeriod(
+    string Currency, long Final, long Original, int DiscountPercent, DateTimeOffset StartedAt, DateTimeOffset LastSeenAt, DateTimeOffset? EndedAt);
+
+/// <summary>The prices a game had in an owner's country, the earliest first.</summary>
+/// <param name="Country">The owner's country.</param>
+/// <param name="Periods">Each price, of the store entry it costs least through today, as
+/// <see cref="GamePrice"/> is; none while it was never read there with a price.</param>
+public sealed record PriceHistory(OwnerCountry Country, IReadOnlyList<PricePeriod> Periods);
+
 /// <summary>How a turn of the prices' reading ended, for one country.</summary>
 /// <param name="Read">How many store entries the store spoke of.</param>
 /// <param name="Error">Why the store could not be read, when it could not.</param>

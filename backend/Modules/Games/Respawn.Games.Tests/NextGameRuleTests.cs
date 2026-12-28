@@ -294,6 +294,56 @@ public sealed class NextGameRuleTests
         Assert.True(ranking.Games[1].Score < ranking.Games[2].Score);
     }
 
+    [Fact]
+    public void A_game_outside_the_library_is_weighed_against_its_taste_and_puts_nothing_in_it()
+    {
+        // The taste is the finished game's, a and b; the other game of the library makes a and b rare.
+        var played = Game(TimeSpan.FromHours(10), name: "Played", standing: Hand(GameStatus.Finished));
+        var other = Game(name: "Other");
+        var ranking = NextGames.Rank([played, other], Tags((played, ["steam:a", "steam:b"]), (other, ["steam:c"])), NoNames, NoneAside);
+
+        var same = ranking.Outside(Guid.NewGuid(), [], [], Weighted("steam:a", "steam:b"), null);
+        Assert.Equal(1, same.Taste!.Value, 12);
+        Assert.Equal(played.GameId, Assert.Single(same.Like).GameId);
+        Assert.Equal(2, same.Features.Count);
+
+        // A feature no game of the library has is as rare as one only one game has: half of it is the taste's.
+        var half = ranking.Outside(Guid.NewGuid(), [], [], Weighted("steam:a", "steam:z"), null);
+        Assert.Equal(0.5, half.Taste!.Value, 12);
+        Assert.Equal(new TasteFeature(TasteFeatureKind.StoreTag, "steam:a"), Assert.Single(half.Features).Feature);
+
+        // Nothing in common with the taste: no score and no reason, and no answer without a wish.
+        var apart = ranking.Outside(Guid.NewGuid(), [], [], Weighted("steam:c"), null);
+        Assert.Null(apart.Taste);
+        Assert.Empty(apart.Features);
+        Assert.Empty(apart.Like);
+        Assert.Null(apart.Answer);
+
+        // Weighing it proposes nothing more of the library: its other game shares nothing with the taste.
+        Assert.Empty(ranking.Games);
+    }
+
+    [Fact]
+    public void A_game_outside_the_library_answers_a_wish_by_what_it_is_made_of_whatever_the_taste()
+    {
+        var played = Game(TimeSpan.FromHours(10), name: "Played", standing: Hand(GameStatus.Finished));
+        var ranking = NextGames.Rank([played], Tags((played, ["steam:a"])), NoNames, NoneAside);
+        var wish = Wishes.Read("automation", new Dictionary<string, string> { ["steam:9"] = "Automation" }, [], []);
+
+        var answers = ranking.Outside(Guid.NewGuid(), [], [], Weighted("steam:9"), wish);
+        Assert.NotNull(answers.Answer);
+        Assert.Null(answers.Taste);
+        Assert.Equal(new TasteFeature(TasteFeatureKind.StoreTag, "steam:9"), Assert.Single(answers.Features).Feature);
+
+        Assert.Null(ranking.Outside(Guid.NewGuid(), [], [], Weighted("steam:a"), wish).Answer);
+
+        // A genre of the game database named like a tag is that tag.
+        var other = Game(name: "Other");
+        var named = NextGames.Rank(
+            [played, other], Tags((played, ["steam:9"]), (other, ["steam:c"])), new Dictionary<string, string> { ["steam:9"] = "Automation" }, NoneAside);
+        Assert.Equal(1, named.Outside(Guid.NewGuid(), ["Automation"], [], [], null).Taste!.Value, 12);
+    }
+
     private static OwnedGame Game(TimeSpan? playtime = null, int? normally = null, GameStanding? standing = null, string? name = "A game")
     {
         var id = Guid.NewGuid();
@@ -312,4 +362,8 @@ public sealed class NextGameRuleTests
         games.ToDictionary(
             item => item.Game.GameId,
             item => (IReadOnlyList<WeightedStoreTag>)[.. item.Keys.Select((key, rank) => new WeightedStoreTag(key, 100, rank))]);
+
+    /// <summary>A game's tags as heavy as one another, in the order given.</summary>
+    private static IReadOnlyList<WeightedStoreTag> Weighted(params string[] keys) =>
+        [.. keys.Select((key, rank) => new WeightedStoreTag(key, 100, rank))];
 }

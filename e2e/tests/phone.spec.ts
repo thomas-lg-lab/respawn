@@ -13,6 +13,7 @@ const screens = [
   '/library',
   '/time',
   '/next-games',
+  '/wishlist',
   '/members',
   '/account',
   '/account/linked',
@@ -52,6 +53,7 @@ test('the navigation reaches each screen', async ({ browser }) => {
     for (const [name, path] of [
       ['Library', '/library'],
       ['Time', '/time'],
+      ['Wishlist', '/wishlist'],
       ['Members', '/members'],
       ['Home', '/'],
     ] as const) {

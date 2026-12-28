@@ -38,15 +38,40 @@ public sealed record WishedGame(Guid GameId, string? Name, int Priority, DateTim
 /// <param name="ReadAt">When a wishlist of the owner was last read; null while none was.</param>
 public sealed record OwnerWishlist(IReadOnlyList<WishedGame> Games, DateTimeOffset? ReadAt);
 
+/// <summary>The order of a wishlist.</summary>
+public enum WishlistSort
+{
+    /// <summary>As the owner ordered it in their stores: the games they ranked first, by rank, then the
+    /// others, the last wished first.</summary>
+    Order,
+
+    /// <summary>The closest to the owner's taste first (<see cref="NextGamesRanking.Outside"/>); the games the
+    /// taste shares nothing with last, in <see cref="Order"/>.</summary>
+    Fit,
+
+    /// <summary>The biggest discount of today first; the games with none, or no price read, last, in
+    /// <see cref="Fit"/>.</summary>
+    Discount,
+}
+
 /// <summary>A part of an owner's wishlist, in its order.</summary>
-/// <param name="Total">How many games the owner wishes for, whatever part of them this page holds.</param>
+/// <param name="Total">How many games the owner wishes for, or answer the wish, whatever part of them this page
+/// holds.</param>
 /// <param name="Games">The games of this page.</param>
 /// <param name="ReadAt">When a wishlist of the owner was last read; null while none was.</param>
 /// <param name="Country">The country the prices are in.</param>
 /// <param name="Prices">The price of each game of the page in that country, by game; a game not read there yet
 /// is left out.</param>
+/// <param name="Fits">How each game of the page weighs against the owner's taste, by game.</param>
+/// <param name="Wish">The wish as it was understood; null without one.</param>
 public sealed record WishlistPage(
-    int Total, IReadOnlyList<WishedGame> Games, DateTimeOffset? ReadAt, OwnerCountry Country, IReadOnlyDictionary<Guid, GamePrice> Prices);
+    int Total,
+    IReadOnlyList<WishedGame> Games,
+    DateTimeOffset? ReadAt,
+    OwnerCountry Country,
+    IReadOnlyDictionary<Guid, GamePrice> Prices,
+    IReadOnlyDictionary<Guid, OutsideGame> Fits,
+    Wish? Wish);
 
 /// <summary>How the reading of one linked account's wishlist ended.</summary>
 /// <param name="Wished">How many games the wishlist holds; null when it could not be read.</param>

@@ -3939,7 +3939,7 @@
           "Wishlist"
         ],
         "summary": "The games the signed-in account wishes for",
-        "description": "The games of the wishlists of the account's linked stores, read once a day: one item per game, however many wishlists hold it. The games ranked by hand first, by rank, then the others, the last wished first. A wishlist the store does not show answers no game, as an empty one does. Each game has its price in the account's store country (country), once it was read there: every amount in cents, the lowest seen since it was first read there, the store's lowest of 30 days, and its players' reviews. Read it in parts with offset and limit; total says how many games there are in all.",
+        "description": "The games of the wishlists of the account's linked stores, read once a day: one item per game, however many wishlists hold it. A wishlist the store does not show answers no game, as an empty one does. sort orders them: order (the default), the games ranked by hand first, by rank, then the others, the last wished first; fit, the closest to the account's taste first; discount, the biggest discount of today first. Each game has its price in the account's store country (country), once it was read there: every amount in cents, the lowest seen since it was first read there, the store's lowest of 30 days, and its players' reviews. Each game has its score against the taste the next games are proposed by, worked out from the whole library at each request (null when the taste shares nothing with it), and its reason: what it shares with the taste, and the games played closest to it. With q, what the account feels like playing in its own words, as for the next games: the games that answer it instead, the best answer first, whatever sort says, the reason's features being what answered; wish says what was understood. Read it in parts with offset and limit; total says how many games there are.",
         "parameters": [
           {
             "name": "offset",
@@ -3963,6 +3963,26 @@
               "type": "integer",
               "format": "int32",
               "default": 100
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "The order: order (as the account ordered its wishlists), fit (the closest to its taste first) or discount (the biggest discount of today first).",
+            "schema": {
+              "pattern": "^(order|fit|discount)$",
+              "type": "string",
+              "default": "order"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "What the account feels like playing, in its own words, 200 characters at most. None when absent or blank.",
+            "schema": {
+              "maxLength": 200,
+              "minLength": 0,
+              "type": "string"
             }
           }
         ],
@@ -3989,6 +4009,48 @@
           },
           "422": {
             "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/games/{id}/prices": {
+      "get": {
+        "tags": [
+          "Wishlist"
+        ],
+        "summary": "The prices a game had in the signed-in account's country",
+        "description": "Each price it had in the account's store country, the earliest first, as the readings of the wished games found them: only its changes are kept, each from the reading that found it first (started_at) to the one that found it changed (ended_at, null while it holds), with the last reading that found it (last_seen_at). Of any game of the catalogue: one never read there with a price has none.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceHistoryResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
             "content": {
               "application/json": {
                 "schema": {
@@ -5787,6 +5849,68 @@
           }
         }
       },
+      "PriceHistoryResponse": {
+        "required": [
+          "country",
+          "periods"
+        ],
+        "type": "object",
+        "properties": {
+          "country": {
+            "type": "string"
+          },
+          "periods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PricePeriodResponse"
+            }
+          }
+        }
+      },
+      "PricePeriodResponse": {
+        "required": [
+          "currency",
+          "final_cents",
+          "original_cents",
+          "discount_percent",
+          "started_at",
+          "last_seen_at",
+          "ended_at"
+        ],
+        "type": "object",
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "final_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "original_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "discount_percent": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_seen_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ended_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
       "ProviderResponse": {
         "required": [
           "name",
@@ -6503,7 +6627,9 @@
           "name",
           "priority",
           "added_at",
-          "price"
+          "price",
+          "score",
+          "reason"
         ],
         "type": "object",
         "properties": {
@@ -6537,6 +6663,16 @@
                 "$ref": "#/components/schemas/GamePriceResponse"
               }
             ]
+          },
+          "score": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/NextGameReasonResponse"
           }
         }
       },
@@ -6567,7 +6703,8 @@
           "limit",
           "games",
           "read_at",
-          "country"
+          "country",
+          "wish"
         ],
         "type": "object",
         "properties": {
@@ -6598,6 +6735,16 @@
           },
           "country": {
             "type": "string"
+          },
+          "wish": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WishResponse"
+              }
+            ]
           }
         }
       },

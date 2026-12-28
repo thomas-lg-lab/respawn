@@ -1,0 +1,37 @@
+<button
+  type="button"
+  class="grid min-h-16 w-full grid-cols-[2.5rem_minmax(0,1fr)_auto] items-center gap-3 border-t border-line px-2 py-2 text-start transition-colors duration-hover hover:bg-surface-2 aria-current:bg-surface-2"
+  [attr.data-row]="game().id"
+  [attr.aria-current]="chosen() || null"
+  (click)="picked.emit()"
+  *transloco="let t"
+>
+  @let said = game();
+  <rs-cover class="rounded-thumb" aria-hidden="true" [hue]="said.hue" [src]="said.cover" />
+  <span class="flex min-w-0 flex-col gap-0.5">
+    <span class="truncate font-semibold" data-name>{{ said.name ?? t('game.unnamed') }}</span>
+    @if (said.score !== null) {
+      <span class="type-caption text-accent-text tabular-nums" data-score>
+        {{ t('wishlist.fit', { score: said.score }) }}
+      </span>
+    }
+  </span>
+  <span class="flex flex-col items-end gap-0.5 tabular-nums" data-price>
+    @if (said.price; as price) {
+      @if (price.free) {
+        <span class="font-semibold">{{ t('wishlist.free') }}</span>
+      } @else if (price.final) {
+        <span class="font-semibold">{{ price.final }}</span>
+        @if (price.atLowest) {
+          <span rsLabel class="text-accent-text!" data-lowest>{{ t('wishlist.atLowest') }}</span>
+        } @else if (price.discount) {
+          <span rsLabel class="text-accent-text!" data-discount>{{ price.discount }}</span>
+        }
+      } @else {
+        <span class="type-caption text-muted">{{ t('wishlist.unsold') }}</span>
+      }
+    } @else {
+      <span class="type-caption text-muted">{{ t('wishlist.unpriced') }}</span>
+    }
+  </span>
+</button>

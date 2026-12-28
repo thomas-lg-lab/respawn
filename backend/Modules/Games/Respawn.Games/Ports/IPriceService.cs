@@ -18,6 +18,10 @@ public interface IPriceService
     /// <summary>The country an owner's prices are in.</summary>
     Task<OwnerCountry> GetCountryAsync(Guid ownerId, CancellationToken ct);
 
+    /// <summary>The prices a game had in an owner's country, the earliest first (<see cref="IPriceStore.ListHistoryAsync"/>),
+    /// whether the owner wishes for it or not.</summary>
+    Task<PriceHistory> GetHistoryAsync(Guid ownerId, Guid gameId, CancellationToken ct);
+
     /// <summary>Has an owner's prices read in a country from now on. What was read in another stays, and
     /// counts again if they come back to it.</summary>
     /// <exception cref="GamesException">Not a country (<see cref="GamesError.UnknownCountry"/>).</exception>

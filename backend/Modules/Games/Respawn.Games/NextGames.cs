@@ -81,6 +81,31 @@ public sealed record NextGamesFilter(IReadOnlySet<GameLength> Lengths, IReadOnly
 /// (<see cref="NextGameReason.Features"/>).</param>
 public sealed record RankedGame(OwnedGame Game, NextGameKind Kind, double Score, IReadOnlyList<ReasonFeature> Features);
 
+/// <summary>A game outside the library weighed against its taste (<see cref="NextGamesRanking.Outside"/>): a wished
+/// game.</summary>
+/// <param name="Taste">How close it is to the taste, about 0 to 1, as the next games' score; null when the taste
+/// shares nothing with it, or the library says nothing of a taste.</param>
+/// <param name="Features">What it shares with the taste that weighs most, or what answered a wish, the heaviest
+/// first.</param>
+/// <param name="Like">The played games closest to it that weigh most in the taste.</param>
+/// <param name="Answer">How well it answers a wish (<see cref="Wishes.Match"/>) plus the taste weighed by
+/// <see cref="Wishes.TasteWeight"/>; null without a wish, or when it does not answer it.</param>
+public sealed record OutsideGame(double? Taste, IReadOnlyList<ReasonFeature> Features, IReadOnlyList<LikeGame> Like, double? Answer);
+
+/// <summary>An owner's taste, as the next games weigh it, to weigh games outside the library by
+/// (<see cref="NextGamesRanking.Outside"/>), with what a wish may be read with.</summary>
+/// <param name="Ranking">The library's ranking, which holds the taste.</param>
+/// <param name="TagNames">The English name of every tag of the instance, by key.</param>
+/// <param name="LibraryTags">The keys of the tags the library's games carry.</param>
+/// <param name="Genres">The genres of the library's games, as the game database says them.</param>
+/// <param name="Themes">Their themes, likewise.</param>
+public sealed record OwnerTaste(
+    NextGamesRanking Ranking,
+    IReadOnlyDictionary<string, string> TagNames,
+    IReadOnlySet<string> LibraryTags,
+    IReadOnlyList<string> Genres,
+    IReadOnlyList<string> Themes);
+
 /// <summary>A library's candidates in order (<see cref="NextGames.Rank"/>), and what gives the reason of
 /// any of them. The order costs one look at each game; the played games a proposal is close to cost one look at
 /// every game played for each proposal, so they are worked out for the proposals shown and no other.</summary>
@@ -93,6 +118,11 @@ public sealed class NextGamesRanking
     private readonly IReadOnlyList<Guid> _liked;
     private readonly IReadOnlyList<(OwnedGame Game, NextGameKind Kind)> _candidates;
     private readonly IReadOnlyDictionary<Guid, Dictionary<TasteFeature, double>> _strengths;
+    private readonly IReadOnlyDictionary<TasteFeature, double> _taste;
+    private readonly double _tasteLength;
+    private readonly IReadOnlyDictionary<TasteFeature, double> _rarity;
+    private readonly double _unseenRarity;
+    private readonly IReadOnlyDictionary<string, TasteFeature> _named;
 
     internal NextGamesRanking(
         IReadOnlyList<RankedGame> games,
@@ -103,7 +133,9 @@ public sealed class NextGamesRanking
         IReadOnlyDictionary<Guid, OwnedGame> byId,
         IReadOnlyList<Guid> liked,
         IReadOnlyList<(OwnedGame Game, NextGameKind Kind)> candidates,
-        IReadOnlyDictionary<Guid, Dictionary<TasteFeature, double>> strengths)
+        IReadOnlyDictionary<Guid, Dictionary<TasteFeature, double>> strengths,
+        IReadOnlyDictionary<TasteFeature, double> taste,
+        (IReadOnlyDictionary<TasteFeature, double> Rarity, double Unseen, IReadOnlyDictionary<string, TasteFeature> Named) features)
     {
         Games = games;
         SetAside = setAside;
@@ -114,6 +146,9 @@ public sealed class NextGamesRanking
         _liked = liked;
         _candidates = candidates;
         _strengths = strengths;
+        _taste = taste;
+        _tasteLength = NextGames.Length(taste);
+        (_rarity, _unseenRarity, _named) = features;
     }
 
     /// <summary>The candidates, the best first.</summary>
@@ -134,18 +169,66 @@ public sealed class NextGamesRanking
             return new NextGame(ranked.Game, ranked.Kind, ranked.Score, new NextGameReason(ranked.Features, []));
         }
 
-        var length = _lengths[ranked.Game.GameId];
-        var like = _liked
-            .Where(id => id != ranked.Game.GameId)
-            .Select(id => (id, Closeness: NextGames.Cosine(vector, length, _vectors[id], _lengths[id]) * _affinities[id]))
-            .Where(other => other.Closeness > 0)
-            .OrderByDescending(other => other.Closeness)
-            .ThenBy(other => other.id)
-            .Take(NextGames.ReasonGames)
-            .Select(other => new LikeGame(other.id, _byId[other.id].Name, _byId[other.id].Playtime))
-            .ToList();
-        return new NextGame(ranked.Game, ranked.Kind, ranked.Score, new NextGameReason(ranked.Features, like));
+        return new NextGame(ranked.Game, ranked.Kind, ranked.Score, new NextGameReason(ranked.Features, Like(vector, _lengths[ranked.Game.GameId], ranked.Game.GameId)));
     }
+
+    /// <summary>
+    /// A game outside the library, a wished one, weighed against the library's taste: made of its features as a
+    /// game of the library is, each as rare as it is in the library (a feature no game of it has, as rare as one
+    /// only one game has). It puts nothing in the taste, so nothing of the taste is taken out for it. With a wish,
+    /// how well it answers it, as <see cref="Answering"/> scores a candidate; its lengths are the caller's to keep.
+    /// </summary>
+    /// <param name="gameId">The game, never given as close to itself when the library owns it too.</param>
+    public OutsideGame Outside(
+        Guid gameId, IReadOnlyList<string> genres, IReadOnlyList<string> themes, IReadOnlyList<WeightedStoreTag> tags, Wish? wish)
+    {
+        var strengths = NextGames.Features(genres, themes, tags, _named);
+        var vector = strengths.ToDictionary(feature => feature.Key, feature => feature.Value * _rarity.GetValueOrDefault(feature.Key, _unseenRarity));
+        var length = NextGames.Length(vector);
+
+        double? taste = null;
+        IReadOnlyList<ReasonFeature> features = [];
+        IReadOnlyList<LikeGame> like = [];
+        var shares = vector
+            .Select(feature => (feature.Key, Part: feature.Value * _taste.GetValueOrDefault(feature.Key)))
+            .Where(feature => feature.Part > 0)
+            .OrderByDescending(feature => feature.Part)
+            .ThenBy(feature => feature.Key.Key, StringComparer.Ordinal)
+            .ToList();
+        if (length > 0 && _tasteLength > 0 && shares.Count > 0)
+        {
+            taste = NextGames.Cosine(vector, length, _taste, _tasteLength);
+            var total = shares.Sum(feature => feature.Part);
+            features = [.. shares.Take(NextGames.ReasonFeatures).Select(feature => new ReasonFeature(feature.Key, feature.Part / total))];
+            like = Like(vector, length, gameId);
+        }
+
+        double? answer = null;
+        if (wish is { Asked.Count: > 0 })
+        {
+            var match = Wishes.Match(strengths, wish, out var answers);
+            if (match > 0)
+            {
+                answer = match + (Wishes.TasteWeight * (taste ?? 0));
+                features = answers;
+            }
+        }
+
+        return new OutsideGame(taste, features, like, answer);
+    }
+
+    /// <summary>The played games closest to a game that weigh most in the taste, the closest first.</summary>
+    private List<LikeGame> Like(IReadOnlyDictionary<TasteFeature, double> vector, double length, Guid self) =>
+        [
+            .. _liked
+                .Where(id => id != self)
+                .Select(id => (id, Closeness: NextGames.Cosine(vector, length, _vectors[id], _lengths[id]) * _affinities[id]))
+                .Where(other => other.Closeness > 0)
+                .OrderByDescending(other => other.Closeness)
+                .ThenBy(other => other.id)
+                .Take(NextGames.ReasonGames)
+                .Select(other => new LikeGame(other.id, _byId[other.id].Name, _byId[other.id].Playtime)),
+        ];
 
     /// <summary>
     /// The candidates that answer a wish (<see cref="Wishes.Match"/>), the best first: by how well they answer,
@@ -333,7 +416,7 @@ public static class NextGames
         IReadOnlyDictionary<string, string> tagNames,
         IReadOnlySet<Guid> setAside)
     {
-        var (strengths, vectors) = Vectors(games, tags, tagNames);
+        var (strengths, vectors, rarity, named) = Vectors(games, tags, tagNames);
 
         // Each length worked out once: the taste, the scores and the reasons all divide by them.
         var lengths = vectors.ToDictionary(game => game.Key, game => Length(game.Value));
@@ -372,13 +455,19 @@ public static class NextGames
             games.ToDictionary(game => game.GameId),
             liked,
             candidates,
-            strengths);
+            strengths,
+            taste,
+            (rarity, strengths.Count > 1 ? Math.Log(strengths.Count) : 0, named));
     }
 
     /// <summary>Each game's features as strong as they are, and each made of them weighed by how rare it is in
     /// the library. A game with no feature is left out of both, and one whose features every game has out of the
     /// second.</summary>
-    private static (Dictionary<Guid, Dictionary<TasteFeature, double>> Strengths, Dictionary<Guid, Dictionary<TasteFeature, double>> Vectors) Vectors(
+    private static (
+        Dictionary<Guid, Dictionary<TasteFeature, double>> Strengths,
+        Dictionary<Guid, Dictionary<TasteFeature, double>> Vectors,
+        Dictionary<TasteFeature, double> Rarity,
+        Dictionary<string, TasteFeature> Named) Vectors(
         IReadOnlyList<OwnedGame> games,
         IReadOnlyDictionary<Guid, IReadOnlyList<WeightedStoreTag>> tags,
         IReadOnlyDictionary<string, string> tagNames)
@@ -411,7 +500,7 @@ public static class NextGames
         return (features, features
             .Select(game => (game.Key, Vector: game.Value.ToDictionary(feature => feature.Key, feature => feature.Value * rarity[feature.Key])))
             .Where(game => Length(game.Vector) > 0)
-            .ToDictionary(game => game.Key, game => game.Vector));
+            .ToDictionary(game => game.Key, game => game.Vector), rarity, named);
     }
 
     /// <summary>The taste: each game played made of length one, weighed by what it says. Empty when the
@@ -540,7 +629,12 @@ public static class NextGames
     /// <summary>A game's features and their strength. A genre or theme named like a tag of the library
     /// (<paramref name="named"/>) is that tag, as strong as the stronger when the game has both.</summary>
     private static Dictionary<TasteFeature, double> Features(
-        OwnedGame game, IReadOnlyList<WeightedStoreTag> tags, IReadOnlyDictionary<string, TasteFeature> named)
+        OwnedGame game, IReadOnlyList<WeightedStoreTag> tags, IReadOnlyDictionary<string, TasteFeature> named) =>
+        Features(game.Genres, game.Themes, tags, named);
+
+    /// <inheritdoc cref="Features(OwnedGame, IReadOnlyList{WeightedStoreTag}, IReadOnlyDictionary{string, TasteFeature})"/>
+    internal static Dictionary<TasteFeature, double> Features(
+        IReadOnlyList<string>? genres, IReadOnlyList<string>? themes, IReadOnlyList<WeightedStoreTag> tags, IReadOnlyDictionary<string, TasteFeature> named)
     {
         var strengths = new Dictionary<TasteFeature, double>();
         var heaviest = tags.Count > 0 ? tags.Max(tag => tag.Weight) : 0;
@@ -562,12 +656,12 @@ public static class NextGames
             }
         }
 
-        Add(TasteFeatureKind.Genre, game.Genres);
-        Add(TasteFeatureKind.Theme, game.Themes);
+        Add(TasteFeatureKind.Genre, genres);
+        Add(TasteFeatureKind.Theme, themes);
         return strengths;
     }
 
-    private static double Length<TKey>(IReadOnlyDictionary<TKey, double> vector)
+    internal static double Length<TKey>(IReadOnlyDictionary<TKey, double> vector)
         where TKey : notnull =>
         Math.Sqrt(vector.Values.Sum(value => value * value));
 

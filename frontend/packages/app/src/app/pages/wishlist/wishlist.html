@@ -1,0 +1,85 @@
+<div class="mx-auto flex w-full max-w-300 flex-col gap-5" *transloco="let t">
+  <div class="flex flex-col gap-1">
+    <p rsLabel>{{ t('wishlist.kicker') }}</p>
+    <h1 class="type-page-title">{{ t('wishlist.title') }}</h1>
+    @if (readAgo(); as ago) {
+      <p class="type-caption text-muted" data-read>{{ t('wishlist.read', { ago }) }}</p>
+    }
+  </div>
+
+  <rs-wish-field [wish]="wish()" [understood]="understood()" (asked)="ask($event)" />
+
+  <rs-pill-group [label]="t('wishlist.sort.label')">
+    @for (each of sorts; track each) {
+      <button rsPill [pressed]="sort() === each" [attr.data-sort]="each" (click)="pickSort(each)">
+        {{ t('wishlist.sort.' + each) }}
+      </button>
+    }
+  </rs-pill-group>
+
+  @if (wishlist.data(); as told) {
+    @switch (emptyKind()) {
+      @case ('unread') {
+        <div class="flex flex-col gap-2.5 py-2" data-empty="unread">
+          <p rsLabel>{{ t('wishlist.empty.unreadTitle') }}</p>
+          <p class="text-muted">{{ t('wishlist.empty.unread') }}</p>
+        </div>
+      }
+      @case ('none') {
+        <div class="flex flex-col gap-2.5 py-2" data-empty="none">
+          <p rsLabel>{{ t('wishlist.empty.noneTitle') }}</p>
+          <p class="text-muted">{{ t('wishlist.empty.none') }}</p>
+        </div>
+      }
+      @case ('wish') {
+        <div class="flex flex-col gap-2.5 py-2" data-empty="wish">
+          <p rsLabel>{{ t('wishlist.empty.noneTitle') }}</p>
+          <p class="text-muted">{{ t('wishlist.empty.wish') }}</p>
+        </div>
+      }
+      @default {
+        <div class="grid items-start gap-6 wide:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+          <ul
+            class="flex flex-col border-b border-line"
+            [attr.aria-label]="t('wishlist.list')"
+            data-list
+          >
+            @for (view of views(); track view.id) {
+              <li>
+                <rs-wished-row
+                  [game]="view"
+                  [chosen]="chosen()?.id === view.id"
+                  (picked)="pick(view.id)"
+                />
+                @if (chosen()?.id === view.id) {
+                  <rs-wished-card
+                    class="my-3 block wide:hidden"
+                    [game]="view"
+                    [periods]="prices.data()?.periods ?? []"
+                    [now]="now"
+                  />
+                }
+              </li>
+            }
+          </ul>
+          @if (chosen(); as view) {
+            <rs-wished-card
+              class="sticky top-4 hidden wide:block"
+              [game]="view"
+              [periods]="prices.data()?.periods ?? []"
+              [now]="now"
+            />
+          }
+        </div>
+      }
+    }
+  } @else if (wishlist.isError()) {
+    <rs-query-failure [error]="wishlist.error()" [retry]="wishlist.refetch" />
+  } @else {
+    <rs-placeholder class="flex flex-col gap-2" [label]="t('wishlist.loading')">
+      @for (row of [0, 1, 2, 3, 4]; track row) {
+        <rs-skeleton class="h-16" />
+      }
+    </rs-placeholder>
+  }
+</div>

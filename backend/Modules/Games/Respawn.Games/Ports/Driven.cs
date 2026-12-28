@@ -421,6 +421,11 @@ public interface IPriceStore
     /// there; a game none of whose entries was read there is left out.</summary>
     Task<IReadOnlyDictionary<Guid, GamePrice>> ListForGamesAsync(IReadOnlyCollection<Guid> gameIds, string country, CancellationToken ct);
 
+    /// <summary>The prices a game had in a country, the earliest first: those of the store entry it costs least
+    /// through as it was last read, as <see cref="ListForGamesAsync"/> chooses it. Empty while no entry of it
+    /// was read there with a price.</summary>
+    Task<IReadOnlyList<PricePeriod>> ListHistoryAsync(Guid gameId, string country, CancellationToken ct);
+
     /// <summary>The country an owner chose for prices; null while they chose none.</summary>
     Task<string?> FindCountryAsync(Guid ownerId, CancellationToken ct);
 

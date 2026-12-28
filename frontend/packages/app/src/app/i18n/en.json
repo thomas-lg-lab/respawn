@@ -315,6 +315,7 @@
     "home": "Home",
     "library": "Library",
     "time": "Time",
+    "wishlist": "Wishlist",
     "next": "Next game",
     "members": "Members"
   },
@@ -897,5 +898,40 @@
     "openAgain": "Open the invitation link again to use it.",
     "toSignIn": "Go to sign in",
     "valid": "This invitation lets you create an account on this instance, once, until {{ date }}."
+  },
+  "wishlist": {
+    "title": "Wishlist",
+    "kicker": "What you want to buy",
+    "read": "Wishlist read {{ ago }}",
+    "list": "Wished games",
+    "fit": "{{ score }} for you",
+    "free": "Free",
+    "atLowest": "Lowest",
+    "unsold": "Not for sale",
+    "unpriced": "Price not read yet",
+    "price": "Price",
+    "was": "Instead of",
+    "neverLower": "Never seen cheaper",
+    "lowest": "Lowest seen: {{ price }}",
+    "ends": "On sale until {{ date }}",
+    "reviews": "{{ share }} positive reviews ({{ count }})",
+    "chart": "The price since it is followed",
+    "chartCaption": "The price since it is followed; dashed, the lowest.",
+    "why": "Why for you",
+    "apart": "This game is like nothing you play.",
+    "loading": "Loading the wishlist…",
+    "sort": {
+      "label": "Sort",
+      "fit": "For you",
+      "discount": "On sale",
+      "order": "Your order"
+    },
+    "empty": {
+      "unreadTitle": "Not read yet",
+      "unread": "The wishlists of your linked accounts are read once a day. Link a Steam account, or come back tomorrow; a private wishlist cannot be read.",
+      "noneTitle": "Nothing here",
+      "none": "Your wishlist holds no game.",
+      "wish": "No game of your wishlist answers that. Try other words."
+    }
   }
 }

@@ -53,6 +53,23 @@ export function formatShare(fraction: number, language: string): string {
   return (fraction > 0 && fraction < 0.005 ? smallShares : wholeShares)(language).format(fraction);
 }
 
+const money = perLanguage(() => new Map<string, Intl.NumberFormat>());
+
+/**
+ * An amount in a currency's smallest unit, as the language writes it: 2212 EUR is "22,12 €" in
+ * French. A currency with no smaller unit (JPY) counts whole ones.
+ */
+export function formatMoney(amount: number, currency: string, language: string): string {
+  const formats = money(language);
+  let format = formats.get(currency);
+  if (!format) {
+    format = new Intl.NumberFormat(language, { style: 'currency', currency });
+    formats.set(currency, format);
+  }
+  const digits = format.resolvedOptions().maximumFractionDigits ?? 2;
+  return format.format(amount / 10 ** digits);
+}
+
 /** Whether a count takes the singular in the language: 1 in English, 0 and 1 in French. */
 export function isOne(count: number, language: string): boolean {
   return plurals(language).select(count) === 'one';

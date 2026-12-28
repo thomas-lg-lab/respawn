@@ -1,0 +1,130 @@
+<article
+  class="flex flex-col overflow-hidden rounded-card bg-surface-2"
+  data-card
+  *transloco="let t"
+>
+  @let said = game();
+  <rs-hero class="min-h-36 wide:min-h-44" [hue]="said.hue" [art]="hero()">
+    <div class="flex h-full flex-col justify-end gap-1 p-4 wide:p-5">
+      <h2 class="type-card-title" data-card-name>{{ said.name ?? t('game.unnamed') }}</h2>
+      @if (said.score !== null) {
+        <p rsLabel class="text-accent-text!">{{ t('wishlist.fit', { score: said.score }) }}</p>
+      }
+    </div>
+  </rs-hero>
+
+  <div class="flex flex-col gap-5 p-4 wide:p-5">
+    <section class="flex flex-col gap-2" [attr.aria-label]="t('wishlist.price')" data-card-price>
+      @if (said.price; as price) {
+        @if (price.free) {
+          <p class="type-page-title">{{ t('wishlist.free') }}</p>
+        } @else if (price.final) {
+          <p class="flex flex-wrap items-baseline gap-x-3 tabular-nums">
+            <span class="type-page-title">{{ price.final }}</span>
+            @if (price.original) {
+              <s class="text-muted">
+                <span class="sr-only">{{ t('wishlist.was') }}</span>
+                {{ price.original }}
+              </s>
+            }
+            @if (price.discount) {
+              <span rsLabel class="text-accent-text!">{{ price.discount }}</span>
+            }
+          </p>
+          @if (price.atLowest) {
+            <p class="font-semibold text-accent-text" data-card-lowest>
+              {{ t('wishlist.neverLower') }}
+            </p>
+          } @else if (price.lowest && price.lowest !== price.final) {
+            <p class="text-muted">{{ t('wishlist.lowest', { price: price.lowest }) }}</p>
+          }
+          @if (price.ends) {
+            <p class="type-caption text-muted">{{ t('wishlist.ends', { date: price.ends }) }}</p>
+          }
+        } @else {
+          <p class="text-muted">{{ t('wishlist.unsold') }}</p>
+        }
+        @if (price.reviews; as reviews) {
+          <p class="type-caption text-muted">
+            {{ t('wishlist.reviews', { share: reviews.share, count: reviews.count }) }}
+          </p>
+        }
+      } @else {
+        <p class="text-muted">{{ t('wishlist.unpriced') }}</p>
+      }
+
+      @if (line(); as drawn) {
+        <figure class="flex flex-col gap-1" data-chart>
+          <svg
+            class="h-24 w-full text-accent-text"
+            role="img"
+            preserveAspectRatio="none"
+            [attr.viewBox]="'0 0 ' + box.width + ' ' + box.height"
+            [attr.aria-label]="t('wishlist.chart')"
+          >
+            <line
+              x1="0"
+              [attr.x2]="box.width"
+              [attr.y1]="drawn.lowestY"
+              [attr.y2]="drawn.lowestY"
+              class="stroke-line"
+              stroke-dasharray="6 6"
+              vector-effect="non-scaling-stroke"
+            />
+            <path
+              [attr.d]="drawn.path"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              vector-effect="non-scaling-stroke"
+            />
+          </svg>
+          <figcaption class="type-caption text-muted">{{ t('wishlist.chartCaption') }}</figcaption>
+        </figure>
+      }
+    </section>
+
+    @if (said.like.length || said.features.length) {
+      <section class="flex flex-col gap-2" data-card-reason>
+        <h3 rsLabel>{{ t('wishlist.why') }}</h3>
+        @if (said.like.length) {
+          <p>
+            @if (said.like[1]) {
+              {{ t('next.like.two', { first: liked(t, 0), second: liked(t, 1) }) }}
+            } @else {
+              {{ t('next.like.one', { first: liked(t, 0) }) }}
+            }
+          </p>
+        }
+        @if (said.features.length) {
+          <ul
+            class="grid grid-cols-[max-content_minmax(0,8.5rem)] items-center gap-x-3.5 gap-y-1.5 type-caption"
+            [attr.aria-label]="t('next.features')"
+          >
+            @for (feature of said.features; track feature.name) {
+              <li class="contents">
+                <span>{{ feature.name }}</span>
+                <rs-segmented-bar [value]="feature.share" [max]="feature.max" [segments]="steps">
+                  <span class="sr-only">{{ feature.heard }}</span>
+                </rs-segmented-bar>
+              </li>
+            }
+          </ul>
+        }
+      </section>
+    } @else {
+      <p class="text-muted" data-card-apart>{{ t('wishlist.apart') }}</p>
+    }
+
+    <a
+      rsButton
+      variant="key"
+      class="self-start"
+      data-card-go
+      [rsGameLink]="said.id"
+      from="wishlist"
+    >
+      {{ t('next.go') }}
+    </a>
+  </div>
+</article>
