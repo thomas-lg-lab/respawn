@@ -24,12 +24,15 @@ public static class DependencyInjection
             provider.GetRequiredService<SteamClient>(), provider.GetRequiredService<TimeProvider>()));
         services.AddSingleton<IWishlistSource>(provider => new SteamWishlistSource(
             provider.GetRequiredService<SteamClient>(), provider.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<IPriceSource>(provider => new SteamPriceSource(
+            provider.GetRequiredService<SteamClient>(), provider.GetRequiredService<TimeProvider>()));
 
-        // A client per use: the one that carries a key, and the two that never do.
+        // A client per use: the one that carries a key, and the three that never do.
         foreach (var (name, address, connections) in new[]
         {
             (SteamLibrarySource.HttpClientName, SteamLibrarySource.Api, int.MaxValue),
             (SteamCoverSource.StoreClientName, SteamLibrarySource.Api, int.MaxValue),
+            (SteamPriceSource.ShopClientName, SteamPriceSource.Shop, int.MaxValue),
             (SteamCoverSource.ImagesClientName, SteamCoverSource.Images, SteamCoverSource.MaxConnections),
         })
         {

@@ -81,6 +81,14 @@ internal static partial class RespawnSettings
     public static GameDataOptions GameData(IConfiguration configuration) =>
         new(Number(configuration, "RESPAWN_IGDB_GAMES_PER_TURN", GameDataSchedule.GamesPerTurn));
 
+    /// <summary>The country the prices are read in for the accounts that chose none.</summary>
+    /// <exception cref="FormatException">Not a country, as ISO 3166 two letters.</exception>
+    public static PriceOptions Prices(IConfiguration configuration) =>
+        configuration["RESPAWN_STORE_COUNTRY"] is not { Length: > 0 } country
+            ? new PriceOptions()
+            : new PriceOptions(StoreCountries.Normalize(country)
+                ?? throw new FormatException("RESPAWN_STORE_COUNTRY must be a country, as ISO 3166 two letters (FR)"));
+
     /// <summary>The data directory, where the covers are kept; null when none is given, and the covers
     /// are then passed on from their source at each request. No default: an instance keeps images
     /// only where it was told to, never in a place lost at each restart.</summary>

@@ -31,6 +31,7 @@ internal sealed class SettingsCheck(IServiceProvider services, ILogger<SettingsC
             accounts = services.GetRequiredService<AccountOptions>();
             images = services.GetRequiredService<IImageStore>();
             gameData = services.GetRequiredService<GameDataOptions>();
+            services.GetRequiredService<PriceOptions>();
         }
         catch (FormatException ex)
         {
