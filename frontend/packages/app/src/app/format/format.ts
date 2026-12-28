@@ -56,8 +56,9 @@ export function formatShare(fraction: number, language: string): string {
 const money = perLanguage(() => new Map<string, Intl.NumberFormat>());
 
 /**
- * An amount in a currency's smallest unit, as the language writes it: 2212 EUR is "22,12 €" in
- * French. A currency with no smaller unit (JPY) counts whole ones.
+ * An amount in hundredths of a currency, as the language writes it: 2212 EUR is "22,12 €" in
+ * French. Steam counts every currency in hundredths, even one with no smaller unit: 28000 JPY is
+ * "280 ¥".
  */
 export function formatMoney(amount: number, currency: string, language: string): string {
   const formats = money(language);
@@ -66,8 +67,7 @@ export function formatMoney(amount: number, currency: string, language: string):
     format = new Intl.NumberFormat(language, { style: 'currency', currency });
     formats.set(currency, format);
   }
-  const digits = format.resolvedOptions().maximumFractionDigits ?? 2;
-  return format.format(amount / 10 ** digits);
+  return format.format(amount / 100);
 }
 
 /** Whether a count takes the singular in the language: 1 in English, 0 and 1 in French. */

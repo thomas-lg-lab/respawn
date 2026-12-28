@@ -119,7 +119,7 @@ public sealed class NextGamesRanking
     private readonly IReadOnlyList<(OwnedGame Game, NextGameKind Kind)> _candidates;
     private readonly IReadOnlyDictionary<Guid, Dictionary<TasteFeature, double>> _strengths;
     private readonly IReadOnlyDictionary<TasteFeature, double> _taste;
-    private readonly double _tasteLength;
+    private readonly double _tasteSquare;
     private readonly IReadOnlyDictionary<TasteFeature, double> _rarity;
     private readonly double _unseenRarity;
     private readonly IReadOnlyDictionary<string, TasteFeature> _named;
@@ -147,7 +147,7 @@ public sealed class NextGamesRanking
         _candidates = candidates;
         _strengths = strengths;
         _taste = taste;
-        _tasteLength = NextGames.Length(taste);
+        _tasteSquare = NextGames.Square(taste);
         (_rarity, _unseenRarity, _named) = features;
     }
 
@@ -175,12 +175,21 @@ public sealed class NextGamesRanking
     /// <summary>
     /// A game outside the library, a wished one, weighed against the library's taste: made of its features as a
     /// game of the library is, each as rare as it is in the library (a feature no game of it has, as rare as one
-    /// only one game has). It puts nothing in the taste, so nothing of the taste is taken out for it. With a wish,
-    /// how well it answers it, as <see cref="Answering"/> scores a candidate; its lengths are the caller's to keep.
+    /// only one game has). A game the library owns too is weighed against the taste without its own part, as a next
+    /// game is. With a wish, how well it answers it, as <see cref="Answering"/> scores a candidate; its lengths are
+    /// the caller's to keep.
     /// </summary>
     /// <param name="gameId">The game, never given as close to itself when the library owns it too.</param>
+    /// <param name="wishNamed">The tags the wish was read with, by name (<see cref="NextGames.Named"/>), when they are
+    /// more than the library's: a genre or theme named like one must be that tag here too, or the wish would miss
+    /// it.</param>
     public OutsideGame Outside(
-        Guid gameId, IReadOnlyList<string> genres, IReadOnlyList<string> themes, IReadOnlyList<WeightedStoreTag> tags, Wish? wish)
+        Guid gameId,
+        IReadOnlyList<string> genres,
+        IReadOnlyList<string> themes,
+        IReadOnlyList<WeightedStoreTag> tags,
+        Wish? wish,
+        IReadOnlyDictionary<string, TasteFeature>? wishNamed = null)
     {
         var strengths = NextGames.Features(genres, themes, tags, _named);
         var vector = strengths.ToDictionary(feature => feature.Key, feature => feature.Value * _rarity.GetValueOrDefault(feature.Key, _unseenRarity));
@@ -189,15 +198,12 @@ public sealed class NextGamesRanking
         double? taste = null;
         IReadOnlyList<ReasonFeature> features = [];
         IReadOnlyList<LikeGame> like = [];
-        var shares = vector
-            .Select(feature => (feature.Key, Part: feature.Value * _taste.GetValueOrDefault(feature.Key)))
-            .Where(feature => feature.Part > 0)
-            .OrderByDescending(feature => feature.Part)
-            .ThenBy(feature => feature.Key.Key, StringComparer.Ordinal)
-            .ToList();
-        if (length > 0 && _tasteLength > 0 && shares.Count > 0)
+        var own = length > 0 && _vectors.ContainsKey(gameId) ? _affinities[gameId] / length : 0;
+        var (rests, restSquare) = NextGames.Without(vector, own, _taste, _tasteSquare);
+        var shares = NextGames.Shares(vector, rests);
+        if (length > 0 && restSquare > 0 && shares.Count > 0)
         {
-            taste = NextGames.Cosine(vector, length, _taste, _tasteLength);
+            taste = NextGames.Closeness(vector, length, rests, restSquare);
             var total = shares.Sum(feature => feature.Part);
             features = [.. shares.Take(NextGames.ReasonFeatures).Select(feature => new ReasonFeature(feature.Key, feature.Part / total))];
             like = Like(vector, length, gameId);
@@ -206,7 +212,8 @@ public sealed class NextGamesRanking
         double? answer = null;
         if (wish is { Asked.Count: > 0 })
         {
-            var match = Wishes.Match(strengths, wish, out var answers);
+            var asked = wishNamed is null ? strengths : NextGames.Features(genres, themes, tags, wishNamed);
+            var match = Wishes.Match(asked, wish, out var answers);
             if (match > 0)
             {
                 answer = match + (Wishes.TasteWeight * (taste ?? 0));
@@ -460,6 +467,23 @@ public static class NextGames
             (rarity, strengths.Count > 1 ? Math.Log(strengths.Count) : 0, named));
     }
 
+    /// <summary>The tags a genre or a theme of the same name is, by that name.</summary>
+    /// <param name="keys">The tags the games carry, by key.</param>
+    /// <param name="tagNames">The English name of each tag, by key.</param>
+    public static Dictionary<string, TasteFeature> Named(IEnumerable<string> keys, IReadOnlyDictionary<string, string> tagNames)
+    {
+        var named = new Dictionary<string, TasteFeature>(StringComparer.OrdinalIgnoreCase);
+        foreach (var key in keys.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
+        {
+            if (tagNames.TryGetValue(key, out var name))
+            {
+                named.TryAdd(name.Trim(), new TasteFeature(TasteFeatureKind.StoreTag, key));
+            }
+        }
+
+        return named;
+    }
+
     /// <summary>Each game's features as strong as they are, and each made of them weighed by how rare it is in
     /// the library. A game with no feature is left out of both, and one whose features every game has out of the
     /// second.</summary>
@@ -472,16 +496,8 @@ public static class NextGames
         IReadOnlyDictionary<Guid, IReadOnlyList<WeightedStoreTag>> tags,
         IReadOnlyDictionary<string, string> tagNames)
     {
-        // A genre or a theme named like a tag of the library is that tag, in every game: the games without the
-        // tag included, or the same feature would be two.
-        var named = new Dictionary<string, TasteFeature>(StringComparer.OrdinalIgnoreCase);
-        foreach (var key in tags.Values.SelectMany(game => game).Select(tag => tag.Key).Distinct().Order(StringComparer.Ordinal))
-        {
-            if (tagNames.TryGetValue(key, out var name))
-            {
-                named.TryAdd(name.Trim(), new TasteFeature(TasteFeatureKind.StoreTag, key));
-            }
-        }
+        // In every game, the games without the tag included, or the same feature would be two.
+        var named = Named(tags.Values.SelectMany(game => game).Select(tag => tag.Key), tagNames);
 
         var features = games
             .Select(game => (game, features: Features(game, tags.GetValueOrDefault(game.GameId) ?? [], named)))
@@ -538,7 +554,7 @@ public static class NextGames
         IReadOnlyDictionary<Guid, double> affinities,
         IReadOnlyDictionary<TasteFeature, double> taste)
     {
-        var tasteSquare = taste.Values.Sum(value => value * value);
+        var tasteSquare = Square(taste);
         var scored = new List<(RankedGame Next, TasteFeature Lead)>();
         foreach (var game in games)
         {
@@ -547,40 +563,20 @@ public static class NextGames
                 continue;
             }
 
-            // The taste without what this game put in it (Taste: affinity times the game made of length one),
-            // worked out on its own features alone: the others are the taste's as they are. What is left of a
-            // feature only this game gave is rounding, and counts as nothing.
             var length = lengths[game.GameId];
-            var own = affinities.GetValueOrDefault(game.GameId) / length;
-            var rests = vector.ToDictionary(feature => feature.Key, feature =>
-            {
-                var whole = taste.GetValueOrDefault(feature.Key);
-                var rest = whole - (own * feature.Value);
-                return Math.Abs(rest) <= Rounding * Math.Abs(whole) ? 0 : rest;
-            });
-
-            var restSquare = tasteSquare + vector.Sum(feature =>
-            {
-                var whole = taste.GetValueOrDefault(feature.Key);
-                return (rests[feature.Key] * rests[feature.Key]) - (whole * whole);
-            });
-            if (restSquare <= Rounding * tasteSquare)
+            var (rests, restSquare) = Without(vector, affinities.GetValueOrDefault(game.GameId) / length, taste, tasteSquare);
+            if (restSquare <= 0)
             {
                 continue;
             }
 
-            var shares = vector
-                .Select(feature => (feature.Key, Part: feature.Value * rests[feature.Key]))
-                .Where(feature => feature.Part > 0)
-                .OrderByDescending(feature => feature.Part)
-                .ThenBy(feature => feature.Key.Key, StringComparer.Ordinal)
-                .ToList();
+            var shares = Shares(vector, rests);
             if (shares.Count == 0)
             {
                 continue;
             }
 
-            var score = vector.Sum(feature => feature.Value * rests[feature.Key]) / (length * Math.Sqrt(restSquare));
+            var score = Closeness(vector, length, rests, restSquare);
             score = kind switch
             {
                 NextGameKind.ToPlay => score + ToPlayBonus,
@@ -602,6 +598,44 @@ public static class NextGames
         });
         return scored;
     }
+
+    /// <summary>The taste without what one game put in it (<see cref="Taste"/>: its affinity times the game made of
+    /// length one), worked out on the game's own features alone, the others being the taste's as they are; and the
+    /// square of the length of what is left, 0 when that is nothing.</summary>
+    /// <param name="own">The game's affinity over its length; 0 for a game that put nothing in the taste.</param>
+    internal static (Dictionary<TasteFeature, double> Rests, double RestSquare) Without(
+        IReadOnlyDictionary<TasteFeature, double> vector, double own, IReadOnlyDictionary<TasteFeature, double> taste, double tasteSquare)
+    {
+        // What is left of a feature only this game gave is rounding, and counts as nothing.
+        var rests = vector.ToDictionary(feature => feature.Key, feature =>
+        {
+            var whole = taste.GetValueOrDefault(feature.Key);
+            var rest = whole - (own * feature.Value);
+            return Math.Abs(rest) <= Rounding * Math.Abs(whole) ? 0 : rest;
+        });
+        var restSquare = tasteSquare + vector.Sum(feature =>
+        {
+            var whole = taste.GetValueOrDefault(feature.Key);
+            return (rests[feature.Key] * rests[feature.Key]) - (whole * whole);
+        });
+        return (rests, restSquare <= Rounding * tasteSquare ? 0 : restSquare);
+    }
+
+    /// <summary>What a game shares with the taste, the heaviest first.</summary>
+    internal static List<(TasteFeature Key, double Part)> Shares(
+        IReadOnlyDictionary<TasteFeature, double> vector, IReadOnlyDictionary<TasteFeature, double> rests) =>
+        [
+            .. vector
+                .Select(feature => (feature.Key, Part: feature.Value * rests[feature.Key]))
+                .Where(feature => feature.Part > 0)
+                .OrderByDescending(feature => feature.Part)
+                .ThenBy(feature => feature.Key.Key, StringComparer.Ordinal),
+        ];
+
+    /// <summary>How close a game is to what <see cref="Without"/> left of the taste.</summary>
+    internal static double Closeness(
+        IReadOnlyDictionary<TasteFeature, double> vector, double length, IReadOnlyDictionary<TasteFeature, double> rests, double restSquare) =>
+        vector.Sum(feature => feature.Value * rests[feature.Key]) / (length * Math.Sqrt(restSquare));
 
     /// <summary>The candidates in their order: the first <see cref="Spread"/> spread, one whose lead is already
     /// the lead of one chosen waiting its turn, then the others by score.</summary>
@@ -663,7 +697,11 @@ public static class NextGames
 
     internal static double Length<TKey>(IReadOnlyDictionary<TKey, double> vector)
         where TKey : notnull =>
-        Math.Sqrt(vector.Values.Sum(value => value * value));
+        Math.Sqrt(Square(vector));
+
+    internal static double Square<TKey>(IReadOnlyDictionary<TKey, double> vector)
+        where TKey : notnull =>
+        vector.Values.Sum(value => value * value);
 
     internal static double Cosine(
         IReadOnlyDictionary<TasteFeature, double> a, double aLength, IReadOnlyDictionary<TasteFeature, double> b, double bLength) =>

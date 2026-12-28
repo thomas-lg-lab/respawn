@@ -2,7 +2,7 @@ import { Service, inject } from '@angular/core';
 import { queryOptions } from '@tanstack/angular-query';
 import { Api } from '../api/api';
 import { libraryKeys } from '../library/library.queries';
-import type { PriceHistory, Wishlist, WishlistSort } from '../models/models';
+import type { PriceHistory, WishedGame, Wishlist, WishlistSort } from '../models/models';
 
 /** The keys of the wishlist and of the games' prices, under the library's: a sync marks them stale. */
 export const wishlistKeys = {
@@ -12,8 +12,8 @@ export const wishlistKeys = {
   prices: (gameId: string) => [...libraryKeys.everything, 'prices', gameId] as const,
 };
 
-/** The most games the API gives in one answer: a wishlist is read whole. */
-const MOST = 500;
+/** The most games the API gives in one answer. */
+const PAGE = 500;
 
 /**
  * The server state of the wishlist: the games the account wishes for, each with its price in the
@@ -26,14 +26,25 @@ const MOST = 500;
 export class WishlistQueries {
   private readonly api = inject(Api);
 
-  /** The wished games in an order, or those that answer a wish, the best answer first. */
+  /**
+   * The wished games in an order, or those that answer a wish, the best answer first: all of
+   * them, read page after page.
+   */
   wishlist(sort: WishlistSort, wish = '') {
     return queryOptions({
       queryKey: wishlistKeys.list(sort, wish),
-      queryFn: () => {
-        const words = new URLSearchParams({ sort, offset: '0', limit: String(MOST) });
-        if (wish.trim()) words.set('q', wish.trim());
-        return this.api.get<Wishlist>(`/wishlist?${words.toString()}`);
+      queryFn: async (): Promise<Wishlist> => {
+        const games = new Map<string, WishedGame>();
+        for (let offset = 0; ; offset += PAGE) {
+          const words = new URLSearchParams({ sort, offset: String(offset), limit: String(PAGE) });
+          if (wish.trim()) words.set('q', wish.trim());
+          const page = await this.api.get<Wishlist>(`/wishlist?${words.toString()}`);
+          // By id: an order that moved between two pages may give a game twice.
+          for (const game of page.games) games.set(game.id, game);
+          if (offset + PAGE >= page.total || page.games.length === 0) {
+            return { ...page, offset: 0, games: [...games.values()] };
+          }
+        }
       },
     });
   }

@@ -4139,7 +4139,7 @@ export interface paths {
         };
         /**
          * The games the signed-in account wishes for
-         * @description The games of the wishlists of the account's linked stores, read once a day: one item per game, however many wishlists hold it. A wishlist the store does not show answers no game, as an empty one does. sort orders them: order (the default), the games ranked by hand first, by rank, then the others, the last wished first; fit, the closest to the account's taste first; discount, the biggest discount of today first. Each game has its price in the account's store country (country), once it was read there: every amount in cents, the lowest seen since it was first read there, the store's lowest of 30 days, and its players' reviews. Each game has its score against the taste the next games are proposed by, worked out from the whole library at each request (null when the taste shares nothing with it), and its reason: what it shares with the taste, and the games played closest to it. With q, what the account feels like playing in its own words, as for the next games: the games that answer it instead, the best answer first, whatever sort says, the reason's features being what answered; wish says what was understood. Read it in parts with offset and limit; total says how many games there are.
+         * @description The games of the wishlists of the account's linked stores, read once a day: one item per game, however many wishlists hold it. A wishlist the store does not show answers no game, as an empty one does. sort orders them: order (the default), the games ranked by hand first, by rank, then the others, the last wished first; fit, the closest to the account's taste first; discount, the biggest discount of today first. Each game has its price in the account's store country (country), once it was read there: every amount in cents, the lowest seen since it was first read there, the store's lowest of 30 days, and its players' reviews. Each game has its score against the taste the next games are proposed by, worked out from the whole library at each request (null when the taste shares nothing with it), and its reason: what it shares with the taste, and the games played closest to it. With q, what the account feels like playing in its own words, as for the next games: the games that answer it instead, the best answer first, whatever sort says, the reason's features being what answered; wish says what was understood. Read it in parts with offset and limit; total says how many games there are, and wished how many are wished in all, whatever q.
          */
         get: {
             parameters: {
@@ -4998,6 +4998,8 @@ export interface components {
             read_at: null | string;
             country: string;
             wish: null | components["schemas"]["WishResponse"];
+            /** Format: int32 */
+            wished: number;
         };
         WishResponse: {
             understood: components["schemas"]["WishTermResponse"][];

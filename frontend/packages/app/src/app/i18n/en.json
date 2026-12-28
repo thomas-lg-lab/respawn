@@ -913,12 +913,13 @@
     "was": "Instead of",
     "neverLower": "Never seen cheaper",
     "lowest": "Lowest seen: {{ price }}",
+    "recent": "Lowest of the last 30 days: {{ price }}",
     "ends": "On sale until {{ date }}",
     "reviews": "{{ share }} positive reviews ({{ count }})",
     "chart": "The price since it is followed",
     "chartCaption": "The price since it is followed; dashed, the lowest.",
     "why": "Why for you",
-    "apart": "This game is like nothing you play.",
+    "apart": "Nothing known yet links this game to what you play.",
     "loading": "Loading the wishlist…",
     "sort": {
       "label": "Sort",
@@ -930,7 +931,7 @@
       "unreadTitle": "Not read yet",
       "unread": "The wishlists of your linked accounts are read once a day. Link a Steam account, or come back tomorrow; a private wishlist cannot be read.",
       "noneTitle": "Nothing here",
-      "none": "Your wishlist holds no game.",
+      "none": "Your wishlist is empty, or private: Steam does not tell the two apart. For it to be read, make the game details of your Steam profile public.",
       "wish": "No game of your wishlist answers that. Try other words."
     }
   }

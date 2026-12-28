@@ -57,6 +57,7 @@ public enum WishlistSort
 /// <summary>A part of an owner's wishlist, in its order.</summary>
 /// <param name="Total">How many games the owner wishes for, or answer the wish, whatever part of them this page
 /// holds.</param>
+/// <param name="Wished">How many games the owner wishes for, whatever the wish.</param>
 /// <param name="Games">The games of this page.</param>
 /// <param name="ReadAt">When a wishlist of the owner was last read; null while none was.</param>
 /// <param name="Country">The country the prices are in.</param>
@@ -66,6 +67,7 @@ public enum WishlistSort
 /// <param name="Wish">The wish as it was understood; null without one.</param>
 public sealed record WishlistPage(
     int Total,
+    int Wished,
     IReadOnlyList<WishedGame> Games,
     DateTimeOffset? ReadAt,
     OwnerCountry Country,

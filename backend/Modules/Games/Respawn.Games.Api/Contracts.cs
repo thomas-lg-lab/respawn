@@ -962,8 +962,9 @@ public sealed record MemberGameResponse(
 /// <param name="ReadAt">When a wishlist of the account was last read; null while none was.</param>
 /// <param name="Country">The country the prices are in, as the account's store country says.</param>
 /// <param name="Wish">What was understood of q, and the words that were not; null without q.</param>
+/// <param name="Wished">How many games are wished in all, whatever q.</param>
 public sealed record WishlistResponse(
-    int Total, int Offset, int Limit, IReadOnlyList<WishedGameResponse> Games, DateTimeOffset? ReadAt, string Country, WishResponse? Wish)
+    int Total, int Offset, int Limit, IReadOnlyList<WishedGameResponse> Games, DateTimeOffset? ReadAt, string Country, WishResponse? Wish, int Wished)
 {
     public static WishlistResponse From(WishlistPage page, int offset, int limit) =>
         new(
@@ -973,7 +974,8 @@ public sealed record WishlistResponse(
             [.. page.Games.Select(game => WishedGameResponse.From(game, page.Prices.GetValueOrDefault(game.GameId), page.Fits[game.GameId]))],
             page.ReadAt,
             page.Country.Country,
-            page.Wish is { } wish ? WishResponse.From(wish) : null);
+            page.Wish is { } wish ? WishResponse.From(wish) : null,
+            page.Wished);
 }
 
 /// <param name="Id">The game.</param>

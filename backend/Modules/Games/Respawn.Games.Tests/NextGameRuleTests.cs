@@ -344,6 +344,37 @@ public sealed class NextGameRuleTests
         Assert.Equal(1, named.Outside(Guid.NewGuid(), ["Automation"], [], [], null).Taste!.Value, 12);
     }
 
+    [Fact]
+    public void A_wished_game_the_library_owns_is_weighed_against_the_taste_without_its_own_part()
+    {
+        var owned = Game(TimeSpan.FromHours(100), name: "Owned");
+        var close = Game(TimeSpan.FromHours(10), name: "Close", standing: Hand(GameStatus.Finished));
+        var other = Game(name: "Other");
+        var library = Tags((owned, ["steam:a", "steam:b"]), (close, ["steam:b"]), (other, ["steam:c"]));
+
+        // Alone in the taste, it is close to nothing but itself.
+        var alone = NextGames.Rank([owned, other], library, NoNames, NoneAside);
+        Assert.Null(alone.Outside(owned.GameId, [], [], Weighted("steam:a", "steam:b"), null).Taste);
+
+        // Beside another, what it is close to is the other: the same as a game of the same tags with no hours.
+        var ranking = NextGames.Rank([owned, close, other], library, NoNames, NoneAside);
+        var weighed = ranking.Outside(owned.GameId, [], [], Weighted("steam:a", "steam:b"), null);
+        Assert.Equal(new TasteFeature(TasteFeatureKind.StoreTag, "steam:b"), Assert.Single(weighed.Features).Feature);
+        Assert.Equal(close.GameId, Assert.Single(weighed.Like).GameId);
+        Assert.True(weighed.Taste < ranking.Outside(Guid.NewGuid(), [], [], Weighted("steam:a", "steam:b"), null).Taste);
+    }
+
+    [Fact]
+    public void A_genre_named_like_a_tag_only_wished_games_carry_answers_a_wish_for_that_tag()
+    {
+        var played = Game(TimeSpan.FromHours(10), name: "Played", standing: Hand(GameStatus.Finished));
+        var ranking = NextGames.Rank([played], Tags((played, ["steam:a"])), NoNames, NoneAside);
+        var names = new Dictionary<string, string> { ["steam:9"] = "Automation" };
+        var wish = Wishes.Read("automation", names, ["Automation"], []);
+
+        Assert.NotNull(ranking.Outside(Guid.NewGuid(), ["Automation"], [], [], wish, NextGames.Named(names.Keys, names)).Answer);
+    }
+
     private static OwnedGame Game(TimeSpan? playtime = null, int? normally = null, GameStanding? standing = null, string? name = "A game")
     {
         var id = Guid.NewGuid();

@@ -1723,8 +1723,9 @@ internal sealed class EfPriceStore(GamesDbContext db) : IPriceStore
         var entry = await (
                 from price in db.Prices.AsNoTracking()
                 join store in db.StoreEntries.AsNoTracking() on price.StoreEntryId equals store.Id
-                where price.Country == country && price.ReadAt != null && store.GameId == gameId && price.Final != null
-                orderby price.Final, price.StoreEntryId
+                where price.Country == country && store.GameId == gameId
+                    && db.PricePeriods.Any(period => period.StoreEntryId == price.StoreEntryId && period.Country == country)
+                orderby price.Final == null, price.Final, price.Free descending, price.StoreEntryId
                 select (Guid?)price.StoreEntryId)
             .FirstOrDefaultAsync(ct);
         if (entry is null)

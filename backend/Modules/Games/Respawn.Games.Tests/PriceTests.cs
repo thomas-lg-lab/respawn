@@ -170,6 +170,28 @@ public sealed class PriceTests
     }
 
     [Fact]
+    public async Task A_game_no_longer_sold_keeps_the_prices_it_had()
+    {
+        var steam = new FakeSteam { Prices = Portal2(499, 1999, 75, null) };
+        var clock = new TestClock { Now = Now };
+        await using var app = await StartAsync(steam, clock);
+        using var browser = app.Browser();
+        await LinkAsync(app, browser);
+        await TurnAsync<WishlistScheduler>(app);
+        Assert.Equal(1, await TurnAsync<PriceScheduler>(app));
+
+        clock.Now = Now.AddDays(1);
+        steam.Prices = "{\"response\":{\"store_items\":[{\"id\":620,\"success\":1,\"name\":\"Portal 2\",\"purchase_options\":[]}]}}";
+        Assert.Equal(1, await TurnAsync<PriceScheduler>(app));
+
+        var game = (await GamesAsync(app))["620"];
+        var history = await browser.GetAsync($"/api/v1/games/{game}/prices", TestContext.Current.CancellationToken).JsonAsync();
+        var period = Assert.Single(history.GetProperty("periods").EnumerateArray());
+        Assert.Equal(499, period.GetProperty("final_cents").GetInt64());
+        Assert.Equal(Now.AddDays(1), period.GetProperty("ended_at").GetDateTimeOffset());
+    }
+
+    [Fact]
     public async Task Only_changes_are_kept_and_the_end_of_a_discount_is_read_again_the_same_day()
     {
         var steam = new FakeSteam { Wishlist = OnlyPortal2 };

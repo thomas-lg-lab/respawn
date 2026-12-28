@@ -69,6 +69,27 @@ describe('Wished games', () => {
     expect(at({ final_cents: 2950, discount_percent: 0, lowest_seen_cents: 2950 })).toBe(false);
   });
 
+  it('says no price is the lowest while the store’s last 30 days had a lower one', () => {
+    const at = (recent: number) =>
+      wishedView(
+        wished({ price: price({ final_cents: 1475, lowest_recent_cents: recent }) }),
+        new Map(),
+        'fr',
+        'UTC',
+      ).price;
+    expect(at(999)?.atLowest).toBe(false);
+    expect(at(999)?.recent).toBe('9,99\u00a0€');
+    expect(at(1475)?.atLowest).toBe(true);
+    expect(at(1475)?.recent).toBeNull();
+  });
+
+  it('counts a currency with no smaller unit in hundredths, as Steam does', () => {
+    const yen = price({ currency: 'JPY', final_cents: 28000, original_cents: 140000 });
+    const view = wishedView(wished({ price: yen }), new Map(), 'en', 'UTC');
+    expect(view.price?.final).toBe('¥280');
+    expect(view.price?.original).toBe('¥1,400');
+  });
+
   it('keeps no score for a game the taste shares nothing with', () => {
     expect(wishedView(wished(), new Map(), 'en', 'UTC').score).toBeNull();
   });
@@ -80,6 +101,17 @@ describe('Wished games', () => {
     )!;
     expect(line.path).toBe(`M0 12 L320 12 L320 108 L${PRICE_BOX.width} 108`);
     expect(line.lowestY).toBe(108);
+  });
+
+  it('draws nothing while the game had no price', () => {
+    const line = priceLine(
+      [
+        { ...period(2950, '2026-12-01T00:00:00Z'), ended_at: '2026-12-06T00:00:00Z' },
+        period(1475, '2026-12-11T00:00:00Z'),
+      ],
+      Date.parse('2026-12-21T00:00:00Z'),
+    )!;
+    expect(line.path).toBe(`M0 12 L160 12 M320 108 L${PRICE_BOX.width} 108`);
   });
 
   it('draws nothing for no price, or prices in two currencies', () => {

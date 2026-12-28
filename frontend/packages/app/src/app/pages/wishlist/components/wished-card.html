@@ -35,6 +35,10 @@
             <p class="font-semibold text-accent-text" data-card-lowest>
               {{ t('wishlist.neverLower') }}
             </p>
+          } @else if (price.recent) {
+            <p class="text-muted" data-card-recent>
+              {{ t('wishlist.recent', { price: price.recent }) }}
+            </p>
           } @else if (price.lowest && price.lowest !== price.final) {
             <p class="text-muted">{{ t('wishlist.lowest', { price: price.lowest }) }}</p>
           }

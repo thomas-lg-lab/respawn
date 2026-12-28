@@ -40,11 +40,11 @@ export interface PriceView {
   readonly discount: string | null;
   /** The day today's discount ends, when the store says. */
   readonly ends: string | null;
-  /** It costs today the lowest it was seen at since it is followed. */
+  /** It is discounted to the lowest it was seen at, and the store says no lower of its last 30 days. */
   readonly atLowest: boolean;
   /** The lowest it was seen at since it is followed. */
   readonly lowest: string | null;
-  /** The lowest of the store's last 30 days, when it says. */
+  /** The lowest of the store's last 30 days, when it is lower than any price seen since it is followed. */
   readonly recent: string | null;
   readonly free: boolean;
   /** Its players' reviews, "96 %", and how many they are; null when the store says nothing. */
@@ -99,6 +99,8 @@ function priceView(price: GamePrice, language: string, zone: string): PriceView 
     currency && cents !== null && cents !== undefined
       ? formatMoney(cents, currency, language)
       : null;
+  const seen = price.lowest_seen_cents ?? Infinity;
+  const recent = price.lowest_recent_cents ?? Infinity;
   const discounted = (price.discount_percent ?? 0) > 0;
   return {
     final: money(price.final_cents),
@@ -112,9 +114,10 @@ function priceView(price: GamePrice, language: string, zone: string): PriceView 
       discounted &&
       price.final_cents !== null &&
       price.final_cents !== undefined &&
-      price.final_cents === price.lowest_seen_cents,
+      price.final_cents === price.lowest_seen_cents &&
+      price.final_cents <= recent,
     lowest: money(price.lowest_seen_cents),
-    recent: money(price.lowest_recent_cents),
+    recent: recent < seen ? money(price.lowest_recent_cents) : null,
     free: price.free,
     reviews:
       price.review_percent !== null && price.review_percent !== undefined
@@ -139,7 +142,8 @@ export const PRICE_BOX = { width: 640, height: 120 } as const;
 
 /**
  * The prices a game had, from the first reading to `now`, as steps: each price holds from the
- * reading that found it to the next one's. Null for fewer than one price, or prices in more than
+ * reading that found it to the one that found it changed. While the game had none, free or not
+ * sold, nothing is drawn. Null for fewer than one price, or prices in more than
  * one currency, which no line can draw against each other.
  */
 export function priceLine(periods: readonly PricePeriod[], now: number): PriceLine | null {
@@ -157,12 +161,15 @@ export function priceLine(periods: readonly PricePeriod[], now: number): PriceLi
       : pad + ((high - cents) / (high - low)) * (PRICE_BOX.height - 2 * pad);
   const x = (moment: number) => ((moment - start) / span) * PRICE_BOX.width;
   const steps: string[] = [];
+  let drawnTo: number | null = null;
   periods.forEach((each, index) => {
     const from = x(Date.parse(each.started_at));
     const next = periods[index + 1];
-    const to = next ? x(Date.parse(next.started_at)) : PRICE_BOX.width;
+    const end = each.ended_at ?? next?.started_at;
+    const to = end ? x(Date.parse(end)) : PRICE_BOX.width;
     const level = round(y(each.final_cents));
-    steps.push(`${index === 0 ? 'M' : 'L'}${round(from)} ${level}`, `L${round(to)} ${level}`);
+    steps.push(`${from === drawnTo ? 'L' : 'M'}${round(from)} ${level}`, `L${round(to)} ${level}`);
+    drawnTo = to;
   });
   return { path: steps.join(' '), lowestY: round(y(low)) };
 }

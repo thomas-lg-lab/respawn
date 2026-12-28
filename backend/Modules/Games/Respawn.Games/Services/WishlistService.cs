@@ -97,9 +97,9 @@ public sealed class WishlistService(
         // most, and the order is then the same on every database, whatever its collation.
         var wishlist = await wishlists.ListAsync(ownerId, ct);
         var country = await PriceService.CountryOfAsync(prices, priceOptions, ownerId, ct);
-        if (wishlist.Games.Count == 0)
+        if (wishlist.Games.Count == 0 && string.IsNullOrWhiteSpace(wish))
         {
-            return new WishlistPage(0, [], wishlist.ReadAt, country, new Dictionary<Guid, GamePrice>(), new Dictionary<Guid, OutsideGame>(), null);
+            return new WishlistPage(0, 0, [], wishlist.ReadAt, country, new Dictionary<Guid, GamePrice>(), new Dictionary<Guid, OutsideGame>(), null);
         }
 
         Guid[] ids = [.. wishlist.Games.Select(game => game.GameId)];
@@ -111,9 +111,11 @@ public sealed class WishlistService(
         // A wish is read with the words of the library and of the wishlist: a wished game may be made of
         // what was never played.
         Wish? read = null;
+        IReadOnlyDictionary<string, TasteFeature>? named = null;
         if (!string.IsNullOrWhiteSpace(wish))
         {
             var carried = tags.Values.SelectMany(game => game).Select(tag => tag.Key).Concat(taste.LibraryTags).ToHashSet(StringComparer.Ordinal);
+            named = NextGames.Named(carried, taste.TagNames);
             read = Wishes.Read(
                 wish,
                 taste.TagNames.Where(name => carried.Contains(name.Key)).ToDictionary(name => name.Key, name => name.Value, StringComparer.Ordinal),
@@ -126,7 +128,7 @@ public sealed class WishlistService(
             game =>
             {
                 var said = traits.GetValueOrDefault(game.GameId);
-                return taste.Ranking.Outside(game.GameId, said?.Genres ?? [], said?.Themes ?? [], tags.GetValueOrDefault(game.GameId) ?? [], read);
+                return taste.Ranking.Outside(game.GameId, said?.Genres ?? [], said?.Themes ?? [], tags.GetValueOrDefault(game.GameId) ?? [], read, named);
             });
 
         IEnumerable<WishedGame> kept = wishlist.Games;
@@ -165,6 +167,7 @@ public sealed class WishlistService(
         WishedGame[] page = [.. ordered.Skip(offset).Take(limit)];
         return new WishlistPage(
             ordered.Count,
+            wishlist.Games.Count,
             page,
             wishlist.ReadAt,
             country,

@@ -289,8 +289,9 @@ public sealed class WishlistTests
 
         // The closest to the taste first; the one it shares nothing with last, with no score and no reason.
         var byFit = await browser.GetAsync("/api/v1/wishlist?sort=fit", TestContext.Current.CancellationToken).JsonAsync();
-        Assert.Equal(["620", "400", "70"], Order(byFit));
-        var portal = byFit.GetProperty("games")[1];
+        // Portal 2 is owned and wished: without its own hours, the taste is Half-Life 2's, which shares nothing with it.
+        Assert.Equal(["400", "620", "70"], Order(byFit));
+        var portal = byFit.GetProperty("games")[0];
         Assert.InRange(portal.GetProperty("score").GetDouble(), 0.01, 1);
         Assert.Equal(("store_tag", "steam:a"), (portal.GetProperty("reason").GetProperty("features")[0].GetProperty("kind").GetString(), portal.GetProperty("reason").GetProperty("features")[0].GetProperty("key").GetString()));
         Assert.Equal(games["620"], portal.GetProperty("reason").GetProperty("like")[0].GetProperty("game_id").GetGuid());
@@ -300,13 +301,13 @@ public sealed class WishlistTests
 
         // A game is never given as close to itself.
         Assert.DoesNotContain(
-            byFit.GetProperty("games")[0].GetProperty("reason").GetProperty("like").EnumerateArray(),
+            byFit.GetProperty("games")[1].GetProperty("reason").GetProperty("like").EnumerateArray(),
             like => like.GetProperty("game_id").GetGuid() == games["620"]);
 
         // A wish keeps the games that answer it, whatever the order asked for, and says what it understood.
         var wished = await browser.GetAsync("/api/v1/wishlist?sort=discount&q=puzzle%20blabla", TestContext.Current.CancellationToken).JsonAsync();
         Assert.Equal(["400", "620"], Order(wished).Order(StringComparer.Ordinal));
-        Assert.Equal(2, wished.GetProperty("total").GetInt32());
+        Assert.Equal((2, 3), (wished.GetProperty("total").GetInt32(), wished.GetProperty("wished").GetInt32()));
         Assert.Equal("puzzle", wished.GetProperty("wish").GetProperty("understood")[0].GetProperty("words").GetString());
         Assert.Equal(["blabla"], wished.GetProperty("wish").GetProperty("unknown").EnumerateArray().Select(word => word.GetString()));
 

@@ -76,7 +76,7 @@ public sealed record PricePeriod(
 /// <summary>The prices a game had in an owner's country, the earliest first.</summary>
 /// <param name="Country">The owner's country.</param>
 /// <param name="Periods">Each price, of the store entry it costs least through today, as
-/// <see cref="GamePrice"/> is; none while it was never read there with a price.</param>
+/// <see cref="GamePrice"/> is, or of one that had a price when it is free or no longer sold; none while it was never read there with a price.</param>
 public sealed record PriceHistory(OwnerCountry Country, IReadOnlyList<PricePeriod> Periods);
 
 /// <summary>How a turn of the prices' reading ended, for one country.</summary>

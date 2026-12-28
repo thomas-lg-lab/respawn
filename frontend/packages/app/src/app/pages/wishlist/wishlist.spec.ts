@@ -21,6 +21,7 @@ const game = (id: string, name: string, values: Partial<Wishlist['games'][number
 function wishlist(values: Partial<Wishlist> = {}): Wishlist {
   return {
     total: 2,
+    wished: 2,
     offset: 0,
     limit: 500,
     read_at: '2026-12-27T06:00:00Z',
@@ -134,8 +135,40 @@ describe('Wishlist', () => {
   });
 
   it('says a wishlist not read yet apart from one that holds no game', async () => {
-    const unread = await open(wishlist({ total: 0, games: [], read_at: null }));
-    expect(unread.screen.querySelector('[data-empty="unread"]')).not.toBeNull();
-    unread.harness.fixture.destroy();
+    const { screen } = await open(wishlist({ total: 0, wished: 0, games: [], read_at: null }));
+    expect(screen.querySelector('[data-empty="unread"]')).not.toBeNull();
+  });
+
+  it.each([
+    ['unread', { read_at: null, wished: 0 }],
+    ['none', { wished: 0 }],
+    ['wish', { wished: 2 }],
+  ])('says what an empty answer to a wish means: %s', async (kind, values) => {
+    const { screen } = await open(
+      wishlist({ total: 0, games: [], ...values }),
+      '/wishlist?q=puzzle',
+      `${list()}&q=puzzle`,
+    );
+    expect(screen.querySelector(`[data-empty="${kind}"]`)).not.toBeNull();
+  });
+
+  it('reads a wishlist longer than one answer to its end', async () => {
+    const { harness, server, arrived } = await start('/wishlist', 'fr');
+    await server.answer('/me', ACCOUNT);
+    await arrived;
+    await server.answer('/linked-accounts', told([TEST_LINKED_ACCOUNT]));
+    await server.answer(list(), wishlist({ total: 501, wished: 501 }));
+    await server.answer(
+      '/wishlist?sort=fit&offset=500&limit=500',
+      wishlist({ total: 501, wished: 501, games: [game('g-501', 'Celeste')] }),
+    );
+    await server.answer('/store-tags', { tags: [] });
+    await server.answer('/games/g-1/prices', history);
+    await harness.fixture.whenStable();
+    expect(names(harness.fixture.nativeElement as HTMLElement)).toEqual([
+      'Hades II',
+      'Tunic',
+      'Celeste',
+    ]);
   });
 });

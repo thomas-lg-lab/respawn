@@ -32,7 +32,8 @@ public sealed class WishlistController(IWishlistService wishlist, IPriceService 
         + "with it), and its reason: what it shares with the taste, and the games played closest to it. With q, "
         + "what the account feels like playing in its own words, as for the next games: the games that answer "
         + "it instead, the best answer first, whatever sort says, the reason's features being what answered; wish "
-        + "says what was understood. Read it in parts with offset and limit; total says how many games there are.")]
+        + "says what was understood. Read it in parts with offset and limit; total says how many games there are, and wished how many are "
+        + "wished in all, whatever q.")]
     [ProducesResponseType<WishlistResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status422UnprocessableEntity)]

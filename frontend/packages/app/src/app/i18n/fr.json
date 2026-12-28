@@ -913,12 +913,13 @@
     "was": "Au lieu de",
     "neverLower": "Jamais vu moins cher",
     "lowest": "Le plus bas vu : {{ price }}",
+    "recent": "Le plus bas des 30 derniers jours : {{ price }}",
     "ends": "Promo jusqu’au {{ date }}",
     "reviews": "{{ share }} d’avis positifs ({{ count }})",
     "chart": "Le prix depuis qu’il est suivi",
     "chartCaption": "Le prix depuis qu’il est suivi ; en pointillé, le plus bas.",
     "why": "Pourquoi pour vous",
-    "apart": "Ce jeu ne ressemble à rien de ce que vous jouez.",
+    "apart": "Rien de connu pour l’instant ne rapproche ce jeu de ceux auxquels vous jouez.",
     "loading": "Chargement de la wishlist…",
     "sort": {
       "label": "Trier",
@@ -930,7 +931,7 @@
       "unreadTitle": "Pas encore lue",
       "unread": "La wishlist de vos comptes liés est lue une fois par jour. Liez un compte Steam, ou revenez demain ; une wishlist privée ne se lit pas.",
       "noneTitle": "Rien ici",
-      "none": "Votre wishlist ne contient aucun jeu.",
+      "none": "Votre wishlist est vide, ou privée : Steam ne distingue pas les deux. Pour qu’elle soit lue, rendez publics les détails de jeu de votre profil Steam.",
       "wish": "Aucun jeu de votre wishlist ne répond à ça. Essayez d’autres mots."
     }
   }

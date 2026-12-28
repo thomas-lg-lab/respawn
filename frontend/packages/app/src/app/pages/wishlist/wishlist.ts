@@ -119,8 +119,8 @@ export class Wishlist {
   protected readonly emptyKind = computed<'unread' | 'none' | 'wish' | null>(() => {
     const told = this.wishlist.data();
     if (!told || told.games.length) return null;
-    if (this.wish()) return 'wish';
-    return told.read_at ? 'none' : 'unread';
+    if (!told.read_at) return 'unread';
+    return this.wish() && told.wished ? 'wish' : 'none';
   });
 
   protected pickSort(sort: WishlistSort): void {
