@@ -35,6 +35,7 @@ public static class DependencyInjection
         services.AddScoped<ILibraryStore, EfLibraryStore>();
         services.AddScoped<IYearReviewStore, EfYearReviewStore>();
         services.AddScoped<IWishlistStore, EfWishlistStore>();
+        services.AddScoped<IPriceStore, EfPriceStore>();
 
         return services;
     }

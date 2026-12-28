@@ -17,7 +17,7 @@ partial class GamesDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261223160032_Wishlists";
+    public override string LastMigrationId => "20261228093929_Prices";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -439,6 +439,32 @@ partial class GamesDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
+        modelBuilder.Entity("Respawn.Games.Infrastructure.Persistence.OwnerStoreCountryRow", b =>
+            {
+                b.Property<Guid>("OwnerId")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("owner_id");
+
+                b.Property<string>("Country")
+                    .IsRequired()
+                    .HasMaxLength(2)
+                    .HasColumnType("character varying(2)")
+                    .HasColumnName("country");
+
+                b.Property<DateTimeOffset>("SetAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("set_at");
+
+                b.HasKey("OwnerId")
+                    .HasName("pk_owner_store_countries");
+
+                b.ToTable("owner_store_countries", "games", t =>
+                    {
+                        t.HasCheckConstraint("ck_owner_store_countries_country", "country ~ '^[A-Z]{2}$'");
+                    });
+            });
+
         modelBuilder.Entity("Respawn.Games.Infrastructure.Persistence.OwnerTimeZoneRow", b =>
             {
                 b.Property<Guid>("OwnerId")
@@ -563,6 +589,128 @@ partial class GamesDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("playtime_gains", "games", t =>
                     {
                         t.HasCheckConstraint("ck_playtime_gains_seconds", "seconds > 0");
+                    });
+            });
+
+        modelBuilder.Entity("Respawn.Games.Infrastructure.Persistence.PricePeriodRow", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<string>("Country")
+                    .IsRequired()
+                    .HasMaxLength(2)
+                    .HasColumnType("character varying(2)")
+                    .HasColumnName("country");
+
+                b.Property<string>("Currency")
+                    .IsRequired()
+                    .HasMaxLength(3)
+                    .HasColumnType("character varying(3)")
+                    .HasColumnName("currency");
+
+                b.Property<int>("DiscountPercent")
+                    .HasColumnType("integer")
+                    .HasColumnName("discount_percent");
+
+                b.Property<DateTimeOffset?>("EndedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("ended_at");
+
+                b.Property<long>("Final")
+                    .HasColumnType("bigint")
+                    .HasColumnName("final");
+
+                b.Property<long>("Original")
+                    .HasColumnType("bigint")
+                    .HasColumnName("original");
+
+                b.Property<DateTimeOffset>("StartedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("started_at");
+
+                b.Property<Guid>("StoreEntryId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("store_entry_id");
+
+                b.HasKey("Id")
+                    .HasName("pk_price_periods");
+
+                b.HasIndex("StoreEntryId", "Country", "StartedAt")
+                    .HasDatabaseName("ix_price_periods_store_entry_id_country_started_at");
+
+                b.ToTable("price_periods", "games", t =>
+                    {
+                        t.HasCheckConstraint("ck_price_periods_country", "country ~ '^[A-Z]{2}$'");
+
+                        t.HasCheckConstraint("ck_price_periods_figures", "final >= 0 AND original >= final AND discount_percent BETWEEN 0 AND 100");
+
+                        t.HasCheckConstraint("ck_price_periods_order", "ended_at IS NULL OR ended_at >= started_at");
+                    });
+            });
+
+        modelBuilder.Entity("Respawn.Games.Infrastructure.Persistence.PriceRow", b =>
+            {
+                b.Property<Guid>("StoreEntryId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("store_entry_id");
+
+                b.Property<string>("Country")
+                    .HasMaxLength(2)
+                    .HasColumnType("character varying(2)")
+                    .HasColumnName("country");
+
+                b.Property<string>("Currency")
+                    .HasMaxLength(3)
+                    .HasColumnType("character varying(3)")
+                    .HasColumnName("currency");
+
+                b.Property<DateTimeOffset?>("DiscountEndsAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("discount_ends_at");
+
+                b.Property<int?>("DiscountPercent")
+                    .HasColumnType("integer")
+                    .HasColumnName("discount_percent");
+
+                b.Property<long?>("Final")
+                    .HasColumnType("bigint")
+                    .HasColumnName("final");
+
+                b.Property<bool>("Free")
+                    .HasColumnType("boolean")
+                    .HasColumnName("free");
+
+                b.Property<long?>("LowestRecent")
+                    .HasColumnType("bigint")
+                    .HasColumnName("lowest_recent");
+
+                b.Property<long?>("Original")
+                    .HasColumnType("bigint")
+                    .HasColumnName("original");
+
+                b.Property<DateTimeOffset>("ReadAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("read_at");
+
+                b.Property<int?>("ReviewCount")
+                    .HasColumnType("integer")
+                    .HasColumnName("review_count");
+
+                b.Property<int?>("ReviewPercent")
+                    .HasColumnType("integer")
+                    .HasColumnName("review_percent");
+
+                b.HasKey("StoreEntryId", "Country")
+                    .HasName("pk_prices");
+
+                b.ToTable("prices", "games", t =>
+                    {
+                        t.HasCheckConstraint("ck_prices_country", "country ~ '^[A-Z]{2}$'");
+
+                        t.HasCheckConstraint("ck_prices_figures", "(currency IS NULL AND final IS NULL AND original IS NULL AND discount_percent IS NULL) OR (currency IS NOT NULL AND final >= 0 AND original >= final AND discount_percent BETWEEN 0 AND 100)");
                     });
             });
 
@@ -1103,6 +1251,26 @@ partial class GamesDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired()
                     .HasConstraintName("fk_playtime_gains_store_entries_store_entry_id");
+            });
+
+        modelBuilder.Entity("Respawn.Games.Infrastructure.Persistence.PricePeriodRow", b =>
+            {
+                b.HasOne("Respawn.Games.Infrastructure.Persistence.StoreEntryRow", null)
+                    .WithMany()
+                    .HasForeignKey("StoreEntryId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_price_periods_store_entries_store_entry_id");
+            });
+
+        modelBuilder.Entity("Respawn.Games.Infrastructure.Persistence.PriceRow", b =>
+            {
+                b.HasOne("Respawn.Games.Infrastructure.Persistence.StoreEntryRow", null)
+                    .WithMany()
+                    .HasForeignKey("StoreEntryId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_prices_store_entries_store_entry_id");
             });
 
         modelBuilder.Entity("Respawn.Games.Infrastructure.Persistence.RawSnapshotRow", b =>

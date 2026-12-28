@@ -45,6 +45,12 @@ public sealed class GamesDbContext(DbContextOptions<GamesDbContext> options) : D
 
     public DbSet<OwnerTimeZoneRow> OwnerTimeZones => Set<OwnerTimeZoneRow>();
 
+    public DbSet<OwnerStoreCountryRow> OwnerStoreCountries => Set<OwnerStoreCountryRow>();
+
+    public DbSet<PriceRow> Prices => Set<PriceRow>();
+
+    public DbSet<PricePeriodRow> PricePeriods => Set<PricePeriodRow>();
+
     public DbSet<StatusRow> Statuses => Set<StatusRow>();
 
     public DbSet<EndlessMarkRow> EndlessMarks => Set<EndlessMarkRow>();
@@ -290,6 +296,45 @@ public sealed class GamesDbContext(DbContextOptions<GamesDbContext> options) : D
             zone.ToTable("owner_time_zones");
             zone.HasKey(z => z.OwnerId);
             zone.Property(z => z.TimeZone).HasMaxLength(Limits.TimeZone);
+        });
+
+        modelBuilder.Entity<OwnerStoreCountryRow>(country =>
+        {
+            country.ToTable("owner_store_countries", table => table.HasCheckConstraint("ck_owner_store_countries_country", "country ~ '^[A-Z]{2}$'"));
+            country.HasKey(c => c.OwnerId);
+            country.Property(c => c.Country).HasMaxLength(2);
+        });
+
+        modelBuilder.Entity<PriceRow>(price =>
+        {
+            price.ToTable("prices", table =>
+            {
+                table.HasCheckConstraint("ck_prices_country", "country ~ '^[A-Z]{2}$'");
+                table.HasCheckConstraint(
+                    "ck_prices_figures",
+                    "(currency IS NULL AND final IS NULL AND original IS NULL AND discount_percent IS NULL) "
+                    + "OR (currency IS NOT NULL AND final >= 0 AND original >= final AND discount_percent BETWEEN 0 AND 100)");
+            });
+            price.HasKey(p => new { p.StoreEntryId, p.Country });
+            price.Property(p => p.Country).HasMaxLength(2);
+            price.Property(p => p.Currency).HasMaxLength(3);
+            price.HasOne<StoreEntryRow>().WithMany().HasForeignKey(p => p.StoreEntryId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<PricePeriodRow>(period =>
+        {
+            period.ToTable("price_periods", table =>
+            {
+                table.HasCheckConstraint("ck_price_periods_country", "country ~ '^[A-Z]{2}$'");
+                table.HasCheckConstraint("ck_price_periods_figures", "final >= 0 AND original >= final AND discount_percent BETWEEN 0 AND 100");
+                table.HasCheckConstraint("ck_price_periods_order", "ended_at IS NULL OR ended_at >= started_at");
+            });
+            period.HasKey(p => p.Id);
+            // An entry's prices in a country, in order; the one that holds has no end.
+            period.HasIndex(p => new { p.StoreEntryId, p.Country, p.StartedAt });
+            period.Property(p => p.Country).HasMaxLength(2);
+            period.Property(p => p.Currency).HasMaxLength(3);
+            period.HasOne<StoreEntryRow>().WithMany().HasForeignKey(p => p.StoreEntryId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<CoverChoiceRow>(choice =>

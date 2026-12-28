@@ -4139,7 +4139,7 @@ export interface paths {
         };
         /**
          * The games the signed-in account wishes for
-         * @description The games of the wishlists of the account's linked stores, read once a day: one item per game, however many wishlists hold it. The games ranked by hand first, by rank, then the others, the last wished first. A wishlist the store does not show answers no game, as an empty one does. Read it in parts with offset and limit; total says how many games there are in all.
+         * @description The games of the wishlists of the account's linked stores, read once a day: one item per game, however many wishlists hold it. The games ranked by hand first, by rank, then the others, the last wished first. A wishlist the store does not show answers no game, as an empty one does. Each game has its price in the account's store country (country), once it was read there: every amount in cents, the lowest seen since it was first read there, the store's lowest of 30 days, and its players' reviews. Read it in parts with offset and limit; total says how many games there are in all.
          */
         get: {
             parameters: {
@@ -4185,6 +4185,110 @@ export interface paths {
             };
         };
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/store-country": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The country the signed-in account's prices are read in
+         * @description ISO 3166 two letters (FR): the account's own, or the instance's while it chose none (chosen false). A store prices a game by the country it sells it in, in that country's currency.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StoreCountryResponse"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        /**
+         * Read the signed-in account's prices in a country
+         * @description From the next reading on, the wished games are read in that country, in its currency; what was read in another stays, and counts again if the account comes back to it. 422 unknown_country for two letters that are not a country.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["StoreCountryRequest"];
+                    "text/json": components["schemas"]["StoreCountryRequest"];
+                    "application/*+json": components["schemas"]["StoreCountryRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StoreCountryResponse"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unprocessable Entity */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
         post?: never;
         delete?: never;
         options?: never;
@@ -4282,6 +4386,32 @@ export interface components {
         };
         GameMonthsResponse: {
             months: components["schemas"]["GameMonthResponse"][];
+        };
+        GamePriceResponse: {
+            currency: null | string;
+            /** Format: int64 */
+            final_cents: null | number;
+            /** Format: int64 */
+            original_cents: null | number;
+            /** Format: int32 */
+            discount_percent: null | number;
+            /** Format: date-time */
+            discount_ends_at: null | string;
+            /** Format: int64 */
+            lowest_recent_cents: null | number;
+            /** Format: int64 */
+            lowest_seen_cents: null | number;
+            /** Format: date-time */
+            lowest_seen_at: null | string;
+            /** Format: date-time */
+            since: null | string;
+            free: boolean;
+            /** Format: date-time */
+            read_at: string;
+            /** Format: int32 */
+            review_percent: null | number;
+            /** Format: int32 */
+            review_count: null | number;
         };
         GameRankResponse: {
             /** Format: int32 */
@@ -4699,6 +4829,13 @@ export interface components {
             /** Format: date-time */
             since?: null | string;
         };
+        StoreCountryRequest: {
+            country: string;
+        };
+        StoreCountryResponse: {
+            country: string;
+            chosen: boolean;
+        };
         StoreTagResponse: {
             key: string;
             names: {
@@ -4766,6 +4903,7 @@ export interface components {
             priority: number;
             /** Format: date-time */
             added_at: null | string;
+            price: null | components["schemas"]["GamePriceResponse"];
         };
         WishFeatureResponse: {
             /** @enum {string} */
@@ -4782,6 +4920,7 @@ export interface components {
             games: components["schemas"]["WishedGameResponse"][];
             /** Format: date-time */
             read_at: null | string;
+            country: string;
         };
         WishResponse: {
             understood: components["schemas"]["WishTermResponse"][];

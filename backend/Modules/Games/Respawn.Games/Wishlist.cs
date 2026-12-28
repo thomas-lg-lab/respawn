@@ -42,7 +42,11 @@ public sealed record OwnerWishlist(IReadOnlyList<WishedGame> Games, DateTimeOffs
 /// <param name="Total">How many games the owner wishes for, whatever part of them this page holds.</param>
 /// <param name="Games">The games of this page.</param>
 /// <param name="ReadAt">When a wishlist of the owner was last read; null while none was.</param>
-public sealed record WishlistPage(int Total, IReadOnlyList<WishedGame> Games, DateTimeOffset? ReadAt);
+/// <param name="Country">The country the prices are in.</param>
+/// <param name="Prices">The price of each game of the page in that country, by game; a game not read there yet
+/// is left out.</param>
+public sealed record WishlistPage(
+    int Total, IReadOnlyList<WishedGame> Games, DateTimeOffset? ReadAt, OwnerCountry Country, IReadOnlyDictionary<Guid, GamePrice> Prices);
 
 /// <summary>How the reading of one linked account's wishlist ended.</summary>
 /// <param name="Wished">How many games the wishlist holds; null when it could not be read.</param>

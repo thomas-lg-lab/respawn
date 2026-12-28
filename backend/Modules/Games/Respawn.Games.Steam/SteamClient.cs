@@ -66,6 +66,21 @@ internal sealed class SteamClient(IHttpClientFactory http, Func<SteamOptions> op
         return Text(answer);
     }
 
+    /// <summary>Asks Steam's store host for a page of its own API, with no key.</summary>
+    /// <param name="address">The page and its parameters, relative to <see cref="SteamPriceSource.Shop"/>.</param>
+    /// <param name="ct">Gives up.</param>
+    /// <exception cref="SourceException">Steam could not be read.</exception>
+    public async Task<string> GetShopAsync(string address, CancellationToken ct)
+    {
+        var answer = await SendAsync(SteamPriceSource.ShopClientName, address, null, SteamLibrarySource.MaxAnswerBytes, SteamLibrarySource.Patience, ct);
+        if (answer.Status != HttpStatusCode.OK)
+        {
+            throw Refusal(answer.Status, refused: null);
+        }
+
+        return Text(answer);
+    }
+
     /// <summary>Asks Steam's image host for a file, with no key. Whatever it answers is handed over:
     /// what an answer other than a file means is the caller's to say. The bytes are there when Steam
     /// answered 200 with no more than <see cref="SteamCoverSource.MaxImageBytes"/>.</summary>

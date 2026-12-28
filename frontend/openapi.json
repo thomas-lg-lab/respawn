@@ -3939,7 +3939,7 @@
           "Wishlist"
         ],
         "summary": "The games the signed-in account wishes for",
-        "description": "The games of the wishlists of the account's linked stores, read once a day: one item per game, however many wishlists hold it. The games ranked by hand first, by rank, then the others, the last wished first. A wishlist the store does not show answers no game, as an empty one does. Read it in parts with offset and limit; total says how many games there are in all.",
+        "description": "The games of the wishlists of the account's linked stores, read once a day: one item per game, however many wishlists hold it. The games ranked by hand first, by rank, then the others, the last wished first. A wishlist the store does not show answers no game, as an empty one does. Each game has its price in the account's store country (country), once it was read there: every amount in cents, the lowest seen since it was first read there, the store's lowest of 30 days, and its players' reviews. Read it in parts with offset and limit; total says how many games there are in all.",
         "parameters": [
           {
             "name": "offset",
@@ -3979,6 +3979,106 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/library/store-country": {
+      "get": {
+        "tags": [
+          "Wishlist"
+        ],
+        "summary": "The country the signed-in account's prices are read in",
+        "description": "ISO 3166 two letters (FR): the account's own, or the instance's while it chose none (chosen false). A store prices a game by the country it sells it in, in that country's currency.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreCountryResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Wishlist"
+        ],
+        "summary": "Read the signed-in account's prices in a country",
+        "description": "From the next reading on, the wished games are read in that country, in its currency; what was read in another stays, and counts again if the account comes back to it. 422 unknown_country for two letters that are not a country.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StoreCountryRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StoreCountryRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/StoreCountryRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreCountryResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/json": {
                 "schema": {
@@ -4358,6 +4458,109 @@
             "items": {
               "$ref": "#/components/schemas/GameMonthResponse"
             }
+          }
+        }
+      },
+      "GamePriceResponse": {
+        "required": [
+          "currency",
+          "final_cents",
+          "original_cents",
+          "discount_percent",
+          "discount_ends_at",
+          "lowest_recent_cents",
+          "lowest_seen_cents",
+          "lowest_seen_at",
+          "since",
+          "free",
+          "read_at",
+          "review_percent",
+          "review_count"
+        ],
+        "type": "object",
+        "properties": {
+          "currency": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "final_cents": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "original_cents": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "discount_percent": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "discount_ends_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "lowest_recent_cents": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "lowest_seen_cents": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "lowest_seen_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "since": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "free": {
+            "type": "boolean"
+          },
+          "read_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "review_percent": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "review_count": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -6030,6 +6233,34 @@
           }
         }
       },
+      "StoreCountryRequest": {
+        "required": [
+          "country"
+        ],
+        "type": "object",
+        "properties": {
+          "country": {
+            "maxLength": 2,
+            "minLength": 2,
+            "type": "string"
+          }
+        }
+      },
+      "StoreCountryResponse": {
+        "required": [
+          "country",
+          "chosen"
+        ],
+        "type": "object",
+        "properties": {
+          "country": {
+            "type": "string"
+          },
+          "chosen": {
+            "type": "boolean"
+          }
+        }
+      },
       "StoreTagResponse": {
         "required": [
           "key",
@@ -6271,7 +6502,8 @@
           "id",
           "name",
           "priority",
-          "added_at"
+          "added_at",
+          "price"
         ],
         "type": "object",
         "properties": {
@@ -6295,6 +6527,16 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "price": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GamePriceResponse"
+              }
+            ]
           }
         }
       },
@@ -6324,7 +6566,8 @@
           "offset",
           "limit",
           "games",
-          "read_at"
+          "read_at",
+          "country"
         ],
         "type": "object",
         "properties": {
@@ -6352,6 +6595,9 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "country": {
+            "type": "string"
           }
         }
       },

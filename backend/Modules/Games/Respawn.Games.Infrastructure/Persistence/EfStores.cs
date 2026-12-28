@@ -1583,3 +1583,191 @@ internal sealed class EfLibraryStore(GamesDbContext db) : ILibraryStore
     private static TimeSpan? Playtime(long? seconds) => seconds is { } value ? TimeSpan.FromSeconds(value) : null;
 
 }
+
+internal sealed class EfPriceStore(GamesDbContext db) : IPriceStore
+{
+    public async Task<IReadOnlyList<string>> ListCountriesDueAsync(
+        string store, string defaultCountry, DateTimeOffset dueBefore, DateTimeOffset now, CancellationToken ct) =>
+        await Due(store, defaultCountry, dueBefore, now).Select(due => due.Country).Distinct().ToListAsync(ct);
+
+    public async Task<IReadOnlyList<PriceDue>> ListDueAsync(
+        string store, string country, string defaultCountry, DateTimeOffset dueBefore, DateTimeOffset now, int max, CancellationToken ct)
+    {
+        var due = await Due(store, defaultCountry, dueBefore, now)
+            .Where(entry => entry.Country == country)
+            .GroupBy(entry => new { entry.StoreEntryId, entry.ExternalId })
+            .Select(entry => new { entry.Key.StoreEntryId, entry.Key.ExternalId, ReadAt = entry.Max(e => e.ReadAt) })
+            .OrderBy(entry => entry.ReadAt.HasValue)
+            .ThenBy(entry => entry.ReadAt)
+            .ThenBy(entry => entry.StoreEntryId)
+            .Take(max)
+            .ToListAsync(ct);
+        return [.. due.Select(entry => new PriceDue(entry.StoreEntryId, entry.ExternalId))];
+    }
+
+    public async Task RecordAsync(string country, DateTimeOffset readAt, IReadOnlyCollection<PriceRecord> records, CancellationToken ct)
+    {
+        Guid[] entries = [.. records.Select(record => record.StoreEntryId).Distinct()];
+        var current = await db.Prices
+            .Where(price => price.Country == country && entries.Contains(price.StoreEntryId))
+            .ToDictionaryAsync(price => price.StoreEntryId, ct);
+        var open = await db.PricePeriods
+            .Where(period => period.Country == country && period.EndedAt == null && entries.Contains(period.StoreEntryId))
+            .ToDictionaryAsync(period => period.StoreEntryId, ct);
+
+        foreach (var (entryId, item) in records)
+        {
+            if (!current.TryGetValue(entryId, out var row))
+            {
+                row = new PriceRow { StoreEntryId = entryId, Country = country };
+                db.Prices.Add(row);
+                current[entryId] = row;
+            }
+
+            var price = item.Price;
+            row.ReadAt = readAt;
+            row.Currency = price?.Currency;
+            row.Final = price?.Final;
+            row.Original = price?.Original;
+            row.DiscountPercent = price?.DiscountPercent;
+            row.DiscountEndsAt = price?.DiscountEndsAt;
+            row.LowestRecent = price?.LowestRecent;
+            row.Free = item.Free;
+            row.ReviewPercent = item.ReviewPercent;
+            row.ReviewCount = item.ReviewCount;
+
+            var holding = open.GetValueOrDefault(entryId);
+            if (holding is not null && price is not null
+                && holding.Currency == price.Currency
+                && holding.Final == price.Final
+                && holding.Original == price.Original
+                && holding.DiscountPercent == price.DiscountPercent)
+            {
+                continue;
+            }
+
+            if (holding is not null)
+            {
+                holding.EndedAt = readAt;
+                open.Remove(entryId);
+            }
+
+            if (price is not null)
+            {
+                var started = new PricePeriodRow
+                {
+                    Id = Guid.CreateVersion7(),
+                    StoreEntryId = entryId,
+                    Country = country,
+                    Currency = price.Currency,
+                    Final = price.Final,
+                    Original = price.Original,
+                    DiscountPercent = price.DiscountPercent,
+                    StartedAt = readAt,
+                };
+                db.PricePeriods.Add(started);
+                open[entryId] = started;
+            }
+        }
+
+        await db.SaveChangesAsync(ct);
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, GamePrice>> ListForGamesAsync(IReadOnlyCollection<Guid> gameIds, string country, CancellationToken ct)
+    {
+        var rows = await (
+                from price in db.Prices.AsNoTracking()
+                join entry in db.StoreEntries.AsNoTracking() on price.StoreEntryId equals entry.Id
+                where price.Country == country && gameIds.Contains(entry.GameId)
+                select new { entry.GameId, Price = price })
+            .ToListAsync(ct);
+        if (rows.Count == 0)
+        {
+            return new Dictionary<Guid, GamePrice>();
+        }
+
+        Guid[] entries = [.. rows.Select(row => row.Price.StoreEntryId)];
+        var periods = (await db.PricePeriods.AsNoTracking()
+                .Where(period => period.Country == country && entries.Contains(period.StoreEntryId))
+                .ToListAsync(ct))
+            .ToLookup(period => period.StoreEntryId);
+
+        // A game sold through several entries of a store costs what the cheapest of them costs; one not sold
+        // anywhere is free when an entry says so.
+        return rows
+            .GroupBy(row => row.GameId)
+            .ToDictionary(
+                game => game.Key,
+                game =>
+                {
+                    var row = game.Select(row => row.Price)
+                        .OrderBy(price => price.Final is null)
+                        .ThenBy(price => price.Final)
+                        .ThenByDescending(price => price.Free)
+                        .ThenBy(price => price.StoreEntryId)
+                        .First();
+                    return Of(row, periods[row.StoreEntryId]);
+                });
+    }
+
+    public Task<string?> FindCountryAsync(Guid ownerId, CancellationToken ct) =>
+        db.OwnerStoreCountries.AsNoTracking().Where(c => c.OwnerId == ownerId).Select(c => c.Country).FirstOrDefaultAsync(ct);
+
+    public async Task SetCountryAsync(Guid ownerId, string country, DateTimeOffset at, CancellationToken ct) =>
+        await db.Database.ExecuteSqlAsync(
+            $"""
+            INSERT INTO games.owner_store_countries (owner_id, country, set_at) VALUES ({ownerId}, {country}, {at})
+            ON CONFLICT (owner_id) DO UPDATE SET country = excluded.country, set_at = excluded.set_at
+            """,
+            ct);
+
+    /// <summary>Each wished entry of the store in the country of each owner who wishes it, with when it was last
+    /// read there, when it is due there.</summary>
+    private IQueryable<DueEntry> Due(string store, string defaultCountry, DateTimeOffset dueBefore, DateTimeOffset now) =>
+        from wished in
+            from wish in db.Wishes.AsNoTracking()
+            join account in db.LinkedAccounts.AsNoTracking() on wish.LinkedAccountId equals account.Id
+            join entry in db.StoreEntries.AsNoTracking() on wish.StoreEntryId equals entry.Id
+            where entry.Source == store
+            join chosen in db.OwnerStoreCountries.AsNoTracking() on account.OwnerId equals chosen.OwnerId into chosenCountries
+            from chosen in chosenCountries.DefaultIfEmpty()
+            select new { StoreEntryId = entry.Id, entry.ExternalId, Country = chosen != null ? chosen.Country : defaultCountry }
+        join price in db.Prices.AsNoTracking()
+            on new { wished.StoreEntryId, wished.Country } equals new { price.StoreEntryId, price.Country } into read
+        from price in read.DefaultIfEmpty()
+        where price == null
+            || price.ReadAt < dueBefore
+            || (price.DiscountEndsAt <= now && price.ReadAt < price.DiscountEndsAt)
+        select new DueEntry { StoreEntryId = wished.StoreEntryId, ExternalId = wished.ExternalId, Country = wished.Country, ReadAt = price == null ? null : price.ReadAt };
+
+    private static GamePrice Of(PriceRow row, IEnumerable<PricePeriodRow> periods)
+    {
+        StorePrice? price = row is { Currency: { } currency, Final: { } final, Original: { } original, DiscountPercent: { } discount }
+            ? new StorePrice(currency, final, original, discount, row.DiscountEndsAt, row.LowestRecent)
+            : null;
+        if (price is null)
+        {
+            return new GamePrice(null, row.Free, null, null, null, row.ReadAt, row.ReviewPercent, row.ReviewCount);
+        }
+
+        PricePeriodRow[] same = [.. periods.Where(period => period.Currency == price.Currency)];
+        var lowest = same.Length == 0 ? price.Final : Math.Min(price.Final, same.Min(period => period.Final));
+        var lowestAt = same.Where(period => period.Final == lowest)
+            .Select(period => period.EndedAt ?? row.ReadAt)
+            .DefaultIfEmpty(row.ReadAt)
+            .Max();
+        var since = same.Where(period => period.EndedAt is null).Select(period => (DateTimeOffset?)period.StartedAt).FirstOrDefault();
+        return new GamePrice(price, row.Free, lowest, lowestAt, since, row.ReadAt, row.ReviewPercent, row.ReviewCount);
+    }
+
+    private sealed class DueEntry
+    {
+        public Guid StoreEntryId { get; init; }
+
+        public string ExternalId { get; init; } = "";
+
+        public string Country { get; init; } = "";
+
+        public DateTimeOffset? ReadAt { get; init; }
+    }
+}

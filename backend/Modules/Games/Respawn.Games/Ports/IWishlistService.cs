@@ -16,7 +16,8 @@ public interface IWishlistService
     Task<WishlistImport?> ReadAsync(Guid linkedAccountId, CancellationToken ct);
 
     /// <summary>A part of what an owner wishes for, through all their linked accounts: the games they ranked
-    /// first, by rank, then the others, the last wished first.</summary>
+    /// first, by rank, then the others, the last wished first; with each game's price in the owner's country,
+    /// once it was read there.</summary>
     /// <exception cref="ArgumentOutOfRangeException">A negative offset, or a limit under 1 or over
     /// <see cref="Limits.WishlistPage"/>.</exception>
     Task<WishlistPage> GetAsync(Guid ownerId, int offset, int limit, CancellationToken ct);

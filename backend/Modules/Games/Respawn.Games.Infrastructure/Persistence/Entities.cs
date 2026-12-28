@@ -422,6 +422,73 @@ public sealed class OwnerTimeZoneRow
     public DateTimeOffset SetAt { get; set; }
 }
 
+/// <summary>The country an owner's prices are read in, when they chose one: the instance's otherwise.</summary>
+public sealed class OwnerStoreCountryRow
+{
+    public Guid OwnerId { get; set; }
+
+    /// <summary>ISO 3166, two letters, upper case.</summary>
+    public string Country { get; set; } = "";
+
+    public DateTimeOffset SetAt { get; set; }
+}
+
+/// <summary>A wished store entry's price in a country, as its last reading left it.</summary>
+public sealed class PriceRow
+{
+    public Guid StoreEntryId { get; set; }
+
+    public string Country { get; set; } = "";
+
+    public DateTimeOffset ReadAt { get; set; }
+
+    /// <summary>The price's currency (ISO 4217); null, with the figures, when the game is free or not sold
+    /// there.</summary>
+    public string? Currency { get; set; }
+
+    public long? Final { get; set; }
+
+    public long? Original { get; set; }
+
+    public int? DiscountPercent { get; set; }
+
+    public DateTimeOffset? DiscountEndsAt { get; set; }
+
+    /// <summary>The lowest of the store's own recent past (30 days for Steam), when it says.</summary>
+    public long? LowestRecent { get; set; }
+
+    public bool Free { get; set; }
+
+    public int? ReviewPercent { get; set; }
+
+    public int? ReviewCount { get; set; }
+}
+
+/// <summary>A price a store entry had in a country, and for how long: a new one starts when the currency, the
+/// price or the discount changes.</summary>
+public sealed class PricePeriodRow
+{
+    public Guid Id { get; set; }
+
+    public Guid StoreEntryId { get; set; }
+
+    public string Country { get; set; } = "";
+
+    public string Currency { get; set; } = "";
+
+    public long Final { get; set; }
+
+    public long Original { get; set; }
+
+    public int DiscountPercent { get; set; }
+
+    /// <summary>The reading that found it first.</summary>
+    public DateTimeOffset StartedAt { get; set; }
+
+    /// <summary>The reading that found it changed, or the game free or no longer sold; null while it holds.</summary>
+    public DateTimeOffset? EndedAt { get; set; }
+}
+
 /// <summary>The cover an owner chose for a game, by its source: theirs alone, every other account
 /// seeing the game's own.</summary>
 public sealed class CoverChoiceRow

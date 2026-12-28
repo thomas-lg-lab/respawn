@@ -960,10 +960,18 @@ public sealed record MemberGameResponse(
 /// <param name="Limit">The most games this answer could hold.</param>
 /// <param name="Games">The games wished.</param>
 /// <param name="ReadAt">When a wishlist of the account was last read; null while none was.</param>
-public sealed record WishlistResponse(int Total, int Offset, int Limit, IReadOnlyList<WishedGameResponse> Games, DateTimeOffset? ReadAt)
+/// <param name="Country">The country the prices are in, as the account's store country says.</param>
+public sealed record WishlistResponse(
+    int Total, int Offset, int Limit, IReadOnlyList<WishedGameResponse> Games, DateTimeOffset? ReadAt, string Country)
 {
     public static WishlistResponse From(WishlistPage page, int offset, int limit) =>
-        new(page.Total, offset, limit, [.. page.Games.Select(WishedGameResponse.From)], page.ReadAt);
+        new(
+            page.Total,
+            offset,
+            limit,
+            [.. page.Games.Select(game => WishedGameResponse.From(game, page.Prices.GetValueOrDefault(game.GameId)))],
+            page.ReadAt,
+            page.Country.Country);
 }
 
 /// <param name="Id">The game.</param>
@@ -971,7 +979,71 @@ public sealed record WishlistResponse(int Total, int Offset, int Limit, IReadOnl
 /// <param name="Priority">Its rank as the account ordered its wishlist, the best of its wishlists; 0 when
 /// it was never ranked.</param>
 /// <param name="AddedAt">When it was first wished, when the store says.</param>
-public sealed record WishedGameResponse(Guid Id, string? Name, int Priority, DateTimeOffset? AddedAt)
+/// <param name="Price">What it costs in the account's country; null until it was read there.</param>
+public sealed record WishedGameResponse(Guid Id, string? Name, int Priority, DateTimeOffset? AddedAt, GamePriceResponse? Price)
 {
-    public static WishedGameResponse From(WishedGame game) => new(game.GameId, game.Name, game.Priority, game.AddedAt);
+    public static WishedGameResponse From(WishedGame game, GamePrice? price) =>
+        new(game.GameId, game.Name, game.Priority, game.AddedAt, price is null ? null : GamePriceResponse.From(price));
+}
+
+/// <summary>A game's price in a country, as it was last read, every amount in the currency's smallest unit
+/// (cents).</summary>
+/// <param name="Currency">ISO 4217 (EUR, USD); null, with every amount, when the game is free or not sold
+/// there.</param>
+/// <param name="FinalCents">What it costs today.</param>
+/// <param name="OriginalCents">What it costs without a discount.</param>
+/// <param name="DiscountPercent">Today's discount, 0 without one.</param>
+/// <param name="DiscountEndsAt">When today's discount ends, when the store says.</param>
+/// <param name="LowestRecentCents">The lowest of the store's own last 30 days, when it says.</param>
+/// <param name="LowestSeenCents">The lowest it cost since it was first read in this country, in this currency.</param>
+/// <param name="LowestSeenAt">When it last cost that.</param>
+/// <param name="Since">When it began costing what it costs today.</param>
+/// <param name="Free">Whether it is free to play.</param>
+/// <param name="ReadAt">When it was last read.</param>
+/// <param name="ReviewPercent">The share of its players' reviews that are positive, when the store says.</param>
+/// <param name="ReviewCount">How many reviews that share is of.</param>
+public sealed record GamePriceResponse(
+    string? Currency,
+    long? FinalCents,
+    long? OriginalCents,
+    int? DiscountPercent,
+    DateTimeOffset? DiscountEndsAt,
+    long? LowestRecentCents,
+    long? LowestSeenCents,
+    DateTimeOffset? LowestSeenAt,
+    DateTimeOffset? Since,
+    bool Free,
+    DateTimeOffset ReadAt,
+    int? ReviewPercent,
+    int? ReviewCount)
+{
+    public static GamePriceResponse From(GamePrice price) =>
+        new(
+            price.Price?.Currency,
+            price.Price?.Final,
+            price.Price?.Original,
+            price.Price?.DiscountPercent,
+            price.Price?.DiscountEndsAt,
+            price.Price?.LowestRecent,
+            price.LowestSeen,
+            price.LowestSeenAt,
+            price.Since,
+            price.Free,
+            price.ReadAt,
+            price.ReviewPercent,
+            price.ReviewCount);
+}
+
+/// <param name="Country">The country the account's prices are read in, ISO 3166 two letters (FR).</param>
+/// <param name="Chosen">Whether the account chose it; the instance's otherwise.</param>
+public sealed record StoreCountryResponse(string Country, bool Chosen)
+{
+    public static StoreCountryResponse From(OwnerCountry country) => new(country.Country, country.Chosen);
+}
+
+/// <param name="Country">A country, ISO 3166 two letters (FR), whatever their case.</param>
+public sealed class StoreCountryRequest
+{
+    [Required, StringLength(2, MinimumLength = 2)]
+    public string Country { get; init; } = "";
 }

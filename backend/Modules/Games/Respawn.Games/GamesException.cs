@@ -48,6 +48,9 @@ public enum GamesError
     /// <summary>The name given is not a time zone of the IANA database that the instance knows.</summary>
     UnknownTimeZone,
 
+    /// <summary>The code given is not a country (ISO 3166, two letters) the instance knows.</summary>
+    UnknownCountry,
+
     /// <summary>The account asked about does not share its library with the one asking, or does not exist:
     /// the two are not told apart.</summary>
     UnknownMember,

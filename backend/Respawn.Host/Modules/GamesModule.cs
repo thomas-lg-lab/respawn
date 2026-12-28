@@ -39,6 +39,10 @@ internal static class GamesModule
         // The reading of the stores' wishlists, apart from the sync.
         services.AddScoped<IWishlistService, WishlistService>();
         services.AddSingleton<WishlistGate>();
+        // The wished games' prices, per country, apart from the sync and the wishlists.
+        services.AddScoped<IPriceService, PriceService>();
+        services.AddSingleton<PriceGate>();
+        services.AddSingleton(provider => RespawnSettings.Prices(provider.GetRequiredService<IConfiguration>()));
         // What the gates of the linked accounts remember, forgotten when an account is unlinked.
         services.AddSingleton<IAccountGate>(provider => provider.GetRequiredService<SyncGate>());
         services.AddSingleton<IAccountGate>(provider => provider.GetRequiredService<YearInReviewGate>());

@@ -56,8 +56,21 @@ internal sealed class FakeSteam
     /// wishlist's games.</summary>
     public string WishlistNames { get; set; } = Recorded("wishlist-names.json");
 
-    /// <summary>The answer of Steam's to a wishlist or to a question for names alone, when it is one.</summary>
+    /// <summary>What Steam's store answers when asked for prices.</summary>
+    public string Prices { get; set; } = Recorded("prices.json");
+
+    /// <summary>What the store's details of a game answer, which name the prices' currency.</summary>
+    public string PriceCurrency { get; set; } = Recorded("price-currency.json");
+
+    /// <summary>The answer of Steam's to a wishlist, to a question for names alone, to one for prices or to the
+    /// details of a game, when it is one.</summary>
     private string? WishlistAnswer(Uri address) =>
+        address.AbsolutePath.StartsWith("/api/appdetails", StringComparison.Ordinal) ? PriceCurrency
+        : address.AbsolutePath.Contains("/IStoreBrowseService/GetItems/", StringComparison.Ordinal)
+            && Uri.UnescapeDataString(address.Query).Contains("include_all_purchase_options", StringComparison.Ordinal) ? Prices
+        : NamesOrWishlist(address);
+
+    private string? NamesOrWishlist(Uri address) =>
         address.AbsolutePath.Contains("/IWishlistService/", StringComparison.Ordinal) ? Wishlist
         : address.AbsolutePath.Contains("/IStoreBrowseService/GetItems/", StringComparison.Ordinal)
             && !Uri.UnescapeDataString(address.Query).Contains("data_request", StringComparison.Ordinal) ? WishlistNames
@@ -108,6 +121,7 @@ internal sealed class FakeSteam
         {
             collection.AddHttpClient(SteamLibrarySource.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => new Transport(this));
             collection.AddHttpClient(SteamCoverSource.StoreClientName).ConfigurePrimaryHttpMessageHandler(() => new StoreTransport(this));
+            collection.AddHttpClient(SteamPriceSource.ShopClientName).ConfigurePrimaryHttpMessageHandler(() => new StoreTransport(this));
             collection.AddHttpClient(SteamCoverSource.ImagesClientName).ConfigurePrimaryHttpMessageHandler(() => new ImagesTransport(this));
             services?.Invoke(collection);
         });

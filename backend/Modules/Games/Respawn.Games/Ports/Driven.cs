@@ -397,6 +397,55 @@ public interface IWishlistStore
     Task<OwnerWishlist> ListAsync(Guid ownerId, CancellationToken ct);
 }
 
+public interface IPriceStore
+{
+    /// <summary>The countries some wished entry of the store is due in: the country of an owner who wishes it
+    /// (their own, or <paramref name="defaultCountry"/> while they chose none), where it was not read since
+    /// <paramref name="dueBefore"/>, or never, or its discount ended since it was read.</summary>
+    Task<IReadOnlyList<string>> ListCountriesDueAsync(string store, string defaultCountry, DateTimeOffset dueBefore, DateTimeOffset now, CancellationToken ct);
+
+    /// <summary>The wished entries of the store due in a country, as <see cref="ListCountriesDueAsync"/> says,
+    /// the longest unread first, at most <paramref name="max"/>.</summary>
+    Task<IReadOnlyList<PriceDue>> ListDueAsync(
+        string store, string country, string defaultCountry, DateTimeOffset dueBefore, DateTimeOffset now, int max, CancellationToken ct);
+
+    /// <summary>Keeps what a reading says of these entries in a country: the price as it stands, and, when it
+    /// changed, the end of the price before and the start of the new one.</summary>
+    Task RecordAsync(string country, DateTimeOffset readAt, IReadOnlyCollection<PriceRecord> records, CancellationToken ct);
+
+    /// <summary>The price of each of these games in a country, from the cheapest of its store entries read
+    /// there; a game none of whose entries was read there is left out.</summary>
+    Task<IReadOnlyDictionary<Guid, GamePrice>> ListForGamesAsync(IReadOnlyCollection<Guid> gameIds, string country, CancellationToken ct);
+
+    /// <summary>The country an owner chose for prices; null while they chose none.</summary>
+    Task<string?> FindCountryAsync(Guid ownerId, CancellationToken ct);
+
+    /// <summary>Keeps the country an owner chose for prices.</summary>
+    Task SetCountryAsync(Guid ownerId, string country, DateTimeOffset at, CancellationToken ct);
+}
+
+/// <summary>A store's prices, read by a connector. Nothing here needs an access to the store: its prices are
+/// public, and are asked for without the instance's key or an owner's.</summary>
+public interface IPriceSource
+{
+    /// <summary>The store it reads, as store entries name it.</summary>
+    string Source { get; }
+
+    /// <summary>The most games asked about in one request.</summary>
+    int GamesPerRequest { get; }
+
+    /// <summary>The prices of these games in a country, by the game's id in the store. An id that cannot be a
+    /// game of the store is not sent; when none is left, nothing is asked.</summary>
+    /// <param name="country">ISO 3166 two letters, upper case, as <see cref="StoreCountries.Normalize"/> gives.</param>
+    /// <param name="externalIds">At most <see cref="GamesPerRequest"/> ids.</param>
+    /// <param name="currency">The country's currency when an earlier reading of the turn gave it
+    /// (<see cref="PriceReading.Currency"/>): it is not asked again. Null to have it asked when needed.</param>
+    /// <param name="ct">Gives up.</param>
+    /// <exception cref="SourceException">The store could not be read.</exception>
+    /// <exception cref="ArgumentException">Not a country, or too many ids.</exception>
+    Task<PriceReading> ReadPricesAsync(string country, IReadOnlyCollection<string> externalIds, string? currency, CancellationToken ct);
+}
+
 /// <summary>A store's wishlist of an account, read by a connector.</summary>
 public interface IWishlistSource
 {

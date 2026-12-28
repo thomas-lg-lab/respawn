@@ -34,6 +34,7 @@ public static class GamesApi
         services.AddHostedService<SyncScheduler>();
         services.AddHostedService<YearReviewScheduler>();
         services.AddHostedService<WishlistScheduler>();
+        services.AddHostedService<PriceScheduler>();
         services.AddHostedService<CoverScheduler>();
         services.AddHostedService<GameDataScheduler>();
         services.AddHostedService<StoreTagScheduler>();
@@ -63,6 +64,7 @@ public static class GamesApi
         GamesError.NotRemoved => GamesErrors.NotRemoved,
         GamesError.NotBack => GamesErrors.NotBack,
         GamesError.UnknownTimeZone => GamesErrors.UnknownTimeZone,
+        GamesError.UnknownCountry => GamesErrors.UnknownCountry,
         GamesError.UnknownMember => GamesErrors.UnknownMember,
         _ => throw new ArgumentOutOfRangeException(nameof(error), error, null),
     };

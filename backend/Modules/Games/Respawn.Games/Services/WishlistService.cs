@@ -11,6 +11,8 @@ public sealed class WishlistService(
     ISnapshotStore snapshots,
     ICatalogue catalogue,
     IWishlistStore wishlists,
+    IPriceStore prices,
+    PriceOptions priceOptions,
     IEnumerable<IWishlistSource> sources,
     WishlistGate gate,
     TimeProvider clock) : IWishlistService
@@ -103,7 +105,11 @@ public sealed class WishlistService(
                 .Skip(offset)
                 .Take(limit),
         ];
-        return new WishlistPage(wishlist.Games.Count, page, wishlist.ReadAt);
+        var country = await PriceService.CountryOfAsync(prices, priceOptions, ownerId, ct);
+        var pagePrices = page.Length == 0
+            ? new Dictionary<Guid, GamePrice>()
+            : await prices.ListForGamesAsync([.. page.Select(game => game.GameId)], country.Country, ct);
+        return new WishlistPage(wishlist.Games.Count, page, wishlist.ReadAt, country, pagePrices);
     }
 
     private Task RecordAsync(LinkedAccount account, WishlistReading reading, IReadOnlyList<WishedItem> items, CancellationToken ct) =>
