@@ -4,8 +4,8 @@
   *transloco="let t"
 >
   @let said = game();
-  <rs-hero class="min-h-36 wide:min-h-44" [hue]="said.hue" [art]="hero()">
-    <div class="flex h-full flex-col justify-end gap-1 p-4 wide:p-5">
+  <rs-hero class="min-h-36 p-4 wide:min-h-44 wide:p-5" [hue]="said.hue" [art]="hero()">
+    <div class="relative flex flex-col gap-1">
       <h2 class="type-card-title" data-card-name>{{ said.name ?? t('game.unnamed') }}</h2>
       @if (said.score !== null) {
         <p rsLabel class="text-accent-text!">{{ t('wishlist.fit', { score: said.score }) }}</p>

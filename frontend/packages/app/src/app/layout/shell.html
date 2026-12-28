@@ -19,7 +19,7 @@
       @for (tab of tabs; track tab.path) {
         <a
           rsTab
-          class="px-2.25 before:-ms-3.75 roomy:px-3 roomy:before:ms-0"
+          class="px-2.25 before:-ms-3 before:-me-0.75 roomy:px-3 roomy:before:mx-0"
           [routerLink]="tab.path"
           [attr.aria-current]="currentTab()[tab.screen] ?? null"
           >{{ t(tab.label) }}</a
@@ -99,7 +99,7 @@
   @for (tab of tabs; track tab.path) {
     <a
       rsTab
-      class="min-h-button min-w-0 flex-auto px-0.5 before:-ms-3.75"
+      class="min-h-button min-w-0 flex-auto px-0.5 before:-ms-2.25 before:-me-1.5"
       [routerLink]="tab.path"
       [attr.aria-current]="currentTab()[tab.screen] ?? null"
       >{{ t(tab.label) }}</a
