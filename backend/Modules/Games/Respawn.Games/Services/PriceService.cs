@@ -20,7 +20,7 @@ public sealed class PriceService(
         }
 
         var now = clock.GetUtcNow();
-        var due = await prices.ListCountriesDueAsync(source.Source, DefaultCountry, PriceSchedule.DueBefore(now), now, ct);
+        var due = await prices.ListCountriesDueAsync(source.Source, DefaultCountry, PriceSchedule.DueBefore(now), now - PriceSchedule.RetryAfter, now, ct);
         return [.. due.Where(country => !(gate.FailedAt(country) > now - PriceSchedule.RetryAfter)).Order(StringComparer.Ordinal)];
     }
 
@@ -41,7 +41,8 @@ public sealed class PriceService(
         var read = 0;
         try
         {
-            var due = await prices.ListDueAsync(source.Source, code, DefaultCountry, PriceSchedule.DueBefore(now), now, PriceSchedule.EntriesPerTurn, ct);
+            var due = await prices.ListDueAsync(
+                source.Source, code, DefaultCountry, PriceSchedule.DueBefore(now), now - PriceSchedule.RetryAfter, now, PriceSchedule.EntriesPerTurn, ct);
             if (due.Count == 0)
             {
                 return null;
@@ -54,12 +55,10 @@ public sealed class PriceService(
                 currency ??= reading.Currency;
 
                 // Kept batch by batch: a store that stops answering half-way does not cost what it said. A game
-                // the answer leaves out keeps what was known of it, and is asked again at the next turn.
+                // the answer leaves out keeps what was known of it, and goes to the back of the queue: a store
+                // that never names it does not hold back the games after it.
                 PriceRecord[] records =
-                [
-                    .. some.Where(entry => reading.Items.ContainsKey(entry.ExternalId))
-                        .Select(entry => new PriceRecord(entry.StoreEntryId, reading.Items[entry.ExternalId])),
-                ];
+                    [.. some.Select(entry => new PriceRecord(entry.StoreEntryId, reading.Items.GetValueOrDefault(entry.ExternalId)))];
                 await work.RunAsync(
                     async () =>
                     {
@@ -73,7 +72,7 @@ public sealed class PriceService(
                         await prices.RecordAsync(code, now, records, ct);
                     },
                     ct);
-                read += records.Length;
+                read += records.Count(record => record.Item is not null);
             }
 
             gate.Succeeded(code);

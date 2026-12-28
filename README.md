@@ -518,11 +518,13 @@ request. Neither question takes a key.
   always the country's own (Steam sells in dollars in much of Latin America): each account chooses its country,
   and the instance's (`RESPAWN_STORE_COUNTRY`, `US` by default) holds until it does. A game wished in two
   countries is read in both.
-- **A discount that ends** is read again once it has, the same day, rather than the next morning.
+- **A discount that ends** is read again once it has, the same day, rather than the next morning; and every
+  hour while Steam still gives it.
 - **Only changes are kept**: the price as it stands, and each price a game had with when it began and ended, so
-  "the lowest seen" counts from the first reading in that country. Beside it, Steam's own lowest of 30 days.
-- A game sold alone and in a bundle costs what it costs alone. A failure is asked again an hour later; each
-  answer is kept as it came, as the instance's, for 90 days.
+  "the lowest seen" counts from the first reading in that country, and is dated by the last reading that found
+  it. Beside it, Steam's own lowest of 30 days.
+- A game sold alone and in a bundle costs what it costs alone. A failure is asked again an hour later, and so is a
+  game the answer left out, which keeps the price it had; each answer is kept as it came, as the instance's, for 90 days.
 
 ### Where the covers are
 

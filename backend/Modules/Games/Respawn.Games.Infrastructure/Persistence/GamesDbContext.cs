@@ -327,7 +327,7 @@ public sealed class GamesDbContext(DbContextOptions<GamesDbContext> options) : D
             {
                 table.HasCheckConstraint("ck_price_periods_country", "country ~ '^[A-Z]{2}$'");
                 table.HasCheckConstraint("ck_price_periods_figures", "final >= 0 AND original >= final AND discount_percent BETWEEN 0 AND 100");
-                table.HasCheckConstraint("ck_price_periods_order", "ended_at IS NULL OR ended_at >= started_at");
+                table.HasCheckConstraint("ck_price_periods_order", "last_seen_at >= started_at AND (ended_at IS NULL OR ended_at >= last_seen_at)");
             });
             period.HasKey(p => p.Id);
             // An entry's prices in a country, in order; the one that holds has no end.

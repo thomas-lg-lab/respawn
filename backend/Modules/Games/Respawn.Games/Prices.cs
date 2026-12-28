@@ -28,7 +28,7 @@ public sealed record PriceItem(StorePrice? Price, bool Free, int? ReviewPercent,
 /// <summary>What a store answered of the prices of some games in one country.</summary>
 /// <param name="Answers">The answers, as received, kept as the instance's.</param>
 /// <param name="Items">What it says of each game it names, by the game's id in the store. A game it does not
-/// name keeps what was known of it.</param>
+/// name, or could not answer about, keeps what was known of it.</param>
 /// <param name="Currency">The country's currency, when the reading has a price to say it of: given back to the
 /// readings after it in the same turn, which need not ask it again.</param>
 public sealed record PriceReading(IReadOnlyList<SourceAnswer> Answers, IReadOnlyDictionary<string, PriceItem> Items, string? Currency = null);
@@ -36,8 +36,8 @@ public sealed record PriceReading(IReadOnlyList<SourceAnswer> Answers, IReadOnly
 /// <summary>A wished store entry whose price is to be read in a country.</summary>
 public sealed record PriceDue(Guid StoreEntryId, string ExternalId);
 
-/// <summary>What one reading says of one store entry.</summary>
-public sealed record PriceRecord(Guid StoreEntryId, PriceItem Item);
+/// <summary>What one reading says of one store entry it asked about; no item when the answer left it out.</summary>
+public sealed record PriceRecord(Guid StoreEntryId, PriceItem? Item);
 
 /// <summary>A game's price in an owner's country, as the last reading left it, with what is known of its
 /// past there.</summary>
@@ -45,7 +45,7 @@ public sealed record PriceRecord(Guid StoreEntryId, PriceItem Item);
 /// <param name="Free">Whether it is free to play.</param>
 /// <param name="LowestSeen">The lowest it cost since it was first read in that country, in the currency of
 /// <paramref name="Price"/>; null without a price.</param>
-/// <param name="LowestSeenAt">When it last cost that.</param>
+/// <param name="LowestSeenAt">The last reading that found it at that price.</param>
 /// <param name="Since">When it began costing what it costs today.</param>
 /// <param name="ReadAt">When it was last read.</param>
 /// <param name="ReviewPercent">The share of its players' reviews that are positive, when the store says.</param>
@@ -106,7 +106,8 @@ public static class StoreCountries
 /// <summary>The rhythm of the prices' reading.</summary>
 public static class PriceSchedule
 {
-    /// <summary>How long after an attempt that failed a country is asked again.</summary>
+    /// <summary>How long after an attempt that failed a country is asked again, and a game after an answer that
+    /// left it out or still gave a discount that ended.</summary>
     public static readonly TimeSpan RetryAfter = TimeSpan.FromHours(1);
 
     /// <summary>The most store entries asked about in one turn, per country: a wishlist read for the first time

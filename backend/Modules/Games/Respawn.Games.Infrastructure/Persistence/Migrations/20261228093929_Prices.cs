@@ -39,6 +39,7 @@ public partial class _20261228093929_Prices : Migration
                 original = table.Column<long>(type: "bigint", nullable: false),
                 discount_percent = table.Column<int>(type: "integer", nullable: false),
                 started_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                last_seen_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                 ended_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
             },
             constraints: table =>
@@ -46,7 +47,7 @@ public partial class _20261228093929_Prices : Migration
                 table.PrimaryKey("pk_price_periods", x => x.id);
                 table.CheckConstraint("ck_price_periods_country", "country ~ '^[A-Z]{2}$'");
                 table.CheckConstraint("ck_price_periods_figures", "final >= 0 AND original >= final AND discount_percent BETWEEN 0 AND 100");
-                table.CheckConstraint("ck_price_periods_order", "ended_at IS NULL OR ended_at >= started_at");
+                table.CheckConstraint("ck_price_periods_order", "last_seen_at >= started_at AND (ended_at IS NULL OR ended_at >= last_seen_at)");
                 table.ForeignKey(
                     name: "fk_price_periods_store_entries_store_entry_id",
                     column: x => x.store_entry_id,
@@ -63,7 +64,8 @@ public partial class _20261228093929_Prices : Migration
             {
                 store_entry_id = table.Column<Guid>(type: "uuid", nullable: false),
                 country = table.Column<string>(type: "character varying(2)", maxLength: 2, nullable: false),
-                read_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                asked_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                read_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
                 currency = table.Column<string>(type: "character varying(3)", maxLength: 3, nullable: true),
                 final = table.Column<long>(type: "bigint", nullable: true),
                 original = table.Column<long>(type: "bigint", nullable: true),

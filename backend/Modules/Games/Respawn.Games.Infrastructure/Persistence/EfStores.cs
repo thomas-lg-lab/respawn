@@ -1587,18 +1587,18 @@ internal sealed class EfLibraryStore(GamesDbContext db) : ILibraryStore
 internal sealed class EfPriceStore(GamesDbContext db) : IPriceStore
 {
     public async Task<IReadOnlyList<string>> ListCountriesDueAsync(
-        string store, string defaultCountry, DateTimeOffset dueBefore, DateTimeOffset now, CancellationToken ct) =>
-        await Due(store, defaultCountry, dueBefore, now).Select(due => due.Country).Distinct().ToListAsync(ct);
+        string store, string defaultCountry, DateTimeOffset dueBefore, DateTimeOffset retryBefore, DateTimeOffset now, CancellationToken ct) =>
+        await Due(store, defaultCountry, dueBefore, retryBefore, now).Select(due => due.Country).Distinct().ToListAsync(ct);
 
     public async Task<IReadOnlyList<PriceDue>> ListDueAsync(
-        string store, string country, string defaultCountry, DateTimeOffset dueBefore, DateTimeOffset now, int max, CancellationToken ct)
+        string store, string country, string defaultCountry, DateTimeOffset dueBefore, DateTimeOffset retryBefore, DateTimeOffset now, int max, CancellationToken ct)
     {
-        var due = await Due(store, defaultCountry, dueBefore, now)
+        var due = await Due(store, defaultCountry, dueBefore, retryBefore, now)
             .Where(entry => entry.Country == country)
             .GroupBy(entry => new { entry.StoreEntryId, entry.ExternalId })
-            .Select(entry => new { entry.Key.StoreEntryId, entry.Key.ExternalId, ReadAt = entry.Max(e => e.ReadAt) })
-            .OrderBy(entry => entry.ReadAt.HasValue)
-            .ThenBy(entry => entry.ReadAt)
+            .Select(entry => new { entry.Key.StoreEntryId, entry.Key.ExternalId, AskedAt = entry.Max(e => e.AskedAt) })
+            .OrderBy(entry => entry.AskedAt.HasValue)
+            .ThenBy(entry => entry.AskedAt)
             .ThenBy(entry => entry.StoreEntryId)
             .Take(max)
             .ToListAsync(ct);
@@ -1624,6 +1624,12 @@ internal sealed class EfPriceStore(GamesDbContext db) : IPriceStore
                 current[entryId] = row;
             }
 
+            row.AskedAt = readAt;
+            if (item is null)
+            {
+                continue;
+            }
+
             var price = item.Price;
             row.ReadAt = readAt;
             row.Currency = price?.Currency;
@@ -1643,6 +1649,7 @@ internal sealed class EfPriceStore(GamesDbContext db) : IPriceStore
                 && holding.Original == price.Original
                 && holding.DiscountPercent == price.DiscountPercent)
             {
+                holding.LastSeenAt = readAt;
                 continue;
             }
 
@@ -1664,6 +1671,7 @@ internal sealed class EfPriceStore(GamesDbContext db) : IPriceStore
                     Original = price.Original,
                     DiscountPercent = price.DiscountPercent,
                     StartedAt = readAt,
+                    LastSeenAt = readAt,
                 };
                 db.PricePeriods.Add(started);
                 open[entryId] = started;
@@ -1678,8 +1686,8 @@ internal sealed class EfPriceStore(GamesDbContext db) : IPriceStore
         var rows = await (
                 from price in db.Prices.AsNoTracking()
                 join entry in db.StoreEntries.AsNoTracking() on price.StoreEntryId equals entry.Id
-                where price.Country == country && gameIds.Contains(entry.GameId)
-                select new { entry.GameId, Price = price })
+                where price.Country == country && price.ReadAt != null && gameIds.Contains(entry.GameId)
+                select new { entry.GameId, Price = price, ReadAt = price.ReadAt!.Value })
             .ToListAsync(ct);
         if (rows.Count == 0)
         {
@@ -1700,13 +1708,13 @@ internal sealed class EfPriceStore(GamesDbContext db) : IPriceStore
                 game => game.Key,
                 game =>
                 {
-                    var row = game.Select(row => row.Price)
-                        .OrderBy(price => price.Final is null)
-                        .ThenBy(price => price.Final)
-                        .ThenByDescending(price => price.Free)
-                        .ThenBy(price => price.StoreEntryId)
+                    var row = game
+                        .OrderBy(row => row.Price.Final is null)
+                        .ThenBy(row => row.Price.Final)
+                        .ThenByDescending(row => row.Price.Free)
+                        .ThenBy(row => row.Price.StoreEntryId)
                         .First();
-                    return Of(row, periods[row.StoreEntryId]);
+                    return Of(row.Price, row.ReadAt, periods[row.Price.StoreEntryId]);
                 });
     }
 
@@ -1722,8 +1730,8 @@ internal sealed class EfPriceStore(GamesDbContext db) : IPriceStore
             ct);
 
     /// <summary>Each wished entry of the store in the country of each owner who wishes it, with when it was last
-    /// read there, when it is due there.</summary>
-    private IQueryable<DueEntry> Due(string store, string defaultCountry, DateTimeOffset dueBefore, DateTimeOffset now) =>
+    /// asked about there, when it is due there.</summary>
+    private IQueryable<DueEntry> Due(string store, string defaultCountry, DateTimeOffset dueBefore, DateTimeOffset retryBefore, DateTimeOffset now) =>
         from wished in
             from wish in db.Wishes.AsNoTracking()
             join account in db.LinkedAccounts.AsNoTracking() on wish.LinkedAccountId equals account.Id
@@ -1736,28 +1744,29 @@ internal sealed class EfPriceStore(GamesDbContext db) : IPriceStore
             on new { wished.StoreEntryId, wished.Country } equals new { price.StoreEntryId, price.Country } into read
         from price in read.DefaultIfEmpty()
         where price == null
-            || price.ReadAt < dueBefore
-            || (price.DiscountEndsAt <= now && price.ReadAt < price.DiscountEndsAt)
-        select new DueEntry { StoreEntryId = wished.StoreEntryId, ExternalId = wished.ExternalId, Country = wished.Country, ReadAt = price == null ? null : price.ReadAt };
+            || price.AskedAt < dueBefore
+            || (price.DiscountEndsAt <= now && price.AskedAt < price.DiscountEndsAt)
+            || (price.AskedAt <= retryBefore && (price.ReadAt == null || price.ReadAt < dueBefore || price.DiscountEndsAt <= now))
+        select new DueEntry { StoreEntryId = wished.StoreEntryId, ExternalId = wished.ExternalId, Country = wished.Country, AskedAt = price == null ? null : price.AskedAt };
 
-    private static GamePrice Of(PriceRow row, IEnumerable<PricePeriodRow> periods)
+    private static GamePrice Of(PriceRow row, DateTimeOffset readAt, IEnumerable<PricePeriodRow> periods)
     {
         StorePrice? price = row is { Currency: { } currency, Final: { } final, Original: { } original, DiscountPercent: { } discount }
             ? new StorePrice(currency, final, original, discount, row.DiscountEndsAt, row.LowestRecent)
             : null;
         if (price is null)
         {
-            return new GamePrice(null, row.Free, null, null, null, row.ReadAt, row.ReviewPercent, row.ReviewCount);
+            return new GamePrice(null, row.Free, null, null, null, readAt, row.ReviewPercent, row.ReviewCount);
         }
 
         PricePeriodRow[] same = [.. periods.Where(period => period.Currency == price.Currency)];
         var lowest = same.Length == 0 ? price.Final : Math.Min(price.Final, same.Min(period => period.Final));
         var lowestAt = same.Where(period => period.Final == lowest)
-            .Select(period => period.EndedAt ?? row.ReadAt)
-            .DefaultIfEmpty(row.ReadAt)
+            .Select(period => period.LastSeenAt)
+            .DefaultIfEmpty(readAt)
             .Max();
         var since = same.Where(period => period.EndedAt is null).Select(period => (DateTimeOffset?)period.StartedAt).FirstOrDefault();
-        return new GamePrice(price, row.Free, lowest, lowestAt, since, row.ReadAt, row.ReviewPercent, row.ReviewCount);
+        return new GamePrice(price, row.Free, lowest, lowestAt, since, readAt, row.ReviewPercent, row.ReviewCount);
     }
 
     private sealed class DueEntry
@@ -1768,6 +1777,6 @@ internal sealed class EfPriceStore(GamesDbContext db) : IPriceStore
 
         public string Country { get; init; } = "";
 
-        public DateTimeOffset? ReadAt { get; init; }
+        public DateTimeOffset? AskedAt { get; init; }
     }
 }

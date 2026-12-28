@@ -623,6 +623,10 @@ partial class GamesDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("bigint")
                     .HasColumnName("final");
 
+                b.Property<DateTimeOffset>("LastSeenAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("last_seen_at");
+
                 b.Property<long>("Original")
                     .HasColumnType("bigint")
                     .HasColumnName("original");
@@ -647,7 +651,7 @@ partial class GamesDbContextModelSnapshot : ModelSnapshot
 
                         t.HasCheckConstraint("ck_price_periods_figures", "final >= 0 AND original >= final AND discount_percent BETWEEN 0 AND 100");
 
-                        t.HasCheckConstraint("ck_price_periods_order", "ended_at IS NULL OR ended_at >= started_at");
+                        t.HasCheckConstraint("ck_price_periods_order", "last_seen_at >= started_at AND (ended_at IS NULL OR ended_at >= last_seen_at)");
                     });
             });
 
@@ -661,6 +665,10 @@ partial class GamesDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(2)
                     .HasColumnType("character varying(2)")
                     .HasColumnName("country");
+
+                b.Property<DateTimeOffset>("AskedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("asked_at");
 
                 b.Property<string>("Currency")
                     .HasMaxLength(3)
@@ -691,7 +699,7 @@ partial class GamesDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("bigint")
                     .HasColumnName("original");
 
-                b.Property<DateTimeOffset>("ReadAt")
+                b.Property<DateTimeOffset?>("ReadAt")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("read_at");
 

@@ -22,6 +22,8 @@ public sealed class PriceTests
     /// <summary>When the recorded discount ends: 4 January 2027, 18:00 UTC.</summary>
     private static readonly DateTimeOffset DiscountEnds = DateTimeOffset.FromUnixTimeSeconds(1799085600);
 
+    private const string OnlyPortal2 = "{\"response\":{\"items\":[{\"appid\":620,\"priority\":1,\"date_added\":1790000000}]}}";
+
     [Fact]
     public async Task The_connector_reads_recorded_prices_and_their_currency_with_no_key()
     {
@@ -42,7 +44,7 @@ public sealed class PriceTests
 
         Assert.Equal(2, steam.StoreRequests.Count);
         Assert.Contains("\"country_code\":\"FR\"", Uri.UnescapeDataString(steam.StoreRequests[0].Address.Query), StringComparison.Ordinal);
-        Assert.Equal("https://store.steampowered.com/api/appdetails?appids=620&cc=fr&filters=price_overview", steam.StoreRequests[1].Address.AbsoluteUri);
+        Assert.Equal("https://store.steampowered.com/api/appdetails?appids=620,400&cc=fr&filters=price_overview", steam.StoreRequests[1].Address.AbsoluteUri);
         Assert.All(steam.StoreRequests, request => Assert.Null(request.Key));
         Assert.Empty(steam.Requests);
 
@@ -60,6 +62,17 @@ public sealed class PriceTests
         Assert.Equal("EUR", known.Currency);
         Assert.Single(known.Answers);
         Assert.Equal(4, steam.StoreRequests.Count);
+
+        // Details that name no price for the first game: the next one's currency is taken.
+        steam.PriceCurrency = "{\"620\":{\"success\":true,\"data\":[]},\"400\":{\"success\":true,\"data\":{\"price_overview\":{\"currency\":\"EUR\"}}}}";
+        var second = await Source(app).ReadPricesAsync("FR", ["620", "400"], null, TestContext.Current.CancellationToken);
+        Assert.Equal(["EUR", "EUR"], second.Items.Values.Select(item => item.Price?.Currency));
+
+        // A game the store could not answer about is left out, not taken as one it does not sell.
+        steam.Prices = "{\"response\":{\"store_items\":[{\"id\":620,\"success\":2},{\"id\":70,\"success\":15}]}}";
+        var failed = await Source(app).ReadPricesAsync("FR", ["620", "70"], null, TestContext.Current.CancellationToken);
+        Assert.Equal(["70"], failed.Items.Keys);
+        steam.Prices = FakeSteam.Recorded("prices.json");
 
         // A currency the details do not name: unreadable. Not a country: nothing is asked.
         steam.PriceCurrency = "{\"620\":{\"success\":false}}";
@@ -132,7 +145,7 @@ public sealed class PriceTests
     [Fact]
     public async Task Only_changes_are_kept_and_the_end_of_a_discount_is_read_again_the_same_day()
     {
-        var steam = new FakeSteam { Wishlist = "{\"response\":{\"items\":[{\"appid\":620,\"priority\":1,\"date_added\":1790000000}]}}" };
+        var steam = new FakeSteam { Wishlist = OnlyPortal2 };
         var clock = new TestClock { Now = Now };
         await using var app = await StartAsync(steam, clock, country: "FR");
         using var browser = app.Browser();
@@ -159,7 +172,7 @@ public sealed class PriceTests
         var price = Game(await browser.GetAsync("/api/v1/wishlist", TestContext.Current.CancellationToken).JsonAsync(), "Portal 2").GetProperty("price");
         Assert.Equal(1999, price.GetProperty("final_cents").GetInt64());
         Assert.Equal(499, price.GetProperty("lowest_seen_cents").GetInt64());
-        Assert.Equal(ends.AddMinutes(5), price.GetProperty("lowest_seen_at").GetDateTimeOffset());
+        Assert.Equal(Now.AddDays(2), price.GetProperty("lowest_seen_at").GetDateTimeOffset());
         Assert.Equal(ends.AddMinutes(5), price.GetProperty("since").GetDateTimeOffset());
 
         await using var scope = app.Services.CreateAsyncScope();
@@ -170,6 +183,99 @@ public sealed class PriceTests
         Assert.Equal(
             [(1999L, Now, (DateTimeOffset?)Now.AddDays(1)), (499L, Now.AddDays(1), ends.AddMinutes(5)), (1999L, ends.AddMinutes(5), null)],
             periods.Select(period => (period.Final, period.StartedAt, period.EndedAt)).ToArray());
+    }
+
+    [Fact]
+    public async Task A_discount_the_store_still_gives_once_it_ended_is_asked_again_every_hour()
+    {
+        var steam = new FakeSteam { Wishlist = OnlyPortal2 };
+        var clock = new TestClock { Now = Now };
+        await using var app = await StartAsync(steam, clock, country: "FR");
+        using var browser = app.Browser();
+        await LinkAsync(app, browser);
+        await TurnAsync<WishlistScheduler>(app);
+        var ends = Now.AddHours(6);
+        steam.Prices = Portal2(499, 1999, 75, ends);
+        Assert.Equal(1, await TurnAsync<PriceScheduler>(app));
+
+        clock.Now = ends.AddSeconds(20);
+        Assert.Equal(1, await TurnAsync<PriceScheduler>(app));
+        clock.Now = ends.AddMinutes(30);
+        Assert.Equal(0, await TurnAsync<PriceScheduler>(app));
+
+        clock.Now = ends.AddMinutes(75);
+        steam.Prices = Portal2(1999, 1999, 0, null);
+        Assert.Equal(1, await TurnAsync<PriceScheduler>(app));
+        Assert.Equal(1999, (await Portal2PriceAsync(browser)).GetProperty("final_cents").GetInt64());
+        clock.Now = ends.AddHours(3);
+        Assert.Equal(0, await TurnAsync<PriceScheduler>(app));
+    }
+
+    [Fact]
+    public async Task The_lowest_seen_is_dated_by_the_last_reading_that_found_it_whatever_the_gap_after()
+    {
+        var steam = new FakeSteam { Wishlist = OnlyPortal2 };
+        var clock = new TestClock { Now = Now };
+        await using var app = await StartAsync(steam, clock, country: "FR");
+        using var browser = app.Browser();
+        await LinkAsync(app, browser);
+        await TurnAsync<WishlistScheduler>(app);
+        steam.Prices = Portal2(499, 1999, 75, null);
+        await TurnAsync<PriceScheduler>(app);
+
+        clock.Now = Now.AddDays(1);
+        steam.Wishlist = FakeSteam.Recorded("wishlist-none.json");
+        await TurnAsync<WishlistScheduler>(app);
+
+        clock.Now = Now.AddDays(20);
+        steam.Wishlist = OnlyPortal2;
+        await TurnAsync<WishlistScheduler>(app);
+        steam.Prices = Portal2(1999, 1999, 0, null);
+        Assert.Equal(1, await TurnAsync<PriceScheduler>(app));
+
+        var price = await Portal2PriceAsync(browser);
+        Assert.Equal(499, price.GetProperty("lowest_seen_cents").GetInt64());
+        Assert.Equal(Now, price.GetProperty("lowest_seen_at").GetDateTimeOffset());
+        Assert.Equal(Now.AddDays(20), price.GetProperty("since").GetDateTimeOffset());
+    }
+
+    [Fact]
+    public async Task Games_the_store_leaves_out_keep_their_price_and_do_not_hold_back_the_others()
+    {
+        // One more than a turn asks about, and an answer that names none of them.
+        int[] games = [.. Enumerable.Range(1, PriceSchedule.EntriesPerTurn + 1).Select(n => n * 10)];
+        var steam = new FakeSteam
+        {
+            Wishlist = "{\"response\":{\"items\":[" + string.Join(',', games.Select(id => $"{{\"appid\":{id},\"priority\":0}}")) + "]}}",
+            Prices = "{\"response\":{}}",
+        };
+        var clock = new TestClock { Now = Now };
+        await using var app = await StartAsync(steam, clock, country: "FR");
+        using var browser = app.Browser();
+        await LinkAsync(app, browser);
+        await TurnAsync<WishlistScheduler>(app);
+
+        Assert.Equal(1, await TurnAsync<PriceScheduler>(app));
+        Assert.Equal(4, PriceRequests(steam).Count);
+        Assert.Equal(1, await TurnAsync<PriceScheduler>(app));
+        Assert.Equal(5, PriceRequests(steam).Count);
+        Assert.Equal(0, await TurnAsync<PriceScheduler>(app));
+        var wishlist = await browser.GetAsync("/api/v1/wishlist?limit=500", TestContext.Current.CancellationToken).JsonAsync();
+        Assert.All(wishlist.GetProperty("games").EnumerateArray(), game => Assert.Equal(JsonValueKind.Null, game.GetProperty("price").ValueKind));
+
+        // Named an hour later, then left out the day after: the price it had stays.
+        clock.Now = Now.AddHours(1);
+        steam.Prices = Portal2(1999, 1999, 0, null);
+        Assert.Equal(1, await TurnAsync<PriceScheduler>(app));
+        await TurnAsync<PriceScheduler>(app);
+        clock.Now = Now.AddDays(1);
+        steam.Prices = "{\"response\":{}}";
+        await TurnAsync<PriceScheduler>(app);
+        await TurnAsync<PriceScheduler>(app);
+        wishlist = await browser.GetAsync("/api/v1/wishlist?limit=500", TestContext.Current.CancellationToken).JsonAsync();
+        var kept = Assert.Single(wishlist.GetProperty("games").EnumerateArray(), game => game.GetProperty("price").ValueKind != JsonValueKind.Null).GetProperty("price");
+        Assert.Equal(1999, kept.GetProperty("final_cents").GetInt64());
+        Assert.Equal(Now.AddHours(1), kept.GetProperty("read_at").GetDateTimeOffset());
     }
 
     [Fact]
@@ -234,6 +340,9 @@ public sealed class PriceTests
             CultureInfo.InvariantCulture,
             $"{{\"response\":{{\"store_items\":[{{\"id\":620,\"success\":1,\"name\":\"Portal 2\",\"purchase_options\":[{{\"final_price_in_cents\":\"{final}\",\"original_price_in_cents\":\"{original}\",\"discount_pct\":{discount},\"included_game_count\":1{ends}}}]}}]}}}}");
     }
+
+    private static async Task<JsonElement> Portal2PriceAsync(HttpClient browser) =>
+        Game(await browser.GetAsync("/api/v1/wishlist", TestContext.Current.CancellationToken).JsonAsync(), "Portal 2").GetProperty("price");
 
     private static JsonElement Game(JsonElement wishlist, string name) =>
         wishlist.GetProperty("games").EnumerateArray().Single(game => game.GetProperty("name").GetString() == name);

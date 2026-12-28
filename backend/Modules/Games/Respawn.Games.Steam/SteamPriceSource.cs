@@ -10,7 +10,7 @@ namespace Respawn.Games.Steam;
 /// ends, the lowest of 30 days, and the players' reviews (<c>IStoreBrowseService/GetItems</c> with
 /// <c>include_all_purchase_options</c> and <c>include_reviews</c>). That answer names no currency, and a country's
 /// is not always its own (Steam sells in dollars in much of Latin America), so the currency is read from the
-/// store's details of one priced game (<c>store.steampowered.com/api/appdetails</c>). Neither takes a key, and
+/// store's details of the priced games (<c>store.steampowered.com/api/appdetails</c>). Neither takes a key, and
 /// none is sent; neither is in Valve's documentation, and the Steam Web API's terms apply.
 ///
 /// Nothing Steam says is kept as it is: a price is a whole number of cents, a share a percentage, a currency
@@ -22,6 +22,12 @@ internal sealed class SteamPriceSource(SteamClient steam, TimeProvider clock) : 
     public static readonly Uri Shop = new("https://store.steampowered.com/");
 
     public const string ShopClientName = "steam-shop";
+
+    /// <summary>What <c>GetItems</c> says of a game it answered about.</summary>
+    private const long Known = 1;
+
+    /// <summary>What <c>GetItems</c> says of a game the store does not know, or no longer shows.</summary>
+    private const long Unknown = 15;
 
     public string Source => "steam";
 
@@ -54,11 +60,14 @@ internal sealed class SteamPriceSource(SteamClient steam, TimeProvider clock) : 
         var said = Items(body, ids);
         List<SourceAnswer> answers = [new("prices", takenAt, body)];
 
-        if (currency is null && said.FirstOrDefault(item => item.Value.Cents is not null).Key is { } priced)
+        string[] priced = [.. said.Where(item => item.Value.Cents is not null).Select(item => item.Key)];
+        if (currency is null && priced.Length > 0)
         {
+            // Every priced game in the one question: the details of some name no price (one sold only in a
+            // bundle, say), and one of those alone would leave the whole country without a currency.
             var currencyAt = clock.GetUtcNow();
             var details = await steam.GetShopAsync(
-                $"api/appdetails?appids={priced}&cc={country.ToLowerInvariant()}&filters=price_overview", ct);
+                $"api/appdetails?appids={string.Join(',', priced)}&cc={country.ToLowerInvariant()}&filters=price_overview", ct);
             answers.Add(new SourceAnswer("price-currency", currencyAt, details));
             currency = Currency(details, priced);
         }
@@ -67,8 +76,8 @@ internal sealed class SteamPriceSource(SteamClient steam, TimeProvider clock) : 
             answers, said.ToDictionary(item => item.Key, item => item.Value.With(currency), StringComparer.Ordinal), currency);
     }
 
-    /// <summary>What an answer says of each game asked about and named in it: a game it does not name is left
-    /// out; one the store does not sell there, or does not know, has no price.</summary>
+    /// <summary>What an answer says of each game asked about and named in it: a game it does not name, or could
+    /// not answer about, is left out; one the store does not sell there, or does not know, has no price.</summary>
     private static Dictionary<string, Said> Items(string body, string[] asked)
     {
         try
@@ -98,8 +107,14 @@ internal sealed class SteamPriceSource(SteamClient steam, TimeProvider clock) : 
                     continue;
                 }
 
+                var success = Number(item, "success");
+                if (success is not (Known or Unknown))
+                {
+                    continue;
+                }
+
                 var (percent, count) = Reviews(item);
-                if (Number(item, "success") != 1)
+                if (success == Unknown)
                 {
                     items[appId] = new Said(null, false, percent, count);
                     continue;
@@ -163,33 +178,38 @@ internal sealed class SteamPriceSource(SteamClient steam, TimeProvider clock) : 
             ? ((int)percent, (int)count)
             : (null, null);
 
-    /// <summary>The currency the store's details of a game give its price in.</summary>
-    private static string Currency(string body, string appId)
+    /// <summary>The currency the store's details give the price of these games in: the first that names one.</summary>
+    private static string Currency(string body, string[] appIds)
     {
         try
         {
             using var document = JsonDocument.Parse(body);
             if (document.RootElement.ValueKind == JsonValueKind.Object
-                && document.RootElement.TryGetProperty(appId, out var app)
-                && app.ValueKind == JsonValueKind.Object
-                && app.TryGetProperty("data", out var data)
-                && data.ValueKind == JsonValueKind.Object
-                && data.TryGetProperty("price_overview", out var overview)
-                && overview.ValueKind == JsonValueKind.Object
-                && overview.TryGetProperty("currency", out var currency)
-                && currency.ValueKind == JsonValueKind.String
-                && currency.GetString() is { Length: 3 } code
-                && code.All(char.IsAsciiLetterUpper))
+                && appIds.Select(appId => CurrencyOf(document.RootElement, appId)).FirstOrDefault(code => code is not null) is { } currency)
             {
-                return code;
+                return currency;
             }
         }
         catch (JsonException)
         {
         }
 
-        throw new SourceException(SourceError.Unreadable, "Steam's details of a game name no currency");
+        throw new SourceException(SourceError.Unreadable, "Steam's details of the games name no currency");
     }
+
+    private static string? CurrencyOf(JsonElement details, string appId) =>
+        details.TryGetProperty(appId, out var app)
+        && app.ValueKind == JsonValueKind.Object
+        && app.TryGetProperty("data", out var data)
+        && data.ValueKind == JsonValueKind.Object
+        && data.TryGetProperty("price_overview", out var overview)
+        && overview.ValueKind == JsonValueKind.Object
+        && overview.TryGetProperty("currency", out var currency)
+        && currency.ValueKind == JsonValueKind.String
+        && currency.GetString() is { Length: 3 } code
+        && code.All(char.IsAsciiLetterUpper)
+            ? code
+            : null;
 
     /// <summary>A whole number, as Steam writes some (a number) or others (a text of digits).</summary>
     private static long? Number(JsonElement parent, string name) =>

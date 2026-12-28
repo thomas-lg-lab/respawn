@@ -400,17 +400,21 @@ public interface IWishlistStore
 public interface IPriceStore
 {
     /// <summary>The countries some wished entry of the store is due in: the country of an owner who wishes it
-    /// (their own, or <paramref name="defaultCountry"/> while they chose none), where it was not read since
-    /// <paramref name="dueBefore"/>, or never, or its discount ended since it was read.</summary>
-    Task<IReadOnlyList<string>> ListCountriesDueAsync(string store, string defaultCountry, DateTimeOffset dueBefore, DateTimeOffset now, CancellationToken ct);
+    /// (their own, or <paramref name="defaultCountry"/> while they chose none), where it was not asked about
+    /// since <paramref name="dueBefore"/>, or never, or its discount ended since. One the store was asked about
+    /// and left out, or still gave with a discount that ended, is due again once that was before
+    /// <paramref name="retryBefore"/>.</summary>
+    Task<IReadOnlyList<string>> ListCountriesDueAsync(
+        string store, string defaultCountry, DateTimeOffset dueBefore, DateTimeOffset retryBefore, DateTimeOffset now, CancellationToken ct);
 
     /// <summary>The wished entries of the store due in a country, as <see cref="ListCountriesDueAsync"/> says,
-    /// the longest unread first, at most <paramref name="max"/>.</summary>
+    /// the longest not asked about first, at most <paramref name="max"/>.</summary>
     Task<IReadOnlyList<PriceDue>> ListDueAsync(
-        string store, string country, string defaultCountry, DateTimeOffset dueBefore, DateTimeOffset now, int max, CancellationToken ct);
+        string store, string country, string defaultCountry, DateTimeOffset dueBefore, DateTimeOffset retryBefore, DateTimeOffset now, int max, CancellationToken ct);
 
     /// <summary>Keeps what a reading says of these entries in a country: the price as it stands, and, when it
-    /// changed, the end of the price before and the start of the new one.</summary>
+    /// changed, the end of the price before and the start of the new one. Of an entry the reading says nothing
+    /// of, only that it was asked about.</summary>
     Task RecordAsync(string country, DateTimeOffset readAt, IReadOnlyCollection<PriceRecord> records, CancellationToken ct);
 
     /// <summary>The price of each of these games in a country, from the cheapest of its store entries read

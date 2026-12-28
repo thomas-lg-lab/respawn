@@ -433,14 +433,19 @@ public sealed class OwnerStoreCountryRow
     public DateTimeOffset SetAt { get; set; }
 }
 
-/// <summary>A wished store entry's price in a country, as its last reading left it.</summary>
+/// <summary>A wished store entry's price in a country, as its last reading left it; nothing but
+/// <see cref="AskedAt"/> while no answer spoke of it.</summary>
 public sealed class PriceRow
 {
     public Guid StoreEntryId { get; set; }
 
     public string Country { get; set; } = "";
 
-    public DateTimeOffset ReadAt { get; set; }
+    /// <summary>When the store was last asked about it, whether the answer spoke of it or not.</summary>
+    public DateTimeOffset AskedAt { get; set; }
+
+    /// <summary>The last reading that spoke of it; null while none did.</summary>
+    public DateTimeOffset? ReadAt { get; set; }
 
     /// <summary>The price's currency (ISO 4217); null, with the figures, when the game is free or not sold
     /// there.</summary>
@@ -484,6 +489,10 @@ public sealed class PricePeriodRow
 
     /// <summary>The reading that found it first.</summary>
     public DateTimeOffset StartedAt { get; set; }
+
+    /// <summary>The last reading that found it. Long before <see cref="EndedAt"/> when the game was not read in
+    /// between: no longer wished, or its owner in another country.</summary>
+    public DateTimeOffset LastSeenAt { get; set; }
 
     /// <summary>The reading that found it changed, or the game free or no longer sold; null while it holds.</summary>
     public DateTimeOffset? EndedAt { get; set; }

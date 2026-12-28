@@ -996,7 +996,7 @@ public sealed record WishedGameResponse(Guid Id, string? Name, int Priority, Dat
 /// <param name="DiscountEndsAt">When today's discount ends, when the store says.</param>
 /// <param name="LowestRecentCents">The lowest of the store's own last 30 days, when it says.</param>
 /// <param name="LowestSeenCents">The lowest it cost since it was first read in this country, in this currency.</param>
-/// <param name="LowestSeenAt">When it last cost that.</param>
+/// <param name="LowestSeenAt">The last reading that found it at that price.</param>
 /// <param name="Since">When it began costing what it costs today.</param>
 /// <param name="Free">Whether it is free to play.</param>
 /// <param name="ReadAt">When it was last read.</param>
