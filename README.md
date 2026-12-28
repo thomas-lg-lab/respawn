@@ -105,7 +105,10 @@ and where your time went.
 
 **Roadmap**, in order:
 
-1. **Next**: **more stores.**
+1. **Now**: **the wishlist and whether to buy.** The Steam wishlists and their prices, per country, are read
+   every day (through the API for now); next, IsThereAnyDeal as an optional source (the lowest ever, the
+   subscriptions that include a game), a verdict to buy or wait, ProtonDB, and the Wishlist page.
+2. **Later**: **more stores.**
 
 What changed: the notes of each [release](https://github.com/thomas-lg-lab/respawn/releases) say what it brought,
 and the [commits on `main`](https://github.com/thomas-lg-lab/respawn/commits/main), one per pull request, what
