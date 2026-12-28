@@ -40,6 +40,7 @@ const TABS = (
     { screen: 'home', label: 'nav.home' },
     { screen: 'library', label: 'nav.library' },
     { screen: 'time', label: 'nav.time' },
+    { screen: 'wishlist', label: 'nav.wishlist' },
     { screen: 'members', label: 'nav.members' },
   ] as const
 ).map((tab) => ({ ...tab, path: ORIGINS[tab.screen] }));

@@ -42,7 +42,7 @@ import { focusScreen } from '@app/layout/screen-focus';
 import { AsideRow } from './components/aside-row';
 import { ProposalRow } from './components/proposal-row';
 import { SetAsideList } from './components/set-aside-list';
-import { WishField } from './components/wish-field';
+import { WishField } from '@app/components/wish-field/wish-field';
 
 /** How many proposals the page shows at first, and how many more each "Show more" adds. */
 const PAGE = 10;

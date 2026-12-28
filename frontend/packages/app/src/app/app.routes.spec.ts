@@ -348,7 +348,7 @@ describe('routes', () => {
     );
     expect(
       [...screen.querySelectorAll('[data-tabs="row"] a')].map((each) => each.textContent),
-    ).toEqual(['Accueil', 'Bibliothèque', 'Temps', 'Membres']);
+    ).toEqual(['Accueil', 'Bibliothèque', 'Temps', 'Wishlist', 'Membres']);
     expect(current('row')).toEqual(['Accueil']);
     expect(current('bar')).toEqual(['Accueil']);
 

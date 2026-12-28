@@ -961,17 +961,21 @@ public sealed record MemberGameResponse(
 /// <param name="Games">The games wished.</param>
 /// <param name="ReadAt">When a wishlist of the account was last read; null while none was.</param>
 /// <param name="Country">The country the prices are in, as the account's store country says.</param>
+/// <param name="Wish">What was understood of q, and the words that were not; null without q.</param>
+/// <param name="Wished">How many games are wished in all, whatever q.</param>
 public sealed record WishlistResponse(
-    int Total, int Offset, int Limit, IReadOnlyList<WishedGameResponse> Games, DateTimeOffset? ReadAt, string Country)
+    int Total, int Offset, int Limit, IReadOnlyList<WishedGameResponse> Games, DateTimeOffset? ReadAt, string Country, WishResponse? Wish, int Wished)
 {
     public static WishlistResponse From(WishlistPage page, int offset, int limit) =>
         new(
             page.Total,
             offset,
             limit,
-            [.. page.Games.Select(game => WishedGameResponse.From(game, page.Prices.GetValueOrDefault(game.GameId)))],
+            [.. page.Games.Select(game => WishedGameResponse.From(game, page.Prices.GetValueOrDefault(game.GameId), page.Fits[game.GameId]))],
             page.ReadAt,
-            page.Country.Country);
+            page.Country.Country,
+            page.Wish is { } wish ? WishResponse.From(wish) : null,
+            page.Wished);
 }
 
 /// <param name="Id">The game.</param>
@@ -980,10 +984,43 @@ public sealed record WishlistResponse(
 /// it was never ranked.</param>
 /// <param name="AddedAt">When it was first wished, when the store says.</param>
 /// <param name="Price">What it costs in the account's country; null until it was read there.</param>
-public sealed record WishedGameResponse(Guid Id, string? Name, int Priority, DateTimeOffset? AddedAt, GamePriceResponse? Price)
+/// <param name="Score">How close it is to the account's taste, about 0 to 1, as the next games' score: only the
+/// order means something. Null when the taste shares nothing with it.</param>
+/// <param name="Reason">What it shares with the taste, or what answered q, and the games played closest to it.</param>
+public sealed record WishedGameResponse(
+    Guid Id, string? Name, int Priority, DateTimeOffset? AddedAt, GamePriceResponse? Price, double? Score, NextGameReasonResponse Reason)
 {
-    public static WishedGameResponse From(WishedGame game, GamePrice? price) =>
-        new(game.GameId, game.Name, game.Priority, game.AddedAt, price is null ? null : GamePriceResponse.From(price));
+    public static WishedGameResponse From(WishedGame game, GamePrice? price, OutsideGame fit) =>
+        new(
+            game.GameId,
+            game.Name,
+            game.Priority,
+            game.AddedAt,
+            price is null ? null : GamePriceResponse.From(price),
+            fit.Taste is { } taste ? Math.Round(taste, 4) : null,
+            new NextGameReasonResponse([.. fit.Features.Select(ReasonFeatureResponse.From)], [.. fit.Like.Select(LikeGameResponse.From)]));
+}
+
+/// <param name="Country">The account's store country, the prices' country.</param>
+/// <param name="Periods">Each price the game had there, the earliest first.</param>
+public sealed record PriceHistoryResponse(string Country, IReadOnlyList<PricePeriodResponse> Periods)
+{
+    public static PriceHistoryResponse From(PriceHistory history) =>
+        new(history.Country.Country, [.. history.Periods.Select(PricePeriodResponse.From)]);
+}
+
+/// <param name="Currency">ISO 4217 (EUR, USD).</param>
+/// <param name="FinalCents">What it cost, in cents.</param>
+/// <param name="OriginalCents">What it cost without a discount.</param>
+/// <param name="DiscountPercent">Its discount, 0 without one.</param>
+/// <param name="StartedAt">The reading that found it first.</param>
+/// <param name="LastSeenAt">The last reading that found it.</param>
+/// <param name="EndedAt">The reading that found it changed, or the game free or no longer sold; null while it holds.</param>
+public sealed record PricePeriodResponse(
+    string Currency, long FinalCents, long OriginalCents, int DiscountPercent, DateTimeOffset StartedAt, DateTimeOffset LastSeenAt, DateTimeOffset? EndedAt)
+{
+    public static PricePeriodResponse From(PricePeriod period) =>
+        new(period.Currency, period.Final, period.Original, period.DiscountPercent, period.StartedAt, period.LastSeenAt, period.EndedAt);
 }
 
 /// <summary>A game's price in a country, as it was last read, every amount in the currency's smallest unit

@@ -2,21 +2,28 @@
      the screen itself raises, and the bar of tabs at its foot. -->
 <header class="relative z-20 border-b border-line">
   <!-- The search is placed against this row where it is a button: its field then covers the row. -->
-  <div class="relative mx-auto flex h-16 max-w-7xl items-center gap-2 px-4 wide:gap-5 wide:px-10">
+  <div
+    class="relative mx-auto flex h-16 max-w-7xl items-center gap-2 px-4 wide:gap-3 wide:px-10 roomy:gap-5"
+  >
     <!-- The logo gives way first when the row is short: down to its icon. -->
     <a class="me-auto w-48 min-w-8 rounded-thumb wide:me-0" routerLink="/"><rs-logo /></a>
     <!-- The tabs: a row here once there is room, a bar under the screen on a phone. A game's
-         page stands under the tab of the screen it was reached from. -->
+         page stands under the tab of the screen it was reached from. Until the header is `roomy:`,
+         the tabs are drawn close, or the five would not hold in 640px in French. -->
     <nav
-      class="hidden shrink-0 gap-1 wide:flex"
+      class="hidden shrink-0 wide:flex roomy:gap-1"
       data-tabs="row"
       [attr.aria-label]="t('nav.label')"
       *transloco="let t"
     >
       @for (tab of tabs; track tab.path) {
-        <a rsTab [routerLink]="tab.path" [attr.aria-current]="currentTab()[tab.screen] ?? null">{{
-          t(tab.label)
-        }}</a>
+        <a
+          rsTab
+          class="px-2.25 before:-ms-3 before:-me-0.75 roomy:px-3 roomy:before:mx-0"
+          [routerLink]="tab.path"
+          [attr.aria-current]="currentTab()[tab.screen] ?? null"
+          >{{ t(tab.label) }}</a
+        >
       }
     </nav>
 
@@ -84,7 +91,7 @@
 <!-- It stays at the foot of the window, clear of a phone's home indicator. A tab's cursor takes
      no room here: it stands before the words, which stay in the middle of their tab. -->
 <nav
-  class="sticky bottom-0 z-10 flex gap-1 border-t border-line bg-bg px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] wide:hidden"
+  class="sticky bottom-0 z-10 flex border-t border-line bg-bg px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] wide:hidden"
   data-tabs="bar"
   [attr.aria-label]="t('nav.label')"
   *transloco="let t"
@@ -92,7 +99,7 @@
   @for (tab of tabs; track tab.path) {
     <a
       rsTab
-      class="min-h-button flex-1 before:-ms-3.75"
+      class="min-h-button min-w-0 flex-auto px-0.5 before:-ms-2.25 before:-me-1.5"
       [routerLink]="tab.path"
       [attr.aria-current]="currentTab()[tab.screen] ?? null"
       >{{ t(tab.label) }}</a

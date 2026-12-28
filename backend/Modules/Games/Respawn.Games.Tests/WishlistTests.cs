@@ -247,6 +247,81 @@ public sealed class WishlistTests
         Assert.Equal(HttpStatusCode.Unauthorized, await nobody.GetAsync("/api/v1/wishlist", TestContext.Current.CancellationToken).StatusAsync());
     }
 
+    [Fact]
+    public async Task The_wishlist_is_weighed_against_the_library_s_taste_ordered_by_it_and_searched_by_a_wish()
+    {
+        var steam = Steam();
+        await using var app = await StartAsync(steam, new TestClock { Now = Now });
+        using var browser = app.Browser();
+        await LinkAsync(app, browser);
+        await TurnAsync<SyncScheduler>(app);
+        Assert.Equal(1, await TurnAsync<WishlistScheduler>(app));
+
+        // Played: Portal 2 (a, b) and Half-Life 2 (c). Wished: Portal 2, Portal (a), and 70 (z, never played).
+        await using (var scope = app.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
+            var entries = await db.StoreEntries.ToDictionaryAsync(entry => entry.ExternalId, TestContext.Current.CancellationToken);
+            foreach (var (id, name) in new[] { ("a", "Puzzle"), ("b", "First-Person"), ("c", "Shooter"), ("z", "Sci-fi") })
+            {
+                db.StoreTagNames.Add(new StoreTagNameRow { Source = "steam", TagId = id, Language = "en", Name = name, ReadAt = Now });
+            }
+
+            foreach (var (game, tags) in new[] { ("620", new[] { "a", "b" }), ("220", ["c"]), ("400", ["a"]), ("70", ["z"]) })
+            {
+                foreach (var (tag, rank) in tags.Select((tag, rank) => (tag, rank)))
+                {
+                    db.StoreEntryTags.Add(new StoreEntryTagRow { StoreEntryId = entries[game].Id, TagId = tag, Weight = 100, Rank = rank });
+                }
+            }
+
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var games = await GamesAsync(app);
+        var names = games.ToDictionary(game => game.Value, game => game.Key);
+        string[] Order(JsonElement answer) => [.. answer.GetProperty("games").EnumerateArray().Select(game => names[game.GetProperty("id").GetGuid()])];
+
+        // As the account ordered it, unless asked otherwise.
+        var byOrder = await browser.GetAsync("/api/v1/wishlist", TestContext.Current.CancellationToken).JsonAsync();
+        Assert.Equal(["620", "70", "400"], Order(byOrder));
+        Assert.Equal(JsonValueKind.Null, byOrder.GetProperty("wish").ValueKind);
+
+        // The closest to the taste first; the one it shares nothing with last, with no score and no reason.
+        var byFit = await browser.GetAsync("/api/v1/wishlist?sort=fit", TestContext.Current.CancellationToken).JsonAsync();
+        // Portal 2 is owned and wished: without its own hours, the taste is Half-Life 2's, which shares nothing with it.
+        Assert.Equal(["400", "620", "70"], Order(byFit));
+        var portal = byFit.GetProperty("games")[0];
+        Assert.InRange(portal.GetProperty("score").GetDouble(), 0.01, 1);
+        Assert.Equal(("store_tag", "steam:a"), (portal.GetProperty("reason").GetProperty("features")[0].GetProperty("kind").GetString(), portal.GetProperty("reason").GetProperty("features")[0].GetProperty("key").GetString()));
+        Assert.Equal(games["620"], portal.GetProperty("reason").GetProperty("like")[0].GetProperty("game_id").GetGuid());
+        var apart = byFit.GetProperty("games")[2];
+        Assert.Equal(JsonValueKind.Null, apart.GetProperty("score").ValueKind);
+        Assert.Empty(apart.GetProperty("reason").GetProperty("features").EnumerateArray());
+
+        // A game is never given as close to itself.
+        Assert.DoesNotContain(
+            byFit.GetProperty("games")[1].GetProperty("reason").GetProperty("like").EnumerateArray(),
+            like => like.GetProperty("game_id").GetGuid() == games["620"]);
+
+        // A wish keeps the games that answer it, whatever the order asked for, and says what it understood.
+        var wished = await browser.GetAsync("/api/v1/wishlist?sort=discount&q=puzzle%20blabla", TestContext.Current.CancellationToken).JsonAsync();
+        Assert.Equal(["400", "620"], Order(wished).Order(StringComparer.Ordinal));
+        Assert.Equal((2, 3), (wished.GetProperty("total").GetInt32(), wished.GetProperty("wished").GetInt32()));
+        Assert.Equal("puzzle", wished.GetProperty("wish").GetProperty("understood")[0].GetProperty("words").GetString());
+        Assert.Equal(["blabla"], wished.GetProperty("wish").GetProperty("unknown").EnumerateArray().Select(word => word.GetString()));
+
+        // What the library never played can still be asked for: 70 alone is made of it.
+        var never = await browser.GetAsync("/api/v1/wishlist?q=sci-fi", TestContext.Current.CancellationToken).JsonAsync();
+        Assert.Equal(["70"], Order(never));
+
+        foreach (var asked in new[] { "sort=price", "q=" + new string('a', Wishes.MostCharacters + 1) })
+        {
+            var refused = await browser.GetAsync("/api/v1/wishlist?" + asked, TestContext.Current.CancellationToken);
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
+        }
+    }
+
     /// <summary>A fake Steam whose store answers the wishlist and its names from the recorded answers.</summary>
     private static FakeSteam Steam() => new();
 

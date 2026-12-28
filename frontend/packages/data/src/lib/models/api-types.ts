@@ -4139,7 +4139,7 @@ export interface paths {
         };
         /**
          * The games the signed-in account wishes for
-         * @description The games of the wishlists of the account's linked stores, read once a day: one item per game, however many wishlists hold it. The games ranked by hand first, by rank, then the others, the last wished first. A wishlist the store does not show answers no game, as an empty one does. Each game has its price in the account's store country (country), once it was read there: every amount in cents, the lowest seen since it was first read there, the store's lowest of 30 days, and its players' reviews. Read it in parts with offset and limit; total says how many games there are in all.
+         * @description The games of the wishlists of the account's linked stores, read once a day: one item per game, however many wishlists hold it. A wishlist the store does not show answers no game, as an empty one does. sort orders them: order (the default), the games ranked by hand first, by rank, then the others, the last wished first; fit, the closest to the account's taste first; discount, the biggest discount of today first. Each game has its price in the account's store country (country), once it was read there: every amount in cents, the lowest seen since it was first read there, the store's lowest of 30 days, and its players' reviews. Each game has its score against the taste the next games are proposed by, worked out from the whole library at each request (null when the taste shares nothing with it), and its reason: what it shares with the taste, and the games played closest to it. With q, what the account feels like playing in its own words, as for the next games: the games that answer it instead, the best answer first, whatever sort says, the reason's features being what answered; wish says what was understood. Read it in parts with offset and limit; total says how many games there are, and wished how many are wished in all, whatever q.
          */
         get: {
             parameters: {
@@ -4148,6 +4148,10 @@ export interface paths {
                     offset?: number;
                     /** @description The most games to answer with. */
                     limit?: number;
+                    /** @description The order: order (as the account ordered its wishlists), fit (the closest to its taste first) or discount (the biggest discount of today first). */
+                    sort?: string;
+                    /** @description What the account feels like playing, in its own words, 200 characters at most. None when absent or blank. */
+                    q?: string;
                 };
                 header?: never;
                 path?: never;
@@ -4175,6 +4179,56 @@ export interface paths {
                 };
                 /** @description Unprocessable Entity */
                 422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/games/{id}/prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The prices a game had in the signed-in account's country
+         * @description Each price it had in the account's store country, the earliest first, as the readings of the wished games found them: only its changes are kept, each from the reading that found it first (started_at) to the one that found it changed (ended_at, null while it holds), with the last reading that found it (last_seen_at). Of any game of the catalogue: one never read there with a price has none.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PriceHistoryResponse"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -4719,6 +4773,25 @@ export interface components {
             current_password: string;
             new_password: string;
         };
+        PriceHistoryResponse: {
+            country: string;
+            periods: components["schemas"]["PricePeriodResponse"][];
+        };
+        PricePeriodResponse: {
+            currency: string;
+            /** Format: int64 */
+            final_cents: number;
+            /** Format: int64 */
+            original_cents: number;
+            /** Format: int32 */
+            discount_percent: number;
+            /** Format: date-time */
+            started_at: string;
+            /** Format: date-time */
+            last_seen_at: string;
+            /** Format: date-time */
+            ended_at: null | string;
+        };
         ProviderResponse: {
             name: string;
             label: string;
@@ -4904,6 +4977,9 @@ export interface components {
             /** Format: date-time */
             added_at: null | string;
             price: null | components["schemas"]["GamePriceResponse"];
+            /** Format: double */
+            score: null | number;
+            reason: components["schemas"]["NextGameReasonResponse"];
         };
         WishFeatureResponse: {
             /** @enum {string} */
@@ -4921,6 +4997,9 @@ export interface components {
             /** Format: date-time */
             read_at: null | string;
             country: string;
+            wish: null | components["schemas"]["WishResponse"];
+            /** Format: int32 */
+            wished: number;
         };
         WishResponse: {
             understood: components["schemas"]["WishTermResponse"][];

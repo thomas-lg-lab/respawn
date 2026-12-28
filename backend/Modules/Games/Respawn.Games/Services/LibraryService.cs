@@ -215,6 +215,17 @@ public sealed class LibraryService(
             read);
     }
 
+    public async Task<OwnerTaste> GetTasteAsync(Guid ownerId, CancellationToken ct)
+    {
+        var (ranking, facts, tags, names) = await NextGamesAsync(ownerId, null, ct);
+        return new OwnerTaste(
+            ranking,
+            names,
+            LibraryTagNames(names, tags).Keys.ToHashSet(StringComparer.Ordinal),
+            [.. facts.Values.SelectMany(traits => traits.Genres)],
+            [.. facts.Values.SelectMany(traits => traits.Themes)]);
+    }
+
     public async Task<IReadOnlyList<SetAsideGame>> GetSetAsideAsync(Guid ownerId, CancellationToken ct)
     {
         // Listed like they are counted: a game set aside that would no longer be proposed anyway (finished,

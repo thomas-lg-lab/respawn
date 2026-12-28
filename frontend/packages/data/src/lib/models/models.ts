@@ -253,3 +253,28 @@ export type MemberLibrary = Schemas['MemberLibraryResponse'];
 
 /** A game of a member's library: what a part they do not share holds is `null`. */
 export type MemberGame = Schemas['MemberGameResponse'];
+
+/**
+ * The games the account wishes for (`GET /api/v1/wishlist`), from the wishlists of its linked
+ * stores: how many in all, when a wishlist was last read, the country the prices are in, and what
+ * was understood of a wish.
+ */
+export type Wishlist = Schemas['WishlistResponse'];
+
+/**
+ * A wished game: its rank in the account's wishlists, its price in the account's country, its
+ * score against the taste of the library (null when it shares nothing with it) and its reason.
+ */
+export type WishedGame = Schemas['WishedGameResponse'];
+
+/** A game's price in a country, every amount in cents, with its lowest seen and its reviews. */
+export type GamePrice = Schemas['GamePriceResponse'];
+
+/** The order of the wishlist: as the account ordered it, closest to its taste, or biggest discount. */
+export type WishlistSort = 'order' | 'fit' | 'discount';
+
+/** The prices a game had in the account's country (`GET /api/v1/games/{id}/prices`). */
+export type PriceHistory = Schemas['PriceHistoryResponse'];
+
+/** A price a game had, from the reading that found it first to the one that found it changed. */
+export type PricePeriod = Schemas['PricePeriodResponse'];

@@ -16,6 +16,7 @@ export const ORIGINS = {
   library: '/library',
   time: '/time',
   next: '/next-games',
+  wishlist: '/wishlist',
   members: '/members',
 } as const;
 export type Origin = keyof typeof ORIGINS;

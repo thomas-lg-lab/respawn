@@ -1718,6 +1718,30 @@ internal sealed class EfPriceStore(GamesDbContext db) : IPriceStore
                 });
     }
 
+    public async Task<IReadOnlyList<PricePeriod>> ListHistoryAsync(Guid gameId, string country, CancellationToken ct)
+    {
+        var entry = await (
+                from price in db.Prices.AsNoTracking()
+                join store in db.StoreEntries.AsNoTracking() on price.StoreEntryId equals store.Id
+                where price.Country == country && store.GameId == gameId
+                    && db.PricePeriods.Any(period => period.StoreEntryId == price.StoreEntryId && period.Country == country)
+                orderby price.Final == null, price.Final, price.Free descending, price.StoreEntryId
+                select (Guid?)price.StoreEntryId)
+            .FirstOrDefaultAsync(ct);
+        if (entry is null)
+        {
+            return [];
+        }
+
+        return await db.PricePeriods.AsNoTracking()
+            .Where(period => period.Country == country && period.StoreEntryId == entry)
+            .OrderBy(period => period.StartedAt)
+            .ThenBy(period => period.Id)
+            .Select(period => new PricePeriod(
+                period.Currency, period.Final, period.Original, period.DiscountPercent, period.StartedAt, period.LastSeenAt, period.EndedAt))
+            .ToListAsync(ct);
+    }
+
     public Task<string?> FindCountryAsync(Guid ownerId, CancellationToken ct) =>
         db.OwnerStoreCountries.AsNoTracking().Where(c => c.OwnerId == ownerId).Select(c => c.Country).FirstOrDefaultAsync(ct);
 

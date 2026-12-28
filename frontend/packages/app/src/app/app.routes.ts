@@ -45,6 +45,11 @@ export const routes: Routes = [
         loadComponent: () => import('./pages/time/time').then((m) => m.Time),
       },
       {
+        path: 'wishlist',
+        title: 'wishlist.title',
+        loadComponent: () => import('./pages/wishlist/wishlist').then((m) => m.Wishlist),
+      },
+      {
         path: 'members',
         title: 'members.title',
         loadComponent: () => import('./pages/members/members').then((m) => m.Members),

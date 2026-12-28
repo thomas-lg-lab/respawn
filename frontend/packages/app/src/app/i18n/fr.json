@@ -315,6 +315,7 @@
     "home": "Accueil",
     "library": "Bibliothèque",
     "time": "Temps",
+    "wishlist": "Wishlist",
     "next": "Prochain jeu",
     "members": "Membres"
   },
@@ -897,5 +898,41 @@
     "openAgain": "Ouvrez à nouveau le lien de l’invitation pour l’utiliser.",
     "toSignIn": "Aller à la connexion",
     "valid": "Cette invitation vous permet de créer un compte sur cette instance, une seule fois, jusqu’au {{ date }}."
+  },
+  "wishlist": {
+    "title": "Wishlist",
+    "kicker": "Vos envies d’achat",
+    "read": "Wishlist lue {{ ago }}",
+    "list": "Jeux souhaités",
+    "fit": "{{ score }} pour vous",
+    "free": "Gratuit",
+    "atLowest": "Au plus bas",
+    "unsold": "Pas en vente",
+    "unpriced": "Prix pas encore lu",
+    "price": "Prix",
+    "was": "Au lieu de",
+    "neverLower": "Jamais vu moins cher",
+    "lowest": "Le plus bas vu : {{ price }}",
+    "recent": "Le plus bas des 30 derniers jours : {{ price }}",
+    "ends": "Promo jusqu’au {{ date }}",
+    "reviews": "{{ share }} d’avis positifs ({{ count }})",
+    "chart": "Le prix depuis qu’il est suivi",
+    "chartCaption": "Le prix depuis qu’il est suivi ; en pointillé, le plus bas.",
+    "why": "Pourquoi pour vous",
+    "apart": "Rien de connu pour l’instant ne rapproche ce jeu de ceux auxquels vous jouez.",
+    "loading": "Chargement de la wishlist…",
+    "sort": {
+      "label": "Trier",
+      "fit": "Pour vous",
+      "discount": "Promo",
+      "order": "Votre ordre"
+    },
+    "empty": {
+      "unreadTitle": "Pas encore lue",
+      "unread": "La wishlist de vos comptes liés est lue une fois par jour. Liez un compte Steam, ou revenez demain ; une wishlist privée ne se lit pas.",
+      "noneTitle": "Rien ici",
+      "none": "Votre wishlist est vide, ou privée : Steam ne distingue pas les deux. Pour qu’elle soit lue, rendez publics les détails de jeu de votre profil Steam.",
+      "wish": "Aucun jeu de votre wishlist ne répond à ça. Essayez d’autres mots."
+    }
   }
 }

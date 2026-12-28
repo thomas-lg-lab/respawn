@@ -67,6 +67,10 @@ public interface ILibraryService
     /// <see cref="Limits.LibraryPage"/>.</exception>
     Task<LibraryPage> GetLibraryAsync(Guid ownerId, LibrarySort sort, int offset, int limit, CancellationToken ct);
 
+    /// <summary>An owner's taste, worked out from the whole library as for the next games, set-aside games
+    /// left out as they are there.</summary>
+    Task<OwnerTaste> GetTasteAsync(Guid ownerId, CancellationToken ct);
+
     /// <summary>The games of an owner's library proposed to play next, the best first
     /// (<see cref="NextGames.Rank"/>), each with its genres, themes, normal duration and tags as the library
     /// gives them, those the filter keeps, and the part of them from <paramref name="offset"/> on. The order
