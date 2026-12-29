@@ -1,0 +1,62 @@
+<ng-container *transloco="let t; prefix: 'library.filters'">
+  @if (words(); as words) {
+    <div class="relative shrink-0 p-3 pb-2">
+      <svg
+        lucideSearch
+        class="pointer-events-none absolute start-6 top-1/2 size-4 -translate-y-1/2 text-muted"
+      ></svg>
+      <input
+        type="search"
+        class="h-10 w-full rounded-field border border-control-line bg-bg ps-9 pe-3"
+        data-filter-find
+        [attr.aria-label]="t(words.find)"
+        [attr.placeholder]="t(words.find)"
+        [value]="typed()"
+        (input)="find($event)"
+      />
+    </div>
+  }
+
+  <ul class="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2">
+    @for (choice of listed(); track choice.id) {
+      <li>
+        <label
+          class="flex min-h-touch cursor-pointer items-center gap-3 rounded-row px-2.5 hover:bg-surface-2"
+          [attr.data-choice]="choice.id"
+        >
+          <input
+            type="checkbox"
+            class="size-4.5 accent-accent"
+            [checked]="choice.picked"
+            (change)="toggled.emit(choice.id)"
+          />
+          <span class="flex-1 font-medium">{{
+            said() ? t(said() + choice.id) : choice.label
+          }}</span>
+          <span class="type-caption text-muted tabular-nums">{{ choice.count }}</span>
+        </label>
+      </li>
+    } @empty {
+      @if (words(); as words) {
+        <li class="px-2.5 py-3 type-caption text-muted" data-no-choice>
+          {{ typed().trim() ? t(words.none) : t(words.empty) }}
+        </li>
+      }
+    }
+  </ul>
+
+  <div class="flex items-center gap-2 border-t border-line px-3 py-2 type-caption text-muted">
+    <span class="flex-1">{{ t(rule()) }}</span>
+    <button
+      rsButton
+      variant="row"
+      type="button"
+      class="w-auto"
+      data-filter-clear
+      [attr.aria-disabled]="!picked() || null"
+      (click)="clear()"
+    >
+      {{ t('clear') }}
+    </button>
+  </div>
+</ng-container>

@@ -24,7 +24,7 @@ import { LanguageSetting } from '@app/i18n/language';
 import { handFocusOver } from '@app/layout/screen-focus';
 import { GameGrid } from './components/game-grid';
 import { GameTable } from './components/game-table';
-import type { FilterChoice, FilterChoices } from './components/filter-menu';
+import type { FilterChoice, FilterChoices } from './components/filter-choices';
 import { LibraryToolbar } from './components/library-toolbar';
 import {
   LIBRARY_SEARCH,

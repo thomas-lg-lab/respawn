@@ -832,6 +832,105 @@ describe('Library', () => {
     });
   });
 
+  describe('the sheet of filters of a phone', () => {
+    const sheet = (screen: HTMLElement) =>
+      screen.querySelector<HTMLDialogElement>('[data-filter-sheet]')!;
+    const press = async (
+      harness: { fixture: { whenStable(): Promise<unknown> } },
+      within: HTMLElement,
+      selector: string,
+    ) => {
+      within.querySelector<HTMLElement>(selector)!.click();
+      await harness.fixture.whenStable();
+    };
+
+    it('says how many filters are picked, and holds them one section at a time', async () => {
+      const { harness, screen } = await open(
+        library(),
+        'fr',
+        '/library?genre=Indie&length=unknown&sort=name',
+      );
+      expect(text(screen, '[data-filters-open] [data-picked]')).toBe('2');
+      expect(sheet(screen).open).toBe(false);
+
+      await press(harness, screen, '[data-filters-open]');
+      expect(sheet(screen).open).toBe(true);
+      expect(text(sheet(screen), '[data-unfold="genres"]')).toBe('Genre Indie');
+      expect(text(sheet(screen), '[data-unfold="lengths"]')).toBe('Durée Durée inconnue');
+
+      await press(harness, sheet(screen), '[data-unfold="genres"]');
+      await press(harness, sheet(screen), '[data-choice="Platform"] input');
+      expect(names(screen)).toEqual(['Celeste']);
+      expect(text(sheet(screen), '[data-filter-see]')).toBe('Voir 1 jeu');
+      expect(text(sheet(screen), '[role="status"]')).toBe('1 jeu');
+
+      await press(harness, sheet(screen), '[data-unfold="lengths"]');
+      expect(sheet(screen).querySelectorAll('rs-filter-choices')).toHaveLength(1);
+
+      await press(harness, sheet(screen), '[data-filter-see]');
+      expect(sheet(screen).open).toBe(false);
+    });
+
+    it('brings the heading pressed back into view once the section above has folded', async () => {
+      const { harness, screen } = await open(library(), 'fr', '/library');
+      await press(harness, screen, '[data-filters-open]');
+      await press(harness, sheet(screen), '[data-unfold="genres"]');
+
+      const heading = sheet(screen).querySelector<HTMLElement>('[data-unfold="tags"]')!;
+      const folded: boolean[] = [];
+      heading.scrollIntoView = () =>
+        folded.push(
+          !sheet(screen).querySelector('[data-filter-section="genres"] rs-filter-choices'),
+        );
+      await press(harness, sheet(screen), '[data-unfold="tags"]');
+      expect(folded).toEqual([true]);
+    });
+
+    it('gives way to the menus once there is room for them, the focus on the first', async () => {
+      const resized: (() => void)[] = [];
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          constructor(callback: () => void) {
+            resized.push(callback);
+          }
+          observe = () => undefined;
+          disconnect = () => undefined;
+        },
+      );
+      try {
+        const { harness, screen } = await open(library(), 'fr', '/library');
+        document.body.append(harness.fixture.nativeElement as HTMLElement);
+        await press(harness, screen, '[data-filters-open]');
+
+        // jsdom lays nothing out: `offsetParent` is always null there, as for a hidden button.
+        resized.forEach((each) => each());
+        await harness.fixture.whenStable();
+        expect(sheet(screen).open).toBe(false);
+        expect(document.activeElement).toBe(screen.querySelector('[data-filter-menu="genres"]'));
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it('clears every filter it holds, the favourites too, and stays open', async () => {
+      const { harness, screen } = await open(
+        library(),
+        'fr',
+        '/library?genre=Indie&filter=never&sort=name',
+      );
+      await press(harness, screen, '[data-filters-open]');
+      await press(harness, sheet(screen), '[data-sheet-favourites]');
+      expect(text(screen, '[data-filters-open] [data-picked]')).toBe('2');
+
+      await press(harness, sheet(screen), '[data-sheet-clear]');
+      expect(TestBed.inject(Location).path()).toBe('/library?filter=never&sort=name');
+      expect(screen.querySelector('[data-filters-open] [data-picked]')).toBeNull();
+      expect(sheet(screen).open).toBe(true);
+      expect(text(sheet(screen), '[data-sheet-clear]')).toBe('Tout effacer');
+    });
+  });
+
   it('says that no game matches, and lists every game again once the search is cleared', async () => {
     const { harness, screen } = await open(library(), 'fr', '/library?q=zelda&sort=name');
 
@@ -1015,6 +1114,28 @@ describe('Library', () => {
       await harness.fixture.whenStable();
       expect(screen.querySelector('[data-chip]')).toBeNull();
       expect(document.activeElement).toBe(menu(screen, 'genres'));
+    });
+
+    it('goes from "clear all" to the first menu, every chip gone and the rest kept', async () => {
+      const { harness, screen } = await open(
+        library(),
+        'fr',
+        '/library?genre=Indie&genre=Platform&length=short&filter=never&sort=name',
+      );
+      expect(text(screen, '[data-chips-clear]')).toBe('Tout effacer');
+
+      press(screen.querySelector<HTMLButtonElement>('[data-chips-clear]')!);
+      await harness.fixture.whenStable();
+      expect(screen.querySelector('[data-chips]')).toBeNull();
+      expect(TestBed.inject(Location).path()).toBe('/library?filter=never&sort=name');
+      expect(document.activeElement).toBe(menu(screen, 'genres'));
+    });
+
+    it('offers "clear all" only when there are several chips', async () => {
+      const { screen } = await open(library(), 'fr', '/library?genre=Indie');
+
+      expect(screen.querySelectorAll('[data-chip]')).toHaveLength(1);
+      expect(screen.querySelector('[data-chips-clear]')).toBeNull();
     });
 
     it('goes from "clear the search" to the first menu', async () => {

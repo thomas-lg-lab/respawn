@@ -1,8 +1,11 @@
-<div class="flex flex-col gap-3" *transloco="let t; prefix: 'library'">
+<div class="flex flex-wrap items-center gap-x-6 gap-y-3" *transloco="let t; prefix: 'library'">
   <!-- The filters, a row of words on a rule. On a phone the row scrolls rather than wraps, with
-       no bar drawn over the rule: the word cut at the edge says there is more. -->
+       no bar drawn over the rule: the word cut at the edge says there is more. The order of the
+       games and how they are shown stand at its end, their labels only heard: drawn, the two would
+       leave the line or come back to it with the length of the counts. On a phone they share a
+       line with the button that opens the filters. -->
   <div
-    class="flex [scrollbar-width:none] gap-5.5 overflow-x-auto border-b border-line"
+    class="flex w-full [scrollbar-width:none] gap-5.5 overflow-x-auto border-b border-line wide:w-auto wide:flex-auto"
     role="group"
     [attr.aria-label]="t('filter.label')"
   >
@@ -19,10 +22,65 @@
       </button>
     }
   </div>
+  <div class="flex w-full flex-wrap items-center gap-2 wide:ms-auto wide:w-auto" data-display>
+    <rs-filter-sheet
+      class="wide:hidden"
+      [choices]="choices()"
+      [picked]="picked()"
+      [favourites]="filters().favourites"
+      [favouritesCount]="favouritesCount()"
+      [shown]="listed()"
+      [language]="language()"
+      (toggled)="toggle($event.kind, $event.choice)"
+      (cleared)="clear($event)"
+      (favouritesToggled)="toggleFavourites()"
+      (allCleared)="clearSheet()"
+      (outgrown)="focusFilters()"
+    />
+    <label
+      class="flex min-w-24 flex-1 items-center gap-1 type-control text-muted wide:min-w-0 wide:flex-none"
+    >
+      <span class="sr-only">{{ t('sort.label') }}</span>
+      <select
+        rsSelect
+        quiet
+        class="min-w-0 flex-1 text-ellipsis"
+        data-sort
+        (change)="pickSort($event)"
+      >
+        @for (choice of sorts; track choice) {
+          <option [value]="choice" [selected]="sort() === choice">
+            {{ t('sort.' + choice) }}
+          </option>
+        }
+      </select>
+    </label>
+    <rs-pill-group segmented compact [label]="t('view.label')">
+      @for (choice of views; track choice) {
+        <button
+          rsPill
+          [pressed]="view() === choice"
+          [attr.data-view]="choice"
+          [attr.title]="t('view.' + choice)"
+          (click)="viewPicked.emit(choice)"
+        >
+          @if (choice === 'covers') {
+            <svg lucideLayoutGrid class="size-icon"></svg>
+          } @else {
+            <svg lucideList class="size-icon"></svg>
+          }
+          <span class="sr-only">{{ t('view.' + choice) }}</span>
+        </button>
+      }
+    </rs-pill-group>
+  </div>
   <!-- The title the header's search asked for, with the way back to every game; the menus of
-       genres, themes, the stores' tags, lengths and statuses, then what they keep as chips, each with its way off; then how
-       the games are shown and their order. -->
-  <div class="flex min-h-touch flex-wrap items-center gap-x-4 gap-y-2">
+       genres, themes, the stores' tags, lengths and statuses, which a phone has in its sheet. -->
+  <div
+    class="w-full flex-wrap items-center gap-x-4 gap-y-2 wide:flex"
+    [class.flex]="search()"
+    [class.hidden]="!search()"
+  >
     @if (search()) {
       <p class="min-w-0 font-medium wrap-anywhere" role="status" data-searched>
         {{ t('searched', { title: search() }) }}
@@ -32,7 +90,7 @@
       </button>
     }
     <div
-      class="relative flex w-full flex-wrap items-center gap-2 wide:w-auto"
+      class="hidden flex-wrap items-center gap-2 wide:flex"
       role="group"
       [attr.aria-label]="t('filters.label')"
     >
@@ -40,7 +98,6 @@
         <rs-filter-menu
           [kind]="kind"
           [choices]="choices()[kind]"
-          [shown]="listed()"
           [language]="language()"
           (toggled)="toggle(kind, $event)"
           (cleared)="clear(kind)"
@@ -60,48 +117,45 @@
         <span class="font-normal text-muted tabular-nums">{{ favouritesCount() }}</span>
       </button>
     </div>
-    @if (chips().length) {
-      <ul class="flex flex-wrap gap-2">
-        @for (chip of chips(); track chip.key; let at = $index) {
-          <li>
-            <button
-              rsButton
-              type="button"
-              class="min-h-9 gap-1.5 bg-surface ps-3.5 pe-2.5"
-              #chip
-              [attr.data-chip]="chip.key"
-              [attr.title]="chip.full"
-              [aria-label]="t('filters.remove', { label: chip.full ?? t(chip.label) })"
-              (click)="drop(chip, at)"
-            >
-              {{ chip.full ? chip.label : t(chip.label) }}
-              <svg lucideX class="size-3.5" [strokeWidth]="2.2"></svg>
-            </button>
-          </li>
-        }
-      </ul>
-    }
-    <rs-pill-group segmented class="ms-auto" [label]="t('view.label')">
-      @for (choice of views; track choice) {
-        <button
-          rsPill
-          [pressed]="view() === choice"
-          [attr.data-view]="choice"
-          (click)="viewPicked.emit(choice)"
-        >
-          {{ t('view.' + choice) }}
-        </button>
-      }
-    </rs-pill-group>
-    <label class="flex items-center gap-1 type-control text-muted">
-      {{ t('sort.label') }}
-      <select rsSelect quiet data-sort (change)="pickSort($event)">
-        @for (choice of sorts; track choice) {
-          <option [value]="choice" [selected]="sort() === choice">
-            {{ t('sort.' + choice) }}
-          </option>
-        }
-      </select>
-    </label>
   </div>
+  <!-- What the menus keep, as chips, each with its way off, on a line of their own, which
+       scrolls on a phone as the first one does. The room around them is for the focus ring. -->
+  @if (chips().length) {
+    <ul
+      class="-m-1 flex w-[calc(100%+0.5rem)] [scrollbar-width:none] items-center gap-2 overflow-x-auto p-1 wide:flex-wrap"
+      data-chips
+    >
+      @for (chip of chips(); track chip.key; let at = $index) {
+        <li class="shrink-0">
+          <button
+            rsButton
+            type="button"
+            class="min-h-9 gap-1.5 bg-surface ps-3.5 pe-2.5"
+            #chip
+            [attr.data-chip]="chip.key"
+            [attr.title]="chip.full"
+            [aria-label]="t('filters.remove', { label: chip.full ?? t(chip.label) })"
+            (click)="drop(chip, at)"
+          >
+            {{ chip.full ? chip.label : t(chip.label) }}
+            <svg lucideX class="size-3.5" [strokeWidth]="2.2"></svg>
+          </button>
+        </li>
+      }
+      @if (chips().length > 1) {
+        <li class="shrink-0">
+          <button
+            rsButton
+            variant="row"
+            type="button"
+            class="min-h-9 w-auto text-muted"
+            data-chips-clear
+            (click)="clearChips()"
+          >
+            {{ t('filters.clearAll') }}
+          </button>
+        </li>
+      }
+    </ul>
+  }
 </div>

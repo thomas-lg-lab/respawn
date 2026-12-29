@@ -11,6 +11,9 @@
     color: var(--rs-muted);
     @apply type-label;
   }
+  :host([data-compact]) .label {
+    @apply sr-only;
+  }
   .pills {
     display: flex;
     flex-wrap: wrap;

@@ -1,0 +1,119 @@
+<ng-container *transloco="let t; prefix: 'library.filters'">
+  <button
+    rsButton
+    type="button"
+    class="gap-2"
+    aria-haspopup="dialog"
+    #trigger
+    data-filters-open
+    (click)="open()"
+  >
+    {{ t('open') }}
+    <rs-picked-count [count]="picked()" [language]="language()" />
+  </button>
+
+  <dialog rsSheet #sheet="rsSheet" [attr.aria-label]="t('open')" data-filter-sheet>
+    @if (sheet.shown()) {
+      <!-- The list says its count too, but out of reach behind the sheet: nobody hears it there. -->
+      <p class="sr-only" role="status" data-sheet-count>
+        {{
+          shown().none
+            ? t('seeNone')
+            : t(shown().one ? 'keptOne' : 'keptMany', { count: shown().count })
+        }}
+      </p>
+      <div class="flex shrink-0 items-center gap-1 py-2 ps-4 pe-2">
+        <h2 class="flex-1 type-card-title">{{ t('open') }}</h2>
+        <button
+          rsButton
+          variant="row"
+          type="button"
+          class="min-h-touch w-auto text-muted"
+          data-sheet-clear
+          [attr.aria-disabled]="!picked() || null"
+          (click)="clearAll()"
+        >
+          {{ t('clearAll') }}
+        </button>
+        <button
+          rsButton
+          variant="icon"
+          type="button"
+          class="border-transparent"
+          data-sheet-close
+          [aria-label]="t('close')"
+          (click)="sheet.close()"
+        >
+          <svg lucideX class="size-icon"></svg>
+        </button>
+      </div>
+
+      <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        @for (kind of kinds; track kind) {
+          <section class="border-t border-line" [attr.data-filter-section]="kind">
+            <h3>
+              <button
+                rsButton
+                variant="row"
+                type="button"
+                class="rounded-none px-4 focus-visible:-outline-offset-2"
+                [attr.aria-expanded]="unfolded() === kind"
+                [attr.data-unfold]="kind"
+                (click)="unfold(kind, $event)"
+              >
+                {{ t(kind) }}
+                <span class="min-w-0 flex-1 truncate text-end font-normal text-muted">{{
+                  pickedNames(kind, t)
+                }}</span>
+                <svg
+                  lucideChevronDown
+                  class="size-icon shrink-0"
+                  [class.rotate-180]="unfolded() === kind"
+                ></svg>
+              </button>
+            </h3>
+            @if (unfolded() === kind) {
+              <rs-filter-choices
+                [open]="true"
+                [kind]="kind"
+                [choices]="choices()[kind]"
+                (toggled)="toggled.emit({ kind, choice: $event })"
+                (cleared)="cleared.emit(kind)"
+              />
+            }
+          </section>
+        }
+        <button
+          rsButton
+          variant="row"
+          type="button"
+          class="rounded-none border-t border-line px-4 focus-visible:-outline-offset-2 aria-pressed:bg-surface-2"
+          data-sheet-favourites
+          [attr.aria-pressed]="favourites()"
+          (click)="favouritesToggled.emit()"
+        >
+          <rs-heart class="w-4" [filled]="favourites()" />
+          <span class="flex-1">{{ t('favourites') }}</span>
+          <span class="font-normal text-muted tabular-nums">{{ favouritesCount() }}</span>
+        </button>
+      </div>
+
+      <div class="shrink-0 border-t border-line p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <button
+          rsButton
+          variant="primary"
+          type="button"
+          class="w-full"
+          data-filter-see
+          (click)="sheet.close()"
+        >
+          {{
+            shown().none
+              ? t('seeNone')
+              : t(shown().one ? 'seeOne' : 'seeMany', { count: shown().count })
+          }}
+        </button>
+      </div>
+    }
+  </dialog>
+</ng-container>
