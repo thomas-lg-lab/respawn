@@ -213,7 +213,7 @@ export class LibraryToolbar {
    * Where the focus goes when what was pressed leaves and nothing takes its place: the first menu,
    * or the button of the sheet on a phone. One of the two is hidden, and the browser refuses it.
    */
-  private focusFilters(): void {
+  protected focusFilters(): void {
     this.filterSheet().focus();
     this.firstMenu().focus();
   }

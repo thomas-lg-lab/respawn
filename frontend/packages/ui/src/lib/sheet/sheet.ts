@@ -18,6 +18,7 @@ import { Component, ElementRef, inject, signal } from '@angular/core';
     autofocus: '',
     tabindex: '-1',
     '(close)': 'onClose()',
+    '(pointerdown)': 'onPointerDown($event)',
     '(click)': 'onClick($event)',
   },
   template: `<ng-content />`,
@@ -27,6 +28,7 @@ export class Sheet {
   private readonly host = inject<ElementRef<HTMLDialogElement>>(ElementRef).nativeElement;
 
   private readonly opened = signal(false);
+  private pressedOutside = false;
   /** Whether it is open: what it holds is made only then. */
   readonly shown = this.opened.asReadonly();
 
@@ -45,7 +47,15 @@ export class Sheet {
   }
 
   /** The backdrop is the dialog's own: a press on it lands on the dialog, never on what it holds. */
+  protected onPointerDown(event: Event): void {
+    this.pressedOutside = event.target === this.host;
+  }
+
+  /**
+   * A press that began inside and ended on the backdrop (a text selected with the mouse) is a
+   * click on the dialog too: only one that began outside closes it.
+   */
   protected onClick(event: Event): void {
-    if (event.target === this.host) this.close();
+    if (event.target === this.host && this.pressedOutside) this.close();
   }
 }

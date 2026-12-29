@@ -14,6 +14,14 @@
 
   <dialog rsSheet #sheet="rsSheet" [attr.aria-label]="t('open')" data-filter-sheet>
     @if (sheet.shown()) {
+      <!-- The list says its count too, but out of reach behind the sheet: nobody hears it there. -->
+      <p class="sr-only" role="status" data-sheet-count>
+        {{
+          shown().none
+            ? t('seeNone')
+            : t(shown().one ? 'keptOne' : 'keptMany', { count: shown().count })
+        }}
+      </p>
       <div class="flex shrink-0 items-center gap-1 py-2 ps-4 pe-2">
         <h2 class="flex-1 type-card-title">{{ t('open') }}</h2>
         <button
@@ -51,7 +59,7 @@
                 class="rounded-none px-4 focus-visible:-outline-offset-2"
                 [attr.aria-expanded]="unfolded() === kind"
                 [attr.data-unfold]="kind"
-                (click)="unfold(kind)"
+                (click)="unfold(kind, $event)"
               >
                 {{ t(kind) }}
                 <span class="min-w-0 flex-1 truncate text-end font-normal text-muted">{{

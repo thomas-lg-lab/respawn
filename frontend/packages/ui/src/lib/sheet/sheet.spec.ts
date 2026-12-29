@@ -29,6 +29,12 @@ describe('Sheet', () => {
     return { sheet, inside: element.querySelector<HTMLButtonElement>('#inside')! };
   }
 
+  /** A press from one element to another: the browser clicks what holds both. */
+  const press = (from: HTMLElement, clicked = from) => {
+    from.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    clicked.click();
+  };
+
   afterEach(() => document.body.replaceChildren());
 
   it('makes what it holds as it opens, and drops it as it closes', async () => {
@@ -43,10 +49,17 @@ describe('Sheet', () => {
   it('closes on a press outside, not on one inside', async () => {
     const { sheet } = await opened();
 
-    sheet.querySelector('p')!.click();
+    press(sheet.querySelector('p')!);
     expect(sheet.open).toBe(true);
 
-    sheet.click();
+    press(sheet);
     expect(sheet.open).toBe(false);
+  });
+
+  it('stays open when a press begun inside ends outside', async () => {
+    const { sheet } = await opened();
+
+    press(sheet.querySelector('p')!, sheet);
+    expect(sheet.open).toBe(true);
   });
 });

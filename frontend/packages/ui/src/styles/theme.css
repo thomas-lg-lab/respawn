@@ -244,9 +244,11 @@
       scroll-padding-bottom: calc(4.5rem + max(0.5rem, env(safe-area-inset-bottom)));
     }
   }
-  /* The page stays where it is while a finger scrolls what a sheet holds. */
+  /* The page stays where it is while a finger scrolls what a sheet holds. The scrollbar's room is
+     kept: without it the app would widen, past `wide:` maybe, which hides the sheet just opened. */
   html:has(dialog:modal) {
     overflow: hidden;
+    scrollbar-gutter: stable;
   }
   body {
     margin: 0;

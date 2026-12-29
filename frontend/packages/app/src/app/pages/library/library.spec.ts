@@ -862,12 +862,55 @@ describe('Library', () => {
       await press(harness, sheet(screen), '[data-choice="Platform"] input');
       expect(names(screen)).toEqual(['Celeste']);
       expect(text(sheet(screen), '[data-filter-see]')).toBe('Voir 1 jeu');
+      expect(text(sheet(screen), '[role="status"]')).toBe('1 jeu');
 
       await press(harness, sheet(screen), '[data-unfold="lengths"]');
       expect(sheet(screen).querySelectorAll('rs-filter-choices')).toHaveLength(1);
 
       await press(harness, sheet(screen), '[data-filter-see]');
       expect(sheet(screen).open).toBe(false);
+    });
+
+    it('brings the heading pressed back into view once the section above has folded', async () => {
+      const { harness, screen } = await open(library(), 'fr', '/library');
+      await press(harness, screen, '[data-filters-open]');
+      await press(harness, sheet(screen), '[data-unfold="genres"]');
+
+      const heading = sheet(screen).querySelector<HTMLElement>('[data-unfold="tags"]')!;
+      const folded: boolean[] = [];
+      heading.scrollIntoView = () =>
+        folded.push(
+          !sheet(screen).querySelector('[data-filter-section="genres"] rs-filter-choices'),
+        );
+      await press(harness, sheet(screen), '[data-unfold="tags"]');
+      expect(folded).toEqual([true]);
+    });
+
+    it('gives way to the menus once there is room for them, the focus on the first', async () => {
+      const resized: (() => void)[] = [];
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          constructor(callback: () => void) {
+            resized.push(callback);
+          }
+          observe = () => undefined;
+          disconnect = () => undefined;
+        },
+      );
+      try {
+        const { harness, screen } = await open(library(), 'fr', '/library');
+        document.body.append(harness.fixture.nativeElement as HTMLElement);
+        await press(harness, screen, '[data-filters-open]');
+
+        // jsdom lays nothing out: `offsetParent` is always null there, as for a hidden button.
+        resized.forEach((each) => each());
+        await harness.fixture.whenStable();
+        expect(sheet(screen).open).toBe(false);
+        expect(document.activeElement).toBe(screen.querySelector('[data-filter-menu="genres"]'));
+      } finally {
+        vi.unstubAllGlobals();
+      }
     });
 
     it('clears every filter it holds, the favourites too, and stays open', async () => {

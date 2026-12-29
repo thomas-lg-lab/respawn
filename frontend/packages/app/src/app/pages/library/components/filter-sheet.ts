@@ -1,4 +1,15 @@
-import { Component, ElementRef, input, output, signal, viewChild } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  inject,
+  input,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { LucideChevronDown, LucideX } from '@lucide/angular';
 import { Button, Heart, Sheet } from '@respawn/ui';
@@ -23,7 +34,6 @@ import { PickedCount } from './picked-count';
     LucideChevronDown,
     LucideX,
   ],
-  host: { '(window:resize)': 'closeOnWide()' },
   templateUrl: './filter-sheet.html',
 })
 export class FilterSheet {
@@ -40,6 +50,8 @@ export class FilterSheet {
   readonly cleared = output<FilterDimension>();
   readonly favouritesToggled = output<void>();
   readonly allCleared = output<void>();
+  /** The room grew and the menus took over from the open sheet: the focus is theirs to take. */
+  readonly outgrown = output<void>();
 
   protected readonly kinds = FILTER_KINDS;
   /** The one section unfolded: two long lists of tags would hide the rest. */
@@ -49,6 +61,19 @@ export class FilterSheet {
     read: ElementRef,
   });
   private readonly sheet = viewChild.required(Sheet);
+  private readonly injector = inject(Injector);
+
+  constructor() {
+    const destroyed = inject(DestroyRef);
+    // The button's own size, not the window's: `wide:` follows the app's width, which also
+    // changes with a scrollbar, and the window says nothing of that.
+    afterNextRender(() => {
+      if (typeof ResizeObserver === 'undefined') return;
+      const observer = new ResizeObserver(() => this.closeOnWide());
+      observer.observe(this.trigger().nativeElement);
+      destroyed.onDestroy(() => observer.disconnect());
+    });
+  }
 
   /** Puts the focus on the button that opens the sheet. */
   focus(): void {
@@ -60,8 +85,17 @@ export class FilterSheet {
     this.sheet().open();
   }
 
-  protected unfold(kind: FilterDimension): void {
+  /**
+   * Unfolds a section, or folds it back. The one above that folds may have been long: its rows
+   * gone, the heading pressed would be left above what the sheet shows.
+   */
+  protected unfold(kind: FilterDimension, event: Event): void {
+    const heading = event.currentTarget as HTMLElement;
     this.unfolded.update((unfolded) => (unfolded === kind ? null : kind));
+    // jsdom has no `scrollIntoView`.
+    afterNextRender(() => heading.scrollIntoView?.({ block: 'nearest' }), {
+      injector: this.injector,
+    });
   }
 
   /** What a folded section says is picked in it. */
@@ -77,7 +111,9 @@ export class FilterSheet {
   }
 
   /** A phone turned on its side may be wide enough for the menus: they take over from the sheet. */
-  protected closeOnWide(): void {
-    if (this.sheet().shown() && !this.trigger().nativeElement.offsetParent) this.sheet().close();
+  private closeOnWide(): void {
+    if (!this.sheet().shown() || this.trigger().nativeElement.offsetParent) return;
+    this.sheet().close();
+    this.outgrown.emit();
   }
 }

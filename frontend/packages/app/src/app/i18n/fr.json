@@ -523,6 +523,8 @@
       "open": "Filtres",
       "close": "Fermer les filtres",
       "clearAll": "Tout effacer",
+      "keptOne": "{{ count }} jeu",
+      "keptMany": "{{ count }} jeux",
       "seeNone": "Aucun jeu",
       "seeOne": "Voir {{ count }} jeu",
       "seeMany": "Voir {{ count }} jeux",
