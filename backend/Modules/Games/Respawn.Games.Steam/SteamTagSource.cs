@@ -8,7 +8,8 @@ namespace Respawn.Games.Steam;
 /// <summary>
 /// The tags Steam's players gave its games, as the store shows them on a game's page: each game's twenty
 /// heaviest, with their weights (<c>IStoreBrowseService/GetItems</c> with <c>include_tag_count</c>), and
-/// their names in the app's languages, English alone today (<c>IStoreService/GetTagList</c>). Neither takes a key, and
+/// their names in the app's languages, English alone today (<c>IStoreService/GetTagList</c>). With the tags
+/// comes whether the game runs on SteamOS, as Valve found (<c>include_platforms</c>). Neither takes a key, and
 /// none is sent: the store's tags are public. Neither is in Valve's documentation; the store's own pages
 /// ask them, and the Steam Web API's terms apply.
 ///
@@ -41,23 +42,28 @@ internal sealed class SteamTagSource(SteamClient steam, TimeProvider clock) : IS
             .ToDictionary(id => id, _ => (IReadOnlyList<StoreTag>)[], StringComparer.Ordinal);
         if (ids.Length == 0)
         {
-            return new StoreTagsReading([], tags);
+            return new StoreTagsReading([], tags, new Dictionary<string, SteamOsSupport>());
         }
 
-        // The tags only. The language and the country are part of the question and change nothing of a
-        // tag's id or its weight.
+        // The tags and the platforms only. The language and the country are part of the question and change nothing of a
+        // tag's id or its weight, nor of a rating.
         var asked = new StringBuilder("{\"ids\":[")
             .AppendJoin(',', ids.Select(id => $"{{\"appid\":{id}}}"))
-            .Append(CultureInfo.InvariantCulture, $"],\"context\":{{\"language\":\"english\",\"country_code\":\"US\"}},\"data_request\":{{\"include_tag_count\":{TagsPerGame}}}}}")
+            .Append(CultureInfo.InvariantCulture, $"],\"context\":{{\"language\":\"english\",\"country_code\":\"US\"}},\"data_request\":{{\"include_tag_count\":{TagsPerGame},\"include_platforms\":true}}}}")
             .ToString();
         var takenAt = clock.GetUtcNow();
         var body = await steam.GetOpenAsync("IStoreBrowseService/GetItems/v1/?input_json=" + Uri.EscapeDataString(asked), ct);
-        foreach (var (id, said) in Tags(body, ids))
+        var steamOs = new Dictionary<string, SteamOsSupport>(StringComparer.Ordinal);
+        foreach (var (id, said) in Games(body, ids))
         {
-            tags[id] = said;
+            tags[id] = said.Tags;
+            if (said.SteamOs is { } support)
+            {
+                steamOs[id] = support;
+            }
         }
 
-        return new StoreTagsReading([new SourceAnswer("store-tags", takenAt, body)], tags);
+        return new StoreTagsReading([new SourceAnswer("store-tags", takenAt, body)], tags, steamOs);
     }
 
     public async Task<StoreTagNamesReading> ReadTagNamesAsync(CancellationToken ct)
@@ -88,19 +94,19 @@ internal sealed class SteamTagSource(SteamClient steam, TimeProvider clock) : IS
         return new StoreTagNamesReading(answers, [.. names.Select(name => new StoreTagName(name.Key, name.Value))]);
     }
 
-    /// <summary>What an answer says of the games' tags, for the games asked about and no other, the
-    /// heaviest first: none for a game it names that the store does not know or that has no tag. A game
+    /// <summary>What an answer says of the games, for the games asked about and no other: their tags, the
+    /// heaviest first, and whether they run on SteamOS. No tag for a game it names that the store does not know or that has no tag. A game
     /// the answer does not name is not in what is returned.</summary>
-    private static Dictionary<string, IReadOnlyList<StoreTag>> Tags(string body, string[] asked)
+    private static Dictionary<string, (IReadOnlyList<StoreTag> Tags, SteamOsSupport? SteamOs)> Games(string body, string[] asked)
     {
         try
         {
             using var document = JsonDocument.Parse(body);
             var response = Response(document);
-            var tags = new Dictionary<string, IReadOnlyList<StoreTag>>(StringComparer.Ordinal);
+            var games = new Dictionary<string, (IReadOnlyList<StoreTag>, SteamOsSupport?)>(StringComparer.Ordinal);
             if (!response.TryGetProperty("store_items", out var items))
             {
-                return tags;
+                return games;
             }
 
             foreach (var item in items.EnumerateArray())
@@ -138,21 +144,39 @@ internal sealed class SteamTagSource(SteamClient steam, TimeProvider clock) : IS
                     }
                 }
 
-                tags[appId] =
-                [
-                    .. said.DistinctBy(tag => tag.Id, StringComparer.Ordinal)
-                        .OrderByDescending(tag => tag.Weight)
-                        .Take(TagsPerGame),
-                ];
+                games[appId] = (
+                    [
+                        .. said.DistinctBy(tag => tag.Id, StringComparer.Ordinal)
+                            .OrderByDescending(tag => tag.Weight)
+                            .Take(TagsPerGame),
+                    ],
+                    SteamOs(item));
             }
 
-            return tags;
+            return games;
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException or OverflowException)
         {
             throw new SourceException(SourceError.Unreadable, "Steam's answer could not be read", ex);
         }
     }
+
+    /// <summary>Whether a game runs on SteamOS. Valve documents none of these numbers: 1 is what its own
+    /// compatibility reports give the games they say SteamOS does not support, 2 those it starts; 0 is a game
+    /// not tried, and any other number is taken as nothing said.</summary>
+    private static SteamOsSupport? SteamOs(JsonElement item) =>
+        item.TryGetProperty("platforms", out var platforms)
+        && platforms.ValueKind == JsonValueKind.Object
+        && platforms.TryGetProperty("steam_os_compat_category", out var category)
+        && category.ValueKind == JsonValueKind.Number
+        && category.TryGetInt32(out var number)
+            ? number switch
+            {
+                1 => SteamOsSupport.Unsupported,
+                2 => SteamOsSupport.Compatible,
+                _ => null,
+            }
+            : null;
 
     /// <summary>The tags an answer names, each with its name: those of a known shape alone, and of a name that
     /// can be kept (<see cref="Text"/>): PostgreSQL refuses a NUL or half a surrogate pair, and the whole

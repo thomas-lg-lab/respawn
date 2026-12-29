@@ -36,6 +36,7 @@ public sealed class StoreTagTests
         var asked = Uri.UnescapeDataString(steam.StoreRequests[1].Address.Query);
         Assert.All(AppIds, appId => Assert.Contains($"{{\"appid\":{appId}}}", asked, StringComparison.Ordinal));
         Assert.Contains("\"include_tag_count\":20", asked, StringComparison.Ordinal);
+        Assert.Contains("\"include_platforms\":true", asked, StringComparison.Ordinal);
         Assert.All(steam.StoreRequests, request => Assert.Null(request.Key));
 
         await using var scope = app.Services.CreateAsyncScope();
@@ -126,6 +127,35 @@ public sealed class StoreTagTests
         var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
         var tags = await db.StoreEntryTags.AsNoTracking().OrderBy(tag => tag.Rank).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal([(entries["620"], "1685", 0), (entries["620"], "1664", 1)], tags.Select(tag => (tag.StoreEntryId, tag.TagId, tag.Rank)));
+    }
+
+    [Fact]
+    public async Task Whether_a_game_runs_on_SteamOS_is_kept_with_its_tags_and_follows_what_the_store_says()
+    {
+        var (steam, clock) = (Store(), new TestClock());
+        await using var app = await StartAsync(steam, clock);
+        var entries = await AddGamesAsync(app, AppIds);
+        async Task<string?[]> KeptAsync()
+        {
+            await using var scope = app.Services.CreateAsyncScope();
+            var kept = await scope.ServiceProvider.GetRequiredService<GamesDbContext>().StoreEntries.AsNoTracking()
+                .ToDictionaryAsync(entry => entry.Id, entry => entry.SteamOs, TestContext.Current.CancellationToken);
+            return [.. AppIds.Select(appId => kept[entries[appId]])];
+        }
+
+        // The game the store does not know has no rating.
+        Assert.Equal(1, await TagsAsync(app));
+        Assert.Equal(["compatible", "compatible", "compatible", null], await KeptAsync());
+
+        // A month on: one no longer supported, one not rated any more, one with a number nobody knows, and
+        // one the answer leaves out.
+        clock.Advance(TimeSpan.FromDays(31));
+        steam.StoreAnswerFor = (_, address) => Answer(address, """
+            {"response":{"store_items":[{"id":620,"success":1,"platforms":{"steam_os_compat_category":1}},
+              {"id":220,"success":1,"platforms":{"steam_os_compat_category":0}},{"id":3999990,"success":1,"platforms":{"steam_os_compat_category":7}}]}}
+            """);
+        Assert.Equal(1, await TagsAsync(app));
+        Assert.Equal(["unsupported", null, "compatible", null], await KeptAsync());
     }
 
     [Fact]

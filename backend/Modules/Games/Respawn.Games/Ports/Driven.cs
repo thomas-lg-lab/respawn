@@ -198,7 +198,8 @@ public interface ICatalogue
 
     /// <summary>Keeps the names a store gives its tags, in the place of those it gave before; then the tags
     /// it gave these entries, in the place of theirs, none included, and that it was asked at that moment.
-    /// An entry with null tags, which the store said nothing of, keeps its own and is marked as asked.</summary>
+    /// Whether each runs on SteamOS is kept with them. An entry with null tags, which the store said nothing of,
+    /// keeps what it had and is marked as asked.</summary>
     Task SetStoreTagsAsync(string store, IReadOnlyCollection<StoreTagName> names, IReadOnlyCollection<StoreEntryTags> tags, DateTimeOffset at, CancellationToken ct);
 
     /// <summary>The tags of each of these games, as keys (<see cref="StoreTagKeys"/>), over all their store
@@ -210,6 +211,10 @@ public interface ICatalogue
     /// entries has them: the first that has any, by store then entry, never tags mixed from two. A game with
     /// none is left out of both.</summary>
     Task<GameStoreTags> FindStoreTagsAndWeightsAsync(IReadOnlyCollection<Guid> gameIds, CancellationToken ct);
+
+    /// <summary>Whether each of these games runs on SteamOS, as the first of its store entries that was rated
+    /// says, by store then entry. A game with none is left out.</summary>
+    Task<IReadOnlyDictionary<Guid, SteamOsSupport>> FindSteamOsSupportAsync(IReadOnlyCollection<Guid> gameIds, CancellationToken ct);
 
     /// <summary>Every tag the catalogue holds a name of, with its names, in no order.</summary>
     Task<IReadOnlyList<NamedStoreTag>> ListStoreTagNamesAsync(CancellationToken ct);

@@ -664,6 +664,12 @@
     "gameDataPage": "IGDB page",
     "gameDataLink": "IGDB",
     "storeLink": "Steam",
+    "protonDbPage": "What Linux players say on ProtonDB",
+    "protonDbLink": "ProtonDB",
+    "steamOs": {
+      "compatible": "Runs on SteamOS",
+      "unsupported": "Does not run on SteamOS"
+    },
     "launch": "Launch in Steam",
     "figures": {
       "total": "Total time",

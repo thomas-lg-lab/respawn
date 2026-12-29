@@ -36,8 +36,23 @@ export function steamLaunchAddress(game: Pick<LibraryGame, 'entries'>): string |
  * when Steam knows none, or when what it gave as the game's number is not one.
  */
 export function steamStoreAddress(stores: readonly { source: string; external_id: string }[]) {
-  const known = stores.find((store) => store.source === 'steam' && /^\d+$/.test(store.external_id));
+  const known = steamCopy(stores);
   return known ? `https://store.steampowered.com/app/${known.external_id}/` : null;
+}
+
+/**
+ * What the players on Linux say of the game: its page on ProtonDB, which goes by its number at
+ * Steam. `null` as for `steamStoreAddress`.
+ */
+export function protonDbAddress(stores: readonly { source: string; external_id: string }[]) {
+  const known = steamCopy(stores);
+  return known ? `https://www.protondb.com/app/${known.external_id}` : null;
+}
+
+function steamCopy<T extends { source: string; external_id: string }>(
+  stores: readonly T[],
+): T | undefined {
+  return stores.find((store) => store.source === 'steam' && /^\d+$/.test(store.external_id));
 }
 
 /**

@@ -9,6 +9,7 @@ import {
   coverHue,
   igdbPage,
   isMissing,
+  protonDbAddress,
   steamStoreAddress,
   titleInitial,
 } from '@app/games/game-traits';
@@ -140,6 +141,12 @@ export class GameHero {
   protected readonly launch = steamLaunchLink(this.game);
 
   protected readonly store = computed(() => steamStoreAddress(this.game().stores));
+  protected readonly protonDb = computed(() => protonDbAddress(this.game().stores));
+
+  /** Whether the game runs on SteamOS, as the first store that says so does. */
+  protected readonly steamOs = computed(
+    () => this.game().stores.find((store) => store.steam_os)?.steam_os ?? null,
+  );
 
   /** The game's page on IGDB, when IGDB knows the game: only an address on IGDB's own site. */
   protected readonly gameData = computed(() => igdbPage(this.game().game_data?.url));

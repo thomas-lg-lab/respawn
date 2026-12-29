@@ -304,7 +304,7 @@ public sealed record GameResponse(
         new(
             view.Game.Id,
             view.Game.Name,
-            [.. view.Game.Stores.Select(store => new GameStoreResponse(store.StoreEntryId, store.Source, store.ExternalId))],
+            [.. view.Game.Stores.Select(GameStoreResponse.From)],
             Seconds.Of(view.Owned?.Playtime),
             Seconds.Of(view.Owned?.RecentPlaytime),
             view.Owned?.LastPlayedAt,
@@ -745,7 +745,17 @@ public sealed record RemovedEntryResponse(
 /// <param name="StoreEntryId">The game as that store knows it. A library entry names it as its store_entry_id.</param>
 /// <param name="Source">The store.</param>
 /// <param name="ExternalId">The game's id in that store (Steam: the app id).</param>
-public sealed record GameStoreResponse(Guid StoreEntryId, string Source, string ExternalId);
+/// <param name="SteamOs">Whether the game runs on SteamOS, as the store says after trying it; null when it did
+/// not, or while it was not asked.</param>
+public sealed record GameStoreResponse(
+    Guid StoreEntryId,
+    string Source,
+    string ExternalId,
+    [property: AllowedValues(SteamOsWords.Compatible, SteamOsWords.Unsupported, null)] string? SteamOs)
+{
+    public static GameStoreResponse From(GameStore store) =>
+        new(store.StoreEntryId, store.Source, store.ExternalId, store.SteamOs is { } support ? SteamOsWords.Of(support) : null);
+}
 
 /// <param name="Position">One for the most played game of the library; two games played as long share theirs.</param>
 /// <param name="Launched">How many games of the library were launched, this one included: the same
@@ -990,6 +1000,8 @@ public sealed record WishlistResponse(
 /// <param name="NormallySeconds">How long it takes at a normal pace, as IGDB says; null when it does not.</param>
 /// <param name="Unplayed">The games of the library never launched that are close to it, the closest first: three
 /// at most, none when no such game is close enough.</param>
+/// <param name="SteamOs">Whether it runs on SteamOS, as its store says after trying it; null when it did not, or
+/// while it was not asked.</param>
 public sealed record WishedGameResponse(
     Guid Id,
     string? Name,
@@ -999,7 +1011,8 @@ public sealed record WishedGameResponse(
     double? Score,
     NextGameReasonResponse Reason,
     int? NormallySeconds,
-    IReadOnlyList<UnplayedGameResponse> Unplayed)
+    IReadOnlyList<UnplayedGameResponse> Unplayed,
+    [property: AllowedValues(SteamOsWords.Compatible, SteamOsWords.Unsupported, null)] string? SteamOs)
 {
     public static WishedGameResponse From(WishedGame game, WishlistPage page)
     {
@@ -1014,7 +1027,8 @@ public sealed record WishedGameResponse(
             fit.Taste is { } taste ? Math.Round(taste, 4) : null,
             new NextGameReasonResponse([.. fit.Features.Select(ReasonFeatureResponse.From)], [.. fit.Like.Select(LikeGameResponse.From)]),
             page.Lengths.TryGetValue(game.GameId, out var seconds) ? seconds : null,
-            [.. page.Unplayed[game.GameId].Select(UnplayedGameResponse.From)]);
+            [.. page.Unplayed[game.GameId].Select(UnplayedGameResponse.From)],
+            page.SteamOs.TryGetValue(game.GameId, out var support) ? SteamOsWords.Of(support) : null);
     }
 }
 

@@ -351,9 +351,12 @@ internal sealed class EfCatalogue(GamesDbContext db) : ICatalogue
         }
 
         var entries = await db.StoreEntries.AsNoTracking().Where(e => e.GameId == gameId)
-            .Select(e => new GameStore(e.Id, e.Source, e.ExternalId))
+            .Select(e => new { e.Id, e.Source, e.ExternalId, e.SteamOs })
             .ToListAsync(ct);
-        return new CatalogueGame(gameId, game.Name, entries);
+        return new CatalogueGame(
+            gameId,
+            game.Name,
+            [.. entries.Select(e => new GameStore(e.Id, e.Source, e.ExternalId, e.SteamOs is { } word ? SteamOsWords.ToSupport(word) : null))]);
     }
 
     public Task<bool> HasGameAsync(Guid gameId, CancellationToken ct) => db.Games.AnyAsync(g => g.Id == gameId, ct);
@@ -776,6 +779,7 @@ internal sealed class EfCatalogue(GamesDbContext db) : ICatalogue
                 continue;
             }
 
+            row.SteamOs = entry.SteamOs is { } support ? SteamOsWords.Of(support) : null;
             db.StoreEntryTags.AddRange(
                 entry.Tags
                     .Where(tag => tag.Id.Length is > 0 and <= Limits.StoreTagId)
@@ -793,6 +797,20 @@ internal sealed class EfCatalogue(GamesDbContext db) : ICatalogue
     {
         var rows = await StoreTagRowsAsync(gameIds, ct);
         return new GameStoreTags(Shown(rows), Weighted(rows));
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, SteamOsSupport>> FindSteamOsSupportAsync(IReadOnlyCollection<Guid> gameIds, CancellationToken ct)
+    {
+        Guid[] ids = [.. gameIds];
+        var rows = await db.StoreEntries.AsNoTracking()
+            .Where(e => ids.Contains(e.GameId) && e.SteamOs != null)
+            .Select(e => new { e.GameId, e.Source, e.Id, e.SteamOs })
+            .ToListAsync(ct);
+        return rows
+            .GroupBy(row => row.GameId)
+            .ToDictionary(
+                game => game.Key,
+                game => SteamOsWords.ToSupport(game.OrderBy(row => row.Source, StringComparer.Ordinal).ThenBy(row => row.Id).First().SteamOs!));
     }
 
     /// <summary>Every tag of every store entry of these games, as it is kept.</summary>

@@ -10,7 +10,8 @@ namespace Respawn.Games;
 public sealed record CatalogueGame(Guid Id, string? Name, IReadOnlyList<GameStore> Stores);
 
 /// <summary>A game as one store knows it.</summary>
-public sealed record GameStore(Guid StoreEntryId, string Source, string ExternalId);
+/// <param name="SteamOs">Whether it runs on SteamOS, as the store says; null while it does not.</param>
+public sealed record GameStore(Guid StoreEntryId, string Source, string ExternalId, SteamOsSupport? SteamOs = null);
 
 /// <summary>Where a game stands among the games its owner launched, by total playtime.</summary>
 /// <param name="Position">One for the most played; two games played as long share theirs.</param>

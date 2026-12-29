@@ -78,6 +78,8 @@ export interface WishedView {
   readonly length: SaidPlaytime | null;
   /** What the account could play instead: the closest first, none when no such game is close enough. */
   readonly unplayed: readonly UnplayedView[];
+  /** Whether it runs on SteamOS, as its store says; null while it does not say. */
+  readonly steamOs: WishedGame['steam_os'];
 }
 
 /** A wished game as the wishlist draws it, its tags named in `language`, its days in `zone`. */
@@ -113,6 +115,7 @@ export function wishedView(
       cover: coverAddress(each.game_id, each.cover_source),
       length: saidLength(each, language),
     })),
+    steamOs: game.steam_os,
   };
 }
 

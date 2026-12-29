@@ -81,7 +81,14 @@ function eldenRing(values: Partial<Game> = {}): Game {
   return {
     game_id: ID,
     name: 'Elden Ring',
-    stores: [{ store_entry_id: entry().store_entry_id, source: 'steam', external_id: '1245620' }],
+    stores: [
+      {
+        store_entry_id: entry().store_entry_id,
+        source: 'steam',
+        external_id: '1245620',
+        steam_os: null,
+      },
+    ],
     playtime_seconds: 142 * HOUR,
     recent_playtime_seconds: 6 * HOUR,
     last_played_at: ago(1),
@@ -218,6 +225,23 @@ describe('Game', () => {
     expect(live).toHaveLength(1);
     expect(live[0]!.querySelector('[data-month-name]')).not.toBeNull();
     expect(live[0]!.querySelector('[data-month-games]')).toBeNull();
+  });
+
+  it('says nothing of SteamOS while Steam has not rated the game, and leads to ProtonDB', async () => {
+    const unrated = await open();
+    expect(unrated.screen.querySelector('[data-steamos]')).toBeNull();
+    const link = unrated.screen.querySelector('[data-status-line] [data-protondb]');
+    expect(link?.getAttribute('href')).toBe('https://www.protondb.com/app/1245620');
+    expect(link?.getAttribute('aria-label')).toBe('Avis des joueurs Linux sur ProtonDB');
+  });
+
+  it.each([
+    ['compatible', 'Compatible SteamOS'],
+    ['unsupported', 'Non compatible SteamOS'],
+  ] as const)('says a game Steam found %s', async (steam_os, said) => {
+    const stores = eldenRing().stores.map((store) => ({ ...store, steam_os }));
+    const { screen } = await open(eldenRing({ stores }));
+    expect(text(screen, '[data-steamos]')).toBe(said);
   });
 
   it('says the game, where it stands, and the way to it on Steam', async () => {

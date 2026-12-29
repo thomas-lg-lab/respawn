@@ -15,6 +15,9 @@
           {{ t('wishlist.takes', { time: t(length.key, { count: length.count }) }) }}
         </p>
       }
+      @if (said.steamOs; as support) {
+        <p class="type-caption" data-card-steamos>{{ t('game.steamOs.' + support) }}</p>
+      }
     </div>
   </rs-hero>
 

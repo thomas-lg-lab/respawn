@@ -69,6 +69,10 @@ public sealed class StoreEntryRow
     /// (<see cref="StoreEntryTagRow"/>); null while it never was.</summary>
     public DateTimeOffset? TagsAskedAt { get; set; }
 
+    /// <summary>Whether the game runs on SteamOS (<see cref="SteamOsWords"/>), read with its tags; null
+    /// while the store was not asked, or did not rate it.</summary>
+    public string? SteamOs { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; }
 }
 

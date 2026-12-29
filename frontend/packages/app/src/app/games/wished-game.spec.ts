@@ -12,6 +12,7 @@ function wished(values: Partial<WishedGame> = {}): WishedGame {
     reason: { features: [], like: [] },
     normally_seconds: null,
     unplayed: [],
+    steam_os: null,
     ...values,
   };
 }

@@ -12,7 +12,44 @@ public sealed record StoreTag(string Id, int Weight);
 /// <param name="Tags">The tags of each game the store answered about, by the game's id in the store, the
 /// heaviest first; none for a game it knows with no tag, or does not know. A game the answer says nothing
 /// about is left out.</param>
-public sealed record StoreTagsReading(IReadOnlyList<SourceAnswer> Answers, IReadOnlyDictionary<string, IReadOnlyList<StoreTag>> Tags);
+/// <param name="SteamOs">Whether each game runs on SteamOS, by the game's id in the store; a game the store did
+/// not rate is left out.</param>
+public sealed record StoreTagsReading(
+    IReadOnlyList<SourceAnswer> Answers,
+    IReadOnlyDictionary<string, IReadOnlyList<StoreTag>> Tags,
+    IReadOnlyDictionary<string, SteamOsSupport> SteamOs);
+
+/// <summary>Whether a game runs on SteamOS, as its store says after trying it: Valve's Linux, which other
+/// distributions made for games are close to. A game not tried has none.</summary>
+public enum SteamOsSupport
+{
+    Compatible,
+    Unsupported,
+}
+
+/// <summary>The words <see cref="SteamOsSupport"/> is kept and served under.</summary>
+public static class SteamOsWords
+{
+    public const string Compatible = "compatible";
+    public const string Unsupported = "unsupported";
+
+    /// <summary>The longest word a column has room for.</summary>
+    public const int MaxLength = 20;
+
+    public static string Of(SteamOsSupport support) => support switch
+    {
+        SteamOsSupport.Compatible => Compatible,
+        SteamOsSupport.Unsupported => Unsupported,
+        _ => throw new ArgumentOutOfRangeException(nameof(support), support, null),
+    };
+
+    public static SteamOsSupport ToSupport(string word) => word switch
+    {
+        Compatible => SteamOsSupport.Compatible,
+        Unsupported => SteamOsSupport.Unsupported,
+        _ => throw new ArgumentOutOfRangeException(nameof(word), word, null),
+    };
+}
 
 /// <summary>A store's name for one of its tags, in each language it was asked in.</summary>
 /// <param name="Id">The tag's id in the store.</param>
@@ -29,7 +66,9 @@ public sealed record StoreTagEntry(Guid StoreEntryId, string ExternalId);
 /// <param name="StoreEntryId">The store entry.</param>
 /// <param name="Tags">Null when the store's answer said nothing of the entry: the tags it had are kept, and
 /// it is still asked again only once <see cref="StoreTagSchedule.AskAgainAfter"/> has passed.</param>
-public sealed record StoreEntryTags(Guid StoreEntryId, IReadOnlyList<StoreTag>? Tags);
+/// <param name="SteamOs">Whether it runs on SteamOS; null when the store did not rate it. Kept as it was,
+/// like the tags, when <paramref name="Tags"/> is null.</param>
+public sealed record StoreEntryTags(Guid StoreEntryId, IReadOnlyList<StoreTag>? Tags, SteamOsSupport? SteamOs = null);
 
 /// <summary>A tag as the library shows it: its key, unique across stores, and its names.</summary>
 /// <param name="Key">The store and the tag's id in it, as <c>store:id</c> (<see cref="StoreTagKeys"/>).</param>
