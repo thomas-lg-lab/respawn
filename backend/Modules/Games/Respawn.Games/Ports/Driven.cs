@@ -213,7 +213,7 @@ public interface ICatalogue
     Task<GameStoreTags> FindStoreTagsAndWeightsAsync(IReadOnlyCollection<Guid> gameIds, CancellationToken ct);
 
     /// <summary>Whether each of these games runs on SteamOS, as the first of its store entries that was rated
-    /// says, by store then entry. A game with none is left out.</summary>
+    /// says, by store then by the game's id in it. A game with none is left out.</summary>
     Task<IReadOnlyDictionary<Guid, SteamOsSupport>> FindSteamOsSupportAsync(IReadOnlyCollection<Guid> gameIds, CancellationToken ct);
 
     /// <summary>Every tag the catalogue holds a name of, with its names, in no order.</summary>

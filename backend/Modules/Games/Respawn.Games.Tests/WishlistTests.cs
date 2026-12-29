@@ -400,7 +400,7 @@ public sealed class WishlistTests
     }
 
     [Fact]
-    public async Task A_game_two_stores_rated_says_the_same_in_the_wishlist_and_first_on_its_page()
+    public async Task A_game_two_entries_of_a_store_rated_says_the_same_in_the_wishlist_and_first_on_its_page()
     {
         var steam = Steam();
         await using var app = await StartAsync(steam, new TestClock { Now = Now });
@@ -412,7 +412,9 @@ public sealed class WishlistTests
         {
             var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
             (await db.StoreEntries.SingleAsync(entry => entry.ExternalId == "70", TestContext.Current.CancellationToken)).SteamOs = SteamOsWords.Unsupported;
-            db.StoreEntries.Add(new StoreEntryRow { Id = Guid.CreateVersion7(), GameId = game, Source = "gog", ExternalId = "1207658924", SteamOs = SteamOsWords.Compatible, CreatedAt = Now });
+
+            // Made after "70" and sorted before it: the order of the entries' ids is not the page's.
+            db.StoreEntries.Add(new StoreEntryRow { Id = Guid.CreateVersion7(), GameId = game, Source = "steam", ExternalId = "1000", SteamOs = SteamOsWords.Compatible, CreatedAt = Now });
             await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
@@ -421,8 +423,8 @@ public sealed class WishlistTests
         Assert.Equal("compatible", wished.GetProperty("steam_os").GetString());
         var page = await browser.GetAsync($"/api/v1/games/{game}", TestContext.Current.CancellationToken).JsonAsync();
         Assert.Equal(
-            [("gog", "compatible"), ("steam", "unsupported")],
-            page.GetProperty("stores").EnumerateArray().Select(store => (store.GetProperty("source").GetString(), store.GetProperty("steam_os").GetString())));
+            [("1000", "compatible"), ("70", "unsupported")],
+            page.GetProperty("stores").EnumerateArray().Select(store => (store.GetProperty("external_id").GetString(), store.GetProperty("steam_os").GetString())));
     }
 
     /// <summary>A fake Steam whose store answers the wishlist and its names from the recorded answers.</summary>

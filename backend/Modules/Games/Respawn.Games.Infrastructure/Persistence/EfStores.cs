@@ -356,11 +356,7 @@ internal sealed class EfCatalogue(GamesDbContext db) : ICatalogue
         return new CatalogueGame(
             gameId,
             game.Name,
-            [
-                // The order FindSteamOsSupportAsync picks a game's rating by: the page reads the first rated store.
-                .. entries.OrderBy(e => e.Source, StringComparer.Ordinal).ThenBy(e => e.Id)
-                    .Select(e => new GameStore(e.Id, e.Source, e.ExternalId, e.SteamOs is { } word ? SteamOsWords.ToSupport(word) : null)),
-            ]);
+            [.. entries.Select(e => new GameStore(e.Id, e.Source, e.ExternalId, e.SteamOs is { } word ? SteamOsWords.ToSupport(word) : null))]);
     }
 
     public Task<bool> HasGameAsync(Guid gameId, CancellationToken ct) => db.Games.AnyAsync(g => g.Id == gameId, ct);
@@ -808,13 +804,16 @@ internal sealed class EfCatalogue(GamesDbContext db) : ICatalogue
         Guid[] ids = [.. gameIds];
         var rows = await db.StoreEntries.AsNoTracking()
             .Where(e => ids.Contains(e.GameId) && e.SteamOs != null)
-            .Select(e => new { e.GameId, e.Source, e.Id, e.SteamOs })
+            .Select(e => new { e.GameId, e.Source, e.ExternalId, e.SteamOs })
             .ToListAsync(ct);
+
+        // The order GameService lists a game's stores in: its page reads the first rated one.
         return rows
             .GroupBy(row => row.GameId)
             .ToDictionary(
                 game => game.Key,
-                game => SteamOsWords.ToSupport(game.OrderBy(row => row.Source, StringComparer.Ordinal).ThenBy(row => row.Id).First().SteamOs!));
+                game => SteamOsWords.ToSupport(
+                    game.OrderBy(row => row.Source, StringComparer.Ordinal).ThenBy(row => row.ExternalId, StringComparer.Ordinal).First().SteamOs!));
     }
 
     /// <summary>Every tag of every store entry of these games, as it is kept.</summary>
