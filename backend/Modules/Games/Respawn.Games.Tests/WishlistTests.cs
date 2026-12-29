@@ -322,6 +322,55 @@ public sealed class WishlistTests
         }
     }
 
+    [Fact]
+    public async Task A_wished_game_says_how_long_it_takes_and_which_games_never_launched_are_close_to_it()
+    {
+        var steam = Steam();
+        await using var app = await StartAsync(steam, new TestClock { Now = Now });
+        using var browser = app.Browser();
+        await LinkAsync(app, browser);
+        await TurnAsync<SyncScheduler>(app);
+        Assert.Equal(1, await TurnAsync<WishlistScheduler>(app));
+
+        // Of the same tags: 70, wished alone, Portal, owned and never launched, and Half-Life 2, played.
+        await using (var scope = app.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
+            var entries = await db.StoreEntries.ToDictionaryAsync(entry => entry.ExternalId, TestContext.Current.CancellationToken);
+            string[] made = ["a", "b", "c", "d", "e"];
+            foreach (var (game, tags) in new[] { ("70", made), ("400", made), ("220", made), ("620", ["z"]) })
+            {
+                foreach (var (tag, rank) in tags.Select((tag, rank) => (tag, rank)))
+                {
+                    db.StoreEntryTags.Add(new StoreEntryTagRow { StoreEntryId = entries[game].Id, TagId = tag, Weight = 100, Rank = rank });
+                }
+            }
+
+            foreach (var (game, igdb, hours) in new[] { ("70", 5070, 12), ("400", 5400, 3) })
+            {
+                db.IgdbGames.Add(new IgdbGameRow { IgdbId = igdb, Name = game, NormallySeconds = hours * 3600, ReadAt = Now });
+                entries[game].IgdbId = igdb;
+            }
+
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var games = await GamesAsync(app);
+        var wishlist = await browser.GetAsync("/api/v1/wishlist", TestContext.Current.CancellationToken).JsonAsync();
+        JsonElement Wished(string id) => wishlist.GetProperty("games").EnumerateArray().Single(game => game.GetProperty("id").GetGuid() == games[id]);
+
+        Assert.Equal(12 * 3600, Wished("70").GetProperty("normally_seconds").GetInt32());
+        var unplayed = Assert.Single(Wished("70").GetProperty("unplayed").EnumerateArray());
+        Assert.Equal(
+            (games["400"], "Portal", 3 * 3600),
+            (unplayed.GetProperty("game_id").GetGuid(), unplayed.GetProperty("name").GetString(), unplayed.GetProperty("normally_seconds").GetInt32()));
+
+        // Nobody said how long Portal 2 takes, and nothing unplayed is close to it; Portal is not close to itself.
+        Assert.Equal(JsonValueKind.Null, Wished("620").GetProperty("normally_seconds").ValueKind);
+        Assert.Empty(Wished("620").GetProperty("unplayed").EnumerateArray());
+        Assert.Empty(Wished("400").GetProperty("unplayed").EnumerateArray());
+    }
+
     /// <summary>A fake Steam whose store answers the wishlist and its names from the recorded answers.</summary>
     private static FakeSteam Steam() => new();
 

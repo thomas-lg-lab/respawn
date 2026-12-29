@@ -923,6 +923,8 @@
     "reviews": "{{ share }} d’avis positifs ({{ count }})",
     "chart": "Le prix depuis qu’il est suivi",
     "chartCaption": "Le prix depuis qu’il est suivi ; en pointillé, le plus bas.",
+    "takes": "Environ {{ time }} pour le finir",
+    "unplayed": "Déjà à vous, jamais lancés",
     "why": "Pourquoi pour vous",
     "apart": "Rien de connu pour l’instant ne rapproche ce jeu de ceux auxquels vous jouez.",
     "loading": "Chargement de la wishlist…",

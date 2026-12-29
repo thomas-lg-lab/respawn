@@ -365,6 +365,69 @@ public sealed class NextGameRuleTests
     }
 
     [Fact]
+    public void The_games_never_launched_close_to_a_wished_one_are_given_the_closest_first_three_at_most()
+    {
+        string[] made = ["steam:a", "steam:b", "steam:c", "steam:d", "steam:e", "steam:f"];
+        var same = Game(name: "Same", normally: 36_000) with { CoverSource = "igdb" };
+        var near = Game(name: "Near");
+        var toPlay = Game(name: "To play", standing: Hand(GameStatus.ToPlay));
+        var fourth = Game(name: "Fourth");
+        var half = Game(name: "Half");
+        var few = Game(name: "Few");
+        var played = Game(TimeSpan.FromHours(10), name: "Played");
+        var retried = Game(TimeSpan.FromHours(1), name: "Launched, to play again", standing: Hand(GameStatus.ToPlay));
+        var finished = Game(name: "Finished elsewhere", standing: Hand(GameStatus.Finished));
+        var aside = Game(name: "Set aside");
+        // Games made of something else, as most of a library is: without them no tag here would be rare.
+        var others = Enumerable.Range(0, 60).Select(rank => (Game: Game(name: "Other"), Keys: new[] { $"steam:other-{rank}" })).ToArray();
+        var ranking = NextGames.Rank(
+            [.. others.Select(other => other.Game), few, half, fourth, toPlay, near, same, played, retried, finished, aside],
+            Tags([
+                (same, made),
+                (near, [.. made, "steam:g"]),
+                (toPlay, [.. made, "steam:g", "steam:h"]),
+                (fourth, [.. made, "steam:g", "steam:h", "steam:i"]),
+                (half, [.. made[..5], "steam:p", "steam:q", "steam:r", "steam:s", "steam:t", "steam:u"]),
+                (few, made[..4]),
+                (played, made),
+                (retried, made),
+                (finished, made),
+                (aside, made),
+                .. others]),
+            NoNames,
+            new HashSet<Guid> { aside.GameId });
+
+        var unplayed = ranking.Unplayed(Guid.NewGuid(), [], [], Weighted(made));
+        Assert.Equal(["Same", "Near", "To play"], unplayed.Select(game => game.Name));
+        Assert.Equal((36_000, "igdb"), (unplayed[0].NormallySeconds, unplayed[0].CoverSource));
+        Assert.Null(unplayed[1].CoverSource);
+
+        // Owned too, it is not close to itself.
+        Assert.Equal(["Near", "To play", "Fourth"], ranking.Unplayed(same.GameId, [], [], Weighted(made)).Select(game => game.Name));
+    }
+
+    [Fact]
+    public void A_likeness_too_weak_or_of_too_few_features_gives_no_unplayed_game()
+    {
+        string[] made = ["steam:a", "steam:b", "steam:c", "steam:d", "steam:e"];
+        var apart = Game(name: "Apart");
+        var few = Game(name: "Few");
+        var other = Game(name: "Other");
+        var ranking = NextGames.Rank(
+            [apart, few, other],
+            Tags((apart, [.. made, "steam:p", "steam:q", "steam:r", "steam:s", "steam:t", "steam:u"]), (few, ["steam:v", "steam:w"]), (other, ["steam:z"])),
+            NoNames,
+            NoneAside);
+
+        // Five features shared, among many each game has alone.
+        Assert.Empty(ranking.Unplayed(Guid.NewGuid(), [], [], Weighted([.. made, "steam:1", "steam:2", "steam:3", "steam:4", "steam:5", "steam:6"])));
+
+        // The same features, but two: alike by all that is known of them, which is too little.
+        Assert.Empty(ranking.Unplayed(Guid.NewGuid(), [], [], Weighted("steam:v", "steam:w")));
+        Assert.Empty(ranking.Unplayed(Guid.NewGuid(), [], [], []));
+    }
+
+    [Fact]
     public void A_genre_named_like_a_tag_only_wished_games_carry_answers_a_wish_for_that_tag()
     {
         var played = Game(TimeSpan.FromHours(10), name: "Played", standing: Hand(GameStatus.Finished));

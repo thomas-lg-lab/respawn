@@ -10,6 +10,11 @@
       @if (said.score !== null) {
         <p rsLabel class="text-accent-text!">{{ t('wishlist.fit', { score: said.score }) }}</p>
       }
+      @if (said.length; as length) {
+        <p class="type-caption tabular-nums" data-card-length>
+          {{ t('wishlist.takes', { time: t(length.key, { count: length.count }) }) }}
+        </p>
+      }
     </div>
   </rs-hero>
 
@@ -87,6 +92,40 @@
         </figure>
       }
     </section>
+
+    @if (said.unplayed.length) {
+      <section class="flex flex-col gap-1" data-card-unplayed>
+        <h3 rsLabel>{{ t('wishlist.unplayed') }}</h3>
+        <ul class="-mx-2 flex flex-col">
+          @for (owned of said.unplayed; track owned.id) {
+            <li
+              class="relative flex min-h-13 items-center gap-3 rounded-row px-2 py-1.5 transition-colors duration-hover hover:bg-surface"
+            >
+              <rs-cover
+                class="w-7 shrink-0 rounded-thumb"
+                aria-hidden="true"
+                [hue]="owned.hue"
+                [src]="owned.cover"
+              />
+              <span class="flex min-w-0 flex-col">
+                <!-- The whole row leads to the game's page: the link's box is stretched over it. -->
+                <a
+                  class="stretched-link truncate font-semibold after:rounded-row"
+                  [rsGameLink]="owned.id"
+                  from="wishlist"
+                  >{{ owned.name ?? t('game.unnamed') }}</a
+                >
+                @if (owned.length; as length) {
+                  <span class="type-caption text-muted tabular-nums">
+                    {{ t('wishlist.takes', { time: t(length.key, { count: length.count }) }) }}
+                  </span>
+                }
+              </span>
+            </li>
+          }
+        </ul>
+      </section>
+    }
 
     @if (said.like.length || said.features.length) {
       <section class="flex flex-col gap-2" data-card-reason>

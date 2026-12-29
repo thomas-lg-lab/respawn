@@ -15,6 +15,8 @@ const game = (id: string, name: string, values: Partial<Wishlist['games'][number
   price: null,
   score: null,
   reason: { features: [], like: [] },
+  normally_seconds: null,
+  unplayed: [],
   ...values,
 });
 
@@ -30,6 +32,10 @@ function wishlist(values: Partial<Wishlist> = {}): Wishlist {
     games: [
       game('g-1', 'Hades II', {
         score: 0.92,
+        normally_seconds: 22 * 3600,
+        unplayed: [
+          { game_id: 'g-7', name: 'Dead Cells', cover_source: null, normally_seconds: 15 * 3600 },
+        ],
         reason: {
           features: [{ kind: 'genre', key: 'Roguelike', share: 0.6 }],
           like: [{ game_id: 'g-9', name: 'Hades', playtime_seconds: 60 * 3600 }],
@@ -114,6 +120,24 @@ describe('Wishlist', () => {
     );
     expect(shown.querySelector('[data-chart]')).not.toBeNull();
     expect(shown.querySelector('[data-card-reason]')?.textContent).toContain('Comme Hades');
+  });
+
+  it('shows the games already owned that are close to it, and none when there are none', async () => {
+    const { screen, server, harness } = await open();
+    const shown = card(screen);
+    expect(shown.querySelector('[data-card-length]')?.textContent.trim()).toBe(
+      'Environ 22 h pour le finir',
+    );
+    const unplayed = shown.querySelector('[data-card-unplayed]')!;
+    expect(unplayed.querySelector('h3')?.textContent).toBe('Déjà à vous, jamais lancés');
+    expect(unplayed.querySelector('a')?.getAttribute('href')).toBe('/games/g-7');
+    expect(unplayed.querySelector('li')?.textContent).toContain('Environ 15 h pour le finir');
+
+    screen.querySelector<HTMLButtonElement>('[data-row="g-2"]')!.click();
+    await server.answer('/games/g-2/prices', { country: 'FR', periods: [] });
+    await harness.fixture.whenStable();
+    expect(card(screen).querySelector('[data-card-unplayed]')).toBeNull();
+    expect(card(screen).querySelector('[data-card-length]')).toBeNull();
   });
 
   it('shows another game’s card once it is picked', async () => {

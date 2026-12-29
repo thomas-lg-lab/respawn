@@ -923,6 +923,8 @@
     "reviews": "{{ share }} positive reviews ({{ count }})",
     "chart": "The price since it is followed",
     "chartCaption": "The price since it is followed; dashed, the lowest.",
+    "takes": "About {{ time }} to finish",
+    "unplayed": "Already yours, never launched",
     "why": "Why for you",
     "apart": "Nothing known yet links this game to what you play.",
     "loading": "Loading the wishlist…",

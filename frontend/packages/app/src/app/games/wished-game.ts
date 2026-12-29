@@ -6,13 +6,14 @@ import {
   coverAddress,
 } from '@respawn/data';
 import {
+  type SaidPlaytime,
   formatCount,
   formatDate,
   formatMoney,
   formatShare,
   saidPlaytime,
 } from '@app/format/format';
-import { storeTagName } from './game-list';
+import { lengthOf, storeTagName } from './game-list';
 import { coverHue } from './game-traits';
 import type { FeatureGauge, LikeView } from './next-game';
 
@@ -51,6 +52,16 @@ export interface PriceView {
   readonly reviews: { readonly share: string; readonly count: string } | null;
 }
 
+/** A game of the library never launched, close to a wished one. */
+export interface UnplayedView {
+  readonly id: string;
+  readonly name: string | null;
+  readonly hue: number;
+  readonly cover: string;
+  /** How long it takes at a normal pace; null when nobody said, or when it never ends. */
+  readonly length: SaidPlaytime | null;
+}
+
 /** A wished game, ready to be drawn. */
 export interface WishedView {
   readonly id: string;
@@ -63,6 +74,10 @@ export interface WishedView {
   readonly price: PriceView | null;
   readonly like: readonly LikeView[];
   readonly features: readonly FeatureGauge[];
+  /** How long it takes at a normal pace; null when nobody said, or when it never ends. */
+  readonly length: SaidPlaytime | null;
+  /** What the account could play instead: the closest first, none when no such game is close enough. */
+  readonly unplayed: readonly UnplayedView[];
 }
 
 /** A wished game as the wishlist draws it, its tags named in `language`, its days in `zone`. */
@@ -90,7 +105,22 @@ export function wishedView(
       max,
       heard: formatShare(max > 0 ? each.share / max : 0, language),
     })),
+    length: saidLength(game, language),
+    unplayed: game.unplayed.map((each) => ({
+      id: each.game_id,
+      name: each.name,
+      hue: coverHue(each.game_id),
+      cover: coverAddress(each.game_id, each.cover_source),
+      length: saidLength(each, language),
+    })),
   };
+}
+
+function saidLength(
+  game: Pick<WishedGame, 'normally_seconds'>,
+  language: string,
+): SaidPlaytime | null {
+  return lengthOf(game) === 'unknown' ? null : saidPlaytime(game.normally_seconds!, language);
 }
 
 function priceView(price: GamePrice, language: string, zone: string): PriceView {

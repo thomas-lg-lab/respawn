@@ -10,6 +10,8 @@ function wished(values: Partial<WishedGame> = {}): WishedGame {
     price: null,
     score: null,
     reason: { features: [], like: [] },
+    normally_seconds: null,
+    unplayed: [],
     ...values,
   };
 }
@@ -49,6 +51,38 @@ describe('Wished games', () => {
     expect(wishlistSort('order')).toBe('order');
     expect(wishlistSort(null)).toBe('fit');
     expect(wishlistSort('price')).toBe('fit');
+  });
+
+  it('says how long it and the unplayed games close to it take, unless they never end', () => {
+    const view = wishedView(
+      wished({
+        normally_seconds: 22 * 3600,
+        unplayed: [
+          { game_id: 'g-7', name: 'Dead Cells', cover_source: 'igdb', normally_seconds: 15 * 3600 },
+          {
+            game_id: 'g-8',
+            name: 'Garry’s Mod',
+            cover_source: null,
+            normally_seconds: 33_501 * 3600,
+          },
+          { game_id: 'g-9', name: null, cover_source: null, normally_seconds: null },
+        ],
+      }),
+      new Map(),
+      'en',
+      'UTC',
+    );
+    expect(view.length).toEqual({ key: 'duration.hours', count: '22' });
+    expect(view.unplayed.map((each) => [each.id, each.length?.count ?? null])).toEqual([
+      ['g-7', '15'],
+      ['g-8', null],
+      ['g-9', null],
+    ]);
+    expect(view.unplayed.map((each) => each.cover)).toEqual([
+      '/api/v1/games/g-7/cover?source=igdb',
+      '/api/v1/games/g-8/cover',
+      '/api/v1/games/g-9/cover',
+    ]);
   });
 
   it('writes the price out in the language, with the discount and the lowest seen', () => {
