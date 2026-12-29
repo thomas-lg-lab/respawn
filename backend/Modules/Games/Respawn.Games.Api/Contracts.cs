@@ -971,7 +971,7 @@ public sealed record WishlistResponse(
             page.Total,
             offset,
             limit,
-            [.. page.Games.Select(game => WishedGameResponse.From(game, page.Prices.GetValueOrDefault(game.GameId), page.Fits[game.GameId]))],
+            [.. page.Games.Select(game => WishedGameResponse.From(game, page))],
             page.ReadAt,
             page.Country.Country,
             page.Wish is { } wish ? WishResponse.From(wish) : null,
@@ -987,18 +987,43 @@ public sealed record WishlistResponse(
 /// <param name="Score">How close it is to the account's taste, about 0 to 1, as the next games' score: only the
 /// order means something. Null when the taste shares nothing with it.</param>
 /// <param name="Reason">What it shares with the taste, or what answered q, and the games played closest to it.</param>
+/// <param name="NormallySeconds">How long it takes at a normal pace, as IGDB says; null when it does not.</param>
+/// <param name="Unplayed">The games of the library never launched that are close to it, the closest first: three
+/// at most, none when no such game is close enough.</param>
 public sealed record WishedGameResponse(
-    Guid Id, string? Name, int Priority, DateTimeOffset? AddedAt, GamePriceResponse? Price, double? Score, NextGameReasonResponse Reason)
+    Guid Id,
+    string? Name,
+    int Priority,
+    DateTimeOffset? AddedAt,
+    GamePriceResponse? Price,
+    double? Score,
+    NextGameReasonResponse Reason,
+    int? NormallySeconds,
+    IReadOnlyList<UnplayedGameResponse> Unplayed)
 {
-    public static WishedGameResponse From(WishedGame game, GamePrice? price, OutsideGame fit) =>
-        new(
+    public static WishedGameResponse From(WishedGame game, WishlistPage page)
+    {
+        var price = page.Prices.GetValueOrDefault(game.GameId);
+        var fit = page.Fits[game.GameId];
+        return new(
             game.GameId,
             game.Name,
             game.Priority,
             game.AddedAt,
             price is null ? null : GamePriceResponse.From(price),
             fit.Taste is { } taste ? Math.Round(taste, 4) : null,
-            new NextGameReasonResponse([.. fit.Features.Select(ReasonFeatureResponse.From)], [.. fit.Like.Select(LikeGameResponse.From)]));
+            new NextGameReasonResponse([.. fit.Features.Select(ReasonFeatureResponse.From)], [.. fit.Like.Select(LikeGameResponse.From)]),
+            page.Lengths.TryGetValue(game.GameId, out var seconds) ? seconds : null,
+            [.. page.Unplayed[game.GameId].Select(UnplayedGameResponse.From)]);
+    }
+}
+
+/// <param name="GameId">A game of the library never launched.</param>
+/// <param name="Name">Its name; null while no source has named it.</param>
+/// <param name="NormallySeconds">How long it takes at a normal pace, as IGDB says; null when it does not.</param>
+public sealed record UnplayedGameResponse(Guid GameId, string? Name, int? NormallySeconds)
+{
+    public static UnplayedGameResponse From(UnplayedGame game) => new(game.GameId, game.Name, game.NormallySeconds);
 }
 
 /// <param name="Country">The account's store country, the prices' country.</param>

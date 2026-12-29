@@ -1,7 +1,7 @@
 import { Component, computed, input } from '@angular/core';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { type PricePeriod, heroAddress } from '@respawn/data';
-import { Button, Hero, Label, SegmentedBar } from '@respawn/ui';
+import { Button, Cover, Hero, Label, SegmentedBar } from '@respawn/ui';
 import { PRICE_BOX, type WishedView, priceLine } from '@app/games/wished-game';
 import { GameLink } from '@app/games/game-link';
 
@@ -13,11 +13,12 @@ type Translate = (key: string, values?: Record<string, unknown>) => string;
 
 /**
  * A wished game's card: its wide image, its price of today against the lowest seen, the prices
- * it had since it is followed, why it is for the account, and the way to its page.
+ * it had since it is followed, the games already owned that are close to it and were never
+ * launched, why it is for the account, and the way to its page.
  */
 @Component({
   selector: 'rs-wished-card',
-  imports: [GameLink, TranslocoDirective, Button, Hero, Label, SegmentedBar],
+  imports: [GameLink, TranslocoDirective, Button, Cover, Hero, Label, SegmentedBar],
   templateUrl: './wished-card.html',
 })
 export class WishedCard {

@@ -17,7 +17,8 @@ public interface IWishlistService
 
     /// <summary>A part of what an owner wishes for, through all their linked accounts, in the order asked for;
     /// with each game's price in the owner's country, once it was read there, and how it weighs against the
-    /// taste of the owner's library. With a wish, the games that answer it instead, the best answer first, of
+    /// taste of the owner's library, how long it takes, and the games of the library never launched that are close to
+    /// it. With a wish, the games that answer it instead, the best answer first, of
     /// the lengths it says, as the next games answer one.</summary>
     /// <param name="wish">What the owner feels like playing, in their words (<see cref="Wishes.Read"/>); null, or
     /// nothing but spaces, for none.</param>

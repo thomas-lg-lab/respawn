@@ -92,6 +92,11 @@ public sealed record RankedGame(OwnedGame Game, NextGameKind Kind, double Score,
 /// <see cref="Wishes.TasteWeight"/>; null without a wish, or when it does not answer it.</param>
 public sealed record OutsideGame(double? Taste, IReadOnlyList<ReasonFeature> Features, IReadOnlyList<LikeGame> Like, double? Answer);
 
+/// <summary>A game of the library never launched that is close to a game outside it
+/// (<see cref="NextGamesRanking.Unplayed"/>).</summary>
+/// <param name="NormallySeconds">How long it takes at a normal pace; null when nobody said.</param>
+public sealed record UnplayedGame(Guid GameId, string? Name, int? NormallySeconds);
+
 /// <summary>An owner's taste, as the next games weigh it, to weigh games outside the library by
 /// (<see cref="NextGamesRanking.Outside"/>), with what a wish may be read with.</summary>
 /// <param name="Ranking">The library's ranking, which holds the taste.</param>
@@ -192,7 +197,7 @@ public sealed class NextGamesRanking
         IReadOnlyDictionary<string, TasteFeature>? wishNamed = null)
     {
         var strengths = NextGames.Features(genres, themes, tags, _named);
-        var vector = strengths.ToDictionary(feature => feature.Key, feature => feature.Value * _rarity.GetValueOrDefault(feature.Key, _unseenRarity));
+        var vector = Weighed(strengths);
         var length = NextGames.Length(vector);
 
         double? taste = null;
@@ -223,6 +228,37 @@ public sealed class NextGamesRanking
 
         return new OutsideGame(taste, features, like, answer);
     }
+
+    /// <summary>
+    /// The candidates never launched that are close to a game outside the library, a wished one, the closest
+    /// first: what its owner could play instead of buying it. Whatever the taste: a game is close to another by
+    /// what both are made of. None rather than a weak likeness (<see cref="NextGames.AlikeFrom"/>,
+    /// <see cref="NextGames.AlikeFeatures"/>).
+    /// </summary>
+    /// <param name="gameId">The game, never given as close to itself when the library owns it too.</param>
+    public IReadOnlyList<UnplayedGame> Unplayed(
+        Guid gameId, IReadOnlyList<string> genres, IReadOnlyList<string> themes, IReadOnlyList<WeightedStoreTag> tags)
+    {
+        var vector = Weighed(NextGames.Features(genres, themes, tags, _named));
+        var length = NextGames.Length(vector);
+        return
+        [
+            .. _candidates
+                .Select(candidate => candidate.Game)
+                .Where(game => game.GameId != gameId && !OwnedGames.Launched(game) && _vectors.ContainsKey(game.GameId))
+                .Where(game => vector.Keys.Count(_vectors[game.GameId].ContainsKey) >= NextGames.AlikeFeatures)
+                .Select(game => (Game: game, Closeness: NextGames.Cosine(vector, length, _vectors[game.GameId], _lengths[game.GameId])))
+                .Where(other => other.Closeness >= NextGames.AlikeFrom)
+                .OrderByDescending(other => other.Closeness)
+                .ThenBy(other => other.Game.GameId)
+                .Take(NextGames.AlikeGames)
+                .Select(other => new UnplayedGame(other.Game.GameId, other.Game.Name, other.Game.NormallySeconds)),
+        ];
+    }
+
+    /// <summary>The features of a game outside the library, each as rare as it is in the library.</summary>
+    private Dictionary<TasteFeature, double> Weighed(IReadOnlyDictionary<TasteFeature, double> strengths) =>
+        strengths.ToDictionary(feature => feature.Key, feature => feature.Value * _rarity.GetValueOrDefault(feature.Key, _unseenRarity));
 
     /// <summary>The played games closest to a game that weigh most in the taste, the closest first.</summary>
     private List<LikeGame> Like(IReadOnlyDictionary<TasteFeature, double> vector, double length, Guid self) =>
@@ -340,6 +376,18 @@ public static class NextGames
     /// <summary>The least affinity a played game needs to be given as a reason: about an hour and a half, or a
     /// game finished or loved.</summary>
     public const double LikeAffinity = 0.5;
+
+    /// <summary>The unplayed games said to be close to a wished one, at most.</summary>
+    public const int AlikeGames = 3;
+
+    /// <summary>The least cosine between two games for one to be said close to the other. Measured on the
+    /// tags of 161 well-known Steam games (29 December 2026): one pair in a hundred reaches it (Hades and Dead Cells,
+    /// Hollow Knight and Blasphemous), and under it the pairs stop being ones a player would make.</summary>
+    public const double AlikeFrom = 0.5;
+
+    /// <summary>The least features two games share for one to be said close to the other: two games known by the
+    /// same genre or two alone have a cosine of 1, and nothing says they are alike.</summary>
+    public const int AlikeFeatures = 5;
 
     /// <summary>How long a game set aside is not proposed. Then it is a candidate again, and comes back only if
     /// its score still places it.</summary>
