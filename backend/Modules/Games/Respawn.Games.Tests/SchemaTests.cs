@@ -38,6 +38,22 @@ public sealed class SchemaTests
     }
 
     [Fact]
+    public async Task A_store_entry_says_whether_it_runs_on_SteamOS_in_the_tables_own_words()
+    {
+        await using var app = await TestApp.StartAsync();
+        var game = new GameRow { Id = Guid.CreateVersion7(), Name = "Portal 2", CreatedAt = Now };
+        StoreEntryRow Rated(string externalId, string? steamOs)
+        {
+            var entry = Entry(game.Id, "steam", externalId);
+            entry.SteamOs = steamOs;
+            return entry;
+        }
+
+        await SaveAsync(app, game, Rated("620", SteamOsWords.Compatible), Rated("400", SteamOsWords.Unsupported), Rated("220", null));
+        Assert.Equal(PostgresErrorCodes.CheckViolation, await RefusalAsync(app, Rated("70", "verified")));
+    }
+
+    [Fact]
     public async Task A_snapshot_is_personal_or_the_instances()
     {
         await using var app = await TestApp.StartAsync();

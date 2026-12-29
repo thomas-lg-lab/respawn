@@ -11,7 +11,7 @@ public sealed record CatalogueGame(Guid Id, string? Name, IReadOnlyList<GameStor
 
 /// <summary>A game as one store knows it.</summary>
 /// <param name="SteamOs">Whether it runs on SteamOS, as the store says; null while it does not.</param>
-public sealed record GameStore(Guid StoreEntryId, string Source, string ExternalId, SteamOsSupport? SteamOs = null);
+public sealed record GameStore(Guid StoreEntryId, string Source, string ExternalId, SteamOsSupport? SteamOs);
 
 /// <summary>Where a game stands among the games its owner launched, by total playtime.</summary>
 /// <param name="Position">One for the most played; two games played as long share theirs.</param>

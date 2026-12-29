@@ -399,6 +399,34 @@ public sealed class WishlistTests
         }
     }
 
+    [Fact]
+    public async Task A_game_two_entries_of_a_store_rated_says_the_same_in_the_wishlist_and_first_on_its_page()
+    {
+        var steam = Steam();
+        await using var app = await StartAsync(steam, new TestClock { Now = Now });
+        using var browser = app.Browser();
+        await LinkAsync(app, browser);
+        Assert.Equal(1, await TurnAsync<WishlistScheduler>(app));
+        var game = (await GamesAsync(app))["70"];
+        await using (var scope = app.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
+            (await db.StoreEntries.SingleAsync(entry => entry.ExternalId == "70", TestContext.Current.CancellationToken)).SteamOs = SteamOsWords.Unsupported;
+
+            // Made after "70" and sorted before it: the order of the entries' ids is not the page's.
+            db.StoreEntries.Add(new StoreEntryRow { Id = Guid.CreateVersion7(), GameId = game, Source = "steam", ExternalId = "1000", SteamOs = SteamOsWords.Compatible, CreatedAt = Now });
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var wishlist = await browser.GetAsync("/api/v1/wishlist", TestContext.Current.CancellationToken).JsonAsync();
+        var wished = wishlist.GetProperty("games").EnumerateArray().Single(each => each.GetProperty("id").GetGuid() == game);
+        Assert.Equal("compatible", wished.GetProperty("steam_os").GetString());
+        var page = await browser.GetAsync($"/api/v1/games/{game}", TestContext.Current.CancellationToken).JsonAsync();
+        Assert.Equal(
+            [("1000", "compatible"), ("70", "unsupported")],
+            page.GetProperty("stores").EnumerateArray().Select(store => (store.GetProperty("external_id").GetString(), store.GetProperty("steam_os").GetString())));
+    }
+
     /// <summary>A fake Steam whose store answers the wishlist and its names from the recorded answers.</summary>
     private static FakeSteam Steam() => new();
 
