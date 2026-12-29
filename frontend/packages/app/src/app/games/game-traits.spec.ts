@@ -1,5 +1,5 @@
 import { entry, game } from '@app/testing/games';
-import { coverHue, isMissing, steamLaunchAddress } from '@app/games/game-traits';
+import { coverHue, isMissing, protonDbAddress, steamLaunchAddress } from '@app/games/game-traits';
 
 describe('game traits', () => {
   it('flags a game once no store lists any copy of it', () => {
@@ -40,5 +40,13 @@ describe('game traits', () => {
     const odd = game('Odd', { entries: [{ ...entry(), external_id: '620/../x' }] });
 
     expect(steamLaunchAddress(odd)).toBeNull();
+  });
+
+  it('gives the page of a game on ProtonDB from its number at Steam alone', () => {
+    expect(protonDbAddress([{ source: 'steam', external_id: '620' }])).toBe(
+      'https://www.protondb.com/app/620',
+    );
+    expect(protonDbAddress([{ source: 'gog', external_id: '620' }])).toBeNull();
+    expect(protonDbAddress([{ source: 'steam', external_id: '620/../x' }])).toBeNull();
   });
 });

@@ -17,6 +17,7 @@ const game = (id: string, name: string, values: Partial<Wishlist['games'][number
   reason: { features: [], like: [] },
   normally_seconds: null,
   unplayed: [],
+  steam_os: null,
   ...values,
 });
 
@@ -33,6 +34,7 @@ function wishlist(values: Partial<Wishlist> = {}): Wishlist {
       game('g-1', 'Hades II', {
         score: 0.92,
         normally_seconds: 22 * 3600,
+        steam_os: 'unsupported',
         unplayed: [
           { game_id: 'g-7', name: 'Dead Cells', cover_source: null, normally_seconds: 15 * 3600 },
         ],
@@ -138,6 +140,18 @@ describe('Wishlist', () => {
     await harness.fixture.whenStable();
     expect(card(screen).querySelector('[data-card-unplayed]')).toBeNull();
     expect(card(screen).querySelector('[data-card-length]')).toBeNull();
+  });
+
+  it('says whether the game runs on SteamOS, and nothing while Steam has not rated it', async () => {
+    const { screen, server, harness } = await open();
+    expect(card(screen).querySelector('[data-card-steamos]')?.textContent.trim()).toBe(
+      'Non compatible SteamOS',
+    );
+
+    screen.querySelector<HTMLButtonElement>('[data-row="g-2"]')!.click();
+    await server.answer('/games/g-2/prices', { country: 'FR', periods: [] });
+    await harness.fixture.whenStable();
+    expect(card(screen).querySelector('[data-card-steamos]')).toBeNull();
   });
 
   it('shows another game’s card once it is picked', async () => {

@@ -4859,7 +4859,8 @@
         "required": [
           "store_entry_id",
           "source",
-          "external_id"
+          "external_id",
+          "steam_os"
         ],
         "type": "object",
         "properties": {
@@ -4872,6 +4873,17 @@
           },
           "external_id": {
             "type": "string"
+          },
+          "steam_os": {
+            "enum": [
+              "compatible",
+              "unsupported",
+              null
+            ],
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -6665,7 +6677,8 @@
           "score",
           "reason",
           "normally_seconds",
-          "unplayed"
+          "unplayed",
+          "steam_os"
         ],
         "type": "object",
         "properties": {
@@ -6722,6 +6735,17 @@
             "items": {
               "$ref": "#/components/schemas/UnplayedGameResponse"
             }
+          },
+          "steam_os": {
+            "enum": [
+              "compatible",
+              "unsupported",
+              null
+            ],
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

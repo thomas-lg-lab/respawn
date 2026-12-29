@@ -101,6 +101,7 @@ public sealed class GamesDbContext(DbContextOptions<GamesDbContext> options) : D
             entry.Property(e => e.Name).HasMaxLength(Limits.Name);
             entry.Property(e => e.CoverPath).HasMaxLength(Limits.CoverPath);
             entry.Property(e => e.HeroPath).HasMaxLength(Limits.CoverPath);
+            entry.Property(e => e.SteamOs).HasMaxLength(SteamOsWords.MaxLength);
             entry.HasIndex(e => new { e.Source, e.ExternalId }).IsUnique();
             // A store's entries IGDB is to be asked about: never asked first, then the oldest asked.
             entry.HasIndex(e => new { e.Source, e.IgdbAskedAt });

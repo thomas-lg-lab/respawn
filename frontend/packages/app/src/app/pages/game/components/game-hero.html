@@ -107,8 +107,12 @@
           {{ t('status.' + said.kind) }}
         }
       </span>
+      @if (steamOs(); as support) {
+        <span class="hidden wide:inline" aria-hidden="true">·</span>
+        <span class="basis-full wide:basis-auto" data-steamos>{{ t('steamOs.' + support) }}</span>
+      }
       <!-- The game's pages elsewhere, after the status and as quiet as it: Steam's, then IGDB's,
-         the credit IGDB asks for. Not actions of the page. Beside the status on a wide screen;
+         the credit IGDB asks for, then what the players on Linux say of it. Not actions of the page. Beside the status on a wide screen;
          a row of their own on a phone, with a finger's height each where the only pointer is
          one. -->
       @if (store() || gameData()) {
@@ -143,6 +147,20 @@
               [attr.aria-label]="t('gameDataPage')"
             >
               {{ t('gameDataLink') }}
+              <svg lucideArrowUpRight class="size-3.5"></svg>
+            </a>
+          }
+          @if (protonDb(); as address) {
+            <span aria-hidden="true">·</span>
+            <a
+              class="inline-flex items-center gap-0.5 hover:text-text hover:underline touch-only:min-h-touch"
+              target="_blank"
+              rel="noopener noreferrer"
+              data-protondb
+              [href]="address"
+              [attr.aria-label]="t('protonDbPage')"
+            >
+              {{ t('protonDbLink') }}
               <svg lucideArrowUpRight class="size-3.5"></svg>
             </a>
           }

@@ -99,7 +99,7 @@ public sealed class WishlistService(
         var country = await PriceService.CountryOfAsync(prices, priceOptions, ownerId, ct);
         if (wishlist.Games.Count == 0 && string.IsNullOrWhiteSpace(wish))
         {
-            return new WishlistPage(0, 0, [], wishlist.ReadAt, country, new Dictionary<Guid, GamePrice>(), new Dictionary<Guid, OutsideGame>(), new Dictionary<Guid, int>(), new Dictionary<Guid, IReadOnlyList<UnplayedGame>>(), null);
+            return new WishlistPage(0, 0, [], wishlist.ReadAt, country, new Dictionary<Guid, GamePrice>(), new Dictionary<Guid, OutsideGame>(), new Dictionary<Guid, int>(), new Dictionary<Guid, IReadOnlyList<UnplayedGame>>(), new Dictionary<Guid, SteamOsSupport>(), null);
         }
 
         Guid[] ids = [.. wishlist.Games.Select(game => game.GameId)];
@@ -182,6 +182,7 @@ public sealed class WishlistService(
                     var said = traits.GetValueOrDefault(game.GameId);
                     return taste.Ranking.Unplayed(game.GameId, said?.Genres ?? [], said?.Themes ?? [], tags.GetValueOrDefault(game.GameId) ?? []);
                 }),
+            await catalogue.FindSteamOsSupportAsync([.. page.Select(game => game.GameId)], ct),
             read);
     }
 

@@ -85,7 +85,12 @@ public sealed class StoreTagService(
                         await catalogue.SetStoreTagsAsync(
                             store,
                             namesKept ? [] : names.Names,
-                            [.. some.Select(entry => new StoreEntryTags(entry.StoreEntryId, reading.Tags.GetValueOrDefault(entry.ExternalId)))],
+                            [
+                                .. some.Select(entry => new StoreEntryTags(
+                                    entry.StoreEntryId,
+                                    reading.Tags.GetValueOrDefault(entry.ExternalId),
+                                    reading.SteamOs.TryGetValue(entry.ExternalId, out var support) ? support : null)),
+                            ],
                             now,
                             ct);
                     },

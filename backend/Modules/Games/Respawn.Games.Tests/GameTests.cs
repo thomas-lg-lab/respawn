@@ -239,7 +239,7 @@ public sealed class GameTests
         Assert.Equal(["200", "401"], api.Statuses("/api/v1/credits"));
         Assert.Equal(["credits"], api.Fields("CreditsResponse"));
         Assert.Equal(["source", "label", "url"], api.Fields("CreditResponse"));
-        Assert.Equal(["store_entry_id", "source", "external_id"], api.Fields("GameStoreResponse"));
+        Assert.Equal(["store_entry_id", "source", "external_id", "steam_os"], api.Fields("GameStoreResponse"));
         Assert.Equal(["position", "launched"], api.Fields("GameRankResponse"));
         Assert.Equal(["games"], api.Fields("RemovedGamesResponse"));
         Assert.Equal(["game_id", "name", "back_since", "entries"], api.Fields("RemovedGameResponse"));

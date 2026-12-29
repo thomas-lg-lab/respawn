@@ -122,7 +122,13 @@ public sealed class MigrationTests
         await migrator.MigrateAsync("20261129145304_Heroes", TestContext.Current.CancellationToken);
         Assert.Equal([LongAgo, Day(6)], await IgdbAskedAtAsync(db, portal2, portal));
 
+        // Portal 2's tags read before SteamOS was asked about with them: they are due again, and Portal's,
+        // never asked, still are for the first time.
+        await db.Database.ExecuteSqlAsync($"UPDATE games.store_entries SET tags_asked_at = {Day(7)} WHERE id = {portal2}", cancellationToken: TestContext.Current.CancellationToken);
         await migrator.MigrateAsync(cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(
+            [LongAgo, null],
+            new[] { portal2, portal }.Select(id => db.StoreEntries.AsNoTracking().Single(entry => entry.Id == id).TagsAskedAt));
         Guid[] readings = [day1, day2, day4, day5, third, sixth];
 
         // KnownZeros: the zeros that said nothing are no longer known totals; the one of a game never

@@ -68,6 +68,8 @@ public enum WishlistSort
 /// said it of is left out.</param>
 /// <param name="Unplayed">The games of the library never launched that are close to each game of the page
 /// (<see cref="NextGamesRanking.Unplayed"/>), by game.</param>
+/// <param name="SteamOs">Whether each game of the page runs on SteamOS, by game; a game no store rated is left
+/// out.</param>
 /// <param name="Wish">The wish as it was understood; null without one.</param>
 public sealed record WishlistPage(
     int Total,
@@ -79,6 +81,7 @@ public sealed record WishlistPage(
     IReadOnlyDictionary<Guid, OutsideGame> Fits,
     IReadOnlyDictionary<Guid, int> Lengths,
     IReadOnlyDictionary<Guid, IReadOnlyList<UnplayedGame>> Unplayed,
+    IReadOnlyDictionary<Guid, SteamOsSupport> SteamOs,
     Wish? Wish);
 
 /// <summary>How the reading of one linked account's wishlist ended.</summary>

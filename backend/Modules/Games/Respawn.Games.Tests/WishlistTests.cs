@@ -371,6 +371,34 @@ public sealed class WishlistTests
         Assert.Empty(Wished("400").GetProperty("unplayed").EnumerateArray());
     }
 
+    [Fact]
+    public async Task Whether_a_game_runs_on_SteamOS_is_said_in_the_wishlist_and_on_its_page()
+    {
+        var steam = Steam();
+        await using var app = await StartAsync(steam, new TestClock { Now = Now });
+        using var browser = app.Browser();
+        await LinkAsync(app, browser);
+        Assert.Equal(1, await TurnAsync<WishlistScheduler>(app));
+        await using (var scope = app.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
+            var entries = await db.StoreEntries.ToDictionaryAsync(entry => entry.ExternalId, TestContext.Current.CancellationToken);
+            entries["70"].SteamOs = SteamOsWords.Unsupported;
+            entries["400"].SteamOs = SteamOsWords.Compatible;
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var games = await GamesAsync(app);
+        var wishlist = await browser.GetAsync("/api/v1/wishlist", TestContext.Current.CancellationToken).JsonAsync();
+        foreach (var (id, said) in new[] { ("70", "unsupported"), ("400", "compatible"), ("620", null) })
+        {
+            var wished = wishlist.GetProperty("games").EnumerateArray().Single(game => game.GetProperty("id").GetGuid() == games[id]);
+            Assert.Equal(said, wished.GetProperty("steam_os").GetString());
+            var page = await browser.GetAsync($"/api/v1/games/{games[id]}", TestContext.Current.CancellationToken).JsonAsync();
+            Assert.Equal(said, Assert.Single(page.GetProperty("stores").EnumerateArray()).GetProperty("steam_os").GetString());
+        }
+    }
+
     /// <summary>A fake Steam whose store answers the wishlist and its names from the recorded answers.</summary>
     private static FakeSteam Steam() => new();
 

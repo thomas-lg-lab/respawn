@@ -4518,6 +4518,8 @@ export interface components {
             store_entry_id: string;
             source: string;
             external_id: string;
+            /** @enum {null|string} */
+            steam_os: "compatible" | "unsupported" | null;
         };
         HistoryDayResponse: {
             /** Format: date */
@@ -4991,6 +4993,8 @@ export interface components {
             /** Format: int32 */
             normally_seconds: null | number;
             unplayed: components["schemas"]["UnplayedGameResponse"][];
+            /** @enum {null|string} */
+            steam_os: "compatible" | "unsupported" | null;
         };
         WishFeatureResponse: {
             /** @enum {string} */

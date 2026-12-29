@@ -17,7 +17,7 @@ partial class GamesDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261228093929_Prices";
+    public override string LastMigrationId => "20261229151648_SteamOs";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -883,6 +883,11 @@ partial class GamesDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(32)
                     .HasColumnType("character varying(32)")
                     .HasColumnName("source");
+
+                b.Property<string>("SteamOs")
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("steam_os");
 
                 b.Property<DateTimeOffset?>("TagsAskedAt")
                     .HasColumnType("timestamp with time zone")
