@@ -68,7 +68,7 @@ public sealed record StoreTagEntry(Guid StoreEntryId, string ExternalId);
 /// it is still asked again only once <see cref="StoreTagSchedule.AskAgainAfter"/> has passed.</param>
 /// <param name="SteamOs">Whether it runs on SteamOS; null when the store did not rate it. Kept as it was,
 /// like the tags, when <paramref name="Tags"/> is null.</param>
-public sealed record StoreEntryTags(Guid StoreEntryId, IReadOnlyList<StoreTag>? Tags, SteamOsSupport? SteamOs = null);
+public sealed record StoreEntryTags(Guid StoreEntryId, IReadOnlyList<StoreTag>? Tags, SteamOsSupport? SteamOs);
 
 /// <summary>A tag as the library shows it: its key, unique across stores, and its names.</summary>
 /// <param name="Key">The store and the tag's id in it, as <c>store:id</c> (<see cref="StoreTagKeys"/>).</param>

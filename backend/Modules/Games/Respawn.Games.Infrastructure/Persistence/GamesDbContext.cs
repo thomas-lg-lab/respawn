@@ -95,7 +95,9 @@ public sealed class GamesDbContext(DbContextOptions<GamesDbContext> options) : D
 
         modelBuilder.Entity<StoreEntryRow>(entry =>
         {
-            entry.ToTable("store_entries");
+            entry.ToTable("store_entries", table => table.HasCheckConstraint(
+                "ck_store_entries_steam_os",
+                $"steam_os IN ('{SteamOsWords.Compatible}', '{SteamOsWords.Unsupported}')"));
             entry.Property(e => e.Source).HasMaxLength(Limits.Source);
             entry.Property(e => e.ExternalId).HasMaxLength(Limits.ExternalId);
             entry.Property(e => e.Name).HasMaxLength(Limits.Name);

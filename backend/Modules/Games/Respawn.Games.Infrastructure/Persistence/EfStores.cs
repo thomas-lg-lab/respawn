@@ -356,7 +356,11 @@ internal sealed class EfCatalogue(GamesDbContext db) : ICatalogue
         return new CatalogueGame(
             gameId,
             game.Name,
-            [.. entries.Select(e => new GameStore(e.Id, e.Source, e.ExternalId, e.SteamOs is { } word ? SteamOsWords.ToSupport(word) : null))]);
+            [
+                // The order FindSteamOsSupportAsync picks a game's rating by: the page reads the first rated store.
+                .. entries.OrderBy(e => e.Source, StringComparer.Ordinal).ThenBy(e => e.Id)
+                    .Select(e => new GameStore(e.Id, e.Source, e.ExternalId, e.SteamOs is { } word ? SteamOsWords.ToSupport(word) : null)),
+            ]);
     }
 
     public Task<bool> HasGameAsync(Guid gameId, CancellationToken ct) => db.Games.AnyAsync(g => g.Id == gameId, ct);

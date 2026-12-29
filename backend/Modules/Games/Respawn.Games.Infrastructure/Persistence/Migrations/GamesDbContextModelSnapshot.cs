@@ -17,7 +17,7 @@ partial class GamesDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261229151648_SteamOs";
+    public override string LastMigrationId => "20261229155209_SteamOsWords";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -912,7 +912,10 @@ partial class GamesDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("Source", "TagsAskedAt")
                     .HasDatabaseName("ix_store_entries_source_tags_asked_at");
 
-                b.ToTable("store_entries", "games");
+                b.ToTable("store_entries", "games", t =>
+                    {
+                        t.HasCheckConstraint("ck_store_entries_steam_os", "steam_os IN ('compatible', 'unsupported')");
+                    });
             });
 
         modelBuilder.Entity("Respawn.Games.Infrastructure.Persistence.StoreEntryTagRow", b =>
