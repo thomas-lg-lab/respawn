@@ -110,7 +110,7 @@ export function wishedView(
       id: each.game_id,
       name: each.name,
       hue: coverHue(each.game_id),
-      cover: coverAddress(each.game_id),
+      cover: coverAddress(each.game_id, each.cover_source),
       length: saidLength(each, language),
     })),
   };

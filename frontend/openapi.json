@@ -6583,6 +6583,7 @@
         "required": [
           "game_id",
           "name",
+          "cover_source",
           "normally_seconds"
         ],
         "type": "object",
@@ -6592,6 +6593,12 @@
             "format": "uuid"
           },
           "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "cover_source": {
             "type": [
               "null",
               "string"

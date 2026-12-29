@@ -33,7 +33,9 @@ function wishlist(values: Partial<Wishlist> = {}): Wishlist {
       game('g-1', 'Hades II', {
         score: 0.92,
         normally_seconds: 22 * 3600,
-        unplayed: [{ game_id: 'g-7', name: 'Dead Cells', normally_seconds: 15 * 3600 }],
+        unplayed: [
+          { game_id: 'g-7', name: 'Dead Cells', cover_source: null, normally_seconds: 15 * 3600 },
+        ],
         reason: {
           features: [{ kind: 'genre', key: 'Roguelike', share: 0.6 }],
           like: [{ game_id: 'g-9', name: 'Hades', playtime_seconds: 60 * 3600 }],

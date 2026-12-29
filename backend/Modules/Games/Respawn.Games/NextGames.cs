@@ -94,8 +94,9 @@ public sealed record OutsideGame(double? Taste, IReadOnlyList<ReasonFeature> Fea
 
 /// <summary>A game of the library never launched that is close to a game outside it
 /// (<see cref="NextGamesRanking.Unplayed"/>).</summary>
+/// <param name="CoverSource">The source of the cover its owner chose; null while they chose none.</param>
 /// <param name="NormallySeconds">How long it takes at a normal pace; null when nobody said.</param>
-public sealed record UnplayedGame(Guid GameId, string? Name, int? NormallySeconds);
+public sealed record UnplayedGame(Guid GameId, string? Name, string? CoverSource, int? NormallySeconds);
 
 /// <summary>An owner's taste, as the next games weigh it, to weigh games outside the library by
 /// (<see cref="NextGamesRanking.Outside"/>), with what a wish may be read with.</summary>
@@ -252,7 +253,7 @@ public sealed class NextGamesRanking
                 .OrderByDescending(other => other.Closeness)
                 .ThenBy(other => other.Game.GameId)
                 .Take(NextGames.AlikeGames)
-                .Select(other => new UnplayedGame(other.Game.GameId, other.Game.Name, other.Game.NormallySeconds)),
+                .Select(other => new UnplayedGame(other.Game.GameId, other.Game.Name, other.Game.CoverSource, other.Game.NormallySeconds)),
         ];
     }
 

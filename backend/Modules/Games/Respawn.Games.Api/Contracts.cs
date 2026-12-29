@@ -1020,10 +1020,11 @@ public sealed record WishedGameResponse(
 
 /// <param name="GameId">A game of the library never launched.</param>
 /// <param name="Name">Its name; null while no source has named it.</param>
+/// <param name="CoverSource">As in the library: the cover the account chose, null for the game's own.</param>
 /// <param name="NormallySeconds">How long it takes at a normal pace, as IGDB says; null when it does not.</param>
-public sealed record UnplayedGameResponse(Guid GameId, string? Name, int? NormallySeconds)
+public sealed record UnplayedGameResponse(Guid GameId, string? Name, string? CoverSource, int? NormallySeconds)
 {
-    public static UnplayedGameResponse From(UnplayedGame game) => new(game.GameId, game.Name, game.NormallySeconds);
+    public static UnplayedGameResponse From(UnplayedGame game) => new(game.GameId, game.Name, game.CoverSource, game.NormallySeconds);
 }
 
 /// <param name="Country">The account's store country, the prices' country.</param>

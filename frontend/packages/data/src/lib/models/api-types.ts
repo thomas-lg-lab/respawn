@@ -4963,6 +4963,7 @@ export interface components {
             /** Format: uuid */
             game_id: string;
             name: null | string;
+            cover_source: null | string;
             /** Format: int32 */
             normally_seconds: null | number;
         };

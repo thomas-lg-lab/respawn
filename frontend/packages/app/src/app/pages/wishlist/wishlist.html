@@ -64,13 +64,17 @@
               </li>
             }
           </ul>
-          @if (chosen(); as view) {
-            <rs-wished-card
-              class="sticky top-4 hidden wide:block"
-              [game]="view"
-              [periods]="prices.data()?.periods ?? []"
-              [now]="now"
-            />
+          @if (chosen(); as picked) {
+            <!-- A card of its own for each game: kept from one to the next, it would stay scrolled
+                 where the last was left, its title out of sight. -->
+            @for (view of [picked]; track view.id) {
+              <rs-wished-card
+                class="sticky top-4 hidden max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-card wide:block"
+                [game]="view"
+                [periods]="prices.data()?.periods ?? []"
+                [now]="now"
+              />
+            }
           }
         </div>
       }

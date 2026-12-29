@@ -58,9 +58,14 @@ describe('Wished games', () => {
       wished({
         normally_seconds: 22 * 3600,
         unplayed: [
-          { game_id: 'g-7', name: 'Dead Cells', normally_seconds: 15 * 3600 },
-          { game_id: 'g-8', name: 'Garry’s Mod', normally_seconds: 33_501 * 3600 },
-          { game_id: 'g-9', name: null, normally_seconds: null },
+          { game_id: 'g-7', name: 'Dead Cells', cover_source: 'igdb', normally_seconds: 15 * 3600 },
+          {
+            game_id: 'g-8',
+            name: 'Garry’s Mod',
+            cover_source: null,
+            normally_seconds: 33_501 * 3600,
+          },
+          { game_id: 'g-9', name: null, cover_source: null, normally_seconds: null },
         ],
       }),
       new Map(),
@@ -72,6 +77,11 @@ describe('Wished games', () => {
       ['g-7', '15'],
       ['g-8', null],
       ['g-9', null],
+    ]);
+    expect(view.unplayed.map((each) => each.cover)).toEqual([
+      '/api/v1/games/g-7/cover?source=igdb',
+      '/api/v1/games/g-8/cover',
+      '/api/v1/games/g-9/cover',
     ]);
   });
 

@@ -368,7 +368,7 @@ public sealed class NextGameRuleTests
     public void The_games_never_launched_close_to_a_wished_one_are_given_the_closest_first_three_at_most()
     {
         string[] made = ["steam:a", "steam:b", "steam:c", "steam:d", "steam:e", "steam:f"];
-        var same = Game(name: "Same", normally: 36_000);
+        var same = Game(name: "Same", normally: 36_000) with { CoverSource = "igdb" };
         var near = Game(name: "Near");
         var toPlay = Game(name: "To play", standing: Hand(GameStatus.ToPlay));
         var fourth = Game(name: "Fourth");
@@ -399,7 +399,8 @@ public sealed class NextGameRuleTests
 
         var unplayed = ranking.Unplayed(Guid.NewGuid(), [], [], Weighted(made));
         Assert.Equal(["Same", "Near", "To play"], unplayed.Select(game => game.Name));
-        Assert.Equal(36_000, unplayed[0].NormallySeconds);
+        Assert.Equal((36_000, "igdb"), (unplayed[0].NormallySeconds, unplayed[0].CoverSource));
+        Assert.Null(unplayed[1].CoverSource);
 
         // Owned too, it is not close to itself.
         Assert.Equal(["Near", "To play", "Fourth"], ranking.Unplayed(same.GameId, [], [], Weighted(made)).Select(game => game.Name));
