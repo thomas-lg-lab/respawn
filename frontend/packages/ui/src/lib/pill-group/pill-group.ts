@@ -13,7 +13,8 @@ let created = 0;
  *
  * `segmented` is for the positions of one choice where room is short: the label and the
  * pills share a line, and the pills one track. The pills draw themselves as its positions:
- * nothing is to be set on them.
+ * nothing is to be set on them. `compact` keeps the label for a screen reader
+ * alone, where the line is shared with other controls.
  */
 @Component({
   selector: 'rs-pill-group',
@@ -21,6 +22,7 @@ let created = 0;
     role: 'group',
     '[attr.aria-labelledby]': 'labelId',
     '[attr.data-segmented]': "segmented() ? '' : null",
+    '[attr.data-compact]': "compact() ? '' : null",
   },
   templateUrl: './pill-group.html',
   styleUrl: './pill-group.css',
@@ -28,6 +30,7 @@ let created = 0;
 export class PillGroup {
   readonly label = input.required<string>();
   readonly segmented = input(false, { transform: booleanAttribute });
+  readonly compact = input(false, { transform: booleanAttribute });
 
   protected readonly labelId = `rs-pill-group-${++created}`;
 }

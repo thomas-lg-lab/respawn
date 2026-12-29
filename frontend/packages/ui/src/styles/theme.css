@@ -63,6 +63,12 @@
   --shadow-raised: var(--rs-shadow-raised);
   --shadow-overlay: var(--rs-shadow-overlay);
   --animate-overlay-in: rs-overlay-in var(--rs-duration-overlay) ease-out;
+  --animate-sheet-in: rs-sheet-in var(--rs-duration-sheet) ease-out;
+}
+@keyframes rs-sheet-in {
+  from {
+    translate: 0 100%;
+  }
 }
 @keyframes rs-overlay-in {
   from {
@@ -237,6 +243,10 @@
     @media (width < 660px) {
       scroll-padding-bottom: calc(4.5rem + max(0.5rem, env(safe-area-inset-bottom)));
     }
+  }
+  /* The page stays where it is while a finger scrolls what a sheet holds. */
+  html:has(dialog:modal) {
+    overflow: hidden;
   }
   body {
     margin: 0;

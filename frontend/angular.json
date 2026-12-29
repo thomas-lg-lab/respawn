@@ -110,7 +110,8 @@
           "options": {
             "buildTarget": "app:build:development",
             "tsConfig": "tsconfig.spec.json",
-            "include": ["**/*.spec.ts"]
+            "include": ["**/*.spec.ts"],
+            "setupFiles": ["packages/ui/src/testing/modal-dialog.ts"]
           }
         }
       }

@@ -130,6 +130,8 @@
     0 20px 56px light-dark(rgb(0 0 0 / 0.24), rgb(0 0 0 / 0.8));
   /* How it arrives: from a little higher and smaller, once. */
   --rs-duration-overlay: 140ms;
+  /* A sheet, from the foot of the screen. */
+  --rs-duration-sheet: 200ms;
   --rs-duration-pulse: 1.4s;
 }
 

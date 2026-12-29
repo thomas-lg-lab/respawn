@@ -8,7 +8,7 @@ import {
   viewChildren,
 } from '@angular/core';
 import { TranslocoDirective } from '@jsverse/transloco';
-import { LucideX } from '@lucide/angular';
+import { LucideLayoutGrid, LucideList, LucideX } from '@lucide/angular';
 import { Button, Heart, Pill, PillGroup, Select } from '@respawn/ui';
 import { formatCount } from '@app/format/format';
 import {
@@ -25,7 +25,9 @@ import {
   shortTag,
   toggled,
 } from '@app/games/game-list';
-import { FILTER_KINDS, type FilterChoices, FilterMenu } from './filter-menu';
+import { FILTER_KINDS, type FilterChoices } from './filter-choices';
+import { FilterMenu } from './filter-menu';
+import { FilterSheet } from './filter-sheet';
 
 /**
  * A filter shown as a chip: a tag, shortened when long, with its whole name kept; or a length,
@@ -59,7 +61,19 @@ const NO_CHOICES: FilterChoices = { genres: [], themes: [], tags: [], lengths: [
  */
 @Component({
   selector: 'rs-library-toolbar',
-  imports: [TranslocoDirective, Button, Heart, Pill, PillGroup, Select, FilterMenu, LucideX],
+  imports: [
+    TranslocoDirective,
+    Button,
+    Heart,
+    Pill,
+    PillGroup,
+    Select,
+    FilterMenu,
+    FilterSheet,
+    LucideLayoutGrid,
+    LucideList,
+    LucideX,
+  ],
   templateUrl: './library-toolbar.html',
 })
 export class LibraryToolbar {
@@ -71,7 +85,7 @@ export class LibraryToolbar {
   readonly choices = input<FilterChoices>(NO_CHOICES);
   /** How many favourites the other filters keep, in the reader's language. */
   readonly favouritesCount = input('0');
-  /** How many games the list holds, as a phone's menu says it. */
+  /** How many games the list holds, as a phone's sheet of filters says it. */
   readonly listed = input<{ one: boolean; none: boolean; count: string }>({
     one: false,
     none: true,
@@ -140,7 +154,12 @@ export class LibraryToolbar {
     return [...tagChips, ...storeTagChips, ...lengthChips, ...statusChips];
   });
 
-  /** The first menu, where the focus goes when what was pressed leaves and nothing takes its place. */
+  /** How many filters a phone's sheet holds: the chips, and the favourites, which have none. */
+  protected readonly picked = computed(
+    () => this.chips().length + (this.filters().favourites ? 1 : 0),
+  );
+
+  private readonly filterSheet = viewChild.required(FilterSheet);
   private readonly firstMenu = viewChild.required(FilterMenu);
   private readonly chipButtons = viewChildren<string, ElementRef<HTMLElement>>('chip', {
     read: ElementRef,
@@ -181,13 +200,34 @@ export class LibraryToolbar {
     const chips = this.chipButtons();
     const next = chips[at + 1] ?? chips[at - 1];
     if (next) next.nativeElement.focus();
-    else this.firstMenu().focus();
+    else this.focusFilters();
     this.filtersChanged.emit(dropped(this.filters(), chip.dimension, chip.choices));
+  }
+
+  /** Every filter of a phone's sheet, the favourites among them; its button keeps the focus. */
+  protected clearSheet(): void {
+    this.filtersChanged.emit({ ...NO_FILTERS, filter: this.filters().filter });
+  }
+
+  /**
+   * Where the focus goes when what was pressed leaves and nothing takes its place: the first menu,
+   * or the button of the sheet on a phone. One of the two is hidden, and the browser refuses it.
+   */
+  private focusFilters(): void {
+    this.filterSheet().focus();
+    this.firstMenu().focus();
+  }
+
+  /** Every chip taken off at once: the row and the favourites, which have no chip, stay as they are. */
+  protected clearChips(): void {
+    this.focusFilters();
+    const { filter, favourites } = this.filters();
+    this.filtersChanged.emit({ ...NO_FILTERS, filter, favourites });
   }
 
   /** "Clear the search" leaves with the search: the focus goes to the first menu, the next control. */
   protected clearSearch(): void {
-    this.firstMenu().focus();
+    this.focusFilters();
     this.searchCleared.emit();
   }
 
