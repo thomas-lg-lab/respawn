@@ -37,8 +37,8 @@
   those up and never compares readings at a request), and the sync (what is
   due and what a run becomes are the core's, `SyncService`; the timer that asks every few minutes is an
   inbound adapter, `SyncScheduler` in `.Api`; tests set the clock and run a turn by hand; a reading made on
-  request wakes the schedules that work from a library, `IScheduleWake`, which the tests replace with one no
-  schedule hears, `NoWake`), and the import of a
+  request wakes the schedules that work from a library, `IScheduleWake`, and a wishlist read wakes the
+  prices', `IPriceWake`, both of which the tests replace with one no schedule hears, `NoWake`), and the import of a
   store's yearly reviews, apart from the sync and never needed by it (`YearReviewService`, and
   `YearReviewScheduler` in `.Api`), the reading of the stores' wishlists, once a day and apart from the sync too (`WishlistService`, and
   `WishlistScheduler` in `.Api`: a wished game is a store entry of the catalogue, the wish kept apart from ownership, weighed at each read against the library's taste by `NextGamesRanking.Outside`, beside the owned games never launched that are close to it, `NextGamesRanking.Unplayed`), the wished games' prices, per country, the account's or the instance's, apart from both (`PriceService`, and `PriceScheduler` in `.Api`: the price as it stands and each price a game had, only its changes), and the covers (`CoverService`: given a data directory, an image is asked of a source the first time it
@@ -143,10 +143,11 @@
   `placeholder`, `title`, `alt`...). A language is shown and remembered only once its translations loaded.
 - **API types are generated.** `frontend/openapi.json` is the description the API serves and `api-types.ts`
   comes from it (`npm run gen:api`); the CI fails when either is stale. Never edit them by hand.
-- **End-to-end.** `e2e/`, Playwright against the image on an empty instance (`e2e/compose.yml`), its tests in
+- **End-to-end.** `e2e/`, Playwright against the image on an empty instance (`e2e/compose.yml`), whose outside
+  sources are answered from memory (`e2e/sources.mjs`: add there what a new screen needs of them), its tests in
   order, each going on from the one before. A test there finds an element as a person does: by its role and
   name, or by the `data-*` attribute the template already gives it. A step taken by more than one test
-  (a browser of its own, signing in, making an invitation, the test provider's page) is a helper of
+  (a browser of its own, signing in, making an invitation, linking the library, the test provider's page) is a helper of
   `e2e/support/`, by subject. Running it: CONTRIBUTING.md.
 - **Checks and dependencies**: CONTRIBUTING.md. When the `node` and `sdk` services of the compose file are up,
   run the checks in them (`docker compose exec`) rather than in a new container. They check the checkout that

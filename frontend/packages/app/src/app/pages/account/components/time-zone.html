@@ -1,10 +1,11 @@
 <rs-card class="flex flex-col gap-4" data-time-zone *transloco="let t">
   <p class="max-w-[44em] text-muted">{{ t('account.timeZone.text') }}</p>
   <div class="flex flex-wrap items-end gap-3">
-    <label class="flex flex-col gap-1.5">
+    <label class="flex max-w-full min-w-0 flex-col gap-1.5">
       <span class="type-label text-muted">{{ t('account.timeZone.label') }}</span>
       <select
         rsSelect
+        class="max-w-full"
         data-time-zone-list
         [attr.aria-busy]="busy() || null"
         (change)="choose($event)"

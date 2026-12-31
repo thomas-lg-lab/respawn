@@ -18,6 +18,7 @@ indent_size = 2
 [backend/**/Migrations/*.cs]
 generated_code = true
 
-# The end-to-end suite is TypeScript, written like the front's (frontend/.editorconfig).
-[e2e/**.ts]
+# The end-to-end suite is TypeScript, written like the front's (frontend/.editorconfig); so is the
+# script that answers as its outside sources.
+[e2e/**.{ts,mjs}]
 indent_size = 2
