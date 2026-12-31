@@ -1,7 +1,7 @@
 /*
  * Public API surface of @respawn/data
  *
- * The generated `api-types.ts` stays internal: other packages use the named models.
+ * The generated `api-types/types.gen.ts` stays internal: other packages use the named models.
  */
 
 export * from './lib/account/account.queries';

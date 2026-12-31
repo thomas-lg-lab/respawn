@@ -77,7 +77,7 @@ module.exports = tseslint.config(
       'out-tsc/**',
       '.angular/**',
       'coverage/**',
-      'packages/data/src/lib/models/api-types.ts',
+      'packages/data/src/lib/models/api-types/',
       // Not covered by any tsconfig, so the type-aware parser cannot resolve it.
       'eslint.config.js',
     ],

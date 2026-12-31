@@ -141,7 +141,7 @@
 - **No text in a template.** Every sentence is a key of `i18n/fr.json` and `i18n/en.json`, which keep the same
   keys (the foundations page, absent from the production build, has its own pair beside it); lint refuses a literal text node, and a literal in an attribute that is read or heard (`aria-label`,
   `placeholder`, `title`, `alt`...). A language is shown and remembered only once its translations loaded.
-- **API types are generated.** `frontend/openapi.json` is the description the API serves and `api-types.ts`
+- **API types are generated.** `frontend/openapi.json` is the description the API serves and `api-types/types.gen.ts`
   comes from it (`npm run gen:api`); the CI fails when either is stale. Never edit them by hand.
 - **End-to-end.** `e2e/`, Playwright against the image on an empty instance (`e2e/compose.yml`), whose outside
   sources are answered from memory (`e2e/sources.mjs`: add there what a new screen needs of them), its tests in

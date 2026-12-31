@@ -1,7 +1,7 @@
-# Generated. openapi.json is the API's own document and api-types.ts is what openapi-typescript
+# Generated. openapi.json is the API's own document and api-types/ is what @hey-api/openapi-ts
 # makes of it, so formatting either one only lasts until the next `npm run gen:api`.
 openapi.json
-packages/data/src/lib/models/api-types.ts
+packages/data/src/lib/models/api-types/
 
 # Build outputs.
 dist/

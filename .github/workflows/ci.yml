@@ -109,13 +109,13 @@ jobs:
         run: npm run format:check
       - name: Lint
         run: npm run lint
-      # The other half of the check above: the types are what openapi-typescript makes of the
+      # The other half of the check above: the types are what @hey-api/openapi-ts makes of the
       # committed description, not a file edited by hand or left behind by an older one.
       - name: The generated API types are current
         run: |
           npm run gen:api
-          if ! git diff --exit-code -- packages/data/src/lib/models/api-types.ts; then
-            echo "::error file=frontend/packages/data/src/lib/models/api-types.ts::The API types are stale: run 'npm run gen:api' in frontend/ and commit the result."
+          if ! git diff --exit-code -- packages/data/src/lib/models/api-types/types.gen.ts; then
+            echo "::error file=frontend/packages/data/src/lib/models/api-types/types.gen.ts::The API types are stale: run 'npm run gen:api' in frontend/ and commit the result."
             exit 1
           fi
       # The production build is the compile gate: it type-checks and bundles the app and every package.

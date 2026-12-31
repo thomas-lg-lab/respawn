@@ -7,7 +7,7 @@
     "start": "ng serve app",
     "build": "ng build app",
     "test": "ng test tests --no-watch",
-    "gen:api": "openapi-typescript openapi.json -o packages/data/src/lib/models/api-types.ts",
+    "gen:api": "openapi-ts",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
@@ -38,21 +38,16 @@
     "@angular/cli": "22.3.2",
     "@angular/compiler-cli": "22.3.4",
     "@eslint/js": "10.0.1",
+    "@hey-api/openapi-ts": "0.99.0",
     "@tailwindcss/postcss": "4.3.5",
     "angular-eslint": "22.9.0",
     "eslint": "10.17.0",
     "jsdom": "31.3.0",
-    "openapi-typescript": "7.13.0",
     "prettier": "3.10.3",
     "swagger-ui-dist": "5.36.0",
     "tailwindcss": "4.3.5",
     "typescript": "6.0.3",
     "typescript-eslint": "8.77.0",
     "vitest": "5.1.2"
-  },
-  "overrides": {
-    "openapi-typescript": {
-      "typescript": "$typescript"
-    }
   }
 }
