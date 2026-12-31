@@ -456,7 +456,8 @@ What each game gained is kept with the reading that shows it, so the history, th
 those up rather than comparing every reading at each request.
 What follows a reading (the yearly reviews, the wishlist, the prices, where the covers are, IGDB, the tags)
 keeps a rhythm of its own, said below. A reading made on request (`POST /api/v1/linked-accounts/{id}/sync`)
-has each of them look at once, not at its next turn: what is due, and how much one turn takes, do not change.
+has each of them look at once, not at its next turn, once in each of its periods at most: what is due, and how
+much one turn takes, do not change, and readings asked for again and again never double what a source is asked.
 
 - **A store that does not answer** is asked again an hour later. Any other failure (no key, a key refused, an
   answer that cannot be read) waits for the next day, or for `POST /api/v1/linked-accounts/{id}/sync`.
