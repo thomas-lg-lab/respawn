@@ -31,6 +31,7 @@ public static class GamesApi
     {
         // A scheme of its own, that opens no session: it only answers on the link's routes.
         services.AddAuthentication().AddSteam(SteamLink.Scheme, SteamLink.Configure);
+        services.AddSingleton<IScheduleWake, ScheduleWake>();
         services.AddHostedService<SyncScheduler>();
         services.AddHostedService<YearReviewScheduler>();
         services.AddHostedService<WishlistScheduler>();

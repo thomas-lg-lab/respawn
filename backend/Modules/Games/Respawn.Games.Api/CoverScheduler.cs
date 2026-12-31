@@ -12,8 +12,8 @@ namespace Respawn.Games.Api;
 /// store that cannot be read is said once and tried again later. Whatever happens here, the sync goes
 /// on, and a cover is still looked for where the connector can.
 /// </summary>
-internal sealed class CoverScheduler(IServiceScopeFactory scopes, TimeProvider clock, ILogger<CoverScheduler> logger)
-    : DueScheduler(scopes, clock, logger, Period, "covers")
+internal sealed class CoverScheduler(IServiceScopeFactory scopes, TimeProvider clock, ILogger<CoverScheduler> logger, IScheduleWake wake)
+    : DueScheduler(scopes, clock, logger, Period, "covers", wake)
 {
     public static readonly TimeSpan Period = TimeSpan.FromMinutes(5);
 

@@ -47,6 +47,10 @@ internal sealed class TestApp : WebApplicationFactory<Program>
         return root;
     });
 
+    /// <summary>What a test project sets up for every app it starts, before what a test asks for: set
+    /// once, as the project loads.</summary>
+    public static Action<IServiceCollection>? Always { get; set; }
+
     public LogCollector Logs { get; } = new();
 
     /// <summary>The address requests seem to come from: the visitor's, or the reverse proxy's.</summary>
@@ -106,6 +110,7 @@ internal sealed class TestApp : WebApplicationFactory<Program>
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton<IStartupFilter>(new PeerFilter(this));
+            Always?.Invoke(services);
             _services?.Invoke(services);
         });
     }

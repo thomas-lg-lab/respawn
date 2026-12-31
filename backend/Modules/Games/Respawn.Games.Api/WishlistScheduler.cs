@@ -9,8 +9,8 @@ namespace Respawn.Games.Api;
 /// linked accounts were not read today (<see cref="IWishlistService.GetDueAsync"/>) and has them read one
 /// after the other. Whatever happens here, the sync goes on.
 /// </summary>
-internal sealed class WishlistScheduler(IServiceScopeFactory scopes, TimeProvider clock, ILogger<WishlistScheduler> logger)
-    : DueScheduler(scopes, clock, logger, Period, "wishlist")
+internal sealed class WishlistScheduler(IServiceScopeFactory scopes, TimeProvider clock, ILogger<WishlistScheduler> logger, IScheduleWake wake)
+    : DueScheduler(scopes, clock, logger, Period, "wishlist", wake)
 {
     public static readonly TimeSpan Period = TimeSpan.FromMinutes(15);
 

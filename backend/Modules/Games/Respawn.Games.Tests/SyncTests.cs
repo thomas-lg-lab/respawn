@@ -171,6 +171,30 @@ public sealed class SyncTests
     }
 
     [Fact]
+    public async Task A_reading_made_on_request_wakes_the_schedules_that_follow_it()
+    {
+        var (steam, clock) = (new FakeSteam { Body = Library((620, "Portal 2", 90)) }, new TestClock());
+        await using var app = await steam.StartAppAsync(services: services =>
+        {
+            services.AddSingleton<TimeProvider>(clock);
+            NoWake.Heard(services);
+        });
+        using var browser = app.Browser();
+        var account = await LinkAsync(app, browser);
+
+        Assert.Equal(HttpStatusCode.OK, await browser.PostAsync($"/api/v1/linked-accounts/{account}/sync", null, TestContext.Current.CancellationToken).StatusAsync());
+
+        // No turn is run by hand, and the schedules' own comes minutes later: the store is asked about
+        // the game because the reading woke them.
+        var until = DateTime.UtcNow + TimeSpan.FromSeconds(30);
+        while (steam.StoreRequests.Count == 0)
+        {
+            Assert.True(DateTime.UtcNow < until, "the store was not asked about the game read within thirty seconds");
+            await Task.Delay(TimeSpan.FromMilliseconds(50), TestContext.Current.CancellationToken);
+        }
+    }
+
+    [Fact]
     public async Task Sync_now_is_for_the_owner_of_the_linked_account()
     {
         var (steam, clock) = (new FakeSteam(), new TestClock());
