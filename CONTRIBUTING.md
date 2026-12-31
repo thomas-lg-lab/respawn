@@ -124,7 +124,7 @@ The app itself serves the front only in the image, which builds it: `docker comp
 see the two together. Run from the sources, the app has no front and its addresses answer 404; the API works.
 
 The API's types are generated: `frontend/openapi.json` is a copy of what the API serves, and
-`packages/data/src/lib/models/api-types.ts` is what `openapi-typescript` makes of it. After a change to a
+`packages/data/src/lib/models/api-types/types.gen.ts` is what `@hey-api/openapi-ts` makes of it. After a change to a
 route or to a body, with the app running (`docker compose up --build`), save the description again and
 regenerate; the CI compares both and fails when one is stale.
 

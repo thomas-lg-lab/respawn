@@ -148,7 +148,7 @@ is the browser's, or the one chosen on the page, which the browser keeps.
 ## API types
 
 `openapi.json` is a copy of what the API serves at `GET /api/v1/openapi.json`, and
-`packages/data/src/lib/models/api-types.ts` is generated from it. The CI fails when either is stale. After a
+`packages/data/src/lib/models/api-types/types.gen.ts` is generated from it. The CI fails when either is stale. After a
 change to the API, with the app running on port 8080:
 
 ```bash
