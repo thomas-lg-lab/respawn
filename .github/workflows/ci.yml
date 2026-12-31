@@ -155,9 +155,9 @@ jobs:
           cache-from: type=gha
       - name: The suite
         run: docker compose -f e2e/compose.yml run --rm tests
-      - name: The app's and the test provider's logs
+      - name: The app's, the test provider's and the test sources' logs
         if: failure()
-        run: docker compose -f e2e/compose.yml logs app oidc
+        run: docker compose -f e2e/compose.yml logs app oidc sources
       - name: Keep the report
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

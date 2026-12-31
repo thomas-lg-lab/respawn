@@ -37,3 +37,14 @@ export async function openDescribedGame(page: Page, name: string): Promise<void>
     await expect(page.locator('[data-protondb]')).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 45_000 });
 }
+
+/**
+ * Opens the wishlist once the store's was read: that comes after the library's reading, on a
+ * schedule of its own, and the screens drawn from it are empty until then.
+ */
+export async function openReadWishlist(page: Page): Promise<void> {
+  await expect(async () => {
+    await page.goto('/wishlist');
+    await expect(page.locator('[data-list] [data-row]').first()).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 45_000 });
+}
