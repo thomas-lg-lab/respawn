@@ -5,7 +5,7 @@ namespace Respawn.Games.Api;
 /// its game data, its wishlist, its yearly reviews, its prices): look now, not at your next turn. A
 /// library read for the first time then starts to have them within seconds, not minutes. It moves a
 /// look forward and nothing else: what is due, and how much one turn takes, stay the core's to say, and
-/// an account is read on request once a minute at most.
+/// a schedule hears one wake a period, the others left to its next turn.
 /// </summary>
 public interface IScheduleWake
 {

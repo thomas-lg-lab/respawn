@@ -40,6 +40,11 @@ internal abstract class DueScheduler<TKey>(
     /// not lost.</summary>
     private readonly Task? _firstWake = wake?.Next;
 
+    /// <summary>When a wake last made it look. A wake is heard once a period, and one that comes sooner
+    /// is left to the next tick: readings asked for again and again never have a source asked more than
+    /// twice what its rhythm allows.</summary>
+    private DateTimeOffset? _wokenAt;
+
     /// <summary>Why the last look failed, to say it once and not at every turn.</summary>
     private string? _lastFailure;
 
@@ -93,6 +98,10 @@ internal abstract class DueScheduler<TKey>(
                     // Awaited for the app stopping, which ends the wait of a schedule nothing wakes.
                     await woken;
                     woken = wake!.Next;
+                    if (!Hears(clock.GetUtcNow()))
+                    {
+                        continue;
+                    }
                 }
 
                 await RunDueAsync(stoppingToken);
@@ -102,6 +111,18 @@ internal abstract class DueScheduler<TKey>(
         {
             // The app is stopping.
         }
+    }
+
+    /// <summary>Whether a wake that comes at that moment makes it look, which it then remembers.</summary>
+    internal bool Hears(DateTimeOffset now)
+    {
+        if (now - _wokenAt < period)
+        {
+            return false;
+        }
+
+        _wokenAt = now;
+        return true;
     }
 
     /// <summary>One turn of the schedule: everything that is due, one after the other. Returns how
