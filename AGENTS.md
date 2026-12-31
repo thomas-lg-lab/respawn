@@ -36,7 +36,9 @@
   each reading (written with the reading, and again for the readings after one recorded late: the history adds
   those up and never compares readings at a request), and the sync (what is
   due and what a run becomes are the core's, `SyncService`; the timer that asks every few minutes is an
-  inbound adapter, `SyncScheduler` in `.Api`; tests set the clock and run a turn by hand), and the import of a
+  inbound adapter, `SyncScheduler` in `.Api`; tests set the clock and run a turn by hand; a reading made on
+  request wakes the schedules that work from a library, `IScheduleWake`, which the tests replace with one no
+  schedule hears, `NoWake`), and the import of a
   store's yearly reviews, apart from the sync and never needed by it (`YearReviewService`, and
   `YearReviewScheduler` in `.Api`), the reading of the stores' wishlists, once a day and apart from the sync too (`WishlistService`, and
   `WishlistScheduler` in `.Api`: a wished game is a store entry of the catalogue, the wish kept apart from ownership, weighed at each read against the library's taste by `NextGamesRanking.Outside`, beside the owned games never launched that are close to it, `NextGamesRanking.Unplayed`), the wished games' prices, per country, the account's or the instance's, apart from both (`PriceService`, and `PriceScheduler` in `.Api`: the price as it stands and each price a game had, only its changes), and the covers (`CoverService`: given a data directory, an image is asked of a source the first time it

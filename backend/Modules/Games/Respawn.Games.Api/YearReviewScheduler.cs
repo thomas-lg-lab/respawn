@@ -10,8 +10,8 @@ namespace Respawn.Games.Api;
 /// imported one after the other. A newly linked account gets its past once its first sync ended; the
 /// year just over comes in once the store has made its review. Whatever happens here, the sync goes on.
 /// </summary>
-internal sealed class YearReviewScheduler(IServiceScopeFactory scopes, TimeProvider clock, ILogger<YearReviewScheduler> logger)
-    : DueScheduler(scopes, clock, logger, Period, "year in review")
+internal sealed class YearReviewScheduler(IServiceScopeFactory scopes, TimeProvider clock, ILogger<YearReviewScheduler> logger, IScheduleWake wake)
+    : DueScheduler(scopes, clock, logger, Period, "year in review", wake)
 {
     public static readonly TimeSpan Period = TimeSpan.FromMinutes(15);
 

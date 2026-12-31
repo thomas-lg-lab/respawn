@@ -30,10 +30,21 @@ internal sealed record Trouble(string Error, string? Detail);
 /// <param name="period">How often it looks for what is due. The first look comes one period after the
 /// app started.</param>
 /// <param name="name">What its lines in the log start with.</param>
+/// <param name="wake">What makes it look before its period is over, for a schedule that works from a
+/// library: a reading made on request.</param>
 internal abstract class DueScheduler<TKey>(
-    IServiceScopeFactory scopes, TimeProvider clock, ILogger logger, TimeSpan period, string name) : BackgroundService
+    IServiceScopeFactory scopes, TimeProvider clock, ILogger logger, TimeSpan period, string name, IScheduleWake? wake = null) : BackgroundService
     where TKey : notnull
 {
+    /// <summary>The next wake, taken as the schedule is made: one that comes before its first wait is
+    /// not lost.</summary>
+    private readonly Task? _firstWake = wake?.Next;
+
+    /// <summary>When a wake last made it look. A wake is heard once a period, and one that comes sooner
+    /// is left to the next tick: readings asked for again and again never have a source asked more than
+    /// twice what its rhythm allows.</summary>
+    private DateTimeOffset? _wokenAt;
+
     /// <summary>Why the last look failed, to say it once and not at every turn.</summary>
     private string? _lastFailure;
 
@@ -69,8 +80,30 @@ internal abstract class DueScheduler<TKey>(
         using var timer = new PeriodicTimer(period, clock);
         try
         {
-            while (await timer.WaitForNextTickAsync(stoppingToken))
+            var tick = timer.WaitForNextTickAsync(stoppingToken).AsTask();
+            var woken = _firstWake ?? Task.Delay(Timeout.Infinite, stoppingToken);
+            while (true)
             {
+                if (await Task.WhenAny(tick, woken) == tick)
+                {
+                    if (!await tick)
+                    {
+                        return;
+                    }
+
+                    tick = timer.WaitForNextTickAsync(stoppingToken).AsTask();
+                }
+                else
+                {
+                    // Awaited for the app stopping, which ends the wait of a schedule nothing wakes.
+                    await woken;
+                    woken = wake!.Next;
+                    if (!Hears(clock.GetUtcNow()))
+                    {
+                        continue;
+                    }
+                }
+
                 await RunDueAsync(stoppingToken);
             }
         }
@@ -78,6 +111,18 @@ internal abstract class DueScheduler<TKey>(
         {
             // The app is stopping.
         }
+    }
+
+    /// <summary>Whether a wake that comes at that moment makes it look, which it then remembers.</summary>
+    internal bool Hears(DateTimeOffset now)
+    {
+        if (now - _wokenAt < period)
+        {
+            return false;
+        }
+
+        _wokenAt = now;
+        return true;
     }
 
     /// <summary>One turn of the schedule: everything that is due, one after the other. Returns how
@@ -249,8 +294,8 @@ internal abstract class DueScheduler<TKey>(
 
 /// <summary>A schedule whose turns are linked accounts, one after the other.</summary>
 internal abstract class DueScheduler(
-    IServiceScopeFactory scopes, TimeProvider clock, ILogger logger, TimeSpan period, string name)
-    : DueScheduler<Guid>(scopes, clock, logger, period, name)
+    IServiceScopeFactory scopes, TimeProvider clock, ILogger logger, TimeSpan period, string name, IScheduleWake? wake = null)
+    : DueScheduler<Guid>(scopes, clock, logger, period, name, wake)
 {
     protected override string Subject(Guid key) => $"linked account {key}";
 }

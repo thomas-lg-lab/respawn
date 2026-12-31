@@ -12,8 +12,8 @@ namespace Respawn.Games.Api;
 /// several turns; a database that cannot be read is said once and tried again later. Whatever happens
 /// here, the sync goes on. An instance with no access to the database asks nothing.
 /// </summary>
-internal sealed class GameDataScheduler(IServiceScopeFactory scopes, TimeProvider clock, ILogger<GameDataScheduler> logger)
-    : DueScheduler<string>(scopes, clock, logger, Period, "game data")
+internal sealed class GameDataScheduler(IServiceScopeFactory scopes, TimeProvider clock, ILogger<GameDataScheduler> logger, IScheduleWake wake)
+    : DueScheduler<string>(scopes, clock, logger, Period, "game data", wake)
 {
     public static readonly TimeSpan Period = TimeSpan.FromMinutes(5);
 

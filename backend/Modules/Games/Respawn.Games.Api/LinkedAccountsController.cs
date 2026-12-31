@@ -16,7 +16,7 @@ namespace Respawn.Games.Api;
 [Route("api/v1/linked-accounts")]
 [Produces("application/json")]
 [GamesRefusals]
-public sealed class LinkedAccountsController(ILibraryService library, ISyncService sync, IHostApplicationLifetime app, TimeProvider clock) : ControllerBase
+public sealed class LinkedAccountsController(ILibraryService library, ISyncService sync, IScheduleWake wake, IHostApplicationLifetime app, TimeProvider clock) : ControllerBase
 {
     [HttpGet]
     [Authorize]
@@ -58,7 +58,9 @@ public sealed class LinkedAccountsController(ILibraryService library, ISyncServi
         + "done, which takes the time the store takes to answer. A store that cannot be read is not an error "
         + "of the request: the answer is the sync with its outcome, failed, and why. Once started, the sync "
         + "goes on to its end even when the request is given up. 409 sync_in_progress: that account is being "
-        + "read right now. 429 too_many_requests, with Retry-After: it was read less than a minute ago. No "
+        + "read right now. 429 too_many_requests, with Retry-After: it was read less than a minute ago. What "
+        + "follows a reading (the covers, the tags, the game data, the wishlist) is then looked for at once, "
+        + "not at its next turn. No "
         + "sync takes a game out of the library: a game the store no longer lists is flagged (missing_since "
         + "on its library entry).")]
     [ProducesResponseType<SyncRunResponse>(StatusCodes.Status200OK)]
@@ -73,7 +75,9 @@ public sealed class LinkedAccountsController(ILibraryService library, ISyncServi
         {
             // Not the request's token: a visitor who leaves the page does not stop a reading on its
             // way, and its run is kept. The app stopping does.
-            return SyncRunResponse.From(await sync.SyncNowAsync(Caller.Id(User), id, app.ApplicationStopping));
+            var run = await sync.SyncNowAsync(Caller.Id(User), id, app.ApplicationStopping);
+            wake.Wake();
+            return SyncRunResponse.From(run);
         }
         catch (OperationCanceledException) when (app.ApplicationStopping.IsCancellationRequested)
         {

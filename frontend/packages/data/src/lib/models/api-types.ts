@@ -3652,7 +3652,7 @@ export interface paths {
         put?: never;
         /**
          * Read a linked account's library from its store, now
-         * @description The library is read every day without being asked; this reads it at once, and answers when it is done, which takes the time the store takes to answer. A store that cannot be read is not an error of the request: the answer is the sync with its outcome, failed, and why. Once started, the sync goes on to its end even when the request is given up. 409 sync_in_progress: that account is being read right now. 429 too_many_requests, with Retry-After: it was read less than a minute ago. No sync takes a game out of the library: a game the store no longer lists is flagged (missing_since on its library entry).
+         * @description The library is read every day without being asked; this reads it at once, and answers when it is done, which takes the time the store takes to answer. A store that cannot be read is not an error of the request: the answer is the sync with its outcome, failed, and why. Once started, the sync goes on to its end even when the request is given up. 409 sync_in_progress: that account is being read right now. 429 too_many_requests, with Retry-After: it was read less than a minute ago. What follows a reading (the covers, the tags, the game data, the wishlist) is then looked for at once, not at its next turn. No sync takes a game out of the library: a game the store no longer lists is flagged (missing_since on its library entry).
          */
         post: {
             parameters: {

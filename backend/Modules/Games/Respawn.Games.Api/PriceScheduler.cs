@@ -11,8 +11,8 @@ namespace Respawn.Games.Api;
 /// after country. A country that cannot be read is said once and tried again later. Whatever happens here, the
 /// sync goes on.
 /// </summary>
-internal sealed class PriceScheduler(IServiceScopeFactory scopes, TimeProvider clock, ILogger<PriceScheduler> logger)
-    : DueScheduler<string>(scopes, clock, logger, Period, "prices")
+internal sealed class PriceScheduler(IServiceScopeFactory scopes, TimeProvider clock, ILogger<PriceScheduler> logger, IScheduleWake wake)
+    : DueScheduler<string>(scopes, clock, logger, Period, "prices", wake)
 {
     public static readonly TimeSpan Period = TimeSpan.FromMinutes(15);
 

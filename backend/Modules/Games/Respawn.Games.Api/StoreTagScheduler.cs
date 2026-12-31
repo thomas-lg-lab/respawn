@@ -12,8 +12,8 @@ namespace Respawn.Games.Api;
 /// several turns; a store that cannot be read is said once and tried again later. Whatever happens here,
 /// the sync goes on.
 /// </summary>
-internal sealed class StoreTagScheduler(IServiceScopeFactory scopes, TimeProvider clock, ILogger<StoreTagScheduler> logger)
-    : DueScheduler<string>(scopes, clock, logger, Period, "store tags")
+internal sealed class StoreTagScheduler(IServiceScopeFactory scopes, TimeProvider clock, ILogger<StoreTagScheduler> logger, IScheduleWake wake)
+    : DueScheduler<string>(scopes, clock, logger, Period, "store tags", wake)
 {
     public static readonly TimeSpan Period = TimeSpan.FromMinutes(5);
 
