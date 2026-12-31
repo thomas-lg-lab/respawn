@@ -117,7 +117,7 @@
          one. -->
       @if (store() || gameData()) {
         <span
-          class="flex basis-full items-center gap-x-3 wide:basis-auto wide:gap-x-2"
+          class="flex basis-full flex-wrap items-center gap-x-3 wide:basis-auto wide:flex-nowrap wide:gap-x-2"
           data-elsewhere
         >
           <span class="hidden wide:inline" aria-hidden="true">·</span>
@@ -135,7 +135,7 @@
             </a>
           }
           @if (store() && gameData()) {
-            <span aria-hidden="true">·</span>
+            <span class="hidden wide:inline" aria-hidden="true">·</span>
           }
           @if (gameData(); as address) {
             <a
@@ -151,7 +151,7 @@
             </a>
           }
           @if (protonDb(); as address) {
-            <span aria-hidden="true">·</span>
+            <span class="hidden wide:inline" aria-hidden="true">·</span>
             <a
               class="inline-flex items-center gap-0.5 hover:text-text hover:underline touch-only:min-h-touch"
               target="_blank"
