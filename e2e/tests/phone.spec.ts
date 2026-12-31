@@ -5,16 +5,16 @@ import {
   linkSteamLibrary,
   makeInvitation,
   openDescribedGame,
-  openReadWishlist,
+  openPricedWishlist,
   readQrCode,
   shownLink,
 } from '../support';
 
 /**
  * On a phone (the `phone` project: a narrow screen, touch only): a Steam library is linked and
- * read, its wishlist too, then each screen fits its width with that library in it, a game's page
- * included, and is drawn with nothing its content security policy blocks, the navigation reaches
- * them, and an invitation is made and its code shown to be scanned.
+ * read, its wishlist read and priced, then each screen fits its width with that library in it, a
+ * game's page included, and is drawn with nothing its content security policy blocks, the
+ * navigation reaches them, and an invitation is made and its code shown to be scanned.
  */
 
 /** The narrowest phone the screens are made for: narrower than the project's, where a row that is a little too long still fits. */
@@ -72,7 +72,7 @@ test('a Steam library is linked from a phone, read, and described by the store a
       await linkSteamLibrary(page);
       await openDescribedGame(page, describedGame);
       await expect(page.getByRole('heading', { level: 1, name: describedGame })).toBeVisible();
-      await openReadWishlist(page);
+      await openPricedWishlist(page);
     },
     { ignoreHTTPSErrors: true },
   );

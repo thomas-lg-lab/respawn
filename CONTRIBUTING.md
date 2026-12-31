@@ -166,7 +166,7 @@ browser of the `providers` project accepts it. The outside sources (Steam's API,
 Twitch, IGDB) are one more container, `sources`, answering under their own names from `e2e/sources.mjs` with a
 certificate of the same authority: a few invented games, in the shape of the real answers. Nothing leaves the
 network, and the keys the app is given are nobody's. What follows a reading comes within the run because a
-reading made on request wakes its schedules. It is a compose project of its own (`respawn-e2e`) and publishes no port, so it runs beside
+reading made on request wakes its schedules, and the wishlist they read wakes the prices'. It is a compose project of its own (`respawn-e2e`) and publishes no port, so it runs beside
 the development one. Docker is all it needs:
 
 ```bash

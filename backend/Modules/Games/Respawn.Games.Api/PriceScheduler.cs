@@ -8,10 +8,10 @@ namespace Respawn.Games.Api;
 /// <summary>
 /// The wished games' prices, apart from the sync's schedule and the wishlists': every few minutes it asks which
 /// countries have games to read (<see cref="IPriceService.GetDueAsync"/>) and has a few of them read, country
-/// after country. A country that cannot be read is said once and tried again later. Whatever happens here, the
-/// sync goes on.
+/// after country, and sooner when a wishlist was just read (<see cref="IPriceWake"/>). A country that cannot be
+/// read is said once and tried again later. Whatever happens here, the sync goes on.
 /// </summary>
-internal sealed class PriceScheduler(IServiceScopeFactory scopes, TimeProvider clock, ILogger<PriceScheduler> logger, IScheduleWake wake)
+internal sealed class PriceScheduler(IServiceScopeFactory scopes, TimeProvider clock, ILogger<PriceScheduler> logger, IPriceWake wake)
     : DueScheduler<string>(scopes, clock, logger, Period, "prices", wake)
 {
     public static readonly TimeSpan Period = TimeSpan.FromMinutes(15);

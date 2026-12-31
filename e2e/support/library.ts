@@ -39,12 +39,15 @@ export async function openDescribedGame(page: Page, name: string): Promise<void>
 }
 
 /**
- * Opens the wishlist once the store's was read: that comes after the library's reading, on a
- * schedule of its own, and the screens drawn from it are empty until then.
+ * Opens the wishlist once the store's was read and priced: the wishlist is read after the library
+ * and priced after that, each on its own schedule, and the screens drawn from it are empty until
+ * then. A discounted game of it shows it: its row says so only once it has a price.
  */
-export async function openReadWishlist(page: Page): Promise<void> {
+export async function openPricedWishlist(page: Page): Promise<void> {
   await expect(async () => {
     await page.goto('/wishlist');
-    await expect(page.locator('[data-list] [data-row]').first()).toBeVisible({ timeout: 2_000 });
+    await expect(
+      page.locator('[data-list] [data-price]').locator('[data-lowest], [data-discount]').first(),
+    ).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 45_000 });
 }

@@ -396,6 +396,30 @@ public sealed class PriceTests
     private static JsonElement Game(JsonElement wishlist, string name) =>
         wishlist.GetProperty("games").EnumerateArray().Single(game => game.GetProperty("name").GetString() == name);
 
+    [Fact]
+    public async Task A_wishlist_read_after_a_reading_made_on_request_wakes_the_price_schedule()
+    {
+        var steam = new FakeSteam();
+        await using var app = await steam.StartAppAsync(services: services =>
+        {
+            services.AddSingleton<TimeProvider>(new TestClock { Now = Now });
+            NoWake.Heard(services);
+        });
+        using var browser = app.Browser();
+        var account = await LinkAsync(app, browser);
+
+        Assert.Equal(HttpStatusCode.OK, await browser.PostAsync($"/api/v1/linked-accounts/{account}/sync", null, TestContext.Current.CancellationToken).StatusAsync());
+
+        // No turn is run by hand, and the clock stands still: the prices are asked because the reading
+        // woke the wishlist's schedule, and the wishlist it read woke theirs.
+        var until = DateTime.UtcNow + TimeSpan.FromSeconds(30);
+        while (PriceRequests(steam).Count == 0)
+        {
+            Assert.True(DateTime.UtcNow < until, "the wished games' prices were not asked within thirty seconds");
+            await Task.Delay(TimeSpan.FromMilliseconds(50), TestContext.Current.CancellationToken);
+        }
+    }
+
     private static List<Uri> PriceRequests(FakeSteam steam) =>
         [.. steam.StoreRequests.Select(request => request.Address).Where(address => Uri.UnescapeDataString(address.Query).Contains("include_all_purchase_options", StringComparison.Ordinal))];
 
