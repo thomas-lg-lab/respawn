@@ -41,6 +41,8 @@
           <span
             class="max-w-full"
             [class.line-clamp-2]="tile.wraps"
+            [class.break-words]="tile.wraps"
+            [class.hyphens-auto]="tile.wraps"
             [class.truncate]="!tile.wraps"
             [class.type-card-title]="!tile.large"
             [class.type-figure]="tile.large"
