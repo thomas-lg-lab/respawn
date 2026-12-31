@@ -145,14 +145,15 @@ that starts empty. Its projects run in order, each after the one before (`e2e/pl
   tabs, sharing, a used or taken back link, the home's question once someone joined;
 - `accounts`: signing in and out, registration opened and closed, the other sessions closed, the keyboard
   alone, the time zone, the theme and the language kept;
-- `phone`: on a phone's screen, each screen fits its width (the library's screens empty: the instance has no
-  source) and is drawn with nothing its content security policy blocks, the navigation, an invitation made;
+- `phone`: on a phone's screen, a Steam library linked and read from the test sources, then each screen fits
+  the narrowest width (320 px) with that library in it, a game's page included, and is drawn with nothing its
+  content security policy blocks, the navigation, an invitation made;
 - `providers`: signing in through a provider: refused with registration closed, let in by an invitation,
   signing in again, a provider linked to an existing account and then signed in with.
 
 Their tests go on from one another and need the instance empty at the start, so they are never retried.
 The steps they share are helpers in `e2e/support/`, one file per subject (browsers, the people the tests make,
-accounts, invitations, the provider, the QR code), imported from `../support`. Playwright runs their TypeScript without checking
+accounts, invitations, the library, the provider, the QR code), imported from `../support`. Playwright runs their TypeScript without checking
 its types: `npm run typecheck` does, with the front's strictness (`e2e/tsconfig.json`), before the tests.
 
 `e2e/compose.yml` starts the image as the CI's image test runs it (its own user, a read-only root filesystem,
@@ -161,7 +162,11 @@ which reach the app on `localhost:8080`. The provider ([mock-oauth2-server](http
 "Mock provider" on the sign-in page) signs in whoever is typed on its page. An issuer must be an `https`
 address, so `e2e/certs.sh` makes a certificate authority for the run, signs the provider's certificate for
 `https://oidc:8443` with it and throws its key away; the app trusts it through `SSL_CERT_FILE`, and the
-browser of the `providers` project accepts it. It is a compose project of its own (`respawn-e2e`) and publishes no port, so it runs beside
+browser of the `providers` project accepts it. The outside sources (Steam's API, store, images and sign-in,
+Twitch, IGDB) are one more container, `sources`, answering under their own names from `e2e/sources.mjs` with a
+certificate of the same authority: a few invented games, in the shape of the real answers. Nothing leaves the
+network, and the keys the app is given are nobody's. What follows a reading comes within the run because a
+reading made on request wakes its schedules. It is a compose project of its own (`respawn-e2e`) and publishes no port, so it runs beside
 the development one. Docker is all it needs:
 
 ```bash

@@ -1,6 +1,6 @@
 # The end-to-end suite: the image, run as the CI's image test runs it (its own user, a read-only root
-# filesystem, no secret), an empty PostgreSQL, a test OpenID Connect provider, and the tests in
-# Playwright's image (CONTRIBUTING.md).
+# filesystem, no secret), an empty PostgreSQL, a test OpenID Connect provider, the outside sources
+# answered from memory, and the tests in Playwright's image (CONTRIBUTING.md).
 #   docker compose -f e2e/compose.yml down -v
 #   docker compose -f e2e/compose.yml run --build --rm tests
 # `run`, not `up --exit-code-from`, which stops everything once any container ends: certs ends first.
@@ -47,6 +47,30 @@ services:
     volumes:
       - certs:/certs:ro
 
+  # Steam, Twitch and IGDB, answered from memory under their own names (sources.mjs): the app and the
+  # tests' browser reach this container where they would reach them, and nothing leaves the network.
+  # In Playwright's image, which has node: no other image to keep current.
+  sources:
+    image: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
+    init: true
+    depends_on:
+      certs:
+        condition: service_completed_successfully
+    volumes:
+      - ./sources.mjs:/sources.mjs:ro
+      - certs:/certs:ro
+    command: ['node', '/sources.mjs']
+    networks:
+      default:
+        aliases:
+          - api.steampowered.com
+          - store.steampowered.com
+          - shared.steamstatic.com
+          - steamcommunity.com
+          - api.igdb.com
+          - id.twitch.tv
+          - images.igdb.com
+
   app:
     # The CI builds it first and tags it so (ci.yml); locally, --build makes it from this checkout.
     image: respawn:e2e
@@ -58,6 +82,8 @@ services:
       certs:
         condition: service_completed_successfully
       oidc:
+        condition: service_started
+      sources:
         condition: service_started
     user: '10001:10001'
     read_only: true
@@ -73,6 +99,10 @@ services:
       # The test provider. Its certificate is signed by the run's own authority, which the app trusts
       # beside the usual ones.
       RESPAWN_OIDC_PROVIDERS: '[{"name": "mock", "issuer": "https://oidc:8443/default", "client_id": "respawn", "label": "Mock provider"}]'
+      # No key of anyone's: the test sources take any, and only ask that one is sent.
+      RESPAWN_STEAM_API_KEY: E2E0KEY0OF0NOBODY000000000000000
+      RESPAWN_IGDB_CLIENT_ID: e2e0client0of0nobody
+      RESPAWN_IGDB_CLIENT_SECRET: e2e0secret0of0nobody
       SSL_CERT_FILE: /certs/trusted.pem
     volumes:
       - certs:/certs:ro
